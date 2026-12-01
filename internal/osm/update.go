@@ -389,7 +389,7 @@ func (u Updater) freshStorageObservation(ctx context.Context, after time.Time) (
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return StorageObservation{}, ctx.Err()
+			return StorageObservation{}, context.Cause(ctx)
 		case <-deadline.C:
 			timer.Stop()
 			return StorageObservation{}, errors.New("timed out waiting for fresh post-batch PVC metrics")
@@ -399,8 +399,8 @@ func (u Updater) freshStorageObservation(ctx context.Context, after time.Time) (
 }
 
 func (u Updater) postGCStorageObservation(ctx context.Context, lowWater StorageObservation, batchFinished time.Time) (StorageObservation, error) {
-	if err := ctx.Err(); err != nil {
-		return StorageObservation{}, err
+	if ctx.Err() != nil {
+		return StorageObservation{}, context.Cause(ctx)
 	}
 	observation, err := u.StoragePreflight.Check(ctx)
 	if err != nil {
@@ -449,7 +449,7 @@ func (u Updater) postGCStorageObservation(ctx context.Context, lowWater StorageO
 		case <-settleContext.Done():
 			timer.Stop()
 			if ctx.Err() != nil {
-				return StorageObservation{}, ctx.Err()
+				return StorageObservation{}, context.Cause(ctx)
 			}
 			return observation, nil
 		case <-timer.C:
@@ -469,6 +469,7 @@ func (u Updater) postGCStorageObservation(ctx context.Context, lowWater StorageO
 var databaseURLPattern = regexp.MustCompile(`(?i)postgres(?:ql)?://[^\s]+`)
 
 func (u Updater) Run(ctx context.Context, regionID string) (generation Generation, err error) {
+	defer func() { err = updateContextError(ctx, err) }()
 	updateStarted := u.now()
 	if u.Store == nil || u.Pipeline == nil || u.HTTPClient == nil || u.Download == nil || (!u.SkipStorageMonitoring && u.StoragePreflight == nil) || u.MaximumBytes < 1 || u.ScratchRoot == "" {
 		return Generation{}, errors.New("invalid OSM updater configuration")
@@ -556,6 +557,7 @@ func (u Updater) Run(ctx context.Context, regionID string) (generation Generatio
 	promoted := false
 	preserveBuild := completed["osm2pgsql"]
 	defer func() {
+		err = updateContextError(ctx, err)
 		removeErr := os.RemoveAll(scratch)
 		if err == nil || promoted {
 			if removeErr != nil {
@@ -760,6 +762,7 @@ func (u Updater) Run(ctx context.Context, regionID string) (generation Generatio
 			}
 			batchFinished := u.now()
 			if err != nil {
+				err = updateContextError(ctx, err)
 				if resumable && (completed["osm2pgsql"] || stageName != "tags-filter" && stageName != "check-refs" && stageName != "osm2pgsql") {
 					_ = checkpointStore.FailStage(context.WithoutCancel(ctx), generation, stageName, safeFailure(err))
 				}
@@ -954,6 +957,13 @@ func validateReport(output []byte, generation Generation) (json.RawMessage, erro
 		}
 	}
 	return append(json.RawMessage(nil), output...), nil
+}
+
+func updateContextError(ctx context.Context, err error) error {
+	if err != nil && ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+		return context.Cause(ctx)
+	}
+	return err
 }
 
 func safeFailure(err error) string {

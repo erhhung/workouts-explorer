@@ -455,6 +455,72 @@ $function$;
 
 -- +goose StatementEnd
 
+-- +goose StatementBegin
+CREATE FUNCTION app.fail_coverage_route_with_diagnostics(target_job_id uuid,claiming_worker text,current_lease_token uuid,duration_milliseconds integer,failure_code_value text,failure_summary_value text,detail jsonb)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE target_account uuid;description text;
+BEGIN
+ IF failure_code_value<>'coverage-route-too-large' OR app.valid_coverage_limit_fields(detail) IS NOT TRUE THEN
+   RAISE EXCEPTION 'invalid coverage limit detail' USING ERRCODE='22023';END IF;
+ IF app.fail_coverage_route(target_job_id,claiming_worker,current_lease_token,duration_milliseconds,failure_code_value,failure_summary_value) IS NOT TRUE THEN RETURN false;END IF;
+ SELECT account_id INTO target_account FROM app.jobs WHERE id=target_job_id;
+ description:=format('Processing limit exceeded: %s (type: %s; bound: %s; stage: %s).',detail->>'limit_field',detail->>'limit_type',detail->>'limit',detail->>'stage');
+ INSERT INTO app.job_events(account_id,job_id,severity,code,safe_message,fields) VALUES(target_account,target_job_id,'error','coverage-route-limit',description,detail);
+ INSERT INTO app.job_logs(account_id,job_id,severity,code,redacted_message,fields) VALUES(target_account,target_job_id,'error','coverage-route-limit',description,detail);
+ RETURN true;
+END;$function$;
+-- +goose StatementEnd
+GRANT CREATE ON SCHEMA app TO workouts_security_owner;
+ALTER FUNCTION app.fail_coverage_route_with_diagnostics(uuid,text,uuid,integer,text,text,jsonb) OWNER TO workouts_security_owner;
+REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;
+REVOKE ALL ON FUNCTION app.fail_coverage_route_with_diagnostics(uuid,text,uuid,integer,text,text,jsonb) FROM PUBLIC,workouts_api,workouts_worker,workouts_tiles;
+GRANT EXECUTE ON FUNCTION app.fail_coverage_route_with_diagnostics(uuid,text,uuid,integer,text,text,jsonb) TO workouts_coverage_worker;
+
+-- +goose StatementBegin
+CREATE FUNCTION app.persist_coverage_route_with_statistics(
+ target_job_id uuid,claiming_worker text,current_lease_token uuid,duration_milliseconds integer,
+ observed_generations jsonb,target_matches jsonb,original_points integer,sampled_points integer,limit_excluded_points integer)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE target record;outcome text;segment_count integer;attribution_count integer;detail jsonb;description text;
+BEGIN
+ IF (original_points BETWEEN 0 AND 50000 AND sampled_points BETWEEN 0 AND LEAST(12000,original_points)
+     AND limit_excluded_points BETWEEN 0 AND sampled_points) IS NOT TRUE THEN
+   RAISE EXCEPTION 'invalid coverage matching statistics' USING ERRCODE='22023';END IF;
+  SELECT job.account_id,context.workout_id INTO target
+ FROM app.jobs job JOIN app.coverage_route_job_contexts context ON context.job_id=job.id AND context.account_id=job.account_id
+ JOIN app.workouts workout ON workout.id=context.workout_id AND workout.account_id=context.account_id
+ WHERE job.id=target_job_id AND job.account_id=app.current_account_id() AND job.kind='coverage_update_route'
+  AND job.status='running' AND job.worker_id=claiming_worker AND job.lease_token=current_lease_token
+  AND job.lease_expires_at>=clock_timestamp();
+ IF NOT FOUND THEN RETURN NULL;END IF;
+ outcome:=app.persist_coverage_route(target_job_id,claiming_worker,current_lease_token,duration_milliseconds,observed_generations,target_matches);
+ IF outcome IN('applied','no_evidence') THEN
+  IF original_points<>(SELECT count(*) FROM app.workout_route_points point WHERE point.account_id=target.account_id AND point.workout_id=target.workout_id) THEN
+   RAISE EXCEPTION 'coverage original point count disagrees with its input' USING ERRCODE='22023';END IF;
+  SELECT count(*) INTO segment_count FROM app.workout_segment_matches match WHERE match.account_id=target.account_id AND match.workout_id=target.workout_id;
+  SELECT count(*) INTO attribution_count FROM app.workout_path_attributions attribution WHERE attribution.account_id=target.account_id AND attribution.workout_id=target.workout_id;
+  detail:=jsonb_build_object('original_points',original_points,'sampled_points',sampled_points,'segments',segment_count,
+    'unique_attributions',attribution_count,'limit_excluded_points',limit_excluded_points);
+  IF app.valid_coverage_statistics_fields(detail) IS NOT TRUE THEN RAISE EXCEPTION 'invalid persisted coverage statistics' USING ERRCODE='22023';END IF;
+  description:=format('Sampled %s GPS %s out of %s for matching, producing %s physical %s and %s unique path %s%s.',
+    to_char(sampled_points,'FM999G999G990'),CASE WHEN sampled_points=1 THEN 'point' ELSE 'points' END,
+    to_char(original_points,'FM999G999G990'),to_char(segment_count,'FM999G999G990'),CASE WHEN segment_count=1 THEN 'segment' ELSE 'segments' END,
+    to_char(attribution_count,'FM999G999G990'),CASE WHEN attribution_count=1 THEN 'attribution' ELSE 'attributions' END,
+    CASE WHEN limit_excluded_points>0 THEN format(' (%s sampled GPS %s excluded due to processing limits)',
+      to_char(limit_excluded_points,'FM999G999G990'),CASE WHEN limit_excluded_points=1 THEN 'point was' ELSE 'points were' END) ELSE '' END);
+  INSERT INTO app.job_events(account_id,job_id,severity,code,safe_message,fields)
+   VALUES(target.account_id,target_job_id,'info','coverage-route-statistics',description,detail);
+ END IF;
+ RETURN outcome;
+END;$function$;
+-- +goose StatementEnd
+GRANT CREATE ON SCHEMA app TO workouts_security_owner;
+ALTER FUNCTION app.persist_coverage_route_with_statistics(uuid,text,uuid,integer,jsonb,jsonb,integer,integer,integer) OWNER TO workouts_security_owner;
+REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;
+REVOKE ALL ON FUNCTION app.persist_coverage_route_with_statistics(uuid,text,uuid,integer,jsonb,jsonb,integer,integer,integer)
+ FROM PUBLIC,workouts_api,workouts_worker,workouts_tiles,workouts_migration;
+GRANT EXECUTE ON FUNCTION app.persist_coverage_route_with_statistics(uuid,text,uuid,integer,jsonb,jsonb,integer,integer,integer) TO workouts_coverage_worker;
+
 REVOKE ALL ON app.coverage_paths,
 app.path_segments,
 app.workout_segment_matches,
@@ -553,6 +619,8 @@ WHERE
 GRANT
 EXECUTE ON FUNCTION app.finish_coverage_route (uuid, text, uuid, text, integer, text, text) TO workouts_coverage_worker;
 
+DROP FUNCTION app.fail_coverage_route_with_diagnostics(uuid,text,uuid,integer,text,text,jsonb);
+DROP FUNCTION app.persist_coverage_route_with_statistics(uuid,text,uuid,integer,jsonb,jsonb,integer,integer,integer);
 DROP FUNCTION app.fail_coverage_route (uuid, text, uuid, integer, text, text);
 
 DROP FUNCTION app.persist_coverage_route (uuid, text, uuid, integer, jsonb, jsonb);

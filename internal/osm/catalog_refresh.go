@@ -3,8 +3,10 @@ package osm
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -81,6 +83,28 @@ const CatalogJobJSON = `jsonb_build_object('id',upper(replace(id::text,'-','')),
 const regionalGenerationSQL = `g.promotion_number`
 
 func CatalogRegions(ctx context.Context, pool *pgxpool.Pool, provider string) ([]CatalogRegion, error) {
+	return catalogRegions(ctx, pool, provider, "")
+}
+
+func CatalogRegionByID(ctx context.Context, pool *pgxpool.Pool, id string) (CatalogRegion, error) {
+	provider, _, _ := strings.Cut(id, ":")
+	regions, err := catalogRegions(ctx, pool, provider, id)
+	if err != nil {
+		return CatalogRegion{}, err
+	}
+	if len(regions) != 1 {
+		return CatalogRegion{}, pgx.ErrNoRows
+	}
+	return regions[0], nil
+}
+
+func catalogRegions(ctx context.Context, pool *pgxpool.Pool, provider, id string) ([]CatalogRegion, error) {
+	where := " WHERE r.provider=$1"
+	arguments := []any{provider}
+	if id != "" {
+		where += " AND r.id=$2"
+		arguments = append(arguments, id)
+	}
 	rows, err := pool.Query(ctx, `SELECT jsonb_build_object(
         'id',r.id,'provider',r.provider,'providerId',COALESCE(r.provider_catalog_id,r.provider_region_id),
         'parentId',r.provider_parent_id,'name',r.display_name,'available',r.catalog_available,
@@ -102,7 +126,7 @@ func CatalogRegions(ctx context.Context, pool *pgxpool.Pool, provider string) ([
         LEFT JOIN LATERAL (SELECT id,build_database_bytes,build_database_measured_at FROM osm_catalog.generations b
             WHERE b.region_id=r.id AND b.promoted_at IS NULL AND b.build_database_bytes IS NOT NULL
                 AND to_regnamespace(b.schema_name::text) IS NOT NULL ORDER BY id DESC LIMIT 1) candidate ON true
-        WHERE r.provider=$1 ORDER BY lower(r.display_name),r.id`, provider)
+        `+where+` ORDER BY lower(r.display_name),r.id`, arguments...)
 	if err != nil {
 		return nil, err
 	}

@@ -39,7 +39,7 @@ func renderGrafanaChart(t *testing.T, namespace string, flags ...string) []dashb
 		t.Skip("helm is required")
 	}
 	args := append([]string{"template", "grafana-test", chartDir, "--namespace", namespace}, flags...)
-	output, err := exec.Command("helm", args...).CombinedOutput()
+	output, err := helmOutput(exec.Command("helm", args...))
 	if err != nil {
 		t.Fatalf("render: %v\n%s", err, output)
 	}

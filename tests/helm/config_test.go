@@ -25,7 +25,7 @@ func TestHelmAPIHookDatabaseSecrets(t *testing.T) {
 			t.Run(fmt.Sprintf("enabled=%t/custom=%t", enabled, custom), func(t *testing.T) {
 				args := []string{"template", "hook-config-test", chartDir}
 				if enabled {
-					args = append(args, "--set", "api.roleProvisioning.enabled=true,api.bootstrap.enabled=true")
+					args = append(args, "--set", "api.roleProvisioning.enabled=true")
 				}
 				refs := map[string]struct{ Name, Key string }{
 					"api":               {"workouts-explorer-database", "apiDatabaseUrl"},
@@ -46,7 +46,7 @@ func TestHelmAPIHookDatabaseSecrets(t *testing.T) {
 					adminSecret = "fixture-admin-credentials"
 					args = append(args, "--set-string", "api.bootstrap.secretName="+adminSecret)
 				}
-				output, err := exec.Command("helm", args...).CombinedOutput()
+				output, err := helmOutput(exec.Command("helm", args...))
 				if err != nil {
 					t.Fatalf("render: %v\n%s", err, output)
 				}
@@ -125,11 +125,8 @@ func TestHelmAPIHookDatabaseSecrets(t *testing.T) {
 						}
 					}
 				}
-				if !seen["api"] || !seen["migration"] || seen["role-provisioning"] != enabled || seen["bootstrap-admin"] != enabled {
+				if !seen["api"] || !seen["migration"] || seen["role-provisioning"] != enabled || !seen["bootstrap-admin"] {
 					t.Errorf("unexpected hook presence: %v", seen)
-				}
-				if !enabled && bytes.Contains(output, []byte(adminSecret)) {
-					t.Error("disabled bootstrap must not reference admin credentials")
 				}
 			})
 		}
@@ -149,7 +146,7 @@ func TestHelmCoverageWorkerJobConcurrency(t *testing.T) {
 					want = raw
 					args = append(args, "--set", "coverageWorker.jobConcurrency="+raw)
 				}
-				output, err := exec.Command("helm", args...).CombinedOutput()
+				output, err := helmOutput(exec.Command("helm", args...))
 				if err != nil {
 					t.Fatalf("render: %v\n%s", err, output)
 				}
@@ -234,7 +231,7 @@ func TestHelmConfigurationSchema(t *testing.T) {
 		if properties["databaseSecret"].(map[string]any)["$ref"] != "#/$defs/secretRef" {
 			t.Errorf("%s must use the shared strict secretRef definition", hook)
 		}
-		if hook != "migration" && parent["enabled"] != false {
+		if hook == "roleProvisioning" && parent["enabled"] != false {
 			t.Errorf("%s must default to disabled", hook)
 		}
 	}

@@ -39,6 +39,7 @@ type Jobs interface {
 
 type ExecutionFailure struct {
 	Reason      string
+	Message     string
 	ExitCode    int
 	MemoryLimit string
 }
@@ -56,6 +57,9 @@ func (failure ExecutionFailure) Summary() string {
 	case "":
 		return ""
 	default:
+		if strings.HasPrefix(failure.Message, "Application database ") {
+			return failureDetailSummary(strings.Join(strings.Fields(failure.Message), " "))
+		}
 		return fmt.Sprintf("Updater container exited with code %d. Review the updater pod logs for this job.", failure.ExitCode)
 	}
 }
@@ -191,6 +195,7 @@ func (k *Kubernetes) Failure(ctx context.Context, id, uid string) (ExecutionFail
 					State struct {
 						Terminated *struct {
 							Reason   string
+							Message  string
 							ExitCode int
 						}
 					}
@@ -219,7 +224,7 @@ func (k *Kubernetes) Failure(ctx context.Context, id, uid string) (ExecutionFail
 			if status.Name != "osm-update" || status.State.Terminated == nil || status.State.Terminated.ExitCode == 0 {
 				continue
 			}
-			failure := ExecutionFailure{Reason: status.State.Terminated.Reason, ExitCode: status.State.Terminated.ExitCode}
+			failure := ExecutionFailure{Reason: status.State.Terminated.Reason, Message: status.State.Terminated.Message, ExitCode: status.State.Terminated.ExitCode}
 			for _, container := range pod.Spec.Containers {
 				if container.Name == "osm-update" {
 					failure.MemoryLimit = container.Resources.Limits["memory"]

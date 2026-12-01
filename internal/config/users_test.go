@@ -1,0 +1,63 @@
+package config
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestUserSettingsDefaultsAndOverrides(t *testing.T) {
+	t.Setenv("API_DATABASE_URL", "postgresql://database.invalid/workouts")
+	setAccountLifecycleConfig(t)
+	t.Setenv("USERS_JSON", "")
+	cfg, err := LoadAPI()
+	if err != nil || !reflect.DeepEqual(cfg.UserSettings(), DefaultUsers()) {
+		t.Fatalf("user defaults=%+v err=%v", cfg.UserSettings(), err)
+	}
+	if !reflect.DeepEqual((API{}).UserSettings(), DefaultUsers()) {
+		t.Fatal("programmatic configurations lost default user settings")
+	}
+	t.Setenv("USERS_JSON", `{"invitations":{"expirationDays":30},"defaultPreferences":{"theme":"light","units":"metric","clockFormat":"24h","dateFormat":"yyyy/mm/dd","firstWeekday":"sunday","customDateRanges":1,"tableRowsPerPage":100,"workoutColumns":["pace","heartRate","elevationGain"]}}`)
+	cfg, err = LoadAPI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Users{Invitations: UserInvitations{ExpirationDays: 30}, DefaultPreferences: UserDefaultPreferences{
+		Theme: "light", Units: "metric", ClockFormat: "24h", DateFormat: "yyyy/mm/dd", FirstWeekday: "sunday",
+		CustomDateRanges: 1, TableRowsPerPage: 100, WorkoutColumns: []string{"pace", "heartRate", "elevationGain"},
+	}}
+	if !reflect.DeepEqual(cfg.UserSettings(), want) {
+		t.Fatalf("user overrides=%+v want=%+v", cfg.UserSettings(), want)
+	}
+	t.Setenv("USERS_JSON", `{"invitations":{"expirationDays":1},"defaultPreferences":{"workoutColumns":[]}}`)
+	cfg, err = LoadAPI()
+	if err != nil || cfg.UserSettings().Invitations.ExpirationDays != 1 || len(cfg.UserSettings().DefaultPreferences.WorkoutColumns) != 0 {
+		t.Fatal("minimum expiration or empty column selection rejected", err)
+	}
+}
+
+func TestInvalidUserSettingsFailClosed(t *testing.T) {
+	for _, raw := range []string{
+		`null`, `{} {}`, `{"invitations":null}`, `{"defaultPreferences":{"theme":null}}`,
+		`{"invitations":{"expirationDays":0}}`, `{"invitations":{"expirationDays":31}}`,
+		`{"invitations":{"expirationDays":1.5}}`, `{"invitations":{"expiresAfterDays":7}}`,
+		`{"defaultPreferences":{"timezone":"UTC"}}`, `{"defaultPreferences":{"theme":"system"}}`,
+		`{"defaultPreferences":{"units":"us"}}`, `{"defaultPreferences":{"clockFormat":"12"}}`,
+		`{"defaultPreferences":{"dateFormat":"mdy"}}`, `{"defaultPreferences":{"firstWeekday":"mon"}}`,
+		`{"defaultPreferences":{"customDateRanges":0}}`, `{"defaultPreferences":{"customDateRanges":6}}`,
+		`{"defaultPreferences":{"tableRowsPerPage":10}}`, `{"defaultPreferences":{"tableRowsPerPage":125}}`,
+		`{"defaultPreferences":{"workoutColumns":["date","date"]}}`,
+		`{"defaultPreferences":{"workoutColumns":["heart-rate"]}}`,
+		`{"defaultPreferences":{"workoutColumns":null}}`,
+	} {
+		t.Run(raw, func(t *testing.T) {
+			t.Setenv("USERS_JSON", raw)
+			if _, err := loadUsers(100); err == nil {
+				t.Fatal("invalid user settings accepted")
+			}
+		})
+	}
+	t.Setenv("USERS_JSON", `{"defaultPreferences":{"tableRowsPerPage":75}}`)
+	if _, err := loadUsers(50); err == nil {
+		t.Fatal("initial page size exceeded the API ceiling")
+	}
+}

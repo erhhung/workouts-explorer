@@ -84,7 +84,7 @@ func TestHelmOSMReadReplicaRouting(t *testing.T) {
 							args = append(args, "--set-string", setting)
 						}
 					}
-					output, err := exec.Command("helm", args...).CombinedOutput()
+					output, err := helmOutput(exec.Command("helm", args...))
 					if err != nil {
 						t.Fatalf("render: %v\n%s", err, output)
 					}
@@ -99,6 +99,9 @@ func TestHelmOSMReadReplicaRouting(t *testing.T) {
 								Template struct {
 									Metadata struct{ Labels map[string]string }
 									Spec     struct {
+										InitContainers []struct {
+											VolumeMounts []struct{ Name string } `yaml:"volumeMounts"`
+										} `yaml:"initContainers"`
 										Containers []struct {
 											Env []struct {
 												Name      string
@@ -211,6 +214,11 @@ func TestHelmOSMReadReplicaRouting(t *testing.T) {
 						}
 						if len(want) != 0 {
 							t.Errorf("%s: missing database selectors: %v", component, want)
+						}
+						for _, container := range item.Spec.Template.Spec.InitContainers {
+							for _, mount := range container.VolumeMounts {
+								mounts[mount.Name] = true
+							}
 						}
 						if (component == "api" || component == "coverage-worker" || component == "worker") && !flagSeen {
 							t.Errorf("%s: missing reader flag", component)

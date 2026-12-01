@@ -55,7 +55,8 @@ for the directory/invitation/configuration screens and remaining workflows.
    appear as yellow bold **Invited** rows and become green **Active** owners after
    signup. There is no separate Invitations category, search field or pager.
    Registered dates and the bounded View usage dialog use local dates/time.
-   Resend grants a fresh seven-day period; normal-style Revoke removes the row and
+   Resend grants a fresh period from `users.invitations.expirationDays` (default7,
+   allowed1..30 whole days); normal-style Revoke removes the row and
    permits re-invitation. Successful email delivery shows no extra message; title
    and error gaps are balanced. See the [Users composition](admin-ui-spec.md#users) for status/actions and
     fetch/sort/focus behavior. Disable/Enable is implemented with session revocation,
@@ -109,6 +110,9 @@ As an administrator, I want to invite a person by email so that accounts cannot 
 4. The invitation email becomes the account email and cannot be changed.
 5. Public authentication operations are rate-limited and do not reveal whether an account exists.
 6. Accepting the invitation creates one private personal workout account.
+7. Registration seeds `users.defaultPreferences` and captures the browser-detected
+   IANA time zone in the same transaction. Time zone has no Helm default. Legacy
+   API clients omitting it retain browser initialization at first sign-in.
 
 ### Validation
 
@@ -141,13 +145,52 @@ As a user, I want secure signin and password recovery so that I can access my ac
 
 1. The login form labels fields Username and Password.
 2. The Username input uses `Username or E-mail` as placeholder text.
+   Do not programmatically focus a login field on mount; leave initial focus
+   on the document until the user interacts.
 3. Signin accepts either username or email plus password.
 4. Successful signin creates a revocable session with the configured absolute lifetime, default two hours.
 5. Browser clients receive an HTTP-only cookie and a CSRF token.
 6. API clients may use the returned opaque session token as a bearer token.
 7. Forgot-password sends a single-use reset link directly to the account email.
-8. Resetting a password revokes existing sessions.
+8. Resetting a password atomically revokes existing sessions and issues a fresh
+   session for the recovered identity. The browser signs in automatically. Restore
+   the previous local page only when a server-validated prior session belongs to
+   that identity; otherwise ordinary users land on Summary and administrators on
+   Application settings. Retire old session-owned private caches before returning.
 9. Repeated signin and recovery attempts are throttled without exposing account existence.
+10. The ordinary user's profile menu includes **Reset password** directly below
+    **Data Sources**. It opens `/account/reset-password` without sending e-mail;
+    the current session and CSRF proof authorize the change. Back and successful
+    reset return to the originating valid owner page. Back retains the inactive
+    workspace; successful renewal retires its old session-specific state.
+11. Login, recovery and reset share the established public composition. Login's
+    one-line heading is **Find your way home**. **Forgot password** uses the admin
+    Invite-a-user text-action treatment: bold, no underline or question mark.
+    **Sign in** is centered without an arrow; its gap from that link equals the
+    prompt-to-Username-label gap (32px).
+    The Password-input-to-Forgot-password-link gap equals the shared
+    label-to-textbox gap (8px).
+12. Forgot-password uses the one-line heading **Let's retrace your steps**, label
+    **Username or e-mail**, centered **Send reset link**, and secondary **Back to
+    sign-in**. The prompt is `Enter your username or e-mail address, and we will send`
+    followed by `an e-mail with reset instructions if an account matches.` on the
+    next desktop line. Input-to-submit and prompt-to-label gaps both measure32px.
+    **Send reset link** stays disabled until the identifier has a valid username
+    or e-mail format, and while submitting. A submit-time format guard also blocks
+    programmatic invalid submissions. Trim surrounding identity whitespace before
+    sending. Username checks allow normalized Unicode letters/digits and marks
+    with the API's separator/length bounds; e-mail checks retain dot-atom/IDNA
+    support. These are syntax checks, not account-existence checks: valid unknown
+    identifiers still receive the same generic accepted-request confirmation.
+    Accepted requests show **Check your inbox** with the text **If an account
+    matches your details, a reset link is on its way.** beside a compact circled
+    checkmark, on one line where space permits, and **Back to sign-in**.
+13. All reset forms use **Secure your account**, one-line **Reset password**, and
+    **Enter a new password for user @username.** with the actual username. A live
+    email reset capability authorizes a non-consuming username-only lookup; invalid,
+    expired, revoked, used or disabled links disclose no identity. New password,
+    Confirm password, configured-minimum placeholder, label-row errors and actions
+    are shared. Confirm-input-to-submit and prompt-to-label gaps both measure32px.
 
 ### Validation
 
@@ -155,6 +198,15 @@ As a user, I want secure signin and password recovery so that I can access my ac
 - Bearer-authenticated mutations do not require CSRF.
 - Reset tokens must be valid, unused, and unexpired.
 - Signup and reset tokens are consumed atomically and cannot succeed twice.
+- All reset forms, including authenticated owner/admin and email links for either role,
+  share the login heading's responsive font size with Forgot-password and inbox
+  confirmation. Use one shared rule, not per-flow font overrides; headings fit on
+  one line at desktop and narrow mobile widths.
+  They also share live policy/confirmation checks. Empty fields are unmarked and keep Reset
+  disabled. Non-empty policy-invalid New password and non-empty mismatching
+  confirmation get inward red borders immediately, even while focused. Both valid
+  matching entries enable Reset, except while submitting. One policy helper gates
+  field styling and submission; existing backend maximum/Unicode/NUL bounds apply.
 
 ### Failure cases
 
@@ -165,7 +217,9 @@ As a user, I want secure signin and password recovery so that I can access my ac
 - Shared form-error summaries use heading **Well, this is a dead end... 🙁**.
   Generic sign-in feedback is **Sign-in failed. Check your details and try again.**;
   registration uses **Create account failed. Review the fields and try again.**;
-  recovery/reset uses **Request failed. Please try again later.**. Preferences uses
+  recovery uses **Your recovery request could not be completed. Please try again.**;
+  reset uses **Your password could not be reset. Review the fields and try again.**.
+  Preferences uses
   **Choose one of the available page sizes.** and **Choose how many date ranges to
   remember (1-5).** for its corresponding validation failures.
 - Expired sessions require signin again.
@@ -185,17 +239,33 @@ As a user, I want display preferences to persist so that the product matches how
 
 ### Behavior
 
-1. The Preferences dialog allows changing full display name, theme, units, default time zone, date format, first weekday, clock format, workout columns, and table rows per page. The row preference applies to Summary, Road Coverage, Stats report tables and their detail dialogs.
+1. The Preferences dialog allows changing full display name, theme, units, default time zone, date format, first weekday, clock format, workout columns, and table rows per page. The row preference applies to Summary, Road Coverage, Stats report tables and their detail dialogs, and Data Sync Task history.
 2. Dark theme is the default; light theme is available.
 3. Imperial units, Monday week start, and 12-hour time are defaults.
 4. The last-used date-range preference is restored on a later session.
 5. Username and email are visible but immutable.
-6. **Custom date ranges** sets the per-account recent-range limit to 1, 2, 3, 4, or 5 (default 3). Applying a custom range moves it to the front of a persistent unique MRU list; shortening the list discards its oldest entries. Shortcuts do not enter the list.
+6. **Custom date ranges** sets the per-account recent-range limit to 1, 2, 3, 4, or 5 (new-user chart default5, configurable through `users.defaultPreferences.customDateRanges`). Existing saved limits remain unchanged. Applying a custom range moves it to the front of a persistent unique MRU list; shortening the list discards its oldest entries. Shortcuts do not enter the list.
 7. Summary, Map and Stats show those ranges immediately below **Custom...**, without another divider, formatted like **Jan 1, 2022 to Nov 1, 2026**. Selecting the already applied range does nothing. For any explicit range, only **Custom...** carries the checkmark and remains available for editing.
 8. Focus outlines follow keyboard navigation (Tab/Shift+Tab and navigation keys), not pointer clicks or text editing after a pointer click. Preferences uses accessible styled selects with the list aligned to the control's left and top edges and the same width; long lists scroll within the available viewport. Form submission, time zone ordering and keyboard selection retain their existing behavior.
 9. Summary, Map and Stats date menus and the Map base-map menu match their trigger's width, align to its left edge, and open 12px below it. Lists scroll within available space rather than shifting the requested anchor.
 10. Preferences reuses standard compact-dialog spacing around its header, scrolling body and Cancel/Save footer, including the action gap. Its header contains the title and close control without the explanatory subheading. Header/actions remain fixed while only the body scrolls; Save/Cancel and content-focus return retain their existing behavior.
-11. Newly registered personal accounts start with Workout log columns **Date, Type, Duration, Distance, Calories**, in that order. Registration explicitly seeds these preferences; first browser initialization preserves them. Existing saved column selections are not backfilled or reset.
+11. Newly registered personal accounts use `users.defaultPreferences.workoutColumns`, selecting **Date, Type, Duration, Distance** by default. Pace, Calories, Heart rate and Elevation gain are allowed but not selected by default. Registration explicitly seeds all configured preferences; browser initialization preserves them. Existing saved selections are not backfilled or reset. `api.pageSizeMaximum` remains an API ceiling, distinct from `users.defaultPreferences.tableRowsPerPage`.
+12. The administrator uses the shared header profile menu without Data Sources.
+    It includes Reset password directly after Preferences, opening a protected
+    two-field form without email. Successful reset revokes prior administrator
+    sessions/reset links and atomically issues a fresh session, keeping the caller
+    signed in. Both success and Back return to the originating admin page; direct
+    form links fall back to Application settings. Secret/owner sessions stay unchanged.
+    Its Preferences dialog contains the same Profile fields and six common
+    Display settings (theme, units, time zone, clock/date formats and rows/page),
+    omitting owner-only fields and Diagnostics. Store this independently from
+    owner preferences; only full name is editable in Profile, with username admin
+    and bootstrap-populated email read-only. The theme shortcut saves through the
+    administrator preference endpoint.
+13. Both roles share About Workouts Explorer. The footer is **Version <version> |
+    <build date>**, sourced from VERSION and the UI build timestamp, formatted in
+    the identity's date order/time zone. Build metadata is fixed for that artifact,
+    not the current browser date.
 12. **Date format** offers **mm/dd/yyyy** (default), **dd/mm/yyyy** and
     **yyyy/mm/dd**, independently of the clock format/time zone. The application
     currently uses English month/weekday names only. Written dates follow the same
@@ -348,6 +418,11 @@ As a data owner, I want to configure source adapters through the app or REST API
     profile menu. It uses the same private APIs and supersedes the earlier
     permanent source-UI exclusion, separately from M10 administration. It never
     authorizes administrator source access.
+11. Expired iCloud runs use the safe message **iCloud access expired. Run
+    `rclone config reconnect remote:`, then update source credentials.** Render the
+    command as inline code in run/source detail. The same reconnect command appears
+    in source-expiry notification guidance; authentication remains external and no
+    provider details or stored credentials are exposed.
 
 ### Owner Data Sources Dialog
 
@@ -360,6 +435,10 @@ As a data owner, I want to configure source adapters through the app or REST API
   **Status** and row actions. Status labels are **Connecting**, **Connected** and
   **Connection failed**; API status values are unchanged. Empty copy is
   **No data sources configured.**.
+- The desktop Data Sources width is the shared settings-panel width plus1rem;
+  keep viewport bounds on narrow screens. Allocate that extra rem entirely to
+  **Status**, preserving Name, Type, Auto Sync and row-action widths. Status must
+  accommodate **Connection failed** without spilling into the action cell.
 - **Add a source** appears opposite Sources. Row actions are **Edit source**, then
   a divider and red **Delete source**. Deletion names the selected source in a
   compact confirmation; failed deletion retains the row. Imported workouts remain.
@@ -410,11 +489,11 @@ As a data owner, I want to configure source adapters through the app or REST API
   the editor, not an already accepted server mutation. Submitted write-only values
   are cleared after acknowledgement. New UI-created sources default to Auto Sync disabled;
   edits load the stored flag. The last field, below Path or Trust token, is
-  **Enable automated sync (once a day)**. Its highlighted border also contains
+  **Enable automated sync (<configured interval in words>)**. Its highlighted border also contains
   **Time of day** to the right on the same desktop row. Reuse shared styled selects
   for hours and minutes, plus AM/PM only for the owner's 12-hour clock preference;
   24-hour mode offers hours 00-23. Keep the time visible, disabled and muted when
-  automated sync is unchecked. It maps to the source's `autoSyncTime` as HH:mm,
+  automated sync is unchecked or the interval is not a whole number of days. It maps to the source's `autoSyncTime` as HH:mm,
   interpreted in the owner's preferred time zone, independently for each source.
   The checkbox maps directly to `autoSyncEnabled` on POST/PATCH and retains
   the chosen value while changing new-source type or retrying. No source-type
@@ -538,7 +617,7 @@ As a data owner, I want new workout exports imported automatically without daily
 
 ### Behavior
 
-1. Each source with a selected daily time runs independently at that local wall-clock time in the owner's preferred time zone. An account scheduler lease selects only connected, auto-sync-enabled sources whose individual timers are due; simultaneous due sources can share one parent. Changing a source time reschedules only that source, and Data Sync's Next run is the earliest upcoming enabled-source time.
+1. `worker.autoSyncInterval` is authoritative for every enabled source. Whole-day intervals use the selected wall-clock time and the owner's preferred time zone, repeating every N local calendar days. Other intervals repeat from the source Save anchor, with the first run one interval later. The panel and source editor use the same interval formatter. An account scheduler lease selects only connected, auto-sync-enabled sources whose individual timers are due; simultaneous due sources can share one parent. Data Sync's Next run is the earliest upcoming enabled-source time.
 2. Each selected source runs as a child job.
 3. Incremental discovery processes new or changed files and, with the contract requiring 26, previously ownership-blocked files whose captured epoch is stale.
 4. A day without an export is a successful no-data result.
@@ -550,7 +629,7 @@ As a data owner, I want new workout exports imported automatically without daily
 8. Dismissing an unresolved stale warning follows reminder behavior.
 9. Scheduled success remains silent.
 10. Partial or complete failure creates a warning or error notification.
-11. Existing sources without a selected daily time retain the operator interval schedule (`AUTO_SYNC_INTERVAL=24h`, optionally `12h`) until saved with a time. Daily scheduling advances by local calendar days, not a fixed 24-hour duration; UI polling does not change it. On a spring-forward gap, the requested time shifts forward by the gap. On a repeated fall-back time, use the standard-time occurrence once. Changing the preferred time zone preserves each selected wall-clock time and recomputes its next occurrence.
+11. Every source Save resets its persisted schedule anchor, even if its values are unchanged. Sub-day/non-whole-day schedules keep the elapsed-time grid anchored to that Save; completion time and UI polling do not cause drift or replay all missed ticks. Whole-day scheduling advances by N local calendar days. On a spring-forward gap, the requested time shifts forward by the gap. On a repeated fall-back time, use the standard-time occurrence once. Time-zone edits preserve the selected clock and recompute whole-day schedules without shifting elapsed-time schedules. Changes to the configured interval recompute future times from the saved anchor. `1d` through `7d` Helm values normalize to hours for the worker.
 12. iCloud performs one application metadata discovery per sync. A successful object with unchanged remote ID, size and modification time skips without download unless its ownership-blocked epoch is stale. Same-metadata content overwrites remain undetectable absent forced reprocessing; native operations may make additional listings/HTTP requests.
 13. Successful checksums remain valid for all-blocked and mixed files. Any `skipped_live_owner` event marks the file with the epoch captured before ownership decisions. Same-epoch sync skips it; the next fresh incremental job after source deletion rereads it even with identical metadata/bytes. Adoption and cookie/auth generation changes do not advance this epoch.
 14. Automated sync's circled question-mark help uses the shared delayed,
@@ -594,7 +673,14 @@ As a data owner, I want to synchronize selected sources and historical periods o
 8. The request creates one parent job and one child per selected source.
 9. Exact equivalent active work returns the existing job.
 10. Manual completion creates an info, warning, or error notification according to outcome.
-11. Only in Specific date range mode, an unchecked-by-default **Reprocess all files in this date range** checkbox appears below the Start date and End date inputs and above **Start sync**. Hovering the checkbox or label, or focusing the checkbox, shows the tooltip: **Download and process every eligible file in this date range, including previously successful files. This may be slow and transfer substantial data.** New data only mode hides the option and omits its API field.
+11. Only in Specific date range mode, an unchecked-by-default **Reprocess all files in this date range** checkbox appears below the Start date and End date inputs and above **Start sync**. Hovering the checkbox or label, or focusing the checkbox, shows this exact three-line tooltip. New data only mode hides the option and omits its API field.
+
+    ```text
+    Download and process every eligible file in this
+    date range, including previously successful files
+    (this may be slow and transfer substantial data)
+    ```
+
 12. `IngestCreate.reprocessAllFiles` is an optional boolean allowed only with both valid ordered dates, even when `false`. Omission on a new bounded request means `false`; new bounded parent/child parameters persist the explicit boolean. Existing bounded jobs with an absent flag retain force semantics without history rewrites or another contract marker.
 13. Explicit `true` requests the former all-eligible-files behavior for a fresh run, without bypassing date bounds, ownership, workout deduplication or route identity, and without guaranteeing forced Coverage. Retry always skips valid same-metadata successes on its own source-child ancestor path regardless of initial force; non-forced retry may additionally use valid source inventory. Frozen same-job actions and terminal checkpoints remain unchanged. See [Ingest Reprocessing](ingest-reprocessing.md) for receipts, legacy proof and v2 coalescing.
 
@@ -724,6 +810,29 @@ The following is the **folded-028 contract deployed in `dev-20261020`**.
   not certify capacity or increase concurrency, retry or execution budgets.
   The folded lock fix likewise preserves 6/10/15-minute timeout steps and the
   default one additional automatic retry; it adds no worker transaction retry.
+- Timeout Run issue and route-failure text reports the defined whole-minute
+  allowance rather than rounding elapsed runtime: for example, **Coverage matching
+  timed out after 10 minutes.** Append **15 minutes will be allowed on the next
+  retry.** only when that route is currently eligible and its next allowance is
+  strictly higher. The 15-minute cap never promises another increase. Currentness,
+  supersession, changed inputs and exhausted retry authority remove the promise.
+  Unknown historical initial budgets retain generic timeout copy rather than an
+  inferred duration. New standard-budget failures record their allowance safely.
+- A successful Coverage route emits a **coverage-route-statistics** Event with
+  sampled/original GPS point counts, persisted physical segments and unique path
+  attributions. Attributions mean distinct logical paths for that workout, not
+  newly covered paths or physical segments. Nonzero exclusions add **(N sampled
+  GPS points were excluded due to processing limits)**, using singular grammar for
+  one point. This counts sampled observations, not gap sections or deleted raw
+  points. Statistics and their bounded fields appear only in Events; success Logs
+  retain the concise completion message and elapsed duration. Publish statistics
+  only with committed, correctly fenced matching results.
+- Every known coverage-route entry in Events and Logs uses
+  **severity: Route type (Mon D, YYYY) — Message**, with an em dash. Apply this to
+  each route in a multi-route parent, including lifecycle and failure messages;
+  normalize older route prefixes without duplication. Previously enriched logs
+  display their retained concise original message without duplicate statistics
+  fields. Preserve stored history, ownership and pagination totals.
 
 ### Acceptance Criteria
 
@@ -939,6 +1048,13 @@ As a user, I want a concise statistical and tabular summary of workouts in a sel
 6. Null values sort last.
 7. Desktop shows preferred columns.
 8. Mobile shows date/time zone, workout type, and duration, with tap-to-expand details.
+   A resolved IANA zone controls the displayed local date, weekday and all start/end
+   time details even if its historical UTC offset conflicts with the export. GPS
+   resolution is authoritative; route-less workouts use the nearest confirmed GPS
+   seed in the same account. The export offset only breaks equal-distance seed
+   ties or supplies an offset-only display when no IANA seed exists. DST is derived
+   from the workout instant and IANA rules, not from coordinates or a fixed offset
+   alone. Preserve original instants and offsets; conflict help exposes both values.
 9. Elevation fields are available for all routes and shown by default for configured types such as Hiking.
 10. Pagination keeps the current table mounted at full opacity while the next page loads, reserves its measured height so a short final page does not collapse the content viewport, swaps rows in place, and restores the captured owning content-pane scroll position.
 11. The Workouts card pairs the total workout count with an equally prominent, right-aligned count labeled With routes. The labels By workout type and With routes share the footer row. These counts remain counts in averages mode; measured distance without GPS does not imply a route.
@@ -1093,8 +1209,12 @@ As a user, I want a concise statistical and tabular summary of workouts in a sel
   result keeps headers, a centered message and stable pager placement. Pending or
   failed replacement disables old row actions; failure retains compatible rows
   read-only with Retry. Late responses cannot replace the current selection.
-- Range totals/averages continue to describe the complete date range. The pager
-  shows the filtered session count. Column filters are retained across tab changes
+- Range totals/averages continue to describe the complete date range. Only while
+  one or more column filters are applied, the pager shows **N** filtered workouts
+  (singular workout for one), with the number bold, aligned to the table's left
+  edge and vertically centered beside the right-aligned page controls. Show the
+  count only after accepting results for those filters; omit the redundant
+  unfiltered count. Column filters are retained across tab changes
   within the current date/time-zone/weekday scope and reset at scope changes;
   unit changes preserve physical thresholds. Popups reopen on the current unit's
   nearest valid slider tick without committing until Apply. Narrow layouts expose
@@ -2161,6 +2281,13 @@ their cache validity additionally includes display policy/revision.
   discards arbitrary nodes nor fabricates coverage across gaps. Failed attempts
   publish no partial results. Other processing limits are specified in the
   [shared architectural contract](architecture.md#shared-matching-contract).
+- Policies with local processing-limit recovery also handle a typed candidate
+  density overflow at the existing 256-per-observation cap. Bounded smaller-window
+  attempts isolate irreducibly over-limit observations as explicit unmatched gaps;
+  coverage and supplemental repairs must not bridge them. This does not truncate
+  candidates, alter source GPS or raise query/graph/output limits. Entirely
+  over-limit routes still fail, and mixed database/transport/cancellation errors
+  must never become successful gaps. Recovery-disabled policies retain failure.
 - A road split into finer pieces must not fail solely because it needs more than
   a fixed number of graph hops. Expansion settles distances through cached edges
   and loads each reachable node's adjacency at most once. Existing node/edge,
@@ -2395,7 +2522,22 @@ As a user, I want progress and safe diagnostics for asynchronous operations.
    accepted.** or **Cancel all accepted.** only when every submitted command was
    accepted. Partial failures report accepted/rejected counts; authentication or
    CSRF failure, changed owner context and unmount stop further dispatch. Popup
-   preparation cannot reopen after Escape, blur, tab/filter/page change or unmount.
+    preparation cannot reopen after Escape, blur, tab/filter/page change or unmount.
+17h. `ui.dataSync.taskHistory.maxVisible` (default1000, allowed0..1000000) and
+    `maxAgeDays` (default180, allowed0..36500) are display-only server controls;
+    zero disables the corresponding limit. After selecting owned top-level jobs
+    and the latest retry attempts, apply the rolling24-hour age cutoff against
+    Started (Created for unstarted jobs), then take the newest jobs by Created/id.
+    Apply operation/display-status filters and pagination within that window.
+    Counts and last-page sizes describe that filtered window. No records are
+    purged, and direct owned job details, events, files, logs and retry navigation
+    remain accessible outside the window.
+17i. Task history uses the owner's preferred page size, not a fixed25. A changed
+    preference resets to page1 with a distinct cache key; replies for the old size
+    cannot replace the new page. If polling or a visibility-window change reduces
+    the last page, return to a valid page. Bulk commands act only on the current
+    filtered page at that preferred size; page size does not change routes per
+    Coverage job, which remain controlled by `worker.coverageBatchSize`.
 
 All date-entry fields use the shared DateInput, including manual sync and
 the Custom date range dialog shared by Summary, Map and Stats. Replace the small
@@ -2564,16 +2706,26 @@ As a user, I want important sync and service messages without routine noise.
 
 ### User story
 
-As an administrator, I want to notify all users of service information or planned disruption.
+As the administrator, I want to send service information or planned disruption notices to one or more selected users.
 
 ### Behavior
 
 1. The administrator supplies a brief title, descriptive message, optional expiration, and optional severity.
 2. Severity defaults to info and may be warning, but not error.
-3. Every active data owner receives an independently dismissible notification.
+3. Selected recipients receive independently dismissible notifications, including in already-active sessions without a page reload or new sign-in.
 4. Expired announcements stop displaying.
 5. The administrator may retract an announcement before expiration.
-6. Announcements are not emailed in the MVP.
+6. Operations also supports sending email messages to one or more selected users. Recipient selection, channel controls and page layout are the next design scope.
+7. Operations contains only Announcements. Current account/region statuses remain in their owning views; forensic records remain in the database rather than separate System tasks, Incidents or Audit menus.
+8. Settings > Application settings contains Accounts / **Notify on new account registration** and OSM processing / **Notify on job completion or failure**, both default unchecked. They email the administrator after successful invitation-based registration or a succeeded/failed region processing job, including automatically added regions. Region failures can also be routed through Alertmanager. Recovery belongs in the published documentation's **Administrator's Guide**, not an application menu.
+
+#### Application Settings Delivery
+
+1. Notification preferences are persisted application-wide and saved with the existing monitoring policy using administrator authentication, CSRF and optimistic revisions. Only monitoring captures a start/resume execution snapshot; notification eligibility is evaluated at the completed lifecycle event.
+2. A registration email reads **Full Name <invited.user@example.com> has registered an account using the invitation link sent on Nov 16, 2026.** Use the accepted token's issue date and the administrator's date order/time zone. Do not include a live invitation token or URL.
+3. A successful region email reads **Processing of Northern California (geofabrik:norcal) region completed successfully after 19h 31m 35s.\nThe region has been promoted to generation 19, and is using 5.2 GiB of database storage.** Use regional generation, not global build ID, and measured storage rather than a guess.
+4. A failed region email reads **Processing of Taiwan (geofabrik:taiwan) region has failed at step 20 of 58 after 1h 10m 22s.\nThe error reported was: ...** Use finalized active duration and bounded sanitized failure evidence. Missing measurements/details are unavailable, not zero.
+5. Queue events in the originating committed transaction, once per registration or terminal processing attempt. SMTP work is durable across restarts, privately leased, bounded/retried and uses a stable Message-ID. Network/SMTP failures do not block registration or region completion. Delivery is at-least-once across an ambiguous SMTP-ack/database-ack interruption; do not claim network-level exactly-once delivery.
 
 ### Validation
 
@@ -2662,7 +2814,14 @@ not iPhone-sized screens; phone-focused development is explicitly out of scope.
 
 ### Failure cases
 
-- Missing Gravatar uses a safe generated fallback.
+- Missing Gravatar uses the shared header's theme-matched magenta-gradient letter
+  fallback. Both image and fill have a feathered circular perimeter without an
+  orange outline; the letter/image remains sharp and the trigger keeps its normal
+  hit area and keyboard focus. Images feather1px inward/1px outward; letter
+  gradients feather1px inward/2px outward. Dark mode adds a localized upper-left
+  diffuse pink-tinted circular highlight while preserving the base rim tones.
+  Fallback lettering uses1.5rem at weight450. Image-only avatar requests return204 on a miss;
+  legacy/explicit SVG fallback requests retain their previous behavior.
 - Gravatar failure does not block signin or primary content.
 
 ### Acceptance criteria

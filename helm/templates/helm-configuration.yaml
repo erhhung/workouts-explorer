@@ -1,0 +1,98 @@
+{{- if .Values.helmConfiguration.enabled }}
+{{- $name := printf "%s-helm-config" (include "workouts.fullname" .) }}
+{{- $defaults := required "files/default-values.yaml must link to ../values.yaml" (.Files.Get "files/default-values.yaml") }}
+{{- $policy := .Files.Get "files/redaction-policy.yaml" | fromYaml }}
+{{- if or (not (hasKey $policy "redactedKeyPaths")) (not (kindIs "slice" $policy.redactedKeyPaths)) }}
+{{- fail "redaction-policy.yaml must contain a redactedKeyPaths list" }}
+{{- end }}
+{{- range $key, $_ := $policy }}
+{{- if ne $key "redactedKeyPaths" }}{{- fail "redaction-policy.yaml supports only redactedKeyPaths" }}{{- end }}
+{{- end }}
+{{- range $policy.redactedKeyPaths }}
+{{- if or (not (kindIs "string" .)) (eq (trim .) "") }}{{- fail "redactedKeyPaths entries must be nonempty strings" }}{{- end }}
+{{- end }}
+{{- $referenceDefaults := $defaults }}
+{{- if gt (len $policy.redactedKeyPaths) 0 }}{{- $referenceDefaults = "" }}{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-reference
+  labels: {{- include "workouts.labels" . | nindent 4 }}
+data:
+  reference.json: {{ dict "releaseName" .Release.Name "namespace" .Release.Namespace "revision" .Release.Revision "chartVersion" .Chart.Version "snapshotName" (printf "%s-snapshot" $name) "defaultsYaml" $referenceDefaults "defaultsSha256" ($defaults | sha256sum) "policy" $policy | mustToJson | quote }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-snapshot
+  labels: {{- include "workouts.labels" . | nindent 4 }}
+  annotations:
+    workouts-explorer.io/helm-revision: {{ .Release.Revision | quote }}
+data:
+  snapshot.json: {{ dict "status" "pending" "revision" .Release.Revision | mustToJson | quote }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels: {{- include "workouts.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  labels: {{- include "workouts.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ printf "sh.helm.release.v1.%s.v%d" .Release.Name .Release.Revision | quote }}]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [{{ printf "%s-snapshot" $name | quote }}]
+    verbs: [patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  labels: {{- include "workouts.labels" . | nindent 4 }}
+subjects:
+  - {kind: ServiceAccount, name: {{ $name }}, namespace: {{ .Release.Namespace }}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $name }}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "workouts.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: helm-config}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: helm-config}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: true
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: collector
+          image: {{ include "workouts.image" (list . .Values.api.image) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [/app/helm-config-collector]
+          livenessProbe: {exec: {command: [/app/helm-config-collector, --health]}, failureThreshold: 6, timeoutSeconds: 5}
+          readinessProbe: {exec: {command: [/app/helm-config-collector, --health]}, failureThreshold: 6, timeoutSeconds: 5}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true}
+          resources: {{- toYaml .Values.api.resources | nindent 12 }}
+          volumeMounts:
+            - {name: reference, mountPath: /var/run/helm-reference, readOnly: true}
+      volumes:
+        - name: reference
+          configMap: {name: {{ $name }}-reference}
+{{- end }}

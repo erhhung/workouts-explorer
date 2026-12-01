@@ -220,6 +220,16 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe("public authentication", () => {
+  test("login shares the recovery composition with concise heading, text action and centered sign-in copy", async () => {
+    routeFetch();
+    renderApp("/login");
+    expect(await screen.findByRole("heading", { name: "Find your way home" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Forgot password" })).toHaveClass("text-action-link");
+    expect(screen.getByRole("button", { name: "Sign in" }).textContent).toBe("Sign in");
+    expect(screen.getByLabelText("Username").closest(".password-reset-fields")).toContainElement(
+      screen.getByLabelText("Password"),
+    );
+  });
   test("accepts only internal protected return locations", () => {
     expect(protectedReturnPath("/login?returnTo=%2Fmap%3FworkoutId%3DAAAA")).toBe(
       "/map?workoutId=AAAA",
@@ -494,14 +504,41 @@ describe("public authentication", () => {
     });
     renderApp("/forgot-password");
     const user = userEvent.setup();
+    expect(
+      await screen.findByRole("heading", { name: "Let's retrace your steps" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Enter your username or e-mail address/)).toHaveTextContent(
+      "Enter your username or e-mail address, and we will send an e-mail with reset instructions if an account matches.",
+    );
     await user.type(
-      await screen.findByLabelText("Username or E-mail"),
+      await screen.findByLabelText("Username or e-mail"),
       "possibly-missing@example.test",
     );
     await user.click(screen.getByRole("button", { name: "Send reset link" }));
     expect(await screen.findByRole("status")).toHaveTextContent("If an account matches");
+    expect(screen.getByRole("heading", { name: "Check your inbox" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to sign-in" })).toHaveClass("secondary");
     expect(requestBody).toEqual({ username: "possibly-missing@example.test" });
   });
+
+  test.each([null, []])(
+    "loads the workspace and Preferences with empty columns %j",
+    async (workoutColumns) => {
+      authenticatedFetch((path) =>
+        path === "/api/me/preferences"
+          ? json({ ...preferences, initialized: true, workoutColumns })
+          : (undefined as never),
+      );
+      renderApp();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: /Open account menu/ }));
+      await user.click(screen.getByRole("menuitem", { name: "Preferences" }));
+      const dialog = await screen.findByRole("dialog", { name: "Preferences" });
+      expect(within(dialog).getByRole("checkbox", { name: "Date" })).not.toBeChecked();
+      expect(within(dialog).getByRole("checkbox", { name: "Type" })).not.toBeChecked();
+      expect(within(dialog).getByRole("checkbox", { name: "Duration" })).not.toBeChecked();
+    },
+  );
 
   test("validates an invitation, registers exact fields, and maps API field errors", async () => {
     const token = "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii";
@@ -545,6 +582,7 @@ describe("public authentication", () => {
       fullName: "Avery Stone",
       password: "long enough password",
       passwordConfirmation: "long enough password",
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
     });
   });
 
@@ -605,21 +643,21 @@ describe("public authentication", () => {
   test("completes password reset with token and confirmation", async () => {
     const token = "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr";
     let body: unknown;
-    routeFetch((path, method, init) => {
+    authenticatedFetch((path, method, init) => {
+      if (path === "/api/password-resets/identity") return json({ username: profile.username });
       if (path === "/api/password-resets" && method === "POST") {
         body = JSON.parse(String(init?.body));
-        return new Response(null, { status: 204 });
+        return json({ ...session, id: "9".repeat(32), csrfToken: "replacement-csrf" });
       }
       return undefined as never;
     });
     renderApp(`/reset-password?token=${token}`);
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("New password"), "a newly secure password");
-    await user.type(screen.getByLabelText("Confirm new password"), "a newly secure password");
+    await user.type(screen.getByLabelText("Confirm password"), "a newly secure password");
     await user.click(screen.getByRole("button", { name: "Reset password" }));
-    expect(
-      await screen.findByRole("heading", { name: "Your password is reset." }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("navigation", { name: "Primary" })).toBeInTheDocument();
+    expect(location.pathname).toBe("/");
     expect(body).toEqual({
       token,
       password: "a newly secure password",
@@ -627,11 +665,59 @@ describe("public authentication", () => {
     });
   });
 
+  test.each(["/reset-password?token=", "/password-resets/"])(
+    "email reset %s uses live policy/match validation and unmarked empty inputs",
+    async (prefix) => {
+      const token = "r".repeat(43);
+      let posted = false;
+      authenticatedFetch((path, method) => {
+        if (path === "/api/password-resets/identity") return json({ username: profile.username });
+        if (path === "/api/config") return json({ ...publicConfig, passwordMinimumLength: 16 });
+        if (path === "/api/password-resets" && method === "POST") {
+          posted = true;
+          return json({ ...session, id: "9".repeat(32) });
+        }
+        return undefined as never;
+      });
+      renderApp(prefix + token);
+      const user = userEvent.setup();
+      const first = await screen.findByLabelText("New password"),
+        confirm = screen.getByLabelText("Confirm password"),
+        reset = screen.getByRole("button", { name: "Reset password" });
+      expect(reset).toBeDisabled();
+      expect(first).toHaveAttribute("aria-invalid", "false");
+      expect(confirm).toHaveAttribute("aria-invalid", "false");
+      await user.type(first, "short");
+      expect(first).toHaveFocus();
+      expect(first).toHaveAttribute("aria-invalid", "true");
+      expect(reset).toBeDisabled();
+      await user.type(confirm, "short");
+      expect(confirm).toHaveAttribute("aria-invalid", "false");
+      expect(reset).toBeDisabled();
+      await user.clear(first);
+      expect(first).toHaveAttribute("aria-invalid", "false");
+      await user.type(first, "a newly secure password");
+      expect(first).toHaveAttribute("aria-invalid", "false");
+      expect(confirm).toHaveAttribute("aria-invalid", "true");
+      await user.clear(confirm);
+      expect(confirm).toHaveAttribute("aria-invalid", "false");
+      expect(reset).toBeDisabled();
+      await user.type(confirm, "a newly secure password");
+      expect(reset).toBeEnabled();
+      expect(posted).toBe(false);
+      expect(first.closest(".password-reset-validation")).toBeInTheDocument();
+      await user.click(reset);
+      await screen.findByRole("navigation", { name: "Primary" });
+      expect(posted).toBe(true);
+    },
+  );
+
   test("uses a different configured password minimum for reset validation", async () => {
     const token = "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv";
     let resetAttempted = false;
     routeFetch((path, method) => {
       if (path === "/api/config") return json({ ...publicConfig, passwordMinimumLength: 20 });
+      if (path === "/api/password-resets/identity") return json({ username: profile.username });
       if (path === "/api/password-resets" && method === "POST") {
         resetAttempted = true;
         return new Response(null, { status: 204 });
@@ -641,13 +727,82 @@ describe("public authentication", () => {
     renderApp(`/reset-password?token=${token}`);
     const password = await screen.findByLabelText("New password");
     expect(password).toHaveAttribute("minlength", "20");
-    expect(screen.getByText("Use 20-128 characters.")).toBeInTheDocument();
+    expect(password).toHaveAttribute("placeholder", "At least 20 characters");
     const user = userEvent.setup();
     await user.type(password, "short but matching");
-    await user.type(screen.getByLabelText("Confirm new password"), "short but matching");
+    await user.type(screen.getByLabelText("Confirm password"), "short but matching");
     await user.click(screen.getByRole("button", { name: "Reset password" }));
-    expect(await screen.findByText("Use at least 20 characters.")).toBeInTheDocument();
+    expect(await screen.findByText("Must be at least 20 characters")).toBeInTheDocument();
     expect(resetAttempted).toBe(false);
+  });
+
+  test.each(["valid", "missing", "different", "expired"])(
+    "email recovery restores only a matching valid prior session (%s)",
+    async (kind) => {
+      const previous = {
+        ...session,
+        expiresAt: kind === "expired" ? "2000-01-01T00:00:00Z" : session.expiresAt,
+        identity: {
+          ...session.identity,
+          id: kind === "different" ? "F".repeat(32) : session.identity.id,
+        },
+      };
+      const replacement = { ...session, id: "9".repeat(32), csrfToken: "fresh-reset-csrf" };
+      let completed = false;
+      sessionStorage.setItem(
+        "password-reset-page:user",
+        JSON.stringify({
+          id: previous.id,
+          principal: previous.identity.id,
+          path: "/stats?report=consistency",
+        }),
+      );
+      authenticatedFetch((path, method) => {
+        if (path === "/api/session" && method === "GET")
+          return completed
+            ? json(replacement)
+            : kind === "missing"
+              ? json({ title: "Unauthorized" }, 401)
+              : json(previous);
+        if (path === "/api/admin/session") return json({ title: "Unauthorized" }, 401);
+        if (path === "/api/password-resets/identity") return json({ username: profile.username });
+        if (path === "/api/password-resets") {
+          completed = true;
+          return json(replacement);
+        }
+        return undefined as never;
+      });
+      const { client } = renderApp(`/reset-password?token=${"r".repeat(43)}`);
+      client.setQueryData(["old-private-workouts"], { private: true });
+      const user = userEvent.setup();
+      await screen.findByText("Enter a new password for user @trailrunner.");
+      await user.type(screen.getByLabelText("New password"), "a newly secure password");
+      await user.type(screen.getByLabelText("Confirm password"), "a newly secure password");
+      await user.click(screen.getByRole("button", { name: "Reset password" }));
+      await screen.findByRole("navigation", { name: "Primary" });
+      expect(location.pathname + location.search).toBe(
+        kind === "valid" ? "/stats?report=consistency" : "/",
+      );
+      expect(client.getQueryData(["session"])).toEqual(replacement);
+      expect(client.getQueryData(["old-private-workouts"])).toBeUndefined();
+    },
+  );
+
+  test("invalid recovery links disclose no username and cannot submit", async () => {
+    let posted = false;
+    routeFetch((path) => {
+      if (path === "/api/password-resets/identity") return json({ title: "Not Found" }, 404);
+      if (path === "/api/password-resets") posted = true;
+      return undefined as never;
+    });
+    renderApp(`/reset-password?token=${"x".repeat(43)}`);
+    await screen.findByText("This reset link is invalid or has expired.");
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("New password"), "a newly secure password");
+    await user.type(screen.getByLabelText("Confirm password"), "a newly secure password");
+    expect(screen.getByRole("button", { name: "Reset password" })).toBeDisabled();
+    expect(posted).toBe(false);
+    expect(screen.queryByText(/Enter a new password for user/)).not.toBeInTheDocument();
   });
 
   test("fails closed with safe copy when public configuration is unavailable", async () => {
@@ -674,6 +829,50 @@ describe("public authentication", () => {
 });
 
 describe("authenticated shell", () => {
+  test("owner menu reset bypasses email, preserves Back, and renews the session at its originating page", async () => {
+    const replacement = { ...session, id: "8".repeat(32), csrfToken: "renewed-owner-csrf" };
+    let body: unknown,
+      csrf: string | null = null,
+      emails = 0;
+    authenticatedFetch((path, method, init) => {
+      if (path === "/api/password-reset-requests") emails++;
+      if (path === "/api/me/password" && method === "POST") {
+        body = JSON.parse(String(init?.body));
+        csrf = new Headers(init?.headers).get("X-CSRF-Token");
+        return json(replacement);
+      }
+      return undefined as never;
+    });
+    const { client } = renderApp("/stats?report=consistency");
+    const user = userEvent.setup();
+    const openReset = async () => {
+      await user.click(await screen.findByRole("button", { name: /Open account menu/ }));
+      await user.click(screen.getByRole("menuitem", { name: "Reset password" }));
+      await screen.findByRole("heading", { name: "Reset password" });
+    };
+    await openReset();
+    expect(screen.getByText("Enter a new password for user @trailrunner.")).toBeInTheDocument();
+    expect(location.pathname).toBe("/account/reset-password");
+    await user.click(screen.getByRole("button", { name: "Back to explorer" }));
+    await waitFor(() =>
+      expect(location.pathname + location.search).toBe("/stats?report=consistency"),
+    );
+    await openReset();
+    await user.type(screen.getByLabelText("New password"), "a newly secure password");
+    await user.type(screen.getByLabelText("Confirm password"), "a newly secure password");
+    await user.click(screen.getByRole("button", { name: "Reset password" }));
+    await waitFor(() =>
+      expect(location.pathname + location.search).toBe("/stats?report=consistency"),
+    );
+    expect(body).toEqual({
+      password: "a newly secure password",
+      passwordConfirmation: "a newly secure password",
+    });
+    expect(csrf).toBe(session.csrfToken);
+    expect(client.getQueryData(["session"])).toEqual(replacement);
+    expect(emails).toBe(0);
+  });
+
   test.each(["name", "new", "previous", "name-with-focus", "enable-diagnostics"] as const)(
     "opens a Stats %s on Map without changing the main range and restores the report page",
     async (action) => {
@@ -1071,7 +1270,7 @@ describe("authenticated shell", () => {
     expect(next.querySelector("img")).not.toHaveAttribute("src", oldURL);
     expect(next.querySelector("img")).toHaveAttribute(
       "src",
-      `/api/me/avatar?v=2&identity=${nextSession.identity.id}`,
+      `/api/me/avatar?v=2&identity=${nextSession.identity.id}&imageOnly=true`,
     );
     expect(client.getQueryData(["session"])).toEqual(nextSession);
     await user.click(next);
@@ -3455,7 +3654,7 @@ describe("authenticated shell", () => {
     await user.keyboard("{ArrowDown}");
     expect(await screen.findByRole("menu")).toBeVisible();
     await user.keyboard("abo{Enter}");
-    expect(await screen.findByRole("dialog", { name: "About Workouts Explorer" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "Workouts Explorer" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Close About Workouts Explorer" })).toBeVisible();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(trigger).toHaveFocus());
@@ -3474,6 +3673,7 @@ describe("authenticated shell", () => {
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "Preferences",
       "Data Sources",
+      "Reset password",
       "Switch to light theme",
       "About Workouts Explorer",
       "Sign out",
@@ -3516,7 +3716,7 @@ describe("authenticated shell", () => {
     const avatar = await screen.findByRole("button", { name: /Open account menu/ });
     expect(avatar.querySelector("img")).toHaveAttribute(
       "src",
-      `/api/me/avatar?v=2&identity=${session.identity.id}`,
+      `/api/me/avatar?v=2&identity=${session.identity.id}&imageOnly=true`,
     );
     expect(view.container.innerHTML).not.toMatch(/gravatar/i);
     expect(JSON.stringify(profile)).not.toMatch(/gravatar/i);

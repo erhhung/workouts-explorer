@@ -6,6 +6,7 @@ import { dateTimeFormatter } from "./formatters";
 import { Tooltip } from "./Tooltip";
 import { formatEnglishDate, type DateFormat } from "./date";
 import { useDateFormat } from "./DateFormat";
+import { useAdminPreferences, type AdminPreferences } from "./AdminPreferences";
 
 export interface StorageNode {
   pod: string;
@@ -29,7 +30,11 @@ export interface StorageUsage {
 const GiB = 2 ** 30;
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 export const storageGiB = (bytes: number) => `${number.format(bytes / GiB)} GiB`;
-export function storageMeasurementTime(value: string, order?: DateFormat) {
+export function storageMeasurementTime(
+  value: string,
+  order?: DateFormat,
+  display?: AdminPreferences,
+) {
   const date = new Date(value);
   const day = formatEnglishDate(
     date,
@@ -37,6 +42,7 @@ export function storageMeasurementTime(value: string, order?: DateFormat) {
       year: "numeric",
       month: "numeric",
       day: "numeric",
+      timeZone: display?.timezone,
     },
     order,
   );
@@ -44,7 +50,8 @@ export function storageMeasurementTime(value: string, order?: DateFormat) {
     hour: "numeric",
     minute: "2-digit",
     second: "2-digit",
-    hour12: true,
+    hour12: display ? display.clockFormat === "12h" : true,
+    timeZone: display?.timezone,
   }).format(date);
   return `${day} at ${time}`;
 }
@@ -62,6 +69,7 @@ export function storageTicks(capacity: number) {
 }
 
 function UsageBar({ node, active }: { node: StorageNode; active: boolean }) {
+  const display = useAdminPreferences();
   const dateFormat = useDateFormat();
   const track = useRef<HTMLDivElement>(null),
     label = useRef<HTMLSpanElement>(null);
@@ -114,7 +122,7 @@ function UsageBar({ node, active }: { node: StorageNode; active: boolean }) {
             </span>
             {" — measured on "}
             <time dateTime={node.sampledAt}>
-              {storageMeasurementTime(node.sampledAt, dateFormat)}
+              {storageMeasurementTime(node.sampledAt, dateFormat, display)}
             </time>
           </p>
           <p className="osm-storage-available">

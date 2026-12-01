@@ -194,7 +194,7 @@ func TestCoverageFailureTypedParkingLimitsAndSafeDetails(t *testing.T) {
 							}
 							for key := range record {
 								switch key {
-								case "time", "level", "msg", "job_id", "stage", "sqlstate", "failure_code", "limit_field", "limit":
+								case "time", "level", "msg", "job_id", "stage", "sqlstate", "failure_code", "limit_type", "limit_field", "limit":
 								default:
 									t.Fatalf("unexpected failure log field: %s", key)
 								}

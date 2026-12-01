@@ -64,6 +64,14 @@ func (s *Server) ListJobs(w http.ResponseWriter, r *http.Request, params generat
 	if params.PageSize != nil {
 		pageSize = *params.PageSize
 	}
+	maximum := s.config.PageSizeMaximum
+	if maximum == 0 {
+		maximum = 100
+	}
+	if pageSize < 1 || pageSize > maximum {
+		writeFieldError(w, r, "pageSize", "invalid", "page size exceeds the configured maximum")
+		return
+	}
 	tx, err := s.accountTransaction(r.Context(), *session.accountID)
 	if err != nil {
 		writeJobUnavailable(w, r)
@@ -79,8 +87,9 @@ func (s *Server) ListJobs(w http.ResponseWriter, r *http.Request, params generat
 		operation = string(*params.Operation)
 	}
 	var total int64
+	history := s.config.TaskHistorySettings()
 	rows, err := tx.Query(r.Context(), `WITH history AS MATERIALIZED (
-		SELECT * FROM app.read_job_history($1,$2,$3,$4,$5)
+		SELECT * FROM app.read_job_history($1,$2,$3,$4,$5,$6,$7)
 		) SELECT j.id,COALESCE(j.kind,''),COALESCE(j.status,''),COALESCE(j.progress_current,0),COALESCE(j.progress_total,0),
 		j.started_at,j.terminal_at,j.created_at,j.updated_at,
 		COALESCE(p.files_discovered,0),COALESCE(p.files_skipped,0),COALESCE(p.files_succeeded,0),COALESCE(p.files_failed,0),
@@ -93,7 +102,7 @@ func (s *Server) ListJobs(w http.ResponseWriter, r *http.Request, params generat
 		FROM history LEFT JOIN app.jobs j ON j.id=history.job_id
 		LEFT JOIN app.job_progress p ON p.job_id=j.id AND p.account_id=j.account_id
 		LEFT JOIN app.coverage_job_progress cp ON cp.job_id=j.id AND cp.account_id=j.account_id
-		ORDER BY j.created_at DESC,j.id DESC`, status, operation, pageSize, (page-1)*pageSize, maxJobRetryOrdinal)
+		ORDER BY j.created_at DESC,j.id DESC`, status, operation, pageSize, (page-1)*pageSize, maxJobRetryOrdinal, history.MaxVisible, history.MaxAgeDays)
 	if err != nil {
 		writeJobUnavailable(w, r)
 		return
@@ -610,10 +619,8 @@ func (s *Server) listJobDiagnostics(w http.ResponseWriter, r *http.Request, jobI
 		rows, err = tx.Query(r.Context(), `SELECT total_count,id,job_id,severity,code,message,fields,created_at
 			FROM app.read_owned_job_logs($1,$2,$3)`, id, pageSize, (page-1)*pageSize)
 	} else {
-		rows, err = tx.Query(r.Context(), `SELECT diagnostic.id,diagnostic.job_id,diagnostic.severity,diagnostic.code,
-			diagnostic.safe_message,diagnostic.fields,diagnostic.created_at FROM app.job_events diagnostic JOIN app.jobs job
-			ON job.id=diagnostic.job_id AND job.account_id=diagnostic.account_id WHERE job.id=$1 OR job.parent_job_id=$1
-			ORDER BY diagnostic.created_at,diagnostic.id LIMIT $2 OFFSET $3`, id, pageSize, (page-1)*pageSize)
+		rows, err = tx.Query(r.Context(), `SELECT id,job_id,severity,code,message,fields,created_at
+			FROM app.read_owned_job_events($1,$2,$3)`, id, pageSize, (page-1)*pageSize)
 	}
 	if err != nil {
 		writeJobUnavailable(w, r)
@@ -797,6 +804,14 @@ func readJobDetail(ctx context.Context, tx pgx.Tx, id uuid.UUID) (generated.JobD
 	}
 	if err = readIngestActivities(ctx, tx, &detail); err != nil {
 		return generated.JobDetail{}, err
+	}
+	if kind == "coverage_update" || kind == "coverage_update_route" {
+		if err = readCoverageLimitDetails(ctx, tx, &detail, refs); err != nil {
+			return generated.JobDetail{}, err
+		}
+		if err = readCoverageTimeoutDetails(ctx, tx, &detail, refs); err != nil {
+			return generated.JobDetail{}, err
+		}
 	}
 	return detail, nil
 }
@@ -1173,7 +1188,7 @@ func safeJobFailure(code *string) (*string, *string) {
 		"source-directory-limit":       "The source contains too many entries.",
 		"source-files-changed":         "Source files changed while ingest was running.",
 		"source-file-invalid":          "One or more source files could not be processed.",
-		"source-auth-expired":          "iCloud access expired. Reconnect with Rclone externally, then update this source's credentials.",
+		"source-auth-expired":          "iCloud access expired. Run `rclone config reconnect remote:`, then update source credentials.",
 		"source-auth-failed":           "iCloud authentication failed. Check the Rclone connection externally, then update this source's credentials.",
 		"source-adp-approval-required": "iCloud requires trusted-device approval. Enable web access, approve the request, reconnect externally, then update this source's credentials.",
 		"workout-delete-failed":        "The workout deletion could not be completed.",

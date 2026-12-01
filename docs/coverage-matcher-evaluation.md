@@ -98,6 +98,14 @@ discarded to fit a bound. Real-route core validation does not attest the HTTP
 envelope, APP persistence or production two-lane capacity; long-route UI
 attestation would need an asynchronous worker-based execution path.
 
+Current policies with local processing-limit recovery also isolate typed candidate
+density overflows at the unchanged 256-per-observation cap. They retain the same
+snapshot/deadline, try bounded smaller windows and mark irreducible points as
+unmatched processing-limit gaps without bridging them. No incomplete nearest-N
+candidate prefix is accepted, and an entirely excluded route remains a failure.
+This opt-in behavior does not change the historical recovery-disabled contract;
+see the [current shared contract](architecture.md#shared-matching-contract).
+
 Diagnostic minimum-traversal and road-geometry configuration remain supported
 what-if controls. `minimumTraversalMeters` is reported in each run; road-geometry
 overrides are service configuration, not attested by the response metadata.

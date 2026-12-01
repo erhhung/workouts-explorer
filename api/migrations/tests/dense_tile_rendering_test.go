@@ -58,8 +58,8 @@ func TestDenseTileCurrentContract(t *testing.T) {
 		fmt.Fprintln(hash, file)
 		hash.Write(raw)
 	}
-	const expected = "9bec919f41f8c46b12c7f65fe0601710af061e86840f6442c54fa4f794a027a3"
+	const expected = "280a79c9588d5403f3d42b3d7c830d06140bc12b18e63384e0aa1ee53715022e"
 	if got := fmt.Sprintf("%x", hash.Sum(nil)); got != expected {
-		t.Fatalf("approved 001-031 (including approved lifecycle/source 002/003 folds) changed: %s", got)
+		t.Fatalf("approved 001-031 (including lifecycle/source 002/003 and history visibility 029 folds) changed: %s", got)
 	}
 }

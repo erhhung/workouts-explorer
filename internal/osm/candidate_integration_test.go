@@ -257,6 +257,21 @@ func TestCandidateWorksetAndResultBoundsIntegration(t *testing.T) {
 	}
 }
 
+func TestCandidateGroupsRetainCompletePointsAroundOverflowIntegration(t *testing.T) {
+	ctx, tx := candidateTestDatabase(t)
+	candidateInsertDense(t, ctx, tx, 258, false)
+	if _, err := tx.Exec(ctx, `UPDATE osm_canonical.path_segments SET geom=ST_Translate(geom,30,0)
+ WHERE source_way_id=(SELECT max(source_way_id) FROM osm_canonical.path_segments)`); err != nil {
+		t.Fatal(err)
+	}
+	points := []MatcherObservation{{Longitude: 30, RadiusMeters: 25}, {RadiusMeters: 25}, {Longitude: 30, RadiusMeters: 25}}
+	groups, err := (&MatcherSnapshot{tx: tx}).CandidateGroups(ctx, points, 256)
+	if err != nil || len(groups) != 3 || groups[0].Overflow || !groups[1].Overflow || groups[2].Overflow || len(groups[0].Candidates) != 1 || len(groups[1].Candidates) != 0 || len(groups[2].Candidates) != 1 {
+		t.Fatalf("overflow leaked an incomplete prefix or lost complete neighbors: groups=%+v err=%v", groups, err)
+	}
+	candidateTestEquivalent(t, ctx, tx, points, 256, nil, nil)
+}
+
 func candidateInsertDense(t testing.TB, ctx context.Context, tx pgx.Tx, count int, spread bool) {
 	t.Helper()
 	// Unique IDs start beyond existing rows so the overflow-extension is additive.

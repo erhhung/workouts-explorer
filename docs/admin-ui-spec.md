@@ -22,7 +22,7 @@ is self-service; an administrator-triggered reset-email action is out of scope.
 | Bootstrap adoption | Explicit `bootstrap-admin --adopt-admin-username --username=admin` implemented; live principal/hash preserved, sessions revoked and Secret username aligned |
 | Workspace | Four tabs, guarded 1-4 shortcuts, Stats-style left navigation, deep links and retained category selection implemented; compact sign-out keeps its pending label/appearance stable |
 | Accounts | Combined directory, Registered dates, bounded usage, invitation lifecycle, disable/enable, conditional session revocation and background account deletion implemented; richer lifecycle detail remains pending; password recovery is self-service only |
-| Settings | Curated read-only effective configuration and identity/recovery link implemented; persistent console preferences, password change and session-management controls remain pending |
+| Settings | Application settings, shared administrator preferences/password reset, and a sanitized current-release Helm configuration inspector implemented |
 | OSM Maps | Regions, managed lifecycle and Storage Usage implemented; retained build sizes included. Update history uses the shared future-release placeholder. |
 | Operations | Navigation only; maintenance/tasks, announcements, audit and monitoring/recovery completion remain pending |
 | Verification | 985 UI tests, Go checks and native32 lifecycle/readiness/isolation checks pass; Chromium dark/WebKit light verify disable/enable, credential-verified sign-in feedback and desktop/tablet containment; earlier strict-TLS SMTP and invitation/usage receipts retain their scope |
@@ -138,15 +138,21 @@ remain separate from Summary, Map, Stats and Data Sync.
 | Tab | Left navigation categories |
 |---|---|
 | Accounts | Users (including invitations and account deletion actions/progress) |
-| OSM Maps | Regions; Update history; Storage usage |
-| Operations | Overview; System tasks; Incidents; Announcements; Audit; Recovery |
-| Settings | Console preferences; Administrator access; Effective configuration |
+| OSM Maps | Regions; Storage usage; Update history |
+| Operations | Announcements |
+| Settings | Application settings; Helm configuration |
 
 - Default to Accounts / Users. Preserve visited tab/category filters, page, sort,
   selection, disclosures and owned scroll within the administrator session.
   Provide refresh-safe deep links to tab/category and account/region/task details.
 - Accounts has no separate Account deletions category or placeholder. Legacy
   `/admin/accounts/deletions` links resolve to Users.
+- Operations defaults to `/admin/operations/announcements`. Retired Overview,
+  System tasks, Incidents, Audit and Recovery links resolve there. No placeholder
+  for those categories remains in the navigation.
+- The header uses the shared avatar/full-name profile menu with Preferences,
+  Reset password, theme switching, About and Sign out, but no Data Sources action. Console
+  preferences is not a sidebar category; its legacy URL opens the profile dialog.
 - Number keys **1, 2, 3, 4** select Accounts, OSM Maps, Operations and Settings
   through the shared guarded dispatcher, handing focus to active content without
   changing modality. Preserve modifier/IME/editing/menu/dialog ownership. The
@@ -199,6 +205,15 @@ remain separate from Summary, Map, Stats and Data Sync.
   **Invited / Deleting** yellow and disabled/deleted/expired/revoked states red.
   Accepted invitations disappear in favor of their registered owner, without
   duplicate email identities. Invited username/name/date are unavailable, not fabricated.
+- **Invited** and **Expired** status text uses the shared styled tooltip and help
+  cursor when a successful send is recorded: **Invitation sent on Nov 28, 2026 at
+  1:42 PM**, using the console's existing local English date/time formatting without
+  seconds. The administrator-only directory exposes `invitationSentAt`, the latest
+  successfully delivered invitation token's issue timestamp for the canonical
+  email, including resends and earlier invitation records. Failed/unconfirmed
+  deliveries do not replace the latest successful send. Missing measurements do
+  not invent a send time. Keyboard focus exposes the same help; no native title is
+  added, and resend refreshes the description without reloading the page.
 - The invitation dialog is titled **Invite a user**, reusing the compact range-
   deletion dialog's field/footer composition with an **Enter e-mail address**
   prompt and **Cancel / Send**. Send requires a valid trimmed email and serializes
@@ -332,7 +347,8 @@ remain separate from Summary, Map, Stats and Data Sync.
 - Revoke prevents acceptance. Resend, revoke and acceptance resolve transactionally
   so concurrent operations cannot consume a token twice or create duplicate users.
 - Implemented Resend posts an empty JSON object under the shared JSON POST/CSRF
-  contract, invalidates the old unused token and grants exactly seven days from
+  contract, invalidates the old unused token and grants the configured
+  `users.invitations.expirationDays` whole-day period (default7, allowed1..30) from
   fresh issuance. Revoke removes the row, invalidates unused tokens and permits
   later re-invitation while retaining audit. Success shows no extra message;
   transport/action failure is an error, not an expected delivery-pending notice.
@@ -412,14 +428,14 @@ and later schema additions, not only the rows currently visible in the explorer.
 
 ### OSM Processing Settings
 
-Settings includes **OSM Processing**, with the persisted, default-enabled
-**Monitor available database storage** checkbox and shared Save/error/loading
-behavior. Explain that this default applies to new downloads/reprocessing, while
+Settings > **Application settings** includes the persisted, default-enabled
+**Monitor available database storage** checkbox under **OSM processing**.
+Its four-line styled help explains that this default applies to processing batches and
 each actual start/resume captures the latest default, while a running execution
 keeps its captured policy. Completed history retains the final execution's value. Saving requires
 administrator browser authentication, CSRF and optimistic revision checking;
 late acknowledgements must not cross session replacement. Do not place this
-mutable setting in the read-only Effective configuration section.
+mutable setting in the read-only Helm configuration section.
 
 Progress shows a right-positioned, left-aligned two-column/two-row storage table.
 Row one is on the current task/elapsed line: **Database storage monitoring** and
@@ -429,7 +445,14 @@ DISABLED. Row two is **Database storage used** and a bold ordinary-value size,
 preserving mixed-case MiB/GiB. Use the measured snapshot for this job's matching
 build, yellow until successfully completed/promoted, then the matching active
 generation footprint in normal theme text. Give known values an exact-byte
-tooltip; show n/a rather than another build's footprint or an estimate. Subscribe
+tooltip; show n/a rather than another build's footprint or an estimate.
+The controller publishes the promoted build identity and measured footprint
+together during promotion reconciliation rather than waiting for the periodic
+catalog refresh. Independent job/catalog polling must work in either order: retain
+the measured candidate for the same current request while promotion catches up,
+or use the matching promoted footprint even before the job's promoted flag arrives.
+Keep candidate-only measurements pending; never reuse a superseded request's
+candidate or another build's footprint. Subscribe
 to the same catalog data as Regions and refresh it every five seconds while the
 dialog is open, including the completion handoff. Allow wrapping on narrow viewports
 without overflowing or obscuring the task line. Deletion is not subject to these monitoring
@@ -788,8 +811,11 @@ disclosures and spacing. Sort the observed read/write primary first and open it
 initially, followed by initially collapsed read-only replicas. Titles identify the
 actual pod: **Read/write primary: postgresql-postgresql-0** or
 **Read-only replica: postgresql-postgresql-1**. Retain deliberate disclosure choices
-during refresh and main-tab retention; untouched sections follow an observed role
-change. Determine roles from PostgreSQL exporter observations, not pod ordinals.
+during refresh, main-tab retention and OSM sidebar-page navigation, including
+Storage usage to Regions and back. Retain the storage component within its
+session-bound workspace, with polling paused while hidden. A new login/browser
+reload resets to defaults; untouched sections follow an observed role change.
+Determine roles from PostgreSQL exporter observations, not pod ordinals.
 
 Each section shows a horizontal filesystem-usage bar on the left and a two-slice
 used-space pie chart on the right. Match the measured Consistency bar thickness
@@ -892,117 +918,255 @@ Database usage uses the displayed total, retaining Name-ascending tie breaks.
 
 ## Operations
 
-### Overview And Incidents
+Operations contains **Announcements** only. Current task and account/region status
+belong in their owning views rather than a duplicate System tasks browser. The
+product has one reserved `admin` identity; no separate administrator audit-trail
+page is needed. Existing database evidence remains queryable for investigation.
 
-- Summarize API, general-worker, Coverage-worker and tile service health, relevant
-  database dependency readiness, component versions, schema compatibility and
-  migration failures. A healthy collector is not proof that its service is healthy.
-- Show privacy-safe queue depth/oldest age, active capacity, lease/heartbeat
-  recovery and storage/cleanup conditions from authorized operational read models.
-  Do not make a generic cross-account job browser out of the owner task APIs.
-- Complete M10 instrumentation and required source freshness, expired-credential,
-  stuck-job, cleanup-failure, OSM-failure, API-latency and tile-latency alerts.
-  Differentiate source-owner action from application incidents without exposing
-  individual source configuration, source paths or private diagnostics.
-- Show metric freshness/coverage and explicit unavailable/no-data states. Detailed
-  Grafana/Pyrra/alert links supplement the overview; external tool authentication
-  and access policy remain independent, without browser-held service credentials.
-- Alert evaluation/routing and telemetry infrastructure remain deployment-managed.
-  This page does not edit Alertmanager silences/rules, SLO targets or collector
-  configuration. Do not claim complete lifecycle metrics until producers exist.
-
-### System Tasks
-
-- Unified filters/pagination/detail for admin-owned account deletion and OSM tasks,
-  with deep links back to the owning tab. Reuse Data Sync's history/detail UX.
-- Show durable execution state, attempts, safe counts, timestamps, cancellation
-  intent, events and bounded redacted logs. User-owned logs/files/route children
-  never become visible merely because the administrator manages their lifecycle.
-- Provide only freshly eligible retry/resume/cancel controls, respecting linear
-  attempts, shared operations and operation-specific restrictions. Administrative
-  ownership and the requesting actor must remain recorded when requests coalesce.
+Region failures should reach the administrator through Alertmanager or email,
+especially for regions added automatically by Coverage. Notification preferences
+belong in Settings. Recovery guidance belongs under **Administrator's Guide** in
+the published documentation website, with links to the relevant runbooks, not in
+the application's navigation.
 
 ### Announcements
 
 - Create and preview a length-limited title/message, optional expiration and
   severity **info** or **warning**, default info. Error severity is not available.
-- Deliver independently dismissible in-app notifications to every active data
-  owner. Expiration/retraction removes visible messages even after a user refreshes
-  or signs in again. Partial fan-out is atomic or durably completed without duplicates.
-- List active, expired and retracted announcements and their administrative
-  history; retract before expiration. Do not email announcements or expose users'
-  unrelated notifications or individual acknowledgement activity to the admin.
-
-### Audit
-
-- Search/filter/page sanitized administrative actor, action, target, timestamp,
-  request/task correlation and outcome. Cover invitations, account controls,
-  deletion, announcements, OSM requests/unblock/abort and administrator access
-  changes. Audit reads are bounded and do not grant editable/deletable audit rows.
-- Keep minimal lifecycle evidence after account purge; exclude private activity,
-  secrets, credentials, raw payloads, GPS and arbitrary exception strings. Audit
-  retention/access follows the documented policy, not ad-hoc UI deletion.
-
-### Recovery
-
-- Provide context-sensitive account purge, SMTP delivery, worker interruption,
-  storage block, failed OSM update and migration recovery guidance, plus current
-  backup/restore and Argo CD rollout/rollback runbook links.
-- Show externally supplied backup/restore status only when a supported integration
-  provides authoritative evidence. Missing integration is unavailable, not proof
-  that a backup exists. No browser-triggered database restore, schema downgrade,
-  arbitrary command execution, cluster restart or GitOps mutation is added.
-- M10 retains tested backup/restore/migration runbooks and migration-gated rollout.
-  Public installation walkthroughs and production validation retain M13/M14 scope.
+- Target one or more selected users with independently dismissible in-app
+  announcements. Already-active sessions receive them without needing to sign out
+  or reload. Expiration/retraction removes visible messages across sessions.
+- Support sending email messages to one or more selected users as well. The page
+  composition, recipient-selection controls, channel choices and delivery feedback
+  will be designed next; do not assume every message is broadcast or emailed.
+- Partial fan-out must complete consistently without duplicate deliveries. Keep
+  stored delivery evidence for investigation, without adding an Audit menu or
+  exposing unrelated private notifications.
+- The immediate navigation change leaves the Announcements page as its existing
+  placeholder; the publishing and email workflows are the next design scope.
 
 ## Settings
 
 Settings contains administrator-owned console/access state and a **read-only**
-effective-configuration view. It is not a second deployment configuration editor.
+Helm configuration view. It is not a second deployment configuration editor.
 
-### Console Preferences
+### Administrator Profile And Preferences
 
-- Persist the administrator's theme, display time zone, clock format and table
-  rows-per-page preference independently from every owner's preferences. Use the
-  deployment's page-size maximum and the shared formatting/selection controls.
+- Use the same Gravatar proxy, generated initial/client fallback, clickable name
+  and menu composition as the ordinary-user header. Username is always `admin`;
+  email is read-only from the identity populated by the bootstrap Secret. Full name
+  is editable and defaults to Administrator.
+- Reuse the ordinary Preferences dialog with Profile and Display only. Display
+  includes Theme, Units, Time zone, Clock format, Date format and Table rows per
+  page. Omit First weekday, Custom date ranges, Workout columns and Diagnostics.
+- Fit the smaller administrator dialog to its content. Keep the footer separator
+  immediately below the Date format / Table rows per page row with standard body
+  padding; retain bounded scrolling on short/mobile viewports.
+- Persist the administrator's preferences independently from every owner's.
+  The theme shortcut saves the admin preference, not an owner preference.
+  Date/time formatting and Users/Regions pagination follow saved values on reload.
 - Apply these across admin tabs before initial presentation where possible.
   Session-only page/filter/navigation memory remains workspace state, not a new
   installation-wide preference. Do not borrow an owner's preference endpoint.
+- The shared About footer shows **Version <VERSION> | <build date>**, not a
+  milestone label. VERSION is the repository file; the build timestamp is embedded
+  in the UI artifact and displayed using that identity's date order/time zone.
 
-### Administrator Access
+### Application Settings
 
-- Display the fixed reserved username and configured recovery email as read-only
-  identity fields. Provide password change with current-password verification and
-  confirmation, using the deployment's password policy; revoke the administrator's
-  existing cookie/bearer sessions and return to the shared login screen afterward.
-- Provide sign out everywhere for the administrator and the ordinary email
-  recovery flow. Operator bootstrap-password rotation remains a recovery path.
+- Rename OSM Processing to **Application settings** and redirect its old route.
+  The page has the shared all-caps **Settings** heading/divider, without the old
+  Administration/OSM Processing page headings or a right-side heading action.
+- Match the Preferences dialog's maximum width. Use its inner padding, orange
+  category headings/dividers and category spacing as the template for editable
+  settings pages. All checkbox frames share the minimum width needed by the
+  longest label across all categories, not the full page width.
+- **Accounts** contains **Notify on new account registration**, default unchecked.
+  Its exact two-line styled help is **Notify the administrator by e-mail when an\ninvited user completes account registration**
+- **OSM processing** contains **Monitor available database storage**, preserving
+  its existing start/resume policy, and **Notify on job completion or failure**,
+  default unchecked. Monitor help is **Ensure adequate database storage space before starting each\nprocessing batch—disable to skip overhead related to storage\nprobes, waiting for updated metrics, and database vacuuming.\nThis setting will be applied once when a job starts or resumes**
+- Completion help is **Notify the administrator by e-mail when\na region processing job succeeds or fails**. Use shared delayed, keyboard-accessible
+  tooltips, not long visible subtext or native titles. Responsive wrapping may add
+  lines on small viewports.
+- The top Settings divider and footer divider share the brighter gray border
+  treatment. Keep20px around the top divider, a roomier24px separation before the
+  footer divider, and20px top/bottom Save inset. Save is flush with the right end
+  of the divider. The footer is transparent, not an elevated filled band.
+- Initial loading must not insert a temporary row above the footer. Keep the
+  disabled form scaffold at its final geometry with aria-busy and an accessible
+  non-layout loading announcement; resolving the first request must not move the
+  footer/divider. Visible error content remains available on actual failure.
+- Save the settings atomically with administrator CSRF and both application/OSM
+  policy revisions. Conflicts retain the draft and load current revisions.
+  A successful save disables Save without a success notice. Failure shows an
+  error and keeps Save enabled for retry; successful retry clears that error.
+  Unconfigured storage disables only its checkbox; notification edits still work
+  without changing the stored monitoring preference.
+- Queue administrator email transactionally when an invited registration commits
+  or a download/reprocessing job succeeds/fails, including automatically added
+  regions. Do not notify on invitation creation, pause, cancellation or deletion.
+  Registration messages identify the user and date of the used invitation token;
+  successful region messages identify the promoted regional generation, measured
+  storage and finalized duration; failures identify step/total, duration and error.
+- SMTP runs outside those transactions with durable claims, bounded retries and
+  stable message IDs. Queue evidence for registration retains opaque identities,
+  not duplicated owner name/email; resolve those only for delivery, skipping a
+  registration whose owner has already been purged. Existing forensic database
+  evidence and Alertmanager routing remain separate from this page.
+
+### Administrator Password Reset
+
+- There is no Administrator access settings menu. **Reset password**, directly
+  below Preferences in the administrator profile menu, opens the protected
+  `/admin/reset-password` form with New password and Confirm password only.
+  The legacy settings/access URL resolves there.
+- The existing administrator session and its CSRF proof authorize reset without
+  email or a public reset-link token. Enforce the configured password policy and
+  matching confirmation. Atomically revoke older administrator sessions and unused
+  reset links, update the hash and issue a replacement session of the caller's
+  credential kind. Cookie callers receive a fresh cookie/CSRF pair; bearer callers
+  receive a new bearer token. Do not sign the current user out or change owner
+  sessions/Secret values. Failure to create the replacement rolls back reset.
+- The heading is **Reset password** on one line, using the same responsive size as
+  login and every recovery/reset form, below **Secure your account**. The prompt is **Enter a new password for user @admin.** Keep the
+  Confirm-input-to-action gap equal to the prompt-to-first-label gap (32px).
+- Authenticated and email-link reset forms share live policy/match validation.
+  Disable Reset until both entries are non-empty, policy-valid and matching, and
+  while submitting. Non-empty invalid passwords or mismatching confirmation use
+  the date field's three-pixel inward red treatment without changing input size.
+  Empty entries are unmarked. Revalidate confirmation when New password changes.
+  Transient failures allow valid retry; server field-policy errors require an edit.
+- Reset field errors sit on the label row above the input, right-aligned to its
+  edge, not below it. Use **Must be at least 12 characters** with the configured
+  minimum and **Passwords do not match** for confirmation. Remove trailing periods
+  from all displayed reset-field errors. Keep the row height stable while typing;
+  retain full accessible descriptions if long messages visually ellipsize. Apply
+  the same layout to email-link reset forms.
+- Profile-menu navigation captures the originating admin URL. Both **Back to console** and
+  successful reset return there, retaining query parameters. Validate this as an
+  admin-only local route; direct/invalid URLs fall back to Application settings.
+  Keep the console mounted but inactive while resetting so Back preserves its
+  disclosures and scroll. Successful session replacement retires old private
+  caches and seeds fresh admin session metadata before returning.
+- Email-link recovery uses this same form and username prompt for either role.
+  A live, unused reset token permits a username-only lookup without consuming it;
+  invalid/expired/revoked/used/disabled links disclose no identity. Successful
+  recovery atomically replaces the password and creates a new browser session,
+  restoring a saved admin page only for a matching valid prior session, otherwise
+  Application settings. Ordinary users likewise receive automatic sign-in and
+  return navigation, defaulting to Summary. Their menu offers the same no-email
+  self-service reset under Data Sources.
+- Ordinary email recovery remains available when signed out. Explicit operator
+  bootstrap-password rotation remains an independent recovery path.
 - The bootstrap Secret initializes credentials; it is not continuous desired
   password state. An in-app password change updates the authoritative hash, never
-  a Kubernetes Secret. A later explicit bootstrap/rotation operation must reconcile
-  credentials deliberately, never reset them as a side effect of an upgrade.
+  a Kubernetes Secret. Explicit operator rotation remains deliberate, never a
+  side effect of a routine upgrade.
+- Normal administrator bootstrap is install-only and create-if-missing. Existing
+  reserved administrators retain their current profile/credentials without Secret
+  comparison. Schema migrations are separate upgrade hooks; explicit operator
+  rotation remains opt-in. There is no bootstrap enable/disable setting.
 - No additional administrators, self-disable/delete, role grants, impersonation,
   email/username edit or development debug-auth toggle are exposed here.
 
-### Effective Configuration
+### Helm Configuration
 
-Show a curated, sanitized snapshot and ownership labels such as **Managed by
-Helm/GitOps** or **Administrator preference**, with retrieval time and unavailable
-states. Useful read-only fields include application/component versions, effective
-session/password/page-size/polling policy, declared initial OSM regions and
-download limits, map-family labels, and configured integration readiness.
+The Settings menu says **Helm configuration** and its report title is **Applied
+Chart Values**, without an Administration eyebrow. Reuse Consistency's composition:
+a **Show chart values** selector
+with **Overridden** selected initially and **Merged** second, plus the text action
+**Close all keys** only when every expandable key is open, **Open all keys**
+otherwise. The inspector is read-only and shows only the current release.
+The guarded **O** and **M** shortcuts select Overridden and Merged. Reuse the
+shared dispatcher, preserving text entry, modifiers, composition, overlays and
+inactive-view guards. Its persistent search allows shortcuts only when unfocused.
 
-Never return raw environment/Helm values/Secret dumps, DSNs, private keys,
-passwords, bootstrap material, tokens, owner source configuration or secret-bearing
-URLs. Configured credential presence can be a boolean; it is not a readable value.
-Preparing a catalog region is a domain operation in OSM Maps, not a config edit.
+Overridden renders the actual combined supplied-values tree, including explicit
+default-equal entries, empty collections and nulls. Merged applies Helm's map merge,
+whole-list replacement and null deletion to the deployed chart defaults. Preserve
+chart key order and array order. Branches expand/collapse individually; each view
+retains expansion and scroll state within the administrator session. Search keeps
+matching ancestry visible and does not discard the normal expansion state.
+
+Use a fixed-width font for keys/values and the application font for controls and
+metadata. Keys keep the same neutral color. An expandable row has a hand cursor
+throughout; clicking its key, value or empty area toggles exactly once, including
+when default-value help is visible. Leaf keys have a help cursor. Leaf values
+without an available tooltip use the text-selection cursor and support normal
+selection/copy; values with chart-default or redaction help retain the help cursor.
+Values use type-specific colors. Object/array summaries such as `8 keys` and `2 items` use
+the standard n/a gray (`--text-faint`), italic styling and no value tooltip,
+background or outline. They describe structure, not a compared scalar value;
+key-help tooltips and branch toggles remain available. **Override** scalar values have translucent yellow backgrounds,
+**Override=default** values translucent gray backgrounds, and **Chart default**
+values none. Each override highlight has a rounded, outward1px solid outline in
+its legend color. Retain textual/accessible state names. Redacted values use a red
+circle-slash SVG and the exact tooltip **Sensitive value redacted**.
+
+The22rem search uses the OSM Regions field composition with **Search key or value**
+as its placeholder and accessible label, shrinking only to fit narrow screens.
+Below it, align the comparison legend/counts right. At left show only the currently
+hovered row's dotted path, in the table keys' fixed-width font, size and color;
+clear it off rows, on blur or inactive views. Quote literal keys containing path
+punctuation, for example `ingress.annotations."nginx.ingress.kubernetes.io/proxy-read-timeout"`.
+The fixed, opaque header labels are **Key**, **Value**, **Source**, retaining their
+all-caps style. The header is outside the body scrollport, with bright
+`--border-strong` dividers above/below. Reserve the measured body scrollbar gutter
+in the header so its columns stay aligned. The tree uses Regions' solid
+`--surface` background and `--row-hover` highlight. Its body scrollport has16px
+top/bottom clipping margins and max-height75rem; scrollbar tracks never extend
+into the header. The legend line has balanced compact vertical insets matching
+its standard right inset. **Override** Source text uses its legend swatch color.
+There is no explanatory footer. Chart metadata uses
+the separator `|`, for example **Chart 0.1.0 | Release 7**.
+
+Key tooltips use Helm-doc comments; changed-value tooltips show sanitized chart
+defaults, or exactly **Chart default not defined** when no chart default exists.
+Use shared delayed, keyboard-accessible tooltips. Arrays expand to
+indexed children. Empty, unavailable and pending snapshots use the shared report
+feedback. A projected snapshot update refreshes the active report without an API
+restart, and inactive reports pause polling.
+
+The canonical defaults remain `helm/values.yaml`. The repository symlink
+`helm/files/default-values.yaml -> ../values.yaml` exposes those exact commented
+bytes to `.Files.Get`; Helm packages its resolved contents as an ordinary file.
+There is no second maintained defaults source or reference-generation command.
+The YAML policy `helm/files/redaction-policy.yaml` contains `redactedKeyPaths: []`
+by default. Unlisted keys are visible, including new labels/annotations, URLs and
+PEM strings; no content heuristics or per-value patterns are applied. Explicit
+paths, such as `foo.bar[].baz`, redact matching values in both views and defaults.
+`[]` matches array items, a parent path hides its whole value, and literal keys
+containing path punctuation use the same quoting as the displayed inspector path.
+
+An isolated collector reads only the exact current Helm
+release Secret and patches only its sanitized snapshot ConfigMap. Its dedicated
+service account has no access to referenced credential Secrets or application
+database mounts. Every upgrade updates the revision reference and exact-name Role.
+The collector rereads projected reference files and fences writes by revision;
+it never publishes a pending or mismatched release. No Helm hooks are required.
+Its single-replica Deployment uses Recreate to avoid publisher-version overlap.
+
+The API receives only a read-only projected snapshot file, mounts no Kubernetes
+service-account token, and gets no new Kubernetes permissions. Explicit redactions
+cover applied values, nested values and default tooltips before snapshot publication.
+When paths are listed, the reference ConfigMap omits raw defaults and supplies a
+SHA-256 reference instead; the collector obtains the matching commented file from
+the same protected release record. No reveal/copy-secret action exists. Secret name/key references
+remain readable metadata and are never resolved. Helm's Secret storage driver is
+required; disabling `helmConfiguration.enabled` removes the collector and mounts.
+
+Helmfile/materialized-values provenance means supplied to Helm, not the original
+operator file. Post-render patches and live resource drift are outside this view.
+Preparing a catalog region remains a domain operation in OSM Maps.
 
 | State | Authority | Admin UI access |
 |---|---|---|
 | SMTP, URLs/TLS, DB/Secret references, mounts, service resources, image versions, network/RBAC, base-map families/keys/CSP, telemetry and alert policy | Helm/GitOps and infrastructure automation | Curated read-only status and deployment guidance |
 | Initial OSM region/provider policy, auto-add flag, byte/resource limits, boundary release | Helm/GitOps | Read-only; no shadow override |
 | Promoted OSM generations, retained builds, storage clearance, cleanup state | OSM catalog/updater | Authorized lifecycle commands in OSM Maps |
-| Invitations, account lifecycle, announcements, administrative tasks/audit | Application domain data | Authorized commands in Accounts/Operations |
+| Invitations, account lifecycle, announcements, region processing | Application domain data | Authorized commands in Accounts, OSM Maps and Announcements |
+| Administrative forensic evidence | Database records | Direct operator queries; no separate audit-trail UI |
 | Admin console preferences and current password hash | Administrator identity data | Bounded changes in Settings |
 | Private sources/credentials, workouts/routes, owner preferences/notifications/logs | Data owner | No admin access |
 
@@ -1114,7 +1278,7 @@ Shared login -> admin session -> /admin -> /api/admin
 - Verify announcement expiration/retraction and independent owner dismissal;
   admin audit/log projections remain bounded and private-data-free.
 - Verify console preference isolation, password-change revocation, read-only
-  effective configuration and Helm upgrade/Argo CD reconciliation without config
+  Helm configuration and Helm upgrade/Argo CD reconciliation without config
   drift or hidden overrides. No in-app Save control exists for deployment fields.
 - Review every tab/category beside its established UI counterpart in light/dark,
   pointer/keyboard and iPad-class containment, including delayed/out-of-order

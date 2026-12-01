@@ -206,17 +206,17 @@ if ! grep -q 'kind: Certificate' "$rendered" ||
   exit 1
 fi
 
-helm template workouts-explorer helm --set api.bootstrap.enabled=true >"$rendered"
+helm template workouts-explorer helm >"$rendered"
 if ! grep -q 'name: BOOTSTRAP_DATABASE_URL' "$rendered"; then
   printf '%s\n' 'Bootstrap Job does not use its one-shot database credential' >&2
   exit 1
 fi
-if ! grep -q 'helm.sh/hook: post-install,post-upgrade' "$rendered" ||
+if ! grep -q 'helm.sh/hook: post-install' "$rendered" ||
    ! grep -q -- '--password-minimum=12' "$rendered"; then
   printf '%s\n' 'Bootstrap Job lacks controlled upgrade execution or password policy' >&2
   exit 1
 fi
-helm template workouts-explorer helm --set api.bootstrap.enabled=true \
+helm template workouts-explorer helm \
   --set api.bootstrap.rotateExistingPassword=true >"$rendered"
 if ! grep -q -- '--rotate-existing-password' "$rendered"; then
   printf '%s\n' 'Explicit bootstrap password rotation is not rendered' >&2

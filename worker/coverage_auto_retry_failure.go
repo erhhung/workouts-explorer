@@ -2,6 +2,8 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"syscall"
@@ -47,6 +49,7 @@ func (s coverageFailureStage) String() string {
 
 type coverageFailure struct {
 	code, summary, sqlState string
+	limitType               string
 	limitField              string
 	limitValue              int
 }
@@ -92,6 +95,16 @@ func validCoverageLimitMetadata(field string, limit int) bool {
 	}
 	// Metadata caps only: mirror known parking bounds without widening graph metadata.
 	switch field {
+	case "service_support", "service_support_samples",
+		"request_target_generations", "request_target_generation_provenance", "request_unique_target_regions",
+		"request_observation_count", "request_candidate_limit", "request_coordinates", "request_radius_meters", "request_observation_array_lengths",
+		"request_incident_node_count", "request_incident_edge_limit", "request_incident_node_ids",
+		"request_clip_portion_reference_count", "request_clip_portion_provenance", "request_clip_portion_fractions", "request_clip_portion_direction", "request_unique_clip_portion_references",
+		"request_segment_copy_reference_count", "request_segment_copy_provenance", "request_unique_segment_copy_references",
+		"query_candidates", "query_incident_edges", "query_clipped_portions", "query_segment_copy":
+		return limit <= 4096
+	case "route_original_points", "route_sampled_points", "route_portions", "route_dissolved_portions", "route_segments", "route_generations", "route_unavailable_regions":
+		return limit <= 1_000_000
 	case "graph_node", "graph_edge", "graph_layer":
 		return limit <= 1_000_000
 	case "parking_repair_accepted_replacements", "parking_repair_states":
@@ -107,6 +120,37 @@ func validCoverageLimitMetadata(field string, limit int) bool {
 	}
 }
 
+func coverageLimitField(family, field string) string {
+	var fields map[string]string
+	switch family {
+	case "osm_evaluation":
+		fields = map[string]string{
+			"graph node": "graph_node", "graph edge": "graph_edge", "graph layer": "graph_layer",
+			"service support": "service_support", "service support samples": "service_support_samples",
+			"parking repair accepted replacements": "parking_repair_accepted_replacements", "parking repair states": "parking_repair_states",
+			"parking repair state bytes": "parking_repair_state_bytes", "parking repair interned portions": "parking_repair_interned_portions",
+			"parking repair intern bytes": "parking_repair_intern_bytes", "parking repair suffix nodes": "parking_repair_suffix_nodes",
+		}
+	case "route_pipeline":
+		fields = map[string]string{"original points": "route_original_points", "sampled points": "route_sampled_points", "portions": "route_portions", "dissolved portions": "route_dissolved_portions", "segments": "route_segments", "generations": "route_generations", "unavailable regions": "route_unavailable_regions"}
+	case "matcher_bounds":
+		fields = map[string]string{
+			"target generations": "request_target_generations", "target generation provenance": "request_target_generation_provenance", "unique target regions": "request_unique_target_regions",
+			"observation count": "request_observation_count", "candidate limit": "request_candidate_limit", "coordinates": "request_coordinates", "radius meters": "request_radius_meters", "observation array lengths": "request_observation_array_lengths",
+			"incident node count": "request_incident_node_count", "incident edge limit": "request_incident_edge_limit", "incident node IDs": "request_incident_node_ids",
+			"clip portion reference count": "request_clip_portion_reference_count", "clip portion provenance": "request_clip_portion_provenance", "clip portion fractions": "request_clip_portion_fractions", "clip portion direction": "request_clip_portion_direction", "unique clip portion references": "request_unique_clip_portion_references",
+			"segment copy reference count": "request_segment_copy_reference_count", "segment copy provenance": "request_segment_copy_provenance", "unique segment copy references": "request_unique_segment_copy_references",
+		}
+	case "matcher_overflow":
+		fields = map[string]string{"candidates": "query_candidates", "incident edges": "query_incident_edges", "clipped portions": "query_clipped_portions", "segment copy": "query_segment_copy"}
+	}
+	return fields[field]
+}
+
+func validCoverageLimitType(value string) bool {
+	return value == "osm_evaluation" || value == "route_pipeline" || value == "matcher_bounds" || value == "matcher_overflow"
+}
+
 func classifyCoverageFailure(ctx context.Context, stage coverageFailureStage, err error) coverageFailure {
 	type entry struct {
 		err error
@@ -117,6 +161,17 @@ func classifyCoverageFailure(ctx context.Context, stage coverageFailureStage, er
 	var state string
 	var limitField string
 	var limitValue int
+	var limitType string
+	recordLimit := func(family, field string, value int) {
+		limit = true
+		if limitType == "" || limitField == "" && family < limitType {
+			limitType = family
+		}
+		safe := coverageLimitField(family, field)
+		if validCoverageLimitMetadata(safe, value) && (limitField == "" || safe < limitField || safe == limitField && value < limitValue) {
+			limitType, limitField, limitValue = family, safe, value
+		}
+	}
 	stateRank := -1
 	// Inspect every joined branch. A later permanent/unknown cause must beat an
 	// earlier disconnect or incidental expired context; fail closed on cyclic trees.
@@ -157,35 +212,29 @@ func classifyCoverageFailure(ctx context.Context, stage coverageFailureStage, er
 		}
 		switch value := item.err.(type) {
 		case *coverage.OSMEvaluationLimitError:
-			limit, recognized = true, true
+			recognized = true
+			recordLimit("osm_evaluation", "", 0)
 			if value != nil {
-				field := ""
-				switch value.Field {
-				case "graph node":
-					field = "graph_node"
-				case "graph edge":
-					field = "graph_edge"
-				case "graph layer":
-					field = "graph_layer"
-				case "parking repair accepted replacements":
-					field = "parking_repair_accepted_replacements"
-				case "parking repair states":
-					field = "parking_repair_states"
-				case "parking repair state bytes":
-					field = "parking_repair_state_bytes"
-				case "parking repair interned portions":
-					field = "parking_repair_interned_portions"
-				case "parking repair intern bytes":
-					field = "parking_repair_intern_bytes"
-				case "parking repair suffix nodes":
-					field = "parking_repair_suffix_nodes"
-				}
-				if validCoverageLimitMetadata(field, value.Limit) && (limitField == "" || field < limitField || field == limitField && value.Limit < limitValue) {
-					limitField, limitValue = field, value.Limit
-				}
+				recordLimit("osm_evaluation", value.Field, value.Limit)
 			}
-		case *osm.MatcherBoundsError, *osm.MatcherOverflowError, *routepipeline.LimitError:
-			limit, recognized = true, true
+		case *osm.MatcherBoundsError:
+			recognized = true
+			recordLimit("matcher_bounds", "", 0)
+			if value != nil {
+				recordLimit("matcher_bounds", value.Field, value.Limit)
+			}
+		case *osm.MatcherOverflowError:
+			recognized = true
+			recordLimit("matcher_overflow", "", 0)
+			if value != nil {
+				recordLimit("matcher_overflow", value.Operation, value.Limit)
+			}
+		case *routepipeline.LimitError:
+			recognized = true
+			recordLimit("route_pipeline", "", 0)
+			if value != nil {
+				recordLimit("route_pipeline", value.Field, value.Limit)
+			}
 		case pgx.ScanArgError, *pgx.ScanArgError:
 			permanent, recognized = true, true
 		}
@@ -233,12 +282,35 @@ func classifyCoverageFailure(ctx context.Context, stage coverageFailureStage, er
 	case transient && !queryCanceled:
 		code, summary = "coverage-transient-failed", "Coverage processing was interrupted by a transient database failure."
 	}
-	return coverageFailure{code: code, summary: summary, sqlState: state, limitField: limitField, limitValue: limitValue}
+	return coverageFailure{code: code, summary: summary, sqlState: state, limitType: limitType, limitField: limitField, limitValue: limitValue}
 }
 
 func (r *CoverageRunner) failClassifiedDetached(claim coverageClaim, started time.Time, stage coverageFailureStage, failure coverageFailure) error {
 	r.logCoverageFailure(claim.jobID, stage, failure)
+	if failure.code == "coverage-route-too-large" && validCoverageLimitType(failure.limitType) && validCoverageLimitMetadata(failure.limitField, failure.limitValue) {
+		detail, _ := json.Marshal(map[string]any{"limit_type": failure.limitType, "limit_field": failure.limitField, "limit": failure.limitValue, "stage": stage.String(), "provenance": "worker"})
+		return r.failWithDiagnosticsDetached(claim, started, failure, detail)
+	}
 	return r.failDetached(claim, started, failure.code, failure.summary)
+}
+
+func (r *CoverageRunner) failWithDiagnosticsDetached(claim coverageClaim, started time.Time, failure coverageFailure, detail []byte) error {
+	ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
+	defer cancel()
+	ok, err := r.accountBool(ctx, claim.accountID, `SELECT app.fail_coverage_route_with_diagnostics($1,$2,$3,$4,$5,$6,$7)`, claim.jobID, r.workerID, claim.leaseID, int(time.Since(started).Milliseconds()), failure.code, failure.summary, detail)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		r.metrics.reject(ctx, "fail")
+		err = r.rejectionCause(claim)
+		if errors.Is(err, errCancellationRequested) {
+			_, err = r.handleInterruption(claim, err)
+		}
+		return err
+	}
+	r.metrics.terminal(ctx, "failed", failure.code)
+	return nil
 }
 
 func (r *CoverageRunner) logCoverageFailure(job uuid.UUID, stage coverageFailureStage, failure coverageFailure) {
@@ -255,6 +327,9 @@ func (r *CoverageRunner) logCoverageFailure(job uuid.UUID, stage coverageFailure
 	}
 	// Never attach the error, summary, SQL/query/driver fields or route data.
 	fields := []any{"job_id", job, "stage", stage.String(), "sqlstate", state, "failure_code", code}
+	if code == "coverage-route-too-large" && validCoverageLimitType(failure.limitType) {
+		fields = append(fields, "limit_type", failure.limitType)
+	}
 	if code == "coverage-route-too-large" && validCoverageLimitMetadata(failure.limitField, failure.limitValue) {
 		fields = append(fields, "limit_field", failure.limitField, "limit", failure.limitValue)
 	}
@@ -275,6 +350,27 @@ func (s coverageDatabaseSnapshot) OptimizeRouteQueries(ctx context.Context) erro
 func (s coverageDatabaseSnapshot) Candidates(ctx context.Context, observations []osm.MatcherObservation, n int) ([]osm.MatcherCandidate, error) {
 	value, err := s.ProductionSnapshot.Candidates(ctx, observations, n)
 	return value, coverageDatabaseFailure(err)
+}
+
+func (s coverageDatabaseSnapshot) CandidateGroups(ctx context.Context, observations []osm.MatcherObservation, n int) ([]osm.MatcherCandidateGroup, error) {
+	if reader, ok := s.ProductionSnapshot.(interface {
+		CandidateGroups(context.Context, []osm.MatcherObservation, int) ([]osm.MatcherCandidateGroup, error)
+	}); ok {
+		groups, err := reader.CandidateGroups(ctx, observations, n)
+		return groups, coverageDatabaseFailure(err)
+	}
+	rows, err := s.Candidates(ctx, observations, n)
+	if err != nil {
+		return nil, err
+	}
+	groups := make([]osm.MatcherCandidateGroup, len(observations))
+	for _, row := range rows {
+		if row.ObservationIndex < 0 || row.ObservationIndex >= len(groups) {
+			return nil, errors.New("invalid OSM candidate observation index")
+		}
+		groups[row.ObservationIndex].Candidates = append(groups[row.ObservationIndex].Candidates, row)
+	}
+	return groups, nil
 }
 func (s coverageDatabaseSnapshot) IncidentEdges(ctx context.Context, nodes []uuid.UUID, n int) ([]osm.MatcherIncidentEdge, error) {
 	value, err := s.ProductionSnapshot.IncidentEdges(ctx, nodes, n)

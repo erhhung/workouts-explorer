@@ -48,10 +48,18 @@ func TestHelmValuesDocumentation(t *testing.T) {
 			return
 		}
 		if node.Kind == yaml.SequenceNode && len(node.Content) > 0 {
-			for i, value := range node.Content {
-				walk(value, fmt.Sprintf("%s[%d]", path, i), value.HeadComment)
+			wholeList := true
+			for _, value := range node.Content {
+				if value.Kind != yaml.ScalarNode || commentPattern.MatchString(value.HeadComment) {
+					wholeList = false
+				}
 			}
-			return
+			if !wholeList {
+				for i, value := range node.Content {
+					walk(value, fmt.Sprintf("%s[%d]", path, i), value.HeadComment)
+				}
+				return
+			}
 		}
 		value := documentedValue{}
 		if len(matches) > 0 {
@@ -62,7 +70,20 @@ func TestHelmValuesDocumentation(t *testing.T) {
 		case yaml.MappingNode:
 			value.kind, rawDefault = "object", "{}"
 		case yaml.SequenceNode:
-			value.kind, rawDefault = "list", "[]"
+			value.kind = "list"
+			var list []any
+			if err := node.Decode(&list); err != nil {
+				t.Fatal(err)
+			}
+			if len(list) == 0 {
+				rawDefault = "[]"
+			} else {
+				encoded, err := json.Marshal(list)
+				if err != nil {
+					t.Fatal(err)
+				}
+				rawDefault = string(encoded)
+			}
 		case yaml.ScalarNode:
 			switch node.Tag {
 			case "!!str":

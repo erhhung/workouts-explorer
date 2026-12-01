@@ -6,7 +6,11 @@ import { ApiError, api, type Session } from "./api";
 import { CoverageCellValue } from "./CoverageTableCell";
 import { useTabActive } from "./RetainedTab";
 import { formatDateOnly, formatEnglishDate } from "./date";
-import { numberFormatter } from "./formatters";
+import { dateTimeFormatter, numberFormatter } from "./formatters";
+import { Tooltip } from "./Tooltip";
+import { useAdminPreferences } from "./AdminPreferences";
+import { PageNavigation } from "./PageNavigation";
+import { useTableRowDividers } from "./useTableRowDividers";
 
 export type DirectoryEntry = {
   id: string;
@@ -16,6 +20,7 @@ export type DirectoryEntry = {
   email: string;
   registeredAt: string | null;
   activeSessionExpiresAt: string | null;
+  invitationSentAt?: string | null;
   state: "active" | "invited" | "disabled" | "deleting" | "deleted" | "expired" | "revoked";
 };
 type Directory = { items: DirectoryEntry[] };
@@ -38,6 +43,39 @@ const STATES: Record<DirectoryEntry["state"], string> = {
 };
 const DIRECTORY_KEY = ["admin-directory"];
 const DELETION_BUSY = "https://workouts-explorer.invalid/problems/account-deletion-busy";
+
+function UserStatus({ entry }: { entry: DirectoryEntry }) {
+  const display = useAdminPreferences();
+  const status = (
+    <span className={`sync-status-text admin-user-status admin-user-status--${entry.state}`}>
+      {STATES[entry.state]}
+    </span>
+  );
+  const sent = entry.invitationSentAt ? new Date(entry.invitationSentAt) : undefined;
+  if (
+    entry.kind !== "invitation" ||
+    (entry.state !== "invited" && entry.state !== "expired") ||
+    !sent ||
+    !Number.isFinite(sent.getTime())
+  )
+    return status;
+  const date = formatEnglishDate(
+    sent,
+    { month: "short", day: "numeric", year: "numeric", timeZone: display.timezone },
+    display.dateFormat,
+  );
+  const time = dateTimeFormatter("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: display.clockFormat === "12h",
+    timeZone: display.timezone,
+  }).format(sent);
+  return (
+    <Tooltip asChild content={`Invitation sent on ${date} at ${time}`}>
+      {status}
+    </Tooltip>
+  );
+}
 
 function deletionIsBusy(error: unknown) {
   return error instanceof ApiError && error.status === 503 && error.problem.type === DELETION_BUSY;
@@ -193,6 +231,11 @@ export function AdminUsers({
   session: Session;
   headingId: string;
 }) {
+  const display = useAdminPreferences();
+  const [page, setPage] = useState(1);
+  const results = useRef<HTMLDivElement>(null);
+  const [resultsMinHeight, setResultsMinHeight] = useState<number>();
+  useTableRowDividers(results);
   const active = useTabActive();
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -462,6 +505,16 @@ export function AdminUsers({
       left.id.localeCompare(right.id)
     );
   });
+  const totalPages = Math.ceil(items.length / display.pageSize),
+    currentPage = Math.min(page, Math.max(1, totalPages));
+  const visibleItems = items.slice(
+    (currentPage - 1) * display.pageSize,
+    currentPage * display.pageSize,
+  );
+  useEffect(() => {
+    setPage(1);
+    setResultsMinHeight(undefined);
+  }, [display.pageSize, sort.field, sort.direction]);
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!validInvitationEmail(email) || sendLock.current) return;
@@ -494,7 +547,12 @@ export function AdminUsers({
           Invite a user
         </button>
       </div>
-      <div className="workout-table-wrap admin-users-wrap" aria-busy={directory.isFetching}>
+      <div
+        className="workout-table-wrap admin-users-wrap"
+        ref={results}
+        style={resultsMinHeight ? { minHeight: resultsMinHeight } : undefined}
+        aria-busy={directory.isFetching}
+      >
         <table className="workout-table admin-users">
           <colgroup>
             <col style={{ width: "19%" }} />
@@ -555,7 +613,7 @@ export function AdminUsers({
             </tr>
           </thead>
           <tbody>
-            {items.map((entry) => (
+            {visibleItems.map((entry) => (
               <tr
                 key={`${entry.kind}:${entry.id}`}
                 className={entry.kind === "user" && actionsEnabled ? "admin-user-row" : undefined}
@@ -604,21 +662,22 @@ export function AdminUsers({
                 </td>
                 <td>
                   {entry.registeredAt ? (
-                    formatEnglishDate(new Date(entry.registeredAt), {
-                      month: "short",
-                      day: "numeric",
-                      year: "numeric",
-                    })
+                    formatEnglishDate(
+                      new Date(entry.registeredAt),
+                      {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                        timeZone: display.timezone,
+                      },
+                      display.dateFormat,
+                    )
                   ) : (
                     <span className="workout-table-na">n/a</span>
                   )}
                 </td>
                 <td>
-                  <span
-                    className={`sync-status-text admin-user-status admin-user-status--${entry.state}`}
-                  >
-                    {STATES[entry.state]}
-                  </span>
+                  <UserStatus entry={entry} />
                 </td>
                 <td className="workout-actions-cell">
                   <UserActions
@@ -672,6 +731,20 @@ export function AdminUsers({
           </p>
         )}
       </div>
+      {totalPages > 1 && (
+        <PageNavigation
+          value={{
+            page: currentPage,
+            totalPages,
+          }}
+          label="User pages"
+          onPage={(next) => {
+            setResultsMinHeight(results.current?.getBoundingClientRect().height);
+            setPage(next);
+          }}
+          busy={directory.isFetching}
+        />
+      )}
       {actionError && (
         <p className="error-summary" role="alert">
           {actionError}
@@ -998,7 +1071,8 @@ function UsageDialog({
 }) {
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   if (target) returnFocus.current = target.trigger;
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const display = useAdminPreferences();
+  const timezone = display.timezone;
   const query = useQuery({
     queryKey: ["admin-usage", target?.entry.id, timezone],
     queryFn: ({ signal }) =>
@@ -1047,15 +1121,19 @@ function UsageDialog({
                 <dd>
                   {data
                     ? data.lastLoginAt
-                      ? formatEnglishDate(new Date(data.lastLoginAt), {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                          hour: "numeric",
-                          minute: "2-digit",
-                          hour12: true,
-                          timeZone: timezone,
-                        })
+                      ? formatEnglishDate(
+                          new Date(data.lastLoginAt),
+                          {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                            hour: "numeric",
+                            minute: "2-digit",
+                            hour12: display.clockFormat === "12h",
+                            timeZone: timezone,
+                          },
+                          display.dateFormat,
+                        )
                       : "n/a"
                     : "Loading..."}
                 </dd>
@@ -1073,7 +1151,7 @@ function UsageDialog({
                 <dd>
                   {data
                     ? data.lastWorkoutDate
-                      ? formatDateOnly(data.lastWorkoutDate)
+                      ? formatDateOnly(data.lastWorkoutDate, display.dateFormat)
                       : "n/a"
                     : "Loading..."}
                 </dd>

@@ -187,6 +187,7 @@ describe("keyboard shortcuts", () => {
   });
   test.each([
     ["1", false, { kind: "tab", path: "/" }],
+    ["o", false, { kind: "helm-config", view: "overridden" }],
     ["4", false, { kind: "tab", path: "/data-sync" }],
     ["ArrowLeft", false, { kind: "page", delta: -1 }],
     ["ArrowRight", true, { kind: "page", delta: 5 }],

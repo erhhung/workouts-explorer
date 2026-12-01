@@ -50,6 +50,8 @@ export function numberFormatter(locales?: Locales, options: Intl.NumberFormatOpt
 export function autoSyncIntervalLabel(seconds: number) {
   if (seconds === 86400) return "Once a day";
   if (seconds === 43200) return "Twice a day";
+  if (seconds > 86400 && seconds % 86400 === 0)
+    return `Every ${numberFormatter(undefined).format(seconds / 86400)} days`;
   const hours = seconds / 3600;
   return `Every ${numberFormatter(undefined, { maximumFractionDigits: 6 }).format(hours)} ${hours === 1 ? "hour" : "hours"}`;
 }

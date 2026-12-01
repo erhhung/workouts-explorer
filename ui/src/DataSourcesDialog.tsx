@@ -1,12 +1,30 @@
 import * as Dialog from "./Dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { ApiError, api, type Preferences, type Session, type Source, type SourceType } from "./api";
+import {
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
+import {
+  ApiError,
+  api,
+  type DataSync,
+  type Preferences,
+  type Session,
+  type Source,
+  type SourceType,
+} from "./api";
+import { autoSyncIntervalLabel } from "./formatters";
 import { CoverageCellValue } from "./CoverageTableCell";
 import { PreferenceSelect } from "./PreferenceSelect";
 import { dismissActivePortalTooltip, InfoTip } from "./Tooltip";
 import { TimeOfDayField } from "./TimeOfDayField";
+import { useTableRowDividers } from "./useTableRowDividers";
 
 const TYPES: Array<{ value: SourceType; label: string }> = [
   { value: "health-auto-export-icloud", label: "Health Auto Export — iCloud Drive" },
@@ -142,6 +160,36 @@ export function DataSourcesDialog({
   const editorTrigger = useRef<HTMLButtonElement | null>(null);
   const deleteTrigger = useRef<HTMLButtonElement | null>(null);
   const deleteCancel = useRef<HTMLButtonElement>(null);
+  const results = useRef<HTMLDivElement>(null);
+  const sourceTable = useRef<HTMLTableElement>(null);
+  useTableRowDividers(results);
+  useLayoutEffect(() => {
+    const table = sourceTable.current;
+    if (!table) return;
+    const update = () => {
+      const css = getComputedStyle(table);
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const length = (name: string) => {
+        const value = css.getPropertyValue(name).trim();
+        return (parseFloat(value) || 0) * (value.endsWith("rem") ? rem : 1);
+      };
+      const actionWidth = length("--source-actions-width"),
+        extra = length("--source-status-extra");
+      const width = table.clientWidth - actionWidth - extra;
+      if (width <= 0) return;
+      const next = `${width}px`;
+      if (table.style.getPropertyValue("--source-base-columns-width") !== next)
+        table.style.setProperty("--source-base-columns-width", next);
+    };
+    update();
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
+    observer?.observe(table);
+    window.addEventListener("resize", update);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  });
   const [deleteTarget, setDeleteTarget] = useState<Source>();
   const [deleteError, setDeleteError] = useState("");
   const [sort, setSort] = useState<{ column: Column; ascending: boolean }>({
@@ -154,6 +202,14 @@ export function DataSourcesDialog({
     retry: false,
     refetchInterval: busy ? false : 30_000,
   });
+  const schedule = useQuery({
+    queryKey: ["data-sync"],
+    queryFn: ({ signal }) => api<DataSync>("/api/data-sync", { signal }),
+    retry: false,
+    refetchInterval: busy ? false : 30_000,
+  });
+  const cadenceSeconds = schedule.data?.schedule.cadenceSeconds;
+  const usesLocalTime = Boolean(cadenceSeconds && cadenceSeconds % 86400 === 0);
   const current = () => {
     const cached = client.getQueryData<Session | null>(["session"]);
     return (
@@ -490,13 +546,29 @@ export function DataSourcesDialog({
                     Add a source
                   </button>
                 </div>
-                <div className="workout-table-wrap admin-users-wrap" aria-busy={list.isFetching}>
-                  <table className="workout-table data-sources-table">
+                <div
+                  ref={results}
+                  className="workout-table-wrap admin-users-wrap"
+                  aria-busy={list.isFetching}
+                >
+                  <table ref={sourceTable} className="workout-table data-sources-table">
                     <colgroup>
-                      <col style={{ width: "31.73%" }} />
-                      <col style={{ width: "32.4%" }} />
-                      <col style={{ width: "19.67%" }} />
-                      <col style={{ width: "16.2%" }} />
+                      <col
+                        style={{
+                          width: "calc(var(--source-base-columns-width) * 0.3173)",
+                        }}
+                      />
+                      <col
+                        style={{
+                          width: "calc(var(--source-base-columns-width) * 0.324)",
+                        }}
+                      />
+                      <col
+                        style={{
+                          width: "calc(var(--source-base-columns-width) * 0.1967)",
+                        }}
+                      />
+                      <col />
                       <col className="workout-actions-col" />
                     </colgroup>
                     <thead>
@@ -674,20 +746,25 @@ export function DataSourcesDialog({
                             type="checkbox"
                             name="autoSyncEnabled"
                             checked={draft.autoSyncEnabled}
-                            disabled={busy}
+                            disabled={busy || !cadenceSeconds}
                             onChange={(event) => {
                               const checked = event.target.checked;
                               setDraft((old) => (old ? { ...old, autoSyncEnabled: checked } : old));
                               setFailure(undefined);
                             }}
                           />
-                          <span>Enable automated sync (once a day)</span>
+                          <span>
+                            Enable automated sync
+                            {cadenceSeconds
+                              ? ` (${autoSyncIntervalLabel(cadenceSeconds).toLowerCase()})`
+                              : ""}
+                          </span>
                         </label>
                         <TimeOfDayField
                           id={`${id}-sync-time`}
                           value={draft.autoSyncTime}
                           preferences={preferences}
-                          disabled={busy || !draft.autoSyncEnabled}
+                          disabled={busy || !draft.autoSyncEnabled || !usesLocalTime}
                           onChange={(autoSyncTime) => {
                             setDraft((old) => (old ? { ...old, autoSyncTime } : old));
                             setFailure(undefined);

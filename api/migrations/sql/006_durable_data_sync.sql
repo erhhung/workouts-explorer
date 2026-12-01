@@ -306,7 +306,7 @@ CREATE TABLE app.account_sync_schedules (
 
 CREATE INDEX account_sync_schedules_due_idx ON app.account_sync_schedules (next_run_at, account_id);
 
--- NULL retains the existing interval schedule until the owner selects a daily time.
+-- Clock time is used only for whole-day cadences; every source has a Save anchor.
 ALTER TABLE app.sources ADD COLUMN auto_sync_time text
     CHECK (auto_sync_time IS NULL OR auto_sync_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$');
 CREATE TABLE app.source_sync_schedules (
@@ -314,6 +314,7 @@ CREATE TABLE app.source_sync_schedules (
     account_id uuid NOT NULL REFERENCES app.accounts(id) ON DELETE CASCADE,
     local_time text NOT NULL,
     timezone text NOT NULL,
+    anchor_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     next_run_at timestamptz NOT NULL,
     FOREIGN KEY (source_id,account_id) REFERENCES app.sources(id,account_id) ON DELETE CASCADE
 );
@@ -346,20 +347,43 @@ $function$;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
+CREATE FUNCTION app.next_source_sync_run(local_clock text,zone text,anchor_time timestamptz,after_time timestamptz,cadence interval)
+RETURNS timestamptz LANGUAGE plpgsql STABLE SET search_path=pg_catalog,app AS $function$
+DECLARE seconds numeric:=extract(epoch FROM cadence); period_days integer; first_date date; period_index integer; candidate timestamptz;
+BEGIN
+    IF cadence IS NULL OR cadence NOT BETWEEN interval '5 minutes' AND interval '168 hours'
+        OR anchor_time IS NULL OR after_time IS NULL OR NOT isfinite(anchor_time) OR NOT isfinite(after_time) THEN
+        RAISE EXCEPTION 'invalid source sync cadence or anchor' USING ERRCODE='22023';
+    END IF;
+    IF mod(seconds,86400)=0 THEN
+        period_days:=seconds::integer/86400;
+        first_date:=(app.next_daily_sync_run(local_clock,zone,anchor_time) AT TIME ZONE zone)::date;
+        period_index:=GREATEST(0,((after_time AT TIME ZONE zone)::date-first_date)/period_days);
+        candidate:=((first_date+period_index*period_days)+local_clock::time) AT TIME ZONE zone;
+        IF candidate<=after_time THEN
+            candidate:=((first_date+(period_index+1)*period_days)+local_clock::time) AT TIME ZONE zone;
+        END IF;
+        RETURN candidate;
+    END IF;
+    RETURN anchor_time+(GREATEST(1,floor(extract(epoch FROM after_time-anchor_time)/seconds)+1)*seconds)*interval '1 second';
+END;
+$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
 CREATE FUNCTION app.track_source_sync_schedule() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
-DECLARE zone text;
+DECLARE zone text; saved_at timestamptz:=clock_timestamp(); cadence interval; local_clock text;
 BEGIN
-    IF NEW.auto_sync_time IS NULL THEN RETURN NEW; END IF;
-    IF TG_OP='UPDATE' AND NEW.auto_sync_time IS NOT DISTINCT FROM OLD.auto_sync_time
-       AND NOT (NEW.auto_sync_enabled AND NOT OLD.auto_sync_enabled) THEN RETURN NEW; END IF;
     -- Serialize time/zone edits before reading the preferred zone, without locking other sources.
     PERFORM pg_advisory_xact_lock(hashtextextended('source-sync-schedule:'||NEW.account_id::text,0));
     SELECT COALESCE(preference.timezone,'UTC') INTO zone FROM app.preferences preference WHERE preference.account_id=NEW.account_id;
     zone := COALESCE(zone,'UTC');
-    INSERT INTO app.source_sync_schedules(source_id,account_id,local_time,timezone,next_run_at)
-    VALUES(NEW.id,NEW.account_id,NEW.auto_sync_time,zone,app.next_daily_sync_run(NEW.auto_sync_time,zone,clock_timestamp()))
-    ON CONFLICT(source_id) DO UPDATE SET local_time=EXCLUDED.local_time,timezone=EXCLUDED.timezone,next_run_at=EXCLUDED.next_run_at;
+    SELECT policy.cadence INTO cadence FROM app.auto_sync_policy policy WHERE singleton;
+    local_clock:=COALESCE(NEW.auto_sync_time,'02:00');
+    INSERT INTO app.source_sync_schedules(source_id,account_id,local_time,timezone,anchor_at,next_run_at)
+    VALUES(NEW.id,NEW.account_id,local_clock,zone,saved_at,app.next_source_sync_run(local_clock,zone,saved_at,saved_at,cadence))
+    ON CONFLICT(source_id) DO UPDATE SET local_time=EXCLUDED.local_time,timezone=EXCLUDED.timezone,anchor_at=EXCLUDED.anchor_at,next_run_at=EXCLUDED.next_run_at;
     RETURN NEW;
 END;
 $function$;
@@ -374,7 +398,7 @@ BEGIN
     IF NEW.timezone IS NOT DISTINCT FROM OLD.timezone THEN RETURN NEW; END IF;
     PERFORM pg_advisory_xact_lock(hashtextextended('source-sync-schedule:'||NEW.account_id::text,0));
     UPDATE app.source_sync_schedules timer SET timezone=NEW.timezone,
-        next_run_at=app.next_daily_sync_run(timer.local_time,NEW.timezone,clock_timestamp())
+        next_run_at=app.next_source_sync_run(timer.local_time,NEW.timezone,timer.anchor_at,clock_timestamp(),(SELECT cadence FROM app.auto_sync_policy WHERE singleton))
     WHERE timer.account_id=NEW.account_id;
     RETURN NEW;
 END;
@@ -386,10 +410,11 @@ CREATE TRIGGER source_daily_sync_timezone AFTER UPDATE OF timezone ON app.prefer
 -- +goose StatementBegin
 CREATE FUNCTION app.read_owned_source_sync_time(target_source uuid) RETURNS text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
-    SELECT COALESCE(source.auto_sync_time,
+    SELECT COALESCE(source.auto_sync_time,timer.local_time,
         to_char(CASE WHEN isfinite(schedule.next_run_at) THEN schedule.next_run_at END
             AT TIME ZONE COALESCE(preference.timezone,'UTC'),'HH24:MI'),'02:00')
     FROM app.sources source LEFT JOIN app.account_sync_schedules schedule ON schedule.account_id=source.account_id
+    LEFT JOIN app.source_sync_schedules timer ON timer.source_id=source.id AND timer.account_id=source.account_id
     LEFT JOIN app.preferences preference ON preference.account_id=source.account_id
     WHERE source.id=target_source AND source.account_id=app.current_account_id() AND source.deleted_at IS NULL
 $function$;
@@ -415,7 +440,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,app AS $function
     SELECT EXISTS(SELECT 1 FROM app.account_sync_schedules schedule JOIN app.sources source ON source.account_id=schedule.account_id
         LEFT JOIN app.source_sync_schedules timer ON timer.source_id=source.id AND timer.account_id=source.account_id
         WHERE schedule.account_id=target_account AND source.id=target_source AND
-            CASE WHEN schedule.lease_source_ids IS NULL THEN source.auto_sync_time IS NULL
+            CASE WHEN schedule.lease_source_ids IS NULL THEN source.auto_sync_time IS NULL AND timer.source_id IS NULL
             ELSE source.id=ANY(schedule.lease_source_ids) AND timer.next_run_at<=statement_timestamp() END)
 $function$;
 -- +goose StatementEnd
@@ -432,8 +457,20 @@ BEGIN
         RAISE EXCEPTION 'invalid automatic sync policy' USING ERRCODE = '22023';
     END IF;
     SELECT cadence, stale_days INTO current_cadence, current_stale_days FROM app.auto_sync_policy WHERE singleton FOR UPDATE;
+    INSERT INTO app.source_sync_schedules(source_id,account_id,local_time,timezone,anchor_at,next_run_at)
+        SELECT source.id,source.account_id,clock.local_time,COALESCE(preference.timezone,'UTC'),source.updated_at,
+            app.next_source_sync_run(clock.local_time,COALESCE(preference.timezone,'UTC'),source.updated_at,clock_timestamp(),requested_cadence)
+        FROM app.sources source LEFT JOIN app.preferences preference ON preference.account_id=source.account_id
+        LEFT JOIN app.account_sync_schedules schedule ON schedule.account_id=source.account_id
+        CROSS JOIN LATERAL(SELECT COALESCE(source.auto_sync_time,to_char(CASE WHEN isfinite(schedule.next_run_at) THEN schedule.next_run_at END AT TIME ZONE COALESCE(preference.timezone,'UTC'),'HH24:MI'),'02:00') AS local_time) clock
+        WHERE source.deleted_at IS NULL AND source.auto_sync_enabled
+            AND NOT EXISTS(SELECT 1 FROM app.source_sync_schedules timer WHERE timer.source_id=source.id)
+        ON CONFLICT(source_id) DO NOTHING;
     IF current_cadence = requested_cadence AND current_stale_days = requested_stale_days THEN RETURN true; END IF;
     UPDATE app.auto_sync_policy SET cadence = requested_cadence, stale_days = requested_stale_days, updated_at = transaction_timestamp() WHERE singleton;
+    IF current_cadence IS DISTINCT FROM requested_cadence THEN
+        UPDATE app.source_sync_schedules timer SET next_run_at=app.next_source_sync_run(timer.local_time,timer.timezone,timer.anchor_at,clock_timestamp(),requested_cadence);
+    END IF;
     RETURN true;
 END;
 $function$;
@@ -694,7 +731,8 @@ SET
     app AS $function$
     SELECT extract(epoch FROM policy.cadence)::integer, policy.stale_days,
         LEAST(CASE WHEN EXISTS(SELECT 1 FROM app.sources source WHERE source.account_id=app.current_account_id()
-            AND source.deleted_at IS NULL AND source.auto_sync_enabled AND source.auto_sync_time IS NULL) THEN schedule.next_run_at END,
+            AND source.deleted_at IS NULL AND source.auto_sync_enabled AND source.auto_sync_time IS NULL
+            AND NOT EXISTS(SELECT 1 FROM app.source_sync_schedules timer WHERE timer.source_id=source.id)) THEN schedule.next_run_at END,
             (SELECT min(timer.next_run_at) FROM app.source_sync_schedules timer JOIN app.sources source ON source.id=timer.source_id AND source.account_id=timer.account_id
                 WHERE timer.account_id=app.current_account_id() AND source.deleted_at IS NULL AND source.auto_sync_enabled)),
         schedule.last_enqueued_at, schedule.last_job_id
@@ -1447,10 +1485,50 @@ $function$;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
+CREATE FUNCTION app.valid_coverage_limit_fields(value jsonb) RETURNS boolean LANGUAGE sql IMMUTABLE
+SET search_path=pg_catalog AS $function$
+ SELECT COALESCE(CASE WHEN jsonb_typeof(value)<>'object' THEN false ELSE
+   value ?& ARRAY['limit_type','limit_field','limit','stage']
+   AND NOT EXISTS(SELECT 1 FROM jsonb_object_keys(value) key WHERE key NOT IN('limit_type','limit_field','limit','stage','provenance'))
+   AND octet_length(value::text)<=1024
+   AND jsonb_typeof(value->'limit')='number' AND (value->>'limit')~'^[0-9]{1,8}$'
+   AND CASE WHEN (value->>'limit')~'^[0-9]{1,8}$' THEN (value->>'limit')::numeric<=8388608 ELSE false END
+   AND value->>'stage' IN('route_read','snapshot_begin','evaluate','verify_generations','prepare','persist')
+   AND (NOT value?'provenance' OR value->>'provenance' IN('worker','worker-log-recovery'))
+   AND CASE value->>'limit_type'
+     WHEN 'route_pipeline' THEN value->>'limit_field' IN('route_original_points','route_sampled_points','route_portions','route_dissolved_portions','route_segments','route_generations','route_unavailable_regions')
+     WHEN 'osm_evaluation' THEN value->>'limit_field' IN('graph_node','graph_edge','graph_layer','service_support','service_support_samples','parking_repair_accepted_replacements','parking_repair_states','parking_repair_state_bytes','parking_repair_interned_portions','parking_repair_intern_bytes','parking_repair_suffix_nodes')
+     WHEN 'matcher_bounds' THEN value->>'limit_field' IN('request_target_generations','request_target_generation_provenance','request_unique_target_regions','request_observation_count','request_candidate_limit','request_coordinates','request_radius_meters','request_observation_array_lengths','request_incident_node_count','request_incident_edge_limit','request_incident_node_ids','request_clip_portion_reference_count','request_clip_portion_provenance','request_clip_portion_fractions','request_clip_portion_direction','request_unique_clip_portion_references','request_segment_copy_reference_count','request_segment_copy_provenance','request_unique_segment_copy_references')
+     WHEN 'matcher_overflow' THEN value->>'limit_field' IN('query_candidates','query_incident_edges','query_clipped_portions','query_segment_copy')
+     ELSE false END
+ END,false)
+$function$;
+-- +goose StatementEnd
+GRANT EXECUTE ON FUNCTION app.valid_coverage_limit_fields(jsonb) TO PUBLIC;
+
+-- +goose StatementBegin
+CREATE FUNCTION app.valid_coverage_statistics_fields(value jsonb) RETURNS boolean LANGUAGE sql IMMUTABLE
+SET search_path=pg_catalog AS $function$
+ SELECT COALESCE(CASE WHEN jsonb_typeof(value)<>'object' THEN false
+ WHEN NOT value ?& ARRAY['original_points','sampled_points','segments','unique_attributions','limit_excluded_points'] THEN false
+ WHEN EXISTS(SELECT 1 FROM jsonb_each(value) field WHERE
+   field.key NOT IN('original_points','sampled_points','segments','unique_attributions','limit_excluded_points')
+   OR jsonb_typeof(field.value)<>'number' OR field.value::text !~ '^[0-9]{1,5}$') THEN false
+ ELSE (value->>'original_points')::integer BETWEEN 0 AND 50000
+  AND (value->>'sampled_points')::integer BETWEEN 0 AND LEAST(12000,(value->>'original_points')::integer)
+  AND (value->>'limit_excluded_points')::integer BETWEEN 0 AND (value->>'sampled_points')::integer
+  AND (value->>'segments')::integer BETWEEN 0 AND 4096
+  AND (value->>'unique_attributions')::integer BETWEEN 0 AND (value->>'segments')::integer
+ END,false)
+$function$;
+-- +goose StatementEnd
+GRANT EXECUTE ON FUNCTION app.valid_coverage_statistics_fields(jsonb) TO PUBLIC;
+
+-- +goose StatementBegin
 CREATE FUNCTION app.valid_job_safe_fields (value jsonb) RETURNS boolean LANGUAGE sql IMMUTABLE
 SET
     search_path = pg_catalog AS $function$
-    SELECT jsonb_typeof(value) = 'object'
+    SELECT app.valid_coverage_limit_fields(value) OR app.valid_coverage_statistics_fields(value) OR (jsonb_typeof(value) = 'object'
        AND (SELECT count( * ) FROM jsonb_object_keys(value)) <= 8
        AND octet_length(value::text) <= 2048
        AND NOT EXISTS (
@@ -1464,7 +1542,7 @@ SET
                OR (field.key = 'reason' AND
                    (jsonb_typeof(field.value) <> 'string' OR field.value #>> '{}' NOT IN
                     ('canceled', 'source-unavailable', 'invalid-data', 'read-failed', 'write-failed')))
-       )
+        ))
 $function$;
 
 -- +goose StatementEnd
@@ -1924,12 +2002,13 @@ ALTER FUNCTION app.release_sync_account (uuid, text, uuid, interval) OWNER TO wo
 ALTER FUNCTION app.read_owned_sync_schedule () OWNER TO workouts_security_owner;
 
 ALTER FUNCTION app.next_daily_sync_run(text,text,timestamptz) OWNER TO workouts_security_owner;
+ALTER FUNCTION app.next_source_sync_run(text,text,timestamptz,timestamptz,interval) OWNER TO workouts_security_owner;
 ALTER FUNCTION app.track_source_sync_schedule() OWNER TO workouts_security_owner;
 ALTER FUNCTION app.track_sync_schedule_timezone() OWNER TO workouts_security_owner;
 ALTER FUNCTION app.read_owned_source_sync_time(uuid) OWNER TO workouts_security_owner;
 ALTER FUNCTION app.set_owned_source_sync_time(uuid,text) OWNER TO workouts_security_owner;
 ALTER FUNCTION app.sync_source_is_leased(uuid,uuid) OWNER TO workouts_security_owner;
-REVOKE ALL ON FUNCTION app.next_daily_sync_run(text,text,timestamptz),app.track_source_sync_schedule(),
+REVOKE ALL ON FUNCTION app.next_daily_sync_run(text,text,timestamptz),app.next_source_sync_run(text,text,timestamptz,timestamptz,interval),app.track_source_sync_schedule(),
     app.track_sync_schedule_timezone(),app.read_owned_source_sync_time(uuid),app.set_owned_source_sync_time(uuid,text),
     app.sync_source_is_leased(uuid,uuid) FROM PUBLIC,workouts_api,workouts_worker,workouts_coverage_worker,workouts_tiles;
 GRANT EXECUTE ON FUNCTION app.read_owned_source_sync_time(uuid),app.set_owned_source_sync_time(uuid,text) TO workouts_api;
@@ -2335,6 +2414,7 @@ DROP FUNCTION app.read_owned_source_sync_time(uuid);
 DROP FUNCTION app.set_owned_source_sync_time(uuid,text);
 DROP FUNCTION app.sync_source_is_leased(uuid,uuid);
 DROP FUNCTION app.next_daily_sync_run(text,text,timestamptz);
+DROP FUNCTION app.next_source_sync_run(text,text,timestamptz,timestamptz,interval);
 DROP TABLE app.source_sync_schedules;
 ALTER TABLE app.sources DROP COLUMN auto_sync_time;
 
@@ -2419,6 +2499,8 @@ DROP TABLE app.job_logs;
 DROP TABLE app.job_events;
 
 DROP FUNCTION app.valid_job_safe_fields (jsonb);
+DROP FUNCTION app.valid_coverage_limit_fields(jsonb);
+DROP FUNCTION app.valid_coverage_statistics_fields(jsonb);
 
 DROP TABLE app.job_file_candidates;
 

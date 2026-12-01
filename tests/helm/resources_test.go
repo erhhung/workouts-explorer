@@ -46,13 +46,13 @@ func TestHelmImageDigestsIncludeHooks(t *testing.T) {
 		t.Skip("helm is required")
 	}
 	for _, pinned := range []bool{false, true} {
-		args := []string{"template", "digest-test", chartDir, "--set", "api.bootstrap.enabled=true,api.roleProvisioning.enabled=true,image.registry=example.test,image.tag=fixture"}
+		args := []string{"template", "digest-test", chartDir, "--set", "api.roleProvisioning.enabled=true,image.registry=example.test,image.tag=fixture"}
 		if pinned {
 			for _, name := range []string{"workouts-api", "workouts-worker", "workouts-ui"} {
 				args = append(args, "--set-string", "image.digests."+name+"=sha256:"+strings.Repeat("a", 64))
 			}
 		}
-		output, err := exec.Command("helm", args...).CombinedOutput()
+		output, err := helmOutput(exec.Command("helm", args...))
 		if err != nil {
 			t.Fatalf("render: %v\n%s", err, output)
 		}
@@ -138,7 +138,7 @@ func TestHelmPodResources(t *testing.T) {
 		t.Skip("helm is required for chart rendering tests")
 	}
 	owners := map[string]string{
-		"ui": "ui", "api": "api", "worker": "worker",
+		"ui": "ui", "api": "api", "worker": "worker", "helm-config": "api",
 		"coverage-worker": "coverageWorker", "tiles": "tileServer",
 		"osm-controller": "osm-controller",
 		"migration":      "api", "role-provisioning": "api", "bootstrap-admin": "api",
@@ -150,7 +150,7 @@ func TestHelmPodResources(t *testing.T) {
 			name = "component overrides"
 		}
 		t.Run(name, func(t *testing.T) {
-			args := []string{"template", "resource-test", chartDir, "--set", "api.bootstrap.enabled=true,api.roleProvisioning.enabled=true,otel.enabled=true"}
+			args := []string{"template", "resource-test", chartDir, "--set", "api.roleProvisioning.enabled=true,otel.enabled=true"}
 			want := make(map[string]map[string]map[string]string)
 			for i, component := range []string{"ui", "api", "worker", "coverageWorker", "tileServer", "osm", "otel.collector", "osm-controller"} {
 				resources := map[string]map[string]string{

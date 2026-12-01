@@ -682,6 +682,40 @@ REVOKE ALL ON FUNCTION app.read_job_history(text,text,integer,bigint,integer)
 FROM PUBLIC, workouts_api, workouts_worker, workouts_coverage_worker, workouts_tiles, workouts_migration;
 GRANT EXECUTE ON FUNCTION app.read_job_history(text,text,integer,bigint,integer) TO workouts_api;
 
+CREATE FUNCTION app.read_coverage_timeout_details(requested_job_id uuid, max_ordinal integer)
+RETURNS TABLE(job_id uuid, timeout_count integer, stored_summary text, can_retry boolean)
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $function$
+    WITH owned AS MATERIALIZED (
+        SELECT job.id,job.account_id,job.parent_job_id,job.kind
+        FROM app.jobs job JOIN app.accounts account ON account.id=job.account_id AND account.state='active'
+        WHERE job.id=requested_job_id AND job.account_id=app.current_account_id()
+          AND job.kind IN ('coverage_update','coverage_update_route') AND max_ordinal BETWEEN 1 AND 100
+    ), parents AS MATERIALIZED (
+        SELECT parent.id,parent.account_id,eligibility.can_retry
+        FROM owned JOIN app.jobs parent ON parent.id=COALESCE(owned.parent_job_id,owned.id)
+          AND parent.account_id=owned.account_id AND parent.kind='coverage_update'
+        CROSS JOIN LATERAL app.read_coverage_retry_eligibility(parent.id,max_ordinal) eligibility
+    ), targets AS MATERIALIZED (
+        SELECT target.child_id FROM parents
+        CROSS JOIN LATERAL app.coverage_retry_targets(parents.id,parents.account_id) target
+        WHERE parents.can_retry
+    )
+    SELECT child.id,context.timeout_retry_count,child.failure_summary,
+        parents.can_retry AND EXISTS (SELECT 1 FROM targets WHERE targets.child_id=child.id)
+    FROM owned JOIN parents ON true
+    JOIN app.jobs child ON child.parent_job_id=parents.id AND child.account_id=parents.account_id
+    JOIN app.coverage_route_job_contexts context ON context.job_id=child.id AND context.account_id=child.account_id
+    WHERE child.kind='coverage_update_route' AND child.status='failed' AND child.failure_code='coverage-route-timeout'
+      AND (owned.kind='coverage_update' OR child.id=owned.id)
+    ORDER BY child.id
+$function$;
+GRANT CREATE ON SCHEMA app TO workouts_security_owner;
+ALTER FUNCTION app.read_coverage_timeout_details(uuid,integer) OWNER TO workouts_security_owner;
+REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;
+REVOKE ALL ON FUNCTION app.read_coverage_timeout_details(uuid,integer)
+FROM PUBLIC, workouts_api, workouts_worker, workouts_coverage_worker, workouts_tiles, workouts_migration;
+GRANT EXECUTE ON FUNCTION app.read_coverage_timeout_details(uuid,integer) TO workouts_api;
+
 -- coverage-contract:retry-presentation:end
 
 -- coverage-contract:canonical-metadata:begin

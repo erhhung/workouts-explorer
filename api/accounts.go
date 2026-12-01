@@ -297,7 +297,7 @@ func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, params
 			_, err = tx.Exec(r.Context(), `INSERT INTO app.invitations(id,email,canonical_email,created_by) VALUES($1,$2,$3,$4)`, id, email, canonical, session.principalID)
 		}
 		if err == nil {
-			err = tx.QueryRow(r.Context(), `INSERT INTO app.invitation_tokens(invitation_id,verifier) VALUES($1,$2) RETURNING issued_at,expires_at`, id, verifier).Scan(&issuedAt, &expiresAt)
+			err = tx.QueryRow(r.Context(), `INSERT INTO app.invitation_tokens(invitation_id,verifier,expires_at) VALUES($1,$2,transaction_timestamp()+$3::integer*interval '24 hours') RETURNING issued_at,expires_at`, id, verifier, s.config.UserSettings().Invitations.ExpirationDays).Scan(&issuedAt, &expiresAt)
 		}
 		if err == nil {
 			_, err = tx.Exec(r.Context(), `INSERT INTO app.audit_records(id,actor_principal_id,action,target_type,target_id,request_id) VALUES($1,$2,'invitation.created','invitation',$3,$4)`, uuid.Must(uuid.NewV7()), session.principalID, id, requestIDFrom(r.Context()))
@@ -379,6 +379,14 @@ func (s *Server) CreateRegistration(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, r, "username", "reserved", "username is reserved")
 		return
 	}
+	timezone := "UTC"
+	if input.Timezone != nil {
+		timezone = *input.Timezone
+		if !validPreferenceTimezone(timezone) {
+			writeFieldError(w, r, "timezone", "invalid", "time zone must be an IANA time zone name")
+			return
+		}
+	}
 	fullName := trimUnicode15Whitespace(input.FullName)
 	if fullName == "" || !utf8.ValidString(fullName) || utf8.RuneCountInString(fullName) > 200 {
 		writeFieldError(w, r, "fullName", "invalid", "full name is invalid")
@@ -417,7 +425,11 @@ func (s *Server) CreateRegistration(w http.ResponseWriter, r *http.Request) {
 			_, err = tx.Exec(r.Context(), `SELECT set_config('app.account_id',$1,true)`, accountID.String())
 		}
 		if err == nil {
-			_, err = tx.Exec(r.Context(), `INSERT INTO app.preferences(account_id,workout_columns) VALUES($1,ARRAY['date','type','duration','distance','calories'])`, accountID)
+			preferences := s.config.UserSettings().DefaultPreferences
+			_, err = tx.Exec(r.Context(), `INSERT INTO app.preferences(account_id,theme,units,timezone,clock_format,date_format,first_weekday,custom_date_range_limit,page_size,workout_columns,initialized_at)
+                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $11::boolean THEN transaction_timestamp() END)`,
+				accountID, preferences.Theme, preferences.Units, timezone, preferences.ClockFormat, preferences.DateFormat,
+				preferences.FirstWeekday, preferences.CustomDateRanges, preferences.TableRowsPerPage, preferences.WorkoutColumns, input.Timezone != nil)
 		}
 		if err == nil {
 			_, err = tx.Exec(r.Context(), `UPDATE app.invitation_tokens SET used_at=transaction_timestamp() WHERE verifier=$1`, verifier)
@@ -478,6 +490,10 @@ func (s *Server) CreatePasswordResetRequest(w http.ResponseWriter, r *http.Reque
 }
 
 func (s *Server) CreatePasswordReset(w http.ResponseWriter, r *http.Request) {
+	if !s.validBrowserSigninOrigin(r) {
+		writeProblem(w, r, http.StatusForbidden, "Forbidden", "browser sign-in origin is not allowed")
+		return
+	}
 	var input generated.PasswordResetCreate
 	if !decodeJSON(w, r, &input) || input.Password == nil || input.PasswordConfirmation == nil {
 		return
@@ -505,17 +521,30 @@ func (s *Server) CreatePasswordReset(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, http.StatusServiceUnavailable, "Service Unavailable", "password service is temporarily unavailable")
 		return
 	}
-	var completed bool
-	err = s.db.QueryRow(r.Context(), `SELECT app.complete_password_reset($1,$2,$3,$4)`, verifier, hash, uuid.Must(uuid.NewV7()), requestIDFrom(r.Context())).Scan(&completed)
-	if err != nil {
-		writeProblem(w, r, http.StatusServiceUnavailable, "Service Unavailable", "password could not be reset")
-		return
-	}
-	if !completed {
-		writeFieldError(w, r, "token", "invalid", "reset token is invalid or expired")
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	s.replacePasswordSession(w, r, "cookie", func(tx pgx.Tx) (authenticatedSession, error) {
+		var principal authenticatedSession
+		// Lock in account/principal/token order before the legacy completion routine.
+		err := tx.QueryRow(r.Context(), `SELECT app.lock_password_reset_principal($1)`, verifier).Scan(&principal.principalID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return principal, errUnauthenticated
+		}
+		if err != nil {
+			return principal, err
+		}
+		if principal.principalID == uuid.Nil {
+			return principal, errUnauthenticated
+		}
+		err = tx.QueryRow(r.Context(), `SELECT p.role,p.username,p.email,p.canonical_email,p.full_name,u.account_id FROM app.authentication_principals p LEFT JOIN app.users u ON u.principal_id=p.id WHERE p.id=$1`, principal.principalID).Scan(&principal.role, &principal.username, &principal.email, &principal.canonicalEmail, &principal.fullName, &principal.accountID)
+		if err != nil {
+			return principal, err
+		}
+		var completed bool
+		err = tx.QueryRow(r.Context(), `SELECT app.complete_password_reset($1,$2,$3,$4)`, verifier, hash, uuid.Must(uuid.NewV7()), requestIDFrom(r.Context())).Scan(&completed)
+		if err == nil && !completed {
+			err = errUnauthenticated
+		}
+		return principal, err
+	})
 }
 
 func (s *Server) GetMe(w http.ResponseWriter, r *http.Request) {
@@ -622,14 +651,22 @@ func (s *Server) GetMyAvatar(w http.ResponseWriter, r *http.Request, params gene
 	if !ok {
 		return
 	}
+	s.writeAuthenticatedAvatar(w, r, session, params.Fallback != nil && *params.Fallback, params.ImageOnly != nil && *params.ImageOnly)
+}
+
+func (s *Server) writeAuthenticatedAvatar(w http.ResponseWriter, r *http.Request, session authenticatedSession, fallback, imageOnly bool) {
 	var entry avatarEntry
-	if params.Fallback != nil && *params.Fallback {
+	if fallback {
 		entry = fallbackAvatar(session.fullName)
 		entry.cacheControl = "private, no-store"
 	} else {
 		entry = s.avatars.get(r.Context(), session.canonicalEmail, session.fullName)
 	}
 	w.Header().Set("Cache-Control", entry.cacheControl)
+	if imageOnly && entry.contentType == "image/svg+xml" && !fallback {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	w.Header().Set("ETag", entry.etag)
 	w.Header().Set("Content-Type", entry.contentType)
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
@@ -916,8 +953,9 @@ func readPreferencesTx(ctx context.Context, tx pgx.Tx, accountID uuid.UUID, forU
 		}
 		result.DateRange.Set(*dateRange)
 	}
-	for _, column := range columns {
-		result.WorkoutColumns = append(result.WorkoutColumns, generated.PreferencesWorkoutColumns(column))
+	result.WorkoutColumns = make([]generated.PreferencesWorkoutColumns, len(columns))
+	for index, column := range columns {
+		result.WorkoutColumns[index] = generated.PreferencesWorkoutColumns(column)
 	}
 	return result, nil
 }
@@ -977,10 +1015,7 @@ func (s *Server) validatePreferences(value generated.Preferences) (string, strin
 	if value.DateFormat != "mm/dd/yyyy" && value.DateFormat != "dd/mm/yyyy" && value.DateFormat != "yyyy/mm/dd" {
 		return "dateFormat", "date format is unsupported"
 	}
-	if value.Timezone == "Local" || strings.HasPrefix(value.Timezone, "/") || strings.Contains(value.Timezone, "..") {
-		return "timezone", "time zone must be an IANA time zone name"
-	}
-	if _, err := time.LoadLocation(value.Timezone); err != nil {
+	if !validPreferenceTimezone(value.Timezone) {
 		return "timezone", "time zone must be an IANA time zone name"
 	}
 	maximum := s.config.PageSizeMaximum
@@ -1005,6 +1040,14 @@ func (s *Server) validatePreferences(value generated.Preferences) (string, strin
 		seen[string(column)] = true
 	}
 	return "", ""
+}
+
+func validPreferenceTimezone(value string) bool {
+	if value == "" || len(value) > 64 || value == "Local" || strings.HasPrefix(value, "/") || strings.Contains(value, "..") {
+		return false
+	}
+	_, err := time.LoadLocation(value)
+	return err == nil
 }
 
 func updateCustomDateRangeHistory(value *generated.Preferences, patch generated.PreferencesPatch) {

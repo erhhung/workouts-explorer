@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -24,6 +25,10 @@ func main() {
 	defer stop()
 	if err := run(ctx, os.Args[1:], os.Getenv, os.Stdout, os.Stderr); err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, err)
+		var failure *managedControlError
+		if errors.As(err, &failure) {
+			_ = os.WriteFile("/dev/termination-log", []byte(failure.Error()), 0600)
+		}
 		os.Exit(1)
 	}
 }

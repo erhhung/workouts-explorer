@@ -346,12 +346,18 @@ func (s *Server) GetAdminDirectory(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	// A single statement gives identities and invitation acceptance one consistent snapshot.
-	rows, err := s.db.Query(r.Context(), `WITH latest_invitations AS (
+	rows, err := s.db.Query(r.Context(), `WITH sent_invitations AS (
+		SELECT i.canonical_email,max(t.issued_at) AS invitation_sent_at
+		FROM app.invitations i JOIN app.invitation_tokens t ON t.invitation_id=i.id
+		WHERE t.delivery_state='delivered' GROUP BY i.canonical_email
+	), latest_invitations AS (
 		SELECT DISTINCT ON (i.canonical_email) i.id,i.email,i.canonical_email,
 			CASE WHEN i.state='revoked' THEN 'revoked'
 				WHEN t.revoked_at IS NOT NULL THEN 'revoked'
-				WHEN t.expires_at>transaction_timestamp() THEN 'invited' ELSE 'expired' END AS state
+				WHEN t.expires_at>transaction_timestamp() THEN 'invited' ELSE 'expired' END AS state,
+			sent.invitation_sent_at
 		FROM app.invitations i
+		LEFT JOIN sent_invitations sent ON sent.canonical_email=i.canonical_email
 		LEFT JOIN LATERAL (
 			SELECT expires_at,revoked_at FROM app.invitation_tokens
 			WHERE invitation_id=i.id ORDER BY issued_at DESC,expires_at DESC LIMIT 1
@@ -365,13 +371,14 @@ func (s *Server) GetAdminDirectory(w http.ResponseWriter, r *http.Request) {
 			CASE WHEN a.state<>'active' THEN a.state WHEN p.disabled_at IS NOT NULL THEN 'disabled' ELSE 'active' END AS state,
 			(SELECT max(s.expires_at) FROM app.sessions s WHERE s.principal_id=p.id
 			 AND p.disabled_at IS NULL AND a.state='active'
-			 AND s.revoked_at IS NULL AND s.expires_at>statement_timestamp()) AS active_session_expires_at
+			 AND s.revoked_at IS NULL AND s.expires_at>statement_timestamp()) AS active_session_expires_at,
+			NULL::timestamptz AS invitation_sent_at
 		FROM app.authentication_principals p JOIN app.users u ON u.principal_id=p.id JOIN app.accounts a ON a.id=u.account_id
 		WHERE p.role='user'
 		UNION ALL
-		SELECT id,'invitation',NULL,NULL,email,NULL,state,NULL::timestamptz FROM latest_invitations
+		SELECT id,'invitation',NULL,NULL,email,NULL,state,NULL::timestamptz,invitation_sent_at FROM latest_invitations
 	)
-	SELECT id,kind,username,full_name,email,registered_at,state,active_session_expires_at FROM directory ORDER BY lower(email),kind,id LIMIT 1001`)
+	SELECT id,kind,username,full_name,email,registered_at,state,active_session_expires_at,invitation_sent_at FROM directory ORDER BY lower(email),kind,id LIMIT 1001`)
 	if err != nil {
 		writeAdminUnavailable(w, r)
 		return
@@ -382,8 +389,8 @@ func (s *Server) GetAdminDirectory(w http.ResponseWriter, r *http.Request) {
 		var item generated.AdminDirectoryEntry
 		var id uuid.UUID
 		var username, fullName *string
-		var registered, activeSessionExpires *time.Time
-		if err := rows.Scan(&id, &item.Kind, &username, &fullName, &item.Email, &registered, &item.State, &activeSessionExpires); err != nil {
+		var registered, activeSessionExpires, invitationSent *time.Time
+		if err := rows.Scan(&id, &item.Kind, &username, &fullName, &item.Email, &registered, &item.State, &activeSessionExpires, &invitationSent); err != nil {
 			writeAdminUnavailable(w, r)
 			return
 		}
@@ -397,6 +404,10 @@ func (s *Server) GetAdminDirectory(w http.ResponseWriter, r *http.Request) {
 		item.ActiveSessionExpiresAt.SetNull()
 		if activeSessionExpires != nil {
 			item.ActiveSessionExpiresAt.Set(*activeSessionExpires)
+		}
+		item.InvitationSentAt.SetNull()
+		if invitationSent != nil {
+			item.InvitationSentAt.Set(*invitationSent)
 		}
 		items = append(items, item)
 	}
@@ -487,7 +498,7 @@ func (s *Server) ResendAdminInvitation(w http.ResponseWriter, r *http.Request, i
 	_, err = tx.Exec(r.Context(), `UPDATE app.invitation_tokens SET revoked_at=transaction_timestamp(),replaced_at=transaction_timestamp() WHERE invitation_id=$1 AND used_at IS NULL AND revoked_at IS NULL`, id)
 	var issuedAt, expiresAt time.Time
 	if err == nil {
-		err = tx.QueryRow(r.Context(), `INSERT INTO app.invitation_tokens(invitation_id,verifier) VALUES($1,$2) RETURNING issued_at,expires_at`, id, verifier).Scan(&issuedAt, &expiresAt)
+		err = tx.QueryRow(r.Context(), `INSERT INTO app.invitation_tokens(invitation_id,verifier,expires_at) VALUES($1,$2,transaction_timestamp()+$3::integer*interval '24 hours') RETURNING issued_at,expires_at`, id, verifier, s.config.UserSettings().Invitations.ExpirationDays).Scan(&issuedAt, &expiresAt)
 	}
 	if err == nil {
 		_, err = tx.Exec(r.Context(), `INSERT INTO app.audit_records(id,actor_principal_id,action,target_type,target_id,request_id) VALUES($1,$2,'invitation.resent','invitation',$3,$4)`, uuid.Must(uuid.NewV7()), session.principalID, id, requestIDFrom(r.Context()))

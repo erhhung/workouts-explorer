@@ -229,7 +229,7 @@ func TestCoverageAcceptanceSeed(t *testing.T) {
 			if err != nil || !found || claim.workoutID != id {
 				t.Fatalf("precompute claim found=%t err=%v", found, err)
 			}
-			outcome, err := runner.persist(f.ctx, claim, 0, []byte(`[{"regionId":"fixture:dense","generation":1}]`), data)
+			outcome, err := runner.persist(f.ctx, claim, 0, []byte(`[{"regionId":"fixture:dense","generation":1}]`), data, coverageMatchingStatistics{OriginalPoints: len(route.Points), SampledPoints: len(route.Points)})
 			if err != nil || outcome != "applied" {
 				t.Fatalf("precompute outcome=%s err=%v", outcome, err)
 			}

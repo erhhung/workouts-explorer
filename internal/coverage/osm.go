@@ -97,7 +97,7 @@ func MatchOSM(ctx context.Context, topology osmTopology, input []GeographicObser
 	observations := make([]Observation, len(input))
 	supplied := make([][]Candidate, len(input))
 	physical := make(map[uuid.UUID]physicalSegment)
-	policy := pathPolicyForVersion(options.MovementMode, options.PathPolicyVersion)
+	policy := pathPolicyForVersion(options.MovementMode, options.PathPolicyVersion).withDecodedTags()
 	if policy.version != ExperimentalPathPolicyV82 && policy.version != ExperimentalPathPolicyV83 && policy.version != ExperimentalPathPolicyV84 {
 		return Result{}, OSMEvaluationStats{}, fmt.Errorf("unsupported path policy")
 	}
@@ -420,6 +420,7 @@ func attributionCandidates(mode MovementMode, policy pathPolicy, candidates []os
 }
 
 func attributionCandidatesContext(ctx context.Context, mode MovementMode, policy pathPolicy, candidates []osm.MatcherCandidate, geometry RoadGeometryRules) ([]osm.MatcherCandidate, map[string]float64, int, error) {
+	policy = policy.withDecodedTags()
 	if err := ctx.Err(); err != nil {
 		return nil, nil, 0, err
 	}
@@ -429,11 +430,13 @@ func attributionCandidatesContext(ctx context.Context, mode MovementMode, policy
 	sidewalkSupport := make(map[string]float64)
 	nearestCrossing := make(map[int]osm.MatcherCandidate)
 	if mode == MovementFoot || mode == MovementBicycle {
-		for _, candidate := range candidates {
+		byObservation := make(map[int][]int)
+		for index, candidate := range candidates {
 			if g.canceled(&checks) {
 				return nil, nil, 0, ctx.Err()
 			}
-			if candidate.DistanceMeters <= footRoadAttributionDistanceMeters && policy.drivableRoad(candidate.Highway, decodeTags(candidate.Tags)) && !policy.parkingCandidate(candidate.Highway, decodeTags(candidate.Tags)) && policy.eligible(candidate.Highway, candidate.Tags) {
+			byObservation[candidate.ObservationIndex] = append(byObservation[candidate.ObservationIndex], index)
+			if candidate.DistanceMeters <= footRoadAttributionDistanceMeters && policy.drivableRoad(candidate.Highway, policy.decodedTags(candidate.Tags)) && !policy.parkingCandidate(candidate.Highway, policy.decodedTags(candidate.Tags)) && policy.eligible(candidate.Highway, candidate.Tags) {
 				roadNearby[candidate.ObservationIndex] = true
 			}
 			if candidate.DistanceMeters <= 10 && pedestrianCrossing(candidate) {
@@ -447,10 +450,13 @@ func attributionCandidatesContext(ctx context.Context, mode MovementMode, policy
 			if g.canceled(&checks) {
 				return nil, nil, 0, ctx.Err()
 			}
-			if !policy.drivableRoad(road.Highway, decodeTags(road.Tags)) || policy.parkingCandidate(road.Highway, decodeTags(road.Tags)) || !policy.eligible(road.Highway, road.Tags) || road.DistanceMeters > footRoadDriftSearchRadiusMeters {
+			if !policy.drivableRoad(road.Highway, policy.decodedTags(road.Tags)) || policy.parkingCandidate(road.Highway, policy.decodedTags(road.Tags)) || !policy.eligible(road.Highway, road.Tags) || road.DistanceMeters > footRoadDriftSearchRadiusMeters {
 				continue
 			}
-			for _, sidewalk := range candidates {
+			// Support is observation-local; preserve source order without scanning
+			// every other observation's candidates for each road candidate.
+			for _, index := range byObservation[road.ObservationIndex] {
+				sidewalk := candidates[index]
 				if g.canceled(&checks) {
 					return nil, nil, 0, ctx.Err()
 				}

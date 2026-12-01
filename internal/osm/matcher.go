@@ -20,13 +20,22 @@ import (
 )
 
 const (
-	maxMatcherObservations = 256
-	maxCandidatesPerPoint  = 256
+	maxMatcherObservations = MaxMatcherObservations
+	maxCandidatesPerPoint  = MaxMatcherCandidatesPerObservation
 	maxCandidateRadiusM    = 250
 	maxIncidentNodes       = 256
-	maxIncidentEdges       = 4096
+	maxIncidentEdges       = MaxMatcherIncidentEdges
 	maxClipPortionRefs     = 4096
 )
+
+// MaxMatcherIncidentEdges bounds one reader reply, not the caller's unique graph.
+const MaxMatcherIncidentEdges = 4096
+
+// MaxMatcherObservations bounds the number of observations in one reader request.
+const MaxMatcherObservations = 256
+
+// MaxMatcherCandidatesPerObservation bounds complete candidate discovery per point.
+const MaxMatcherCandidatesPerObservation = 256
 
 type MatcherObservation struct {
 	Longitude    float64
@@ -63,6 +72,13 @@ type MatcherCandidate struct {
 	StartLatitude       float64
 	EndLongitude        float64
 	EndLatitude         float64
+}
+
+// MatcherCandidateGroup is complete for one observation or explicitly over-limit.
+// An overflow never exposes an incomplete nearest-candidate prefix.
+type MatcherCandidateGroup struct {
+	Candidates []MatcherCandidate
+	Overflow   bool
 }
 
 type MatcherIncidentEdge struct {
@@ -530,28 +546,60 @@ ORDER BY observation.observation_index,candidate.distance_m,candidate.segment_id
          candidate.generation_id DESC,candidate.region_id DESC`
 
 func (s *MatcherSnapshot) Candidates(ctx context.Context, observations []MatcherObservation, maxPerObservation int) ([]MatcherCandidate, error) {
-	if len(observations) == 0 || len(observations) > maxMatcherObservations {
-		return nil, &MatcherBoundsError{Field: "observation count", Limit: maxMatcherObservations}
+	groups, err := s.CandidateGroups(ctx, observations, maxPerObservation)
+	if err != nil {
+		return nil, err
 	}
-	if maxPerObservation < 1 || maxPerObservation > maxCandidatesPerPoint {
-		return nil, &MatcherBoundsError{Field: "candidate limit", Limit: maxCandidatesPerPoint}
+	result := make([]MatcherCandidate, 0)
+	for index, group := range groups {
+		if group.Overflow {
+			return nil, &MatcherOverflowError{Operation: "candidates", Limit: maxPerObservation, ObservationIndex: &index}
+		}
+		result = append(result, group.Candidates...)
+	}
+	return result, nil
+}
+
+// CandidateGroups retains complete per-point outcomes from the same bounded SQL
+// reply. Every row must finish successfully before any outcome can be cached.
+func (s *MatcherSnapshot) CandidateGroups(ctx context.Context, observations []MatcherObservation, maxPerObservation int) ([]MatcherCandidateGroup, error) {
+	if err := ValidateMatcherCandidateRequest(observations, maxPerObservation); err != nil {
+		return nil, err
 	}
 	longitudes := make([]float64, len(observations))
 	latitudes := make([]float64, len(observations))
 	radii := make([]float64, len(observations))
 	for i, observation := range observations {
-		if !finite(observation.Longitude) || observation.Longitude < -180 || observation.Longitude > 180 ||
-			!finite(observation.Latitude) || observation.Latitude < -90 || observation.Latitude > 90 {
-			return nil, &MatcherBoundsError{Field: "coordinates", Limit: maxMatcherObservations}
-		}
-		if !finite(observation.RadiusMeters) || observation.RadiusMeters <= 0 || observation.RadiusMeters > maxCandidateRadiusM {
-			return nil, &MatcherBoundsError{Field: "radius meters", Limit: maxCandidateRadiusM}
-		}
 		longitudes[i], latitudes[i], radii[i] = observation.Longitude, observation.Latitude, observation.RadiusMeters
 	}
 	if len(longitudes) != len(latitudes) || len(longitudes) != len(radii) {
 		return nil, &MatcherBoundsError{Field: "observation array lengths", Limit: maxMatcherObservations}
 	}
+	return s.readCandidateGroups(ctx, observations, maxPerObservation, longitudes, latitudes, radii)
+}
+
+// ValidateMatcherCandidateRequest also protects cache hits from masking invalid
+// unknown points when a different point already has a cached overflow outcome.
+func ValidateMatcherCandidateRequest(observations []MatcherObservation, maxPerObservation int) error {
+	if len(observations) == 0 || len(observations) > maxMatcherObservations {
+		return &MatcherBoundsError{Field: "observation count", Limit: maxMatcherObservations}
+	}
+	if maxPerObservation < 1 || maxPerObservation > maxCandidatesPerPoint {
+		return &MatcherBoundsError{Field: "candidate limit", Limit: maxCandidatesPerPoint}
+	}
+	for _, observation := range observations {
+		if !finite(observation.Longitude) || observation.Longitude < -180 || observation.Longitude > 180 ||
+			!finite(observation.Latitude) || observation.Latitude < -90 || observation.Latitude > 90 {
+			return &MatcherBoundsError{Field: "coordinates", Limit: maxMatcherObservations}
+		}
+		if !finite(observation.RadiusMeters) || observation.RadiusMeters <= 0 || observation.RadiusMeters > maxCandidateRadiusM {
+			return &MatcherBoundsError{Field: "radius meters", Limit: maxCandidateRadiusM}
+		}
+	}
+	return nil
+}
+
+func (s *MatcherSnapshot) readCandidateGroups(ctx context.Context, observations []MatcherObservation, maxPerObservation int, longitudes, latitudes, radii []float64) ([]MatcherCandidateGroup, error) {
 	if err := s.queryable(); err != nil {
 		return nil, err
 	}
@@ -561,7 +609,7 @@ func (s *MatcherSnapshot) Candidates(ctx context.Context, observations []Matcher
 		return nil, fmt.Errorf("query OSM matcher candidates: %w", err)
 	}
 	defer rows.Close()
-	result := make([]MatcherCandidate, 0)
+	result := make([]MatcherCandidateGroup, len(observations))
 	counts := make([]int, len(observations))
 	for rows.Next() {
 		var candidate MatcherCandidate
@@ -582,11 +630,14 @@ func (s *MatcherSnapshot) Candidates(ctx context.Context, observations []Matcher
 			return nil, errors.New("OSM matcher candidate query returned an invalid observation index")
 		}
 		counts[candidate.ObservationIndex]++
-		if counts[candidate.ObservationIndex] > maxPerObservation {
-			index := candidate.ObservationIndex
-			return nil, &MatcherOverflowError{Operation: "candidates", Limit: maxPerObservation, ObservationIndex: &index}
+		if counts[candidate.ObservationIndex] > maxPerObservation+1 {
+			return nil, errors.New("OSM matcher candidate query exceeded its per-observation reply bound")
 		}
-		result = append(result, candidate)
+		if counts[candidate.ObservationIndex] > maxPerObservation {
+			result[candidate.ObservationIndex] = MatcherCandidateGroup{Overflow: true}
+			continue
+		}
+		result[candidate.ObservationIndex].Candidates = append(result[candidate.ObservationIndex].Candidates, candidate)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read OSM matcher candidates: %w", err)

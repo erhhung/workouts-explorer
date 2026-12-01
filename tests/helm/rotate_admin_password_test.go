@@ -134,7 +134,7 @@ func TestRotateAdminPasswordChild(t *testing.T) {
 				panic("not using the requested chart and private installed values")
 			}
 			want := []string{"template", f.Release, chart, "--values", flag("--values"), "--show-only", "templates/bootstrap-job.yaml",
-				"--set", "api.bootstrap.enabled=true", "--set", "api.bootstrap.rotateExistingPassword=true", "--set", args[len(args)-1]}
+				"--set", "api.bootstrap.rotateExistingPassword=true", "--set", args[len(args)-1]}
 			if !slices.Equal(args, want) || !strings.HasPrefix(args[len(args)-1], "api.passwordMinimumLength=") {
 				panic("unexpected template overrides")
 			}
@@ -144,7 +144,7 @@ func TestRotateAdminPasswordChild(t *testing.T) {
 				panic("installed values were modified")
 			}
 			cmd := exec.Command(os.Getenv("ROTATION_REAL_HELM"), args...)
-			raw, err := cmd.CombinedOutput()
+			raw, err := helmOutput(cmd)
 			if err != nil {
 				fail()
 			}
@@ -788,9 +788,9 @@ func TestRotateAdminPasswordClientConversion(t *testing.T) {
 	rotationWrite(t, config, map[string]any{"apiVersion": "v1", "kind": "Config",
 		"clusters": []any{map[string]any{"name": "fixture", "cluster": map[string]any{"server": server.URL}}},
 		"contexts": []any{map[string]any{"name": "only-loopback", "context": map[string]any{"cluster": "fixture"}}}})
-	raw, err := exec.Command("helm", "template", "conversion-test", chartDir,
-		"--show-only", "templates/bootstrap-job.yaml", "--set", "api.bootstrap.enabled=true",
-		"--set", "api.bootstrap.rotateExistingPassword=true").CombinedOutput()
+	raw, err := helmOutput(exec.Command("helm", "template", "conversion-test", chartDir,
+		"--show-only", "templates/bootstrap-job.yaml",
+		"--set", "api.bootstrap.rotateExistingPassword=true"))
 	if err != nil {
 		t.Fatalf("render: %v\n%s", err, raw)
 	}

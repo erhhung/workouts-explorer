@@ -60,7 +60,11 @@ the selection; a new form starts unchecked.
 Hovering the checkbox or label, or focusing the checkbox with the keyboard,
 reveals an associated, accessible tooltip with this exact text:
 
-> Download and process every eligible file in this date range, including previously successful files. This may be slow and transfer substantial data.
+```text
+Download and process every eligible file in this
+date range, including previously successful files
+(this may be slow and transfer substantial data)
+```
 
 The UI sends an explicit boolean for bounded submissions. The warning describes
 a fresh forced run, not a promise to redownload successes on each retry or after

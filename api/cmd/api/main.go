@@ -46,6 +46,11 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	stopNotifications, err := apiapp.StartAdministratorNotifications(ctx, cfg, db, logger)
+	if err != nil {
+		return err
+	}
+	defer stopNotifications()
 	server := &http.Server{
 		Addr:              cfg.ListenAddress,
 		Handler:           handler,

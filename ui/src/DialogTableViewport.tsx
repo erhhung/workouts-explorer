@@ -1,5 +1,6 @@
 import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { DIALOG_PIXEL_ALIGNMENT_EVENT } from "./dialogPixelAlignment";
+import { useTableRowDividers } from "./useTableRowDividers";
 
 export function DialogTableViewport({
   className,
@@ -114,6 +115,7 @@ export function DialogTableViewport({
       dialog?.removeEventListener(DIALOG_PIXEL_ALIGNMENT_EVENT, schedule);
     };
   }, [rowSlots, rowClassName, scrollRef, stickyHeader]);
+  useTableRowDividers(scrollRef);
   return (
     <div
       ref={frame}

@@ -28,13 +28,16 @@ type managedState struct {
 	MonitorDatabaseStorage *bool  `json:"monitorDatabaseStorage"`
 }
 type managedControl struct {
-	db                     *pgxpool.Pool
+	db interface {
+		QueryRow(context.Context, string, ...any) pgx.Row
+	}
 	id                     uuid.UUID
 	token                  string
 	intent                 atomic.Value
 	elapsedSequence        atomic.Int64
 	legacyTasks            bool
 	monitorDatabaseStorage *bool
+	secrets                []string
 }
 
 var errControlUnavailable = errors.New("updater control channel unavailable")
@@ -46,11 +49,14 @@ func (c *managedControl) event(ctx context.Context, event osm.UpdateProgress) (m
 	}
 	var response []byte
 	if err = c.db.QueryRow(ctx, `SELECT app.osm_update_event($1,$2,$3::jsonb)`, c.id, c.token, raw).Scan(&response); err != nil {
-		return managedState{}, errControlUnavailable
+		return managedState{}, c.failure(event.Type, err)
 	}
 	var state managedState
 	if err = json.Unmarshal(response, &state); err != nil {
-		return state, err
+		return state, c.failure(event.Type, err)
+	}
+	if state.Intent != "run" && state.Intent != "pause" && state.Intent != "cancel" {
+		return state, c.failure(event.Type, errors.New("invalid updater intent returned by application database"))
 	}
 	c.intent.Store(state.Intent)
 	return state, nil
@@ -78,6 +84,10 @@ func (c *managedControl) Report(ctx context.Context, event osm.UpdateProgress) e
 }
 
 func runManaged(ctx context.Context, getenv func(string) string, stdout io.Writer, writer *pgxpool.Pool) error {
+	threshold, err := heartbeatFailureThreshold(getenv)
+	if err != nil {
+		return err
+	}
 	id, err := uuid.Parse(getenv("OSM_CONTROL_JOB_ID"))
 	if err != nil {
 		return errors.New("invalid controlled updater identity")
@@ -91,7 +101,8 @@ func runManaged(ctx context.Context, getenv func(string) string, stdout io.Write
 		return err
 	}
 	defer app.Close()
-	control := &managedControl{db: app, id: id, token: token}
+	control := &managedControl{db: app, id: id, token: token,
+		secrets: []string{getenv("OSM_EXECUTOR_DATABASE_URL"), app.Config().ConnConfig.Password}}
 	control.intent.Store("run")
 	metricsConfigured := getenv("OSM_STORAGE_METRICS_ENABLED") == "true" && strings.TrimSpace(getenv("OSM_PROMETHEUS_URL")) != ""
 	state, err := control.event(ctx, osm.UpdateProgress{Type: "read", StorageMetricsConfigured: &metricsConfigured})
@@ -109,7 +120,7 @@ func runManaged(ctx context.Context, getenv func(string) string, stdout io.Write
 		if mode != "delete" {
 			return errors.New("invalid region deletion execution mode")
 		}
-		return deleteManaged(ctx, control, store, state)
+		return deleteManaged(ctx, control, store, state, threshold, stdout)
 	}
 	if mode == "cleanup" || state.Intent == "cancel" {
 		return cancelManaged(ctx, control, store, state)
@@ -123,29 +134,10 @@ func runManaged(ctx context.Context, getenv func(string) string, stdout io.Write
 	if err = control.Report(ctx, osm.UpdateProgress{Type: "execution"}); err != nil {
 		return err
 	}
-	work, cancel := context.WithCancel(ctx)
-	defer cancel()
-	monitor, stopMonitor := context.WithCancel(context.WithoutCancel(ctx))
-	done := make(chan struct{})
-	defer func() { stopMonitor(); <-done }()
-	go func() {
-		defer close(done)
-		ticker := time.NewTicker(5 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-monitor.Done():
-				return
-			case <-ticker.C:
-				heartbeat, end := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-				_, err := control.event(heartbeat, osm.UpdateProgress{Type: "heartbeat"})
-				end()
-				if err != nil || control.intent.Load() != "run" {
-					cancel()
-				}
-			}
-		}
-	}()
+	work, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	stopHeartbeat := startManagedHeartbeat(ctx, control, threshold, true, cancel, stdout)
+	defer stopHeartbeat()
 	var updateErr error
 	if state.Promoted {
 		updateErr = finishPromotedMaintenance(work, control, store)
@@ -156,12 +148,13 @@ func runManaged(ctx context.Context, getenv func(string) string, stdout io.Write
 		}
 		if !state.Resumable {
 			if updateErr = discardUncheckpointedCandidate(work, store, id, state.RegionID); updateErr != nil {
-				return updateErr
+				return managedOutcomeError(work, updateErr)
 			}
 		}
 		updateErr = runControlledUpdate(work, getenv, stdout, writer, store, resume, control)
 	}
-	cancel()
+	updateErr = managedOutcomeError(work, updateErr)
+	cancel(nil)
 	finish, end := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
 	defer end()
 	intent, _ := control.intent.Load().(string)
@@ -181,10 +174,10 @@ func runManaged(ctx context.Context, getenv func(string) string, stdout io.Write
         AND EXISTS(SELECT 1 FROM osm_catalog.generation_stages s WHERE s.generation_id=g.id AND s.stage='osm2pgsql' AND s.state='completed')
         AND to_regnamespace(g.schema_name::text) IS NOT NULL FROM osm_catalog.generations g WHERE control_job_id=$1 ORDER BY id DESC LIMIT 1`, id).Scan(&generation, &promoted, &resumable)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return errors.New("could not verify updater outcome")
+		return errors.Join(updateErr, errors.New("could not verify updater outcome"))
 	}
 	if err = control.Report(finish, osm.UpdateProgress{Type: "finish", Outcome: outcome, Resumable: resumable, Promoted: promoted, ElapsedIncomplete: errors.Is(updateErr, errControlUnavailable)}); err != nil {
-		return err
+		return errors.Join(updateErr, err)
 	}
 	if updateErr != nil {
 		_, _ = fmt.Fprintln(stdout, "Controlled updater stopped; durable progress retained.")
@@ -213,31 +206,12 @@ func finishPromotedMaintenance(ctx context.Context, control osm.UpdateReporter, 
 	return control.Report(ctx, osm.UpdateProgress{Type: "settled", Task: len(osm.UpdateTasks), Completed: true})
 }
 
-func deleteManaged(ctx context.Context, control *managedControl, store osm.PostgreSQLUpdateStore, state managedState) error {
-	live, stop := context.WithCancel(ctx)
-	defer stop()
-	done := make(chan struct{})
-	defer func() { stop(); <-done }()
-	go func() {
-		defer close(done)
-		ticker := time.NewTicker(5 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-live.Done():
-				return
-			case <-ticker.C:
-				heartbeat, end := context.WithTimeout(live, 5*time.Second)
-				_, err := control.event(heartbeat, osm.UpdateProgress{Type: "heartbeat"})
-				end()
-				if err != nil {
-					stop()
-					return
-				}
-			}
-		}
-	}()
-	err := store.DeleteRegion(live, control.id.String(), state.RegionID, control)
+func deleteManaged(ctx context.Context, control *managedControl, store osm.PostgreSQLUpdateStore, state managedState, threshold int, log io.Writer) error {
+	live, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	stopHeartbeat := startManagedHeartbeat(ctx, control, threshold, false, stop, log)
+	defer stopHeartbeat()
+	err := managedOutcomeError(live, store.DeleteRegion(live, control.id.String(), state.RegionID, control))
 	finish, end := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer end()
 	outcome := "succeeded"
@@ -245,7 +219,7 @@ func deleteManaged(ctx context.Context, control *managedControl, store osm.Postg
 		outcome = "failed"
 	}
 	if reportErr := control.Report(finish, osm.UpdateProgress{Type: "finish", Outcome: outcome}); reportErr != nil {
-		return reportErr
+		return errors.Join(err, reportErr)
 	}
 	return err
 }

@@ -56,7 +56,7 @@ func TestCoverageDisplayClassificationIsFencedToCurrentPolicyIntegration(t *test
 			payload := coveragePersistencePayload([]routepipeline.PreparedMatch{{Segment: copies[0], CoveredGeoJSON: geometry, FirstTraversedAt: time.Now().UTC(), DisplayClass: test.class}})
 			encoded, _ := json.Marshal(payload)
 			generations, _ := json.Marshal(claim.targetGenerations)
-			outcome, err := runner.persist(f.ctx, claim, 1, generations, encoded)
+			outcome, err := runner.persist(f.ctx, claim, 1, generations, encoded, coverageMatchingStatistics{OriginalPoints: len(coverageIntegrationRoute(0)), SampledPoints: len(coverageIntegrationRoute(0))})
 			if test.rejected {
 				var pg *pgconn.PgError
 				if !errors.As(err, &pg) || pg.Code != "22023" {

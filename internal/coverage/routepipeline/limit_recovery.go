@@ -5,6 +5,7 @@ import (
 	"net"
 
 	"github.com/erhhung/workouts-explorer/internal/coverage"
+	"github.com/erhhung/workouts-explorer/internal/osm"
 )
 
 // Only explicit local matcher bounds qualify. Database, cancellation, transport,
@@ -17,6 +18,12 @@ func recoverableProcessingLimit(err error) bool {
 		return false
 	}
 	switch value := err.(type) {
+	case *osm.MatcherOverflowError:
+		// A max+1 candidate reply is local to one observation. Recover through
+		// the existing window/gap path without using an incomplete candidate set.
+		return value != nil && value.Operation == "candidates" &&
+			value.Limit == osm.MaxMatcherCandidatesPerObservation && value.ObservationIndex != nil &&
+			*value.ObservationIndex >= 0 && *value.ObservationIndex < osm.MaxMatcherObservations
 	case *coverage.ParkingRepairLimitError:
 		if value == nil {
 			return false

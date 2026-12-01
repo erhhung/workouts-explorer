@@ -102,7 +102,7 @@ func TestStatusAndDisplayMigrationCheckpoints(t *testing.T) {
 		version   int
 		functions int
 	}{
-		{"029_ingest_status_reporting.sql", 29, 34},
+		{"029_ingest_status_reporting.sql", 29, 35},
 		{"030_coverage_display.sql", 30, 33},
 	} {
 		t.Run(checkpoint.file, func(t *testing.T) {
@@ -119,13 +119,14 @@ func TestStatusAndDisplayMigrationCheckpoints(t *testing.T) {
 			if stdstrings.Count(up, "UPDATE app.schema_metadata") != 1 || !sqlStrings.Contains(up, metadata) || sqlStrings.Contains(up, "migration_baseline =") {
 				t.Fatal("publish schema/minimum once at the final checkpoint and preserve baseline27")
 			}
-			definitions := regexp.MustCompile(`(?m)^CREATE (?:OR REPLACE )?FUNCTION app\.(\w+)`).FindAllStringSubmatch(up, -1)
+			definitions := regexp.MustCompile(`(?ms)^CREATE (?:OR REPLACE )?FUNCTION app\.(\w+)\s*\((.*?)\)\s+RETURNS\b`).FindAllStringSubmatch(up, -1)
 			seen := map[string]bool{}
 			for _, definition := range definitions {
-				if seen[definition[1]] {
-					t.Fatalf("intermediate replacement definition retained: %s", definition[1])
+				signature := definition[1] + "(" + stdstrings.Join(stdstrings.Fields(definition[2]), " ") + ")"
+				if seen[signature] {
+					t.Fatalf("intermediate replacement definition retained: %s", signature)
 				}
-				seen[definition[1]] = true
+				seen[signature] = true
 			}
 			if len(definitions) != checkpoint.functions {
 				t.Fatalf("function inventory=%d, want %d", len(definitions), checkpoint.functions)
@@ -785,7 +786,7 @@ func TestWorkoutTimezoneMigrationContract(t *testing.T) {
 		"CREATE FUNCTION app.set_workout_route_timezone", "CREATE FUNCTION app.reconcile_account_workout_timezones",
 		"CREATE FUNCTION app.read_workout_timezone_backfill", "CREATE FUNCTION app.reconcile_all_workout_timezones",
 		"timezone reconciliation requires a live job lease", "TO workouts_migration",
-		"abs(extract(epoch FROM candidate.started_at-target.started_at))", "candidate.start_offset_minutes=target.start_offset_minutes",
+		"abs(extract(epoch FROM candidate.started_at-target.started_at))", "AT TIME ZONE candidate.timezone_name", "target.start_offset_minutes*60",
 		"timezone trigger backup is unavailable", "DROP TRIGGER workout_timezone_write_capability_cleanup",
 		"DROP POLICY workout_timezone_capabilities_owner_policy", "DROP TABLE app.timezone_migration_function_backup",
 		"schema_version=12,minimum_runtime_version=11", "schema_version=11,minimum_runtime_version=8",
@@ -1623,7 +1624,9 @@ func TestAccountLifecycleMigrationContainsSecurityBoundaries(t *testing.T) {
 		"CREATE FUNCTION app.complete_password_reset",
 		"GRANT UPDATE (password_hash,full_name,updated_at)",
 		"REVOKE ALL ON app.authentication_principals",
-		"CHECK (expires_at = issued_at + interval '7 days')",
+		"CONSTRAINT invitation_tokens_expiration_days_check",
+		"expires_at-issued_at BETWEEN interval '24 hours' AND interval '720 hours'",
+		"mod(extract(epoch FROM expires_at-issued_at),86400)=0",
 		"CHECK (expires_at = issued_at + interval '30 minutes')",
 	} {
 		if !sqlStrings.Contains(text, required) {

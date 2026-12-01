@@ -266,7 +266,7 @@ func (p CommandPipeline) runPostgresStage(ctx context.Context, stage string, bat
 			return []byte(output), nil
 		}
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, context.Cause(ctx)
 		}
 		if !isTransientPostgresFailure(err) {
 			return nil, err
@@ -284,7 +284,7 @@ func (p CommandPipeline) runPostgresStage(ctx context.Context, stage string, bat
 			if !timer.Stop() {
 				<-timer.C
 			}
-			return nil, ctx.Err()
+			return nil, context.Cause(ctx)
 		case <-timer.C:
 		}
 	}
@@ -484,7 +484,7 @@ func (p CommandPipeline) outputWithProgress(ctx context.Context, environment []s
 	}
 	if err := command.Run(); err != nil {
 		if ctx.Err() != nil {
-			return "", ctx.Err()
+			return "", context.Cause(ctx)
 		}
 		output := stderr.String()
 		if strings.TrimSpace(output) == "" {

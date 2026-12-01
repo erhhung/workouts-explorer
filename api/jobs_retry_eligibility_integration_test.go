@@ -204,7 +204,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 	synthetic(`UPDATE app.jobs SET retry_of_job_id=(SELECT child.retry_of_job_id FROM app.jobs child WHERE child.parent_job_id=$2)
 		WHERE id=$1`, legacy.children[0], legacyCurrent[1])
 	const functions = `SELECT jsonb_agg(to_jsonb(p) ORDER BY p.oid)::text FROM pg_proc p
-		WHERE pronamespace='app'::regnamespace AND proname NOT IN ('read_coverage_retry_eligibility','read_job_history')`
+		WHERE pronamespace='app'::regnamespace AND proname NOT IN ('read_coverage_retry_eligibility','read_job_history','read_coverage_timeout_details')`
 	var before, after string
 	if err := admin.QueryRow(ctx, functions).Scan(&before); err != nil {
 		t.Fatal(err)
@@ -226,6 +226,73 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Run("timeout messages use allowance and exact per-route retry proof", func(t *testing.T) {
+		f := seed(1)
+		synthetic(`UPDATE app.coverage_route_job_contexts SET timeout_retry_count=1 WHERE job_id=ANY($1::uuid[]);
+`, f.children)
+		read := func(id uuid.UUID) generated.JobDetail {
+			t.Helper()
+			response := routeJobRequest(handler, http.MethodGet, "/api/jobs/"+compactUUID(id), "", f.bearer, "", false)
+			if response.recorder.Code != http.StatusOK {
+				t.Fatalf("timeout detail: %d %s", response.recorder.Code, response.recorder.Body.String())
+			}
+			var detail generated.JobDetail
+			if err := json.Unmarshal(response.recorder.Body.Bytes(), &detail); err != nil {
+				t.Fatal(err)
+			}
+			return detail
+		}
+		want := "Coverage matching timed out after 10 minutes. 15 minutes will be allowed on the next retry."
+		for _, id := range []uuid.UUID{f.parent, f.children[0], f.children[1]} {
+			if detail := read(id); detail.FailureSummary == nil || *detail.FailureSummary != want {
+				t.Fatalf("missing timeout allowance for %s: %+v", id, detail.FailureSummary)
+			}
+		}
+		synthetic(`UPDATE app.workouts SET local_start_date='2026-01-01' WHERE id=$1`, f.workouts[0])
+		synthetic(`INSERT INTO app.job_events(account_id,job_id,severity,code,safe_message,fields)
+ VALUES($1,$2,'info','coverage-route-started','Coverage matching started.','{}')`, f.account, f.children[0])
+		synthetic(`INSERT INTO app.job_logs(account_id,job_id,severity,code,redacted_message,fields)
+ VALUES($1,$2,'info','coverage-route-started','Coverage matching started.','{}')`, f.account, f.children[0])
+		for _, kind := range []string{"events", "logs"} {
+			response := routeJobRequest(handler, http.MethodGet, "/api/jobs/"+compactUUID(f.parent)+"/"+kind, "", f.bearer, "", false)
+			if response.recorder.Code != http.StatusOK {
+				t.Fatalf("route %s: %d %s", kind, response.recorder.Code, response.recorder.Body.String())
+			}
+			var artifacts struct {
+				Items []struct {
+					JobID   string `json:"jobId"`
+					Code    string `json:"code"`
+					Message string `json:"message"`
+				} `json:"items"`
+			}
+			if err := json.Unmarshal(response.recorder.Body.Bytes(), &artifacts); err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, item := range artifacts.Items {
+				if item.JobID == compactUUID(f.children[0]) && item.Code == "coverage-route-started" {
+					found = true
+					if !strings.HasPrefix(item.Message, "Walking (") || !strings.Contains(item.Message, ") — Coverage matching started.") {
+						t.Fatalf("route %s lacks context: %q", kind, item.Message)
+					}
+				}
+			}
+			if !found {
+				t.Fatalf("route %s artifact missing", kind)
+			}
+		}
+		synthetic(`UPDATE app.workout_coverage_states SET route_input_revision=2 WHERE workout_id=$1`, f.workouts[0])
+		if detail := read(f.children[0]); detail.FailureSummary == nil || *detail.FailureSummary != "Coverage matching timed out after 10 minutes." {
+			t.Fatalf("ineligible route promised a retry: %+v", detail.FailureSummary)
+		}
+		if detail := read(f.children[1]); detail.FailureSummary == nil || *detail.FailureSummary != want {
+			t.Fatalf("eligible sibling lost its retry allowance: %+v", detail.FailureSummary)
+		}
+		synthetic(`UPDATE app.coverage_route_job_contexts SET timeout_retry_count=2 WHERE job_id=$1`, f.children[1])
+		if detail := read(f.children[1]); detail.FailureSummary == nil || *detail.FailureSummary != "Coverage matching timed out after 15 minutes." {
+			t.Fatalf("maximum allowance promised another increase: %+v", detail.FailureSummary)
+		}
+	})
 	get := func(f fixture, reason string, eligible, unsuccessful, current int64) *generated.CoverageRetryEligibility {
 		t.Helper()
 		response := routeJobRequest(handler, http.MethodGet, "/api/jobs/"+compactUUID(f.parent), "", f.bearer, "", false)

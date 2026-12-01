@@ -234,6 +234,19 @@ func TestM10AdminFoundationIntegration(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &invitation); err != nil {
 			t.Fatal(err)
 		}
+		initial := find("invited@example.test")
+		if initial.InvitationSentAt.IsNull() || !initial.InvitationSentAt.MustGet().Equal(invitation.IssuedAt) {
+			t.Fatal("initial invitation send timestamp missing")
+		}
+		if _, err := ownerDB.Exec(ctx, `UPDATE app.invitation_tokens SET delivery_state='failed' WHERE invitation_id=$1`, invitation.Id); err != nil {
+			t.Fatal(err)
+		}
+		if !find("invited@example.test").InvitationSentAt.IsNull() {
+			t.Fatal("unconfirmed delivery was described as an invitation sent")
+		}
+		if _, err := ownerDB.Exec(ctx, `UPDATE app.invitation_tokens SET delivery_state='delivered' WHERE invitation_id=$1`, invitation.Id); err != nil {
+			t.Fatal(err)
+		}
 		resendURL := "/api/admin/invitations/" + invitation.Id + "/resend"
 		if request("POST", resendURL, "", ownerCSRF, "", cookie).Code != 403 {
 			t.Fatal("owner CSRF resent invitation")
@@ -248,6 +261,20 @@ func TestM10AdminFoundationIntegration(t *testing.T) {
 		}
 		if refreshed.ExpiresAt.Sub(refreshed.IssuedAt) != 7*24*time.Hour || !refreshed.ExpiresAt.After(invitation.ExpiresAt) {
 			t.Fatal("resend did not grant a fresh period")
+		}
+		latest := find("invited@example.test")
+		if latest.InvitationSentAt.IsNull() || !latest.InvitationSentAt.MustGet().Equal(refreshed.IssuedAt) {
+			t.Fatal("resend did not replace the displayed send timestamp")
+		}
+		if _, err := ownerDB.Exec(ctx, `UPDATE app.invitation_tokens SET delivery_state='failed' WHERE invitation_id=$1 AND issued_at=$2`, invitation.Id, refreshed.IssuedAt); err != nil {
+			t.Fatal(err)
+		}
+		latest = find("invited@example.test")
+		if latest.InvitationSentAt.IsNull() || !latest.InvitationSentAt.MustGet().Equal(invitation.IssuedAt) {
+			t.Fatal("failed resend replaced the latest successful send timestamp")
+		}
+		if _, err := ownerDB.Exec(ctx, `UPDATE app.invitation_tokens SET delivery_state='delivered' WHERE invitation_id=$1 AND issued_at=$2`, invitation.Id, refreshed.IssuedAt); err != nil {
+			t.Fatal(err)
 		}
 		if request("GET", "/api/invitations/"+token, "", "", "").Code != 404 {
 			t.Fatal("old invitation token still usable")
@@ -264,7 +291,7 @@ func TestM10AdminFoundationIntegration(t *testing.T) {
 			t.Fatalf("registration: %d %s", registration.Code, registration.Body.String())
 		}
 		entry := find("invited@example.test")
-		if entry.Kind != "user" || entry.State != "active" || entry.Username.IsNull() || entry.Username.MustGet() != "newexplorer" || entry.RegisteredAt.IsNull() {
+		if entry.Kind != "user" || entry.State != "active" || entry.Username.IsNull() || entry.Username.MustGet() != "newexplorer" || entry.RegisteredAt.IsNull() || !entry.InvitationSentAt.IsNull() {
 			t.Fatalf("accepted entry: %+v", entry)
 		}
 		if _, err := ownerDB.Exec(ctx, `UPDATE app.authentication_principals SET disabled_at=transaction_timestamp() WHERE canonical_email='invited@example.test'`); err != nil {
@@ -277,6 +304,10 @@ func TestM10AdminFoundationIntegration(t *testing.T) {
 		if w.Code != 201 {
 			t.Fatal("expiry invitation: ", w.Code)
 		}
+		var expiring generated.Invitation
+		if err := json.Unmarshal(w.Body.Bytes(), &expiring); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := ownerDB.Exec(ctx, `UPDATE app.invitation_tokens SET issued_at=issued_at-interval '8 days',expires_at=expires_at-interval '8 days' WHERE invitation_id=(SELECT id FROM app.invitations WHERE canonical_email='expired@example.test')`); err != nil {
 			t.Fatal(err)
 		}
@@ -284,6 +315,9 @@ func TestM10AdminFoundationIntegration(t *testing.T) {
 			t.Fatal("expired invitation reported invited")
 		}
 		expired := find("expired@example.test")
+		if expired.InvitationSentAt.IsNull() || !expired.InvitationSentAt.MustGet().Equal(expiring.IssuedAt.Add(-8*24*time.Hour)) {
+			t.Fatal("expired invitation lost its send timestamp")
+		}
 		revokeURL := "/api/admin/invitations/" + expired.Id
 		if request("DELETE", revokeURL, "", ownerCSRF, "", cookie).Code != 403 {
 			t.Fatal("owner CSRF revoked invitation")

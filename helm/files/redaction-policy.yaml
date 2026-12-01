@@ -1,0 +1,4 @@
+# List Helm values that should be shown as redacted in the Helm configuration
+# inspector in the administrator console; other values are visible by default.
+# Use dotted key paths, such as "foo.bar[].baz" ([] matches every array item).
+redactedKeyPaths: []

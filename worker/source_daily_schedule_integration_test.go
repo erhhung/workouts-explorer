@@ -133,3 +133,69 @@ func TestDailySourceScheduleDSTIntegration(t *testing.T) {
 		}
 	}
 }
+
+func TestSourceIntervalClockAndSaveAnchorIntegration(t *testing.T) {
+	if os.Getenv("MIGRATION_DATABASE_URL") == "" {
+		t.Skip("requires disposable scheduler database")
+	}
+	ctx := context.Background()
+	db := openWorkerTestPool(t, ctx, os.Getenv("MIGRATION_DATABASE_URL"))
+	for _, fixture := range []struct{ interval, clock, zone, anchor, after, want string }{
+		{"12 hours", "05:00", "America/Los_Angeles", "2026-11-28T23:00:00Z", "2026-11-28T23:00:00Z", "2026-11-29T11:00:00Z"},
+		{"12 hours", "05:00", "Asia/Tokyo", "2026-11-28T23:00:00Z", "2026-11-29T12:00:00Z", "2026-11-29T23:00:00Z"},
+		{"48 hours", "05:00", "America/Los_Angeles", "2026-11-28T23:00:00Z", "2026-11-28T23:00:00Z", "2026-11-29T13:00:00Z"},
+		{"48 hours", "05:00", "America/Los_Angeles", "2026-11-28T23:00:00Z", "2026-11-29T14:00:00Z", "2026-12-01T13:00:00Z"},
+		{"48 hours", "02:30", "America/Los_Angeles", "2026-03-06T20:00:00Z", "2026-03-07T11:00:00Z", "2026-03-09T09:30:00Z"},
+		{"48 hours", "01:30", "America/Los_Angeles", "2026-10-30T20:00:00Z", "2026-10-31T09:00:00Z", "2026-11-02T09:30:00Z"},
+		{"24 hours", "02:30", "America/Los_Angeles", "2026-03-07T20:00:00Z", "2026-03-08T08:00:00Z", "2026-03-08T10:30:00Z"},
+	} {
+		var actual time.Time
+		if err := db.QueryRow(ctx, `SELECT app.next_source_sync_run($1,$2,$3::timestamptz,$4::timestamptz,$5::interval)`, fixture.clock, fixture.zone, fixture.anchor, fixture.after, fixture.interval).Scan(&actual); err != nil || actual.UTC().Format(time.RFC3339) != fixture.want {
+			t.Fatalf("interval=%s anchor=%s after=%s got=%s want=%s error=%v", fixture.interval, fixture.anchor, fixture.after, actual, fixture.want, err)
+		}
+	}
+	account, source := uuid.New(), uuid.New()
+	tx := beginWorkerTestAccount(t, db, account)
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `INSERT INTO app.accounts(id) VALUES($1)`, account); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO app.preferences(account_id,timezone) VALUES($1,'America/Los_Angeles')`, account); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT app.configure_auto_sync_policy(interval '12 hours',3)`); err != nil {
+		t.Fatal(err)
+	}
+	envelope, err := testKeyring(t).Encrypt(sourcecrypto.Context{Purpose: sourcecrypto.SourceConfig, AccountID: account, RecordID: source}, []byte(`{"version":1,"path":"/synthetic/exports"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO app.sources(id,account_id,display_name,canonical_display_name,type,status,auto_sync_enabled,auto_sync_time,config_envelope)
+        VALUES($1,$2,'interval fixture','interval fixture','health-auto-export-local','connected',true,'07:15',$3)`, source, account, envelope); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `SET LOCAL ROLE workouts_security_owner`); err != nil {
+		t.Fatal(err)
+	}
+	var anchor, next time.Time
+	if err := tx.QueryRow(ctx, `SELECT anchor_at,next_run_at FROM app.source_sync_schedules WHERE source_id=$1`, source).Scan(&anchor, &next); err != nil || next.Sub(anchor) != 12*time.Hour {
+		t.Fatal("new source was not scheduled one interval after Save", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE app.source_sync_schedules SET anchor_at=anchor_at-interval '3 hours' WHERE source_id=$1;`, source); err != nil {
+		t.Fatal(err)
+	}
+	beforeSave := time.Now()
+	if _, err := tx.Exec(ctx, `SELECT app.set_owned_source_sync_time($1,'07:15')`, source); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT anchor_at,next_run_at FROM app.source_sync_schedules WHERE source_id=$1`, source).Scan(&anchor, &next); err != nil || anchor.Before(beforeSave.Add(-time.Second)) || next.Sub(anchor) != 12*time.Hour {
+		t.Fatal("unchanged Save did not reset the interval anchor", err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT app.configure_auto_sync_policy(interval '48 hours',3)`); err != nil {
+		t.Fatal(err)
+	}
+	var expected time.Time
+	if err := tx.QueryRow(ctx, `SELECT timer.next_run_at,app.next_source_sync_run(timer.local_time,timer.timezone,timer.anchor_at,clock_timestamp(),interval '48 hours') FROM app.source_sync_schedules timer WHERE source_id=$1`, source).Scan(&next, &expected); err != nil || !next.Equal(expected) {
+		t.Fatal("policy change did not reschedule on the chosen local clock", err)
+	}
+}

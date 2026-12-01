@@ -1,7 +1,9 @@
 package helm_test
 
 import (
+	"errors"
 	"io/fs"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -17,6 +19,16 @@ func repoPath(path string) string {
 
 func chartPath(path string) string {
 	return filepath.Join(chartDir, path)
+}
+
+// Helm logs symlink notices on stderr; only stdout is a manifest stream.
+func helmOutput(command *exec.Cmd) ([]byte, error) {
+	output, err := command.Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		output = append(output, exit.Stderr...)
+	}
+	return output, err
 }
 
 func TestChartContainsNoGoFiles(t *testing.T) {

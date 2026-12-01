@@ -16,6 +16,41 @@ logging:
   # -- Log output format: json or text.
   format: json
 
+# -- Read-only administrator inspection of the currently applied Helm values.
+helmConfiguration:
+  # -- Run an isolated collector with access only to this release's current Helm Secret; the API receives a sanitized snapshot and no Kubernetes credentials.
+  enabled: true
+
+# -- Invitation policy and initial preferences for newly registered users; saved preferences are not overwritten.
+users:
+  # -- Invitation token policy; changes apply to new invitations and resends, not existing tokens.
+  invitations:
+    # -- Invitation validity in whole 24-hour days (1..30).
+    expirationDays: 7
+
+  # -- Initial owner preferences, using stored API enums. Time zone is browser-detected at registration and has no Helm default.
+  defaultPreferences:
+    # -- Initial theme: dark or light.
+    theme: dark
+    # -- Initial measurement units: imperial or metric.
+    units: imperial
+    # -- Initial clock format: 12h or 24h.
+    clockFormat: 12h
+    # -- Initial English date order: mm/dd/yyyy, dd/mm/yyyy or yyyy/mm/dd.
+    dateFormat: mm/dd/yyyy
+    # -- Initial first weekday: monday or sunday.
+    firstWeekday: monday
+    # -- Number of recent custom date ranges retained (1..5).
+    customDateRanges: 5
+    # -- Initial table rows per page: 25, 50, 75 or 100; cannot exceed api.pageSizeMaximum.
+    tableRowsPerPage: 25
+    # -- Initially visible workout columns; unique values include: date, type, duration, distance, pace, calories, heartRate and elevationGain. If empty, date, type and duration columns will be shown.
+    workoutColumns:
+      - date
+      - type
+      - duration
+      - distance
+
 # -- Browser UI served by nginx.
 ui:
   # -- UI image name, combined with image.registry, image.tag, and optional image.digests.
@@ -38,9 +73,18 @@ ui:
       # -- Memory limit for each UI container.
       memory: 256Mi
 
+  # -- Data Sync display settings; these do not change import or coverage processing.
+  dataSync:
+    # -- History visibility across all pages; records are retained in the database.
+    taskHistory:
+      # -- Maximum recent jobs visible before operation/status filters (0..1000000); 0 disables the row limit. Does not delete jobs.
+      maxVisible: 1000
+      # -- Only show jobs started or queued within this number of days (0..36500). 0 disables the age limit. Does not delete jobs.
+      maxAgeDays: 180
+
 # -- HTTP API, authentication, and application database jobs.
 api:
-  # -- API image name; also used by migration, role-provisioning, and bootstrap jobs.
+  # -- API image name, also used by database setup jobs and the Helm configuration collector.
   image: workouts-api
   # -- Number of API pods.
   replicas: 1
@@ -57,7 +101,7 @@ api:
     # -- Secret key containing the runtime API database connection URL.
     key: apiDatabaseUrl
 
-  # -- Application migration hook before install/upgrade; native Goose cannot replay applied 028 to repair old-contract 28. See the private offline-repair requirements in the migration guide.
+  # -- Run application database migrations before installation and upgrade.
   migration:
     # -- Existing Secret reference for migration credentials, separate from runtime API credentials.
     databaseSecret:
@@ -110,7 +154,7 @@ api:
 
   # -- Private tile rendering admission, cache, and deadlines, per API process.
   mapTiles:
-    # -- Configured render ceiling per API process (1..16), additionally capped at 6 occupied render/delivery slots; replicas multiply budgets, not Martin's pool.
+    # -- Concurrent map-tile requests per API pod (1..16, with an effective cap of 6).
     concurrency: 4
     # -- Maximum queued tile renders per API process (0..256); zero disables waiting.
     queueSize: 64
@@ -133,14 +177,17 @@ api:
     timeout: 120s
     # -- Per-API-process diagnostic concurrency; database-wide matcher admission still applies.
     concurrency: 1
+
     # -- Existing Secret reference for read-only OSM access when diagnostics are enabled.
     databaseSecret:
       # -- Name of the diagnostic OSM reader database Secret.
       name: workouts-explorer-database
       # -- Secret key containing the diagnostic OSM reader connection URL.
       key: osmReaderDatabaseUrl
+
     # -- Existing TLS Secret mounted at /tls/prod-db for diagnostic OSM connections; match URL certificate paths.
     databaseTLSSecret: workouts-explorer-database-tls
+
     # -- Motor-vehicle lane width used by coverage diagnostics, in meters.
     motorLaneWidthMeters: 3
     # -- Bicycle lane width used by coverage diagnostics, in meters.
@@ -165,11 +212,9 @@ api:
     # -- Allow insecure local SMTP without the password mount; do not enable for public installations.
     allowInsecureLocal: false
 
-  # -- Optional administrator bootstrap job, using separate account and database Secret references.
+  # -- Install-only administrator creation hook; existing credentials are preserved. Explicit password rotation can run the hook on upgrade.
   bootstrap:
-    # -- Enable administrator bootstrap after Helm installation/upgrade; disabled by default.
-    enabled: false
-    # -- Replace an existing bootstrap administrator's password when the job runs.
+    # -- Explicitly run administrator password rotation, including on upgrade. Leave false for routine installs/upgrades; normal bootstrap only creates a missing administrator.
     rotateExistingPassword: false
     # -- Existing Secret containing the bootstrap administrator's username, email, and password.
     secretName: workouts-explorer-bootstrap-admin
@@ -355,7 +400,7 @@ worker:
   accountFileConcurrency: 2
   # -- Database-coordinated concurrent ingestion file limit across all worker pods.
   globalFileConcurrency: 4
-  # -- Interval between automatic source synchronizations.
+  # -- Automated sync interval (5m..168h, or 1d..7d). Whole-day intervals use the source's chosen local time; other intervals repeat from its last Save.
   autoSyncInterval: 24h
   # -- Interval between automatic-sync scheduler polls.
   autoSyncPollInterval: 30s
@@ -365,7 +410,7 @@ worker:
   schedulerLeaseDuration: 2m
   # -- Minimum route traversal length used for coverage matching, in meters; also passed to API diagnostics and coverage workers.
   coverageMinTraversalMeters: 5
-  # -- New folded-028 contract (undeployed): exact new eligible targets per active-ingest normal parent (1 to 1000), globally across regions in root/sibling scope; only terminal-root account recovery seals a final partial. Retries never accept fresh top-up work.
+  # -- New eligible routes grouped into each Coverage batch (1..1000).
   coverageBatchSize: 25
 
   # -- Ephemeral per-pod staging space for downloaded workout files.
@@ -415,19 +460,19 @@ coverageWorker:
     key: osmReaderDatabaseUrl
 
   # Per-process concurrency; cluster-wide admission limits remain database-controlled.
-  # -- Concurrent coverage jobs per pod; replicas times this value is only a potential worker count, still bounded by database admission and reader reservations.
+  # -- Concurrent Coverage jobs per pod; shared database limits still apply.
   jobConcurrency: 2
-  # -- Additional automatic Coverage attempts per root (0 to 20, 0 disables), durable across manual retries/descendants, with a 30s cooldown. New folded-028 policy (undeployed): one eligible transient/timeout failure carries all authoritative failed siblings, never successes; all-permanent failures stop.
+  # -- Extra automatic attempts for eligible failed Coverage work (0..20); 0 disables them. Attempts wait 30 seconds before retrying.
   autoRetryCount: 1
   # -- Interval between coverage job queue polls.
   pollInterval: 1s
   # -- Interval between attempts to obtain database-wide matcher admission.
   admissionInterval: 1s
-  # -- Renewable coverage job ownership TTL, not the match timeout; must exceed routeTimeout plus 10s. Heartbeats support retries longer than this TTL.
+  # -- Time a worker retains ownership of a Coverage job between renewals; must exceed routeTimeout by at least 10s.
   leaseDuration: 420s
   # -- Interval between coverage job lease heartbeats.
   heartbeatInterval: 20s
-  # -- Initial route match timeout only (runtime range 5s to 10m); timeout-only retries use at least 10m on the first retry and 15m thereafter, capped at 15m without shortening a longer initial budget.
+  # -- Initial timeout for matching one route (5s..10m); timeout retries receive additional time, up to 15m.
   routeTimeout: 360s
   # -- Interval between coverage reconciliation coordinator polls.
   reconciliationPollInterval: 30s
@@ -453,7 +498,7 @@ coverageWorker:
 
 # -- External OpenStreetMap database access, catalog selection, and timezone import hooks.
 osm:
-  # -- Require standby OSM readers, checking role on connection and checkout; strict matcher placement needs direct discoverable backends. False allows primary readers.
+  # -- Restrict OSM reads to standby databases; requires reachable replicas. False also permits the primary.
   useReadReplicasOnly: false
 
   # -- Existing TLS Secret mounted at /tls/prod-db for OSM writer jobs; match URL certificate paths.
@@ -493,8 +538,12 @@ osm:
   regionUpdates:
     # -- Enable region commands and the isolated Kubernetes Job controller.
     enabled: true
-    # -- Maximum dispatched updater/cleanup Jobs; shared-database writer ownership remains stronger.
+    # -- Maximum region update or cleanup jobs to dispatch; database writes remain serialized.
     concurrency: 1
+    # -- Application database heartbeat policy for newly created updater Jobs.
+    heartbeat:
+      # -- Consecutive failed heartbeats before stopping work (1..100); success resets the count.
+      failureThreshold: 3
     # -- Hard execution deadline for a long regional rebuild.
     deadlineSeconds: 604800
     # -- Seconds to retain completed/failed updater and cleanup Jobs for logs; 0 allows immediate TTL cleanup.
@@ -537,11 +586,11 @@ osm:
       prometheusURL: https://prometheus-stack-prometheus.monitoring.svc.cluster.local:9090
       # -- Optional DNS override for isolated clusters; applied to the URL hostname.
       prometheusServiceIP: ""
-      # -- Defaults select the current Kubernetes PostgreSQL volume. Other exporters are supported.
+      # -- Prometheus metric for available PostgreSQL disk space, in bytes.
       availableMetric: kubelet_volume_stats_available_bytes
       # -- Filesystem capacity metric, in bytes.
       capacityMetric: kubelet_volume_stats_capacity_bytes
-      # -- Exact filesystem labels. Empty uses the current PostgreSQL PVC for the default kubelet pair; custom maps replace that default. Use primary-aware series for HA.
+      # -- Labels identifying the PostgreSQL filesystem; set these for your cluster and follow the primary when using replicas.
       selectorLabels: {}
 
     # -- Dedicated controller resources.

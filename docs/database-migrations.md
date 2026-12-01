@@ -1,5 +1,98 @@
 # Application Database Migrations
 
+## Coverage Success Statistics
+
+Folded 006 adds a pure bounded matching-statistics field validator and extends the
+Job Events/Logs safe-field predicate. Folded 016 adds the coverage-worker-only
+`app.persist_coverage_route_with_statistics` wrapper. It delegates to existing
+persistence and cancellation/lease/input fences, verifies original point counts,
+derives segment and logical-path counts from persisted rows and atomically appends
+the statistics event. Sampling statistics belong only in Events; the ordinary
+concise result log is retained.
+
+Folded 015 adds a shared route-artifact formatter and an API-only, owner-scoped
+event reader. Events and Logs display route type/date followed by an em dash on
+each known route entry. The log reader projects previously enriched statistics
+contexts to their retained original message with empty fields; existing context
+suppression and count logic preserve pagination without rewriting archived rows.
+
+Applied installations use exact-preimage guarded adoption after populated
+disposable rehearsal. Preserve validator identity/owner/ACL, existing persistence
+and completion bodies, unrelated routines, data, storage/RLS, namespace, schema
+33/minimum 32/baseline 27 and Goose 0-33. Only affected source and containing-prefix
+fingerprints change: the Events-only/context correction changes 015/016 while
+retaining the 006 validator. No historical statistics are inferred or backfilled.
+
+## Coverage Timeout Presentation
+
+Folded 027 adds `app.read_coverage_timeout_details(uuid,integer)`, an API-only
+security-owner reader scoped to the current account's requested Coverage parent
+or route. It delegates parent authority and per-route eligibility to the existing
+retry helpers, so a sibling's eligibility cannot promise a retry for an ineligible
+route. Runtime projection uses defined whole-minute allowances and never exposes
+arbitrary stored failure text.
+
+Already-applied installations adopt this additive routine under an exact absence,
+dependency-body and schema preimage guard after populated disposable rehearsal.
+Preserve existing routine identities/bodies/ACLs, relation storage and RLS,
+jobs/events/logs, namespace, schema 33/minimum 32/baseline 27 and Goose 0-33.
+Only the deliberate 027 source and containing-prefix fingerprints change; existing
+retry helpers and the separate processing-admission deployment state are retained.
+
+## Durable Coverage Limit Diagnostics
+
+Folded006 adds a pure bounded coverage-limit field predicate and extends the
+existing safe Job Events/Logs predicate. Folded016 adds a narrow security-owner
+completion wrapper executable only by the coverage worker. It preserves the
+existing terminal/lease/cancellation path and atomically appends safe diagnostic
+rows after successful completion. Existing signatures remain available.
+
+Existing installations adopt the new routines and replace the safe-field body
+under exact preimage and preservation guards. Preserve existing validator OID,
+owner, ACL and invoker semantics, unrelated routines, relation storage/ACL/RLS,
+namespace, existing job/event/log rows, schema metadata and migration ledger.
+Recovery of a known historical guard is a separate bounded, append-only operation
+with explicit worker-log provenance. Keep affected IDs and receipts in progress
+or ignored internal notes.
+
+## GPS-First Workout Time Zones
+
+Folded012 updates `reconcile_account_workout_timezones_internal(uuid)` to choose
+the nearest direct GPS-derived seed without an export-offset veto. The target's
+recorded offset only breaks equal-distance ties, evaluated against the seed IANA
+zone at the target instant so DST changes remain correct. The migration role can
+invoke this account-scoped helper as well as its existing all-account wrapper;
+runtime worker entry remains fenced by its job lease.
+
+Existing APP33 installations adopt the one routine body and its intended migration
+grant under an exact preimage guard. Adoption must preserve routine
+OID/owner/search path/security, unrelated functions, relation storage/ACL/RLS,
+namespace, provider rows, schema33/minimum32/baseline27 and Goose0-33. Only the
+deliberate012 source fingerprints and containing-prefix pins change. Subsequent
+backfill must change derived timezone metadata only. Keep before/after audit
+receipts and deployment-specific repair results in development progress or ignored
+internal notes, separately from this contract.
+See [Time](architecture.md#time) for the resolution/display contract.
+
+## Unified Password Recovery And Session Renewal
+
+Folded032 adds `read_password_reset_identity(bytea)`,
+`lock_password_reset_principal(bytea)` and
+`reset_user_console_password(uuid,text,uuid,text)` under the existing private
+security owner, with only API execution granted. The identity helper returns only
+the username for a live reset capability. The locking helper acquires the active
+account, enabled principal and live token in lifecycle order before existing
+token consumption; the owner-reset helper authorizes its own live session and
+revokes earlier credentials and recovery links. The API inserts its replacement
+session in the same transaction, so session-creation failure rolls back the
+password change, token consumption and revocations.
+
+Existing APP33 installations use the rehearsed guarded additive adoption rather
+than replaying032. Preserve existing data, routine identities/bodies, relation
+storage/ACL/RLS, namespace, schema33/minimum32/baseline27 and Goose0-33. Runtime
+readiness checks the three exact bodies and narrow ownership/search-path/ACL
+contracts. The separate Coverage admission contract is not part of this adoption.
+
 ## Matcher-Owned Coverage Display Classification
 
 The v84 feature folds nullable `display_class` and its enum constraint into016,
@@ -98,22 +191,29 @@ Fresh application032 installation excludes the already capability-aware
 wrapping, including when an earlier source-timer table already uses that guard.
 The canonical guard body and its approved hash remain unchanged.
 
-## Independent Daily Source Sync
+## Independent Source Sync Intervals
 
-Canonical006 adds nullable `sources.auto_sync_time`, the private per-source timer
-table and owner-scoped time accessors. Existing sources keep their interval
-schedule until the owner saves a daily time. The public021 scheduler freezes due
-source identities in its existing account lease, reads and validates only that
-set, and advances those timers by preferred-zone calendar days. Legacy interval
-wakes cannot include timed sources. Lease/version fences, source-generation
+Canonical006 adds nullable `sources.auto_sync_time`, private per-source timers,
+their persisted Save anchors and owner-scoped time accessors. The operator interval
+is authoritative: whole-day multiples advance by preferred-zone calendar days at
+the chosen clock, while other intervals retain the elapsed-time grid from Save.
+The public021 scheduler freezes due source identities in its existing account
+lease and reads/validates only that set. Legacy account wakes cannot duplicate
+sources with individual timers. Lease/version fences, source-generation
 checks, job coalescing, snapshot encryption and lifecycle guards are retained.
 Time and preferred-zone edits serialize through a settings-only advisory lock.
+Late completion skips expired slots without shifting the saved grid. Configuration
+changes recompute future slots from that anchor. Existing rows receive an anchor
+from their last known source-update timestamp, preserving existing next-run values
+during adoption; subsequent Saves capture the precise accepted Save time.
 
-The additive live adoption is rehearsed against actual deployed function bodies,
+The guarded live adoption is rehearsed against actual deployed function bodies,
 preserving existing function identities/owners/permissions/settings, source data,
 schema ACL and Goose ledger. Source/schema remains33, minimum runtime32 and
 baseline27; no migration-number change is required. API/UI images include the
-matching contract, and runtime readiness checks the new helpers, column and trigger.
+matching contract, and runtime readiness checks the helpers, anchor column and
+trigger. Preserve the purge guards added to source/preference trigger routines by
+canonical032 when replacing their earlier006 bodies.
 
 ## Promoted-Region Eligibility And Administrator Counts
 
@@ -1131,6 +1231,98 @@ artifacts and backups. Rollback to incompatible old images requires restoring
 the **old database contract and images**, not an image-only rollback. Private
 operator evidence owns SQL, guards, paths and receipts; public docs define only
 these requirements.
+
+## Configurable User Defaults And Invitation Validity
+
+The new-user preferences in `users.defaultPreferences` are runtime registration
+defaults, not updates to existing owners. Browser time-zone detection is captured
+in the registration transaction; clients omitting it retain first-sign-in
+initialization. No time-zone deployment default is introduced.
+
+Fold invitation validity into existing `002_account_lifecycle.sql`, without adding
+a numbered migration or changing schema33/minimum32/baseline27 or ledger0-33. The
+named validated `invitation_tokens_expiration_days_check` permits only whole
+24-hour durations from1 through30 days. The API receives only the additional
+column-level `INSERT(expires_at)` permission; it cannot update token expiry.
+New/resend requests compute expiration from the database transaction timestamp
+and the configured `users.invitations.expirationDays`, default7. Existing token
+values and expirations are preserved. Runtime readiness requires the validated
+constraint and narrow insert privilege.
+
+For an already-applied002, native Goose does not replay the file. Guarded adoption
+must recognize the exact prior validated seven-day check and absent expiry insert
+permission, replace that check, validate the new range, and add only the required
+column grant. Rehearse against an isolated legacy-contract database and reject
+duplicate adoption. In one bounded transaction, prove unchanged invitation and
+preference tuples, table OID/relfilenode/owner/table ACL/RLS, original columns and
+defaults, unrelated constraints and column ACLs, functions, namespace, metadata and
+Goose ledger. Existing preferences are not backfilled or reset by this change.
+
+## Task History Visibility
+
+Fold the bounded seven-argument `app.read_job_history` overload into existing029;
+retain the five-argument routine unchanged for compatible older runtimes and SQL
+clients. No numbered migration, schema/minimum/baseline or Goose ledger change is
+needed. The API calls the new overload with the configured display limits.
+
+The routine is owned by `workouts_security_owner`, fixes its search path, uses
+the current-account boundary and grants execution only to `workouts_api`.
+Runtime readiness checks its exact body and privileges. It reads a bounded view
+of top-level/latest-attempt history without deleting records or changing direct
+job-detail access. Filtering, display-status projection and totals remain within
+the configured window; Coverage job construction is independent.
+
+Already-applied029 requires guarded additive adoption. Require the exact existing
+five-argument body and absent new overload. Rehearse on a populated isolated
+database, then create only the new routine and its execution grant in a bounded
+transaction. Verify unchanged existing job/event tuples, all prior routine
+definitions/ACLs, table storage/ownership/RLS/ACLs, namespace, schema metadata and
+ledger. Reject duplicate adoption; retain the old routine and stored history.
+
+## Administrator Console Preferences
+
+Fold the administrator display-preference table and session-bound profile,
+preference and authenticated password-reset routines
+into032_admin_accounts.sql. Do not add a migration number or change schema33/
+minimum32/baseline27 or ledger0-33. The table has forced RLS and no direct API/worker
+access. The non-login security owner accesses it through guarded admin-session
+routines. Only full-name/updated-at mutation is added for the principal. Owner
+preferences, bootstrap email and credentials remain separate.
+The reset routine changes only the current reserved administrator's hash, revokes
+that principal's sessions and outstanding recovery links, and records a sanitized
+audit event. The API calls it within a transaction that inserts the replacement
+session; either both commit or neither does. The routine/signature needs no further
+schema change for this session-rotation behavior. It cannot reset another
+principal, send email or update Kubernetes.
+
+For an already-applied032, rehearse guarded additive adoption against populated
+legacy data and reject duplicates. Verify existing principal/session/owner
+preference tuples, routine metadata, table storage/ACL/RLS, namespace and ledger.
+Allow only the two required column grants and new objects. Runtime readiness checks
+the new private table boundary and exact routine bodies. Fresh migrations install
+the complete contract normally.
+
+## Application Notification Settings
+
+Fold application-wide notification settings, the private durable outbox,
+registration trigger and API delivery claim/finish routines into032. Fold the
+deferred terminal OSM trigger and its narrow metadata reads into033. No numbered
+migration, version or ledger changes are introduced. Both opt-ins default false;
+the existing storage-monitoring value and revision retain their existing table.
+
+The registration queue stores opaque principal identity and token issue time, not
+another stored copy of owner name/email. The server resolves current details for
+delivery and skips purged owners. OSM queues capture the finalized commit-time
+duration, regional generation, measured storage and safe error summary. Only the
+non-login security owner can access the outbox; the API can execute narrowly scoped
+claim/finish routines. Other runtimes cannot read queued messages.
+
+Rehearse additive adoption on populated legacy data and reject duplicate installs.
+Preserve existing identities/sessions/preferences/invitations, token values,
+region jobs/steps, monitoring settings, old routines, storage/RLS/ACL, namespace,
+metadata and ledger; allow only the required metadata-read grants and new objects.
+The new triggers must not replay historical events or enqueue email while opt-ins
+are disabled. Readiness checks table isolation, trigger state and routine hashes.
 
 ## Rollout And Recovery
 

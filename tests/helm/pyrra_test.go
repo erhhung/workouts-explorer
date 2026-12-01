@@ -45,7 +45,7 @@ func renderSLOChart(t *testing.T, flags ...string) []chartSLO {
 		t.Skip("helm is required")
 	}
 	args := append([]string{"template", "slo-test", chartDir, "--namespace", "slo-test-namespace"}, flags...)
-	output, err := exec.Command("helm", args...).CombinedOutput()
+	output, err := helmOutput(exec.Command("helm", args...))
 	if err != nil {
 		t.Fatalf("render: %v\n%s", err, output)
 	}

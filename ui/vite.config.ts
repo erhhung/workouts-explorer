@@ -3,8 +3,28 @@ import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+const version = readFileSync(fileURLToPath(new URL("../VERSION", import.meta.url)), "utf8").trim();
+if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version))
+  throw new Error("VERSION must contain an application version");
+const epoch = process.env.SOURCE_DATE_EPOCH;
+if (epoch !== undefined && epoch !== "" && !/^\d+$/.test(epoch))
+  throw new Error("SOURCE_DATE_EPOCH must contain whole Unix seconds");
+const builtAt = new Date(epoch ? Number(epoch) * 1000 : Date.now()).toISOString();
+const buildInfo = { version, builtAt };
+
 export default defineConfig({
+  define: { __APP_BUILD_INFO__: JSON.stringify(buildInfo) },
   plugins: [
+    {
+      name: "application-build-info",
+      generateBundle() {
+        this.emitFile({
+          type: "asset",
+          fileName: "build-info.json",
+          source: JSON.stringify(buildInfo) + "\n",
+        });
+      },
+    },
     {
       name: "osm-rebuild-contract",
       enforce: "pre",

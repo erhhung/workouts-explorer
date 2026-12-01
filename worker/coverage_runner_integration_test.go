@@ -1379,7 +1379,7 @@ func TestCoverageRejectedCompletionCannotCancelReplacementLeaseIntegration(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	if outcome, err := stale.persist(f.ctx, claim, 1, generations, []byte(`[]`)); outcome != "" || !errors.Is(err, errLeaseLost) {
+	if outcome, err := stale.persist(f.ctx, claim, 1, generations, []byte(`[]`), coverageMatchingStatistics{}); outcome != "" || !errors.Is(err, errLeaseLost) {
 		t.Fatalf("stale persistence outcome=%q error=%v, want lease lost", outcome, err)
 	}
 	if err := stale.failDetached(claim, time.Now(), "coverage-osm-unavailable", "Synthetic reader failure."); !errors.Is(err, errLeaseLost) {

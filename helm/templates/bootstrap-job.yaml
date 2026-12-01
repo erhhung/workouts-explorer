@@ -1,4 +1,4 @@
-{{- if .Values.api.bootstrap.enabled }}
+{{- if or .Release.IsInstall .Values.api.bootstrap.rotateExistingPassword }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -7,8 +7,8 @@ metadata:
   annotations:
     argocd.argoproj.io/hook: PreSync
     argocd.argoproj.io/sync-wave: "-1"
-    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
-    helm.sh/hook: post-install,post-upgrade
+    argocd.argoproj.io/hook-delete-policy: {{ if .Values.api.bootstrap.rotateExistingPassword }}BeforeHookCreation,HookSucceeded{{ else }}HookFailed{{ end }}
+    helm.sh/hook: {{ if .Values.api.bootstrap.rotateExistingPassword }}post-install,post-upgrade{{ else }}post-install{{ end }}
     helm.sh/hook-weight: "1"
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
 spec:

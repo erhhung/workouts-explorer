@@ -48,9 +48,10 @@ real identities, passwords, or installation origins into examples.
 
 ## Database And Bootstrap
 
-`api.bootstrap.enabled` controls only the administrator bootstrap job, not
-whether an administrator already exists or remains enabled in the database.
-Disabling that job does not remove the enabled administrator's Argon2id hash.
+Normal Helm administrator bootstrap runs only on installation, not routine upgrades.
+There is no enable/disable setting. It creates a missing reserved administrator;
+an existing reserved identity is a no-op without reading/comparing initialization
+email/password, changing its enabled state, or resetting its current profile/hash.
 The API validates fallback against the sole enabled administrator's current
 database password hash, even when the bootstrap job is disabled.
 
@@ -62,10 +63,17 @@ or copy its password into a ConfigMap, values file, or command line.
 
 ## Password Rotation
 
+Signed-in administrators can use **Reset password** in their profile menu. That
+session-authorized, CSRF-protected form updates the database hash without email or
+Secret mutation, revokes the administrator's sessions and unused recovery links,
+and issues a replacement cookie/CSRF session or bearer token in the same transaction.
+The caller stays signed in and returns to the originating console page. The
+operator procedure below is a separate recovery path.
+
 Editing the bootstrap Secret after installation does **not** update the database
 password. There is no automatic Secret watcher that synchronizes it to the
-administrator's hash. `api.bootstrap.enabled=false` omits the bootstrap job;
-skipping hooks during a Helm install/upgrade also skips that job. Restarting the
+administrator's hash. Normal upgrades do not run the bootstrap job; skipping hooks
+also skips any requested one-shot bootstrap/rotation. Restarting the
 API does not import the Secret's password into the database.
 
 When raising `api.passwordMinimumLength`, rotate to a password that meets the new
@@ -115,7 +123,7 @@ patches **only** the bootstrap Secret's configured password key, guarded by a
 uniquely named one-shot Job from `templates/bootstrap-job.yaml`, with Helm/Argo CD
 hook metadata removed, and waits for native bootstrap completion. Rendering uses
 only the private installed-values JSON plus command-local overrides for
-`api.bootstrap.enabled=true`, `api.bootstrap.rotateExistingPassword=true`, and
+`api.bootstrap.rotateExistingPassword=true`, and
 the selected password minimum. No values file or stored release value is edited.
 
 There is no `helm upgrade` or `helm install`, no other migration, role-provisioning,
@@ -161,7 +169,7 @@ Never put passwords in command-line arguments, shell history, examples, or logs.
 
 Render only `templates/bootstrap-job.yaml` with `helm template` and
 `--show-only templates/bootstrap-job.yaml`, a private snapshot of reviewed
-installed values, and command-local overrides for `api.bootstrap.enabled=true`,
+installed values, and command-local overrides for
 `api.bootstrap.rotateExistingPassword=true`, and a minimum no lower than either
 the installed Helm or live API minimum. Review the compatible image, namespace,
 Secret references, database privileges, and password-file arguments. Assign a new
@@ -179,8 +187,8 @@ upgrade. Neither manual rotation nor the script requires enabling
 The job validates the supplied password against its configured minimum and
 password policy, prepares an Argon2id hash, and verifies the existing database
 hash. For a different password, explicit rotation updates the hash and writes an
-audit record in one transaction. With `rotateExistingPassword=false`, a password
-mismatch fails rather than updating anything. A password that already matches
+audit record in one transaction. Normal create-if-missing bootstrap does not
+verify the initialization password of an existing administrator. A requested rotation whose password already matches
 the current hash is an idempotent check, not a new rotation or rotation audit.
 
 **Hash rotation alone needs no API restart:** subsequent password checks read the

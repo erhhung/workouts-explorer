@@ -28,7 +28,7 @@ func TestHelmCoverageWorkerTimeouts(t *testing.T) {
 				args = append(args, "--set-string", "coverageWorker.routeTimeout="+test.timeout,
 					"--set-string", "coverageWorker.leaseDuration="+test.lease)
 			}
-			output, err := exec.Command("helm", args...).CombinedOutput()
+			output, err := helmOutput(exec.Command("helm", args...))
 			if err != nil {
 				t.Fatalf("render: %v\n%s", err, output)
 			}

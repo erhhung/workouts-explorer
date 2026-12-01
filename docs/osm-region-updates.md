@@ -92,6 +92,37 @@ reason is retained for the controller and dialog instead of becoming a generic
 container exit. Completed SQL checkpoints remain committed; a rejected candidate
 is not promoted.
 
+## Application Database Heartbeats
+
+While processing or deleting a region, the updater checks its application database
+control channel every **5 seconds**, with a **5-second** timeout per request. A
+single missed heartbeat does not stop work. Configure the consecutive-failure
+threshold in Helm:
+
+```yaml
+osm:
+  regionUpdates:
+    heartbeat:
+      failureThreshold: 3
+```
+
+The default is **3**; supported values are integers from **1 to 100**. It is passed
+to newly created Jobs as `OSM_HEARTBEAT_FAILURE_THRESHOLD`; standalone managed
+executors also default to 3 when the variable is omitted. A successful heartbeat
+resets the count. Each failure logs its actual database/network cause and the
+current count. Reaching the threshold stops work with **Application database
+heartbeat failed: ...**, retaining the cause in checkpoint failure summaries,
+container termination evidence and the progress dialog rather than replacing it
+with `context canceled`. Credentials and execution capabilities are redacted.
+
+Administrator pause/cancel requests still stop work on the first observed request.
+An explicit database rejection of the execution capability also stops immediately;
+retry tolerance does not extend lost authority. Controller pod replacement does
+not restart existing Jobs. Completed checkpoints and the previously promoted map
+remain available after a heartbeat failure, and Resume processing reuses eligible
+checkpoints. Cancellation-cleanup heartbeats remain best-effort within the existing
+bounded cleanup window so a control-channel interruption cannot prevent cleanup.
+
 ## Storage Monitoring Policy
 
 External filesystem metrics are opt-in through

@@ -264,6 +264,44 @@ WHERE
     );
 
 -- +goose StatementBegin
+CREATE FUNCTION app.coverage_route_artifact_message(route_type text,route_date date,original_message text,max_length integer)
+RETURNS text LANGUAGE plpgsql STABLE SET search_path=pg_catalog AS $function$
+DECLARE label text;body text:=original_message;
+BEGIN
+ IF route_type IS NULL OR route_type='' OR route_date IS NULL THEN RETURN original_message;END IF;
+ IF max_length IS NULL OR max_length NOT IN(512,1024) THEN RAISE EXCEPTION 'invalid artifact message bound' USING ERRCODE='22023';END IF;
+ label:=format('%s (%s)',route_type,to_char(route_date,'Mon FMDD, YYYY'));
+ IF starts_with(body,label||' — ') THEN body:=substr(body,length(label)+4);
+ ELSIF starts_with(body,label||': ') THEN body:=substr(body,length(label)+3);END IF;
+ RETURN label||' — '||left(body,GREATEST(0,max_length-length(label)-3));
+END;$function$;
+-- +goose StatementEnd
+GRANT EXECUTE ON FUNCTION app.coverage_route_artifact_message(text,date,text,integer) TO PUBLIC;
+
+-- +goose StatementBegin
+CREATE FUNCTION app.read_owned_job_events(target_job_id uuid,requested_limit integer,requested_offset integer)
+RETURNS TABLE(id bigint,job_id uuid,severity text,code text,message text,fields jsonb,created_at timestamptz)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+BEGIN
+ IF requested_limit NOT BETWEEN 1 AND 100 OR requested_offset<0 THEN RAISE EXCEPTION 'invalid pagination' USING ERRCODE='22023';END IF;
+ IF NOT EXISTS(SELECT 1 FROM app.jobs owned WHERE owned.id=target_job_id AND owned.account_id=app.current_account_id()) THEN RETURN;END IF;
+ RETURN QUERY SELECT event.id,event.job_id,event.severity,event.code,
+  app.coverage_route_artifact_message(workout.provider_label,workout.local_start_date,event.safe_message,512),event.fields,event.created_at
+ FROM app.job_events event JOIN app.jobs job ON job.id=event.job_id AND job.account_id=event.account_id
+ LEFT JOIN app.coverage_route_job_contexts route ON route.job_id=job.id AND route.account_id=job.account_id
+ LEFT JOIN app.workouts workout ON workout.id=route.workout_id AND workout.account_id=route.account_id
+ WHERE event.account_id=app.current_account_id() AND (job.id=target_job_id OR job.parent_job_id=target_job_id)
+ ORDER BY event.created_at,event.id LIMIT requested_limit OFFSET requested_offset;
+END;$function$;
+-- +goose StatementEnd
+GRANT CREATE ON SCHEMA app TO workouts_security_owner;
+ALTER FUNCTION app.read_owned_job_events(uuid,integer,integer) OWNER TO workouts_security_owner;
+REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;
+REVOKE ALL ON FUNCTION app.read_owned_job_events(uuid,integer,integer)
+ FROM PUBLIC,workouts_api,workouts_worker,workouts_coverage_worker,workouts_tiles,workouts_migration;
+GRANT EXECUTE ON FUNCTION app.read_owned_job_events(uuid,integer,integer) TO workouts_api;
+
+-- +goose StatementBegin
 CREATE OR REPLACE FUNCTION app.read_owned_job_logs (target_job_id uuid, requested_limit integer, requested_offset integer) RETURNS TABLE (
     total_count bigint,
     id bigint,
@@ -286,12 +324,24 @@ BEGIN
         AND owned_job.kind IN ('manual_ingest', 'scheduled_ingest', 'manual_ingest_source', 'scheduled_ingest_source',
             'coverage_update', 'coverage_update_route')) THEN RETURN; END IF;
     RETURN QUERY SELECT count( * ) OVER(), log.id, log.job_id, log.severity, log.code,
+      app.coverage_route_artifact_message(workout.provider_label,workout.local_start_date,
       CASE WHEN log.code = 'coverage-route-start-context' THEN
         format('%s (%s): Coverage matching started.', workout.provider_label, to_char(workout.local_start_date, 'Mon FMDD, YYYY'))
-        ELSE log.redacted_message END, log.fields, log.created_at
+        WHEN log.code='coverage-route-result-context' AND app.valid_coverage_statistics_fields(log.fields) THEN
+          COALESCE(concise.message,'Coverage matching completed.')
+        ELSE log.redacted_message END,1024),
+      CASE WHEN log.code='coverage-route-result-context' AND app.valid_coverage_statistics_fields(log.fields)
+        THEN '{}'::jsonb ELSE log.fields END, log.created_at
       FROM app.job_logs log JOIN app.jobs job ON job.id = log.job_id AND job.account_id = log.account_id
       LEFT JOIN app.coverage_route_job_contexts route ON route.job_id = job.id AND route.account_id = job.account_id
       LEFT JOIN app.workouts workout ON workout.id = route.workout_id AND workout.account_id = route.account_id
+      LEFT JOIN LATERAL (
+        SELECT original.redacted_message AS message FROM app.job_logs original
+        WHERE log.code='coverage-route-result-context' AND app.valid_coverage_statistics_fields(log.fields)
+          AND original.account_id=log.account_id AND original.job_id=log.job_id
+          AND original.code IN('coverage-route-applied','coverage-route-no-evidence')
+        ORDER BY original.created_at DESC,original.id DESC LIMIT 1
+      ) concise ON true
      WHERE log.account_id = app.current_account_id() AND (job.id = target_job_id OR job.parent_job_id = target_job_id)
        AND NOT ((log.code = 'coverage-route-started' AND EXISTS (
                SELECT 1 FROM app.job_logs contextual
@@ -1583,6 +1633,8 @@ DROP FUNCTION app.retry_coverage_update (uuid, uuid, integer);
 DROP FUNCTION app.coverage_route_timeout_retry_count (uuid, text, uuid);
 
 DROP FUNCTION app.claim_next_coverage_route (text, uuid, interval, integer);
+DROP FUNCTION app.read_owned_job_events(uuid,integer,integer);
+DROP FUNCTION app.coverage_route_artifact_message(text,date,text,integer);
 
 DROP FUNCTION app.enqueue_coverage_update (uuid, uuid, text, bigint, bigint, text, text, text, double precision, jsonb);
 

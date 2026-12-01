@@ -217,11 +217,11 @@ function renderDataSync(
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  const component = (jobId = selectedJobId) => (
+  const component = (jobId = selectedJobId, settings = userPreferences) => (
     <QueryClientProvider client={client}>
       <DataSync
         csrfToken="csrf-data-sync"
-        preferences={userPreferences}
+        preferences={settings}
         pollingIntervalSeconds={pollingIntervalSeconds}
         selectedJobId={jobId}
         navigate={navigate}
@@ -234,6 +234,8 @@ function renderDataSync(
     client,
     navigate,
     rerenderJob: (jobId?: string) => view.rerender(component(jobId)),
+    rerenderPreferences: (settings: Preferences) =>
+      view.rerender(component(selectedJobId, settings)),
   };
 }
 
@@ -303,6 +305,29 @@ function artifactPage(
 }
 
 describe("DataSync", () => {
+  test("expired iCloud run guidance renders the reconnect command as inline code", async () => {
+    const message =
+      "iCloud access expired. Run `rclone config reconnect remote:`, then update source credentials.";
+    baseFetch((path) =>
+      path === `/api/jobs/${JOB_ID}`
+        ? json(
+            sourceRun({
+              status: "failed",
+              failureCode: "source-auth-expired",
+              failureSummary: message,
+            }),
+          )
+        : undefined,
+    );
+    renderDataSync(JOB_ID);
+    const command = await screen.findByText("rclone config reconnect remote:", {
+      selector: "code",
+    });
+    expect(command.closest(".failure-copy")).toHaveTextContent(
+      "iCloud access expired. Run rclone config reconnect remote:, then update source credentials.",
+    );
+    expect(command.closest(".failure-copy")).not.toHaveTextContent("`");
+  });
   describe("task history bulk actions", () => {
     const run = (letter: string, overrides: Partial<JobDetail> = {}): JobDetail => ({
       ...detail,
@@ -327,6 +352,44 @@ describe("DataSync", () => {
       await screen.findByRole("menuitem", { name: "Retry (partially) failed jobs" });
       return trigger;
     };
+    test("bulk retry covers the preferred 50-job page, not route counts or the next page", async () => {
+      const items = Array.from({ length: 51 }, (_, index) =>
+        run("A", {
+          id: index.toString(16).padStart(32, "0"),
+          status: "failed",
+          routeStats: { ...coverageFailure.routeStats!, total: 2000 },
+        }),
+      );
+      const byId = new Map(items.map((item) => [item.id, item]));
+      const posted: string[] = [];
+      baseFetch((path, init) => {
+        if (path.startsWith("/api/jobs?")) {
+          const params = new URL(path, "https://fixture.invalid").searchParams;
+          expect(params.get("pageSize")).toBe("50");
+          return json({
+            items: items.slice(0, 50),
+            pagination: { page: 1, pageSize: 50, totalItems: 51, totalPages: 2 },
+          });
+        }
+        const job = byId.get(path.split("/")[3]);
+        if (!job) return;
+        if (init?.method === "POST") {
+          posted.push(job.id);
+          byId.set(job.id, { ...job, latestRetryJobId: "accepted" });
+          return json({ jobId: "R".repeat(32), status: "queued", reused: false });
+        }
+        return json(job);
+      });
+      renderDataSync(undefined, vi.fn(), 30, { ...preferences, pageSize: 50 });
+      await open();
+      expect(screen.getByText("Jobs on this page only")).toBeInTheDocument();
+      await userEvent.click(
+        screen.getByRole("menuitem", { name: "Retry (partially) failed jobs" }),
+      );
+      await waitFor(() => expect(posted).toHaveLength(50));
+      expect(posted).toEqual(items.slice(0, 50).map((job) => job.id));
+      expect(posted).not.toContain(items[50].id);
+    }, 20_000);
     test("retries only shown failed/partial jobs with the same current row-action eligibility", async () => {
       const items = [
         run("A", { status: "failed" }),
@@ -637,6 +700,62 @@ describe("DataSync", () => {
       );
       expect(posts).toHaveLength(1);
     });
+  });
+
+  test.each([25, 50, 75, 100])(
+    "requests the preferred %d jobs per history page",
+    async (pageSize) => {
+      const fetch = baseFetch((path) =>
+        path.startsWith("/api/jobs?")
+          ? json({ items: [], pagination: { page: 1, pageSize, totalItems: 0, totalPages: 0 } })
+          : undefined,
+      );
+      renderDataSync(undefined, vi.fn(), 30, { ...preferences, pageSize });
+      await waitFor(() =>
+        expect(fetch).toHaveBeenCalledWith(
+          `/api/jobs?page=1&pageSize=${pageSize}`,
+          expect.anything(),
+        ),
+      );
+    },
+  );
+
+  test("changing history page size resets page one and excludes old-size replies", async () => {
+    let releaseOld!: (value: Response) => void;
+    let releaseNew!: (value: Response) => void;
+    const oldPage = new Promise<Response>((resolve) => {
+      releaseOld = resolve;
+    });
+    const newPage = new Promise<Response>((resolve) => {
+      releaseNew = resolve;
+    });
+    const response = (page: number, pageSize: number, id: string): JobList => ({
+      items: [{ ...detail, id }],
+      pagination: { page, pageSize, totalItems: 60, totalPages: Math.ceil(60 / pageSize) },
+    });
+    const fetch = baseFetch((path) => {
+      if (path === "/api/jobs?page=1&pageSize=25") return json(response(1, 25, "first-page"));
+      if (path === "/api/jobs?page=2&pageSize=25") return oldPage;
+      if (path === "/api/jobs?page=1&pageSize=50") return newPage;
+    });
+    const view = renderDataSync();
+    const nav = await screen.findByRole("navigation", { name: "Task history pages" });
+    await userEvent.click(within(nav).getByRole("button", { name: "Next" }));
+    view.rerenderPreferences({ ...preferences, pageSize: 50 });
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith("/api/jobs?page=1&pageSize=50", expect.anything()),
+    );
+    await act(async () => releaseOld(json(response(2, 25, "stale-old-size"))));
+    expect(
+      screen.queryByRole("button", { name: /Actions for .*stale-ol/ }),
+    ).not.toBeInTheDocument();
+    await act(async () => releaseNew(json(response(1, 50, "new-size"))));
+    await screen.findByText("Page 1 of 2", { selector: ".pagination span" });
+    view.rerenderPreferences(preferences);
+    await screen.findByText("Page 1 of 3", { selector: ".pagination span" });
+    expect(fetch.mock.calls.some(([path]) => String(path) === "/api/jobs?page=2&pageSize=50")).toBe(
+      false,
+    );
   });
 
   describe("ingest activity", () => {
@@ -1493,12 +1612,14 @@ describe("DataSync", () => {
     const label = screen.getByText(name).closest("label")!;
     const wrapper = label.parentElement!;
     const help = document.getElementById(checkbox.getAttribute("aria-describedby")!)!;
-    const content =
-      "Download and process every eligible file in this date range, including previously successful files. This may be slow and transfer substantial data.";
+    const lines =
+      "Download and process every eligible file in this\ndate range, including previously successful files\n(this may be slow and transfer substantial data)";
+    const content = lines;
     expect(checkbox).toHaveAccessibleDescription(content);
     expect(help).toHaveAttribute("role", "tooltip");
-    expect(help).toHaveClass("tooltip-content");
-    expect(help).toHaveTextContent(content);
+    expect(help).toHaveClass("tooltip-content", "tooltip-content--multiline");
+    expect(help.textContent).toBe(lines);
+    expect(help).toHaveTextContent(content.replaceAll("\n", " "));
     expect(wrapper).toHaveClass("tooltip", "manual-reprocess");
     expect(label).toHaveClass("tooltip-trigger");
     expect(help.parentElement).toBe(document.body);
@@ -2472,7 +2593,9 @@ describe("DataSync", () => {
     expect(within(diagnostics).getByText(failedSource.statusSummary)).toBeVisible();
     expect(within(diagnostics).getByText("source-auth-expired")).toBeVisible();
     expect(within(diagnostics).getByText(/Last checked:/)).not.toHaveTextContent("Never");
-    expect(within(diagnostics).getByText(/Reconnect with Rclone/)).toBeVisible();
+    expect(
+      within(diagnostics).getByText("rclone config reconnect remote:", { selector: "code" }),
+    ).toBeVisible();
     expect(navigate).not.toHaveBeenCalled();
     expect(fetchMock.mock.calls.some(([input]) => String(input) === `/api/jobs/${JOB_ID}`)).toBe(
       false,
@@ -2497,7 +2620,9 @@ describe("DataSync", () => {
     });
     expect(await within(diagnostics).findByText(/Checking connection/)).toBeVisible();
     expect(within(diagnostics).queryByText("source-auth-expired")).not.toBeInTheDocument();
-    expect(within(diagnostics).queryByText(/Reconnect with Rclone/)).not.toBeInTheDocument();
+    expect(
+      within(diagnostics).queryByText("rclone config reconnect remote:", { selector: "code" }),
+    ).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Hide detail" }));
     expect(document.getElementById(button.getAttribute("aria-controls")!)).toBeNull();
   });
@@ -5507,7 +5632,7 @@ describe("DataSync", () => {
         });
         expect(document.querySelectorAll(selector)).toHaveLength(0);
         expect(
-          view.client.getQueryData<JobList>(["jobs", 1, "", filter])?.pagination.totalItems,
+          view.client.getQueryData<JobList>(["jobs", 1, "", filter, 25])?.pagination.totalItems,
         ).toBe(0);
         resolved = !resolved;
         await act(async () => {
@@ -5515,7 +5640,7 @@ describe("DataSync", () => {
         });
         expect(document.querySelectorAll(selector)).toHaveLength(2);
         expect(
-          view.client.getQueryData<JobList>(["jobs", 1, "", filter])?.pagination.totalItems,
+          view.client.getQueryData<JobList>(["jobs", 1, "", filter, 25])?.pagination.totalItems,
         ).toBe(1);
         expect(
           requests.filter((path) => path.endsWith(`status=${filter}`)).length,

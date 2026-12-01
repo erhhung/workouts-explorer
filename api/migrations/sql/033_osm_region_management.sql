@@ -544,6 +544,46 @@ END;
 $function$;
 -- +goose StatementEnd
 REVOKE ALL ON FUNCTION app.osm_finalize_durations(uuid) FROM PUBLIC;
+-- Notifications observe the finalized terminal transaction, including final duration totals.
+GRANT SELECT(id,region_id,operation,state,generation_id,promoted,current_order,started_at,enqueued_at,finished_at,error_summary,elapsed_total_ms)
+    ON app.osm_region_updates TO workouts_security_owner;
+GRANT SELECT ON app.osm_region_update_steps,app.osm_region_catalog TO workouts_security_owner;
+-- +goose StatementBegin
+CREATE FUNCTION app.queue_osm_completion_notification() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE job record; administrator_id uuid; region jsonb; steps integer;
+BEGIN
+    IF NOT (SELECT notify_osm_completion FROM app.application_settings WHERE singleton) THEN RETURN NULL; END IF;
+    SELECT region_update.id,region_update.region_id,region_update.operation,region_update.state,region_update.generation_id,
+        region_update.promoted,region_update.current_order,region_update.started_at,region_update.enqueued_at,
+        region_update.finished_at,region_update.error_summary,region_update.elapsed_total_ms
+    INTO job FROM app.osm_region_updates region_update WHERE region_update.id=NEW.id;
+    IF job.operation NOT IN ('download','reprocess') OR job.state NOT IN ('succeeded','failed') OR job.state<>NEW.state OR job.finished_at IS NULL THEN RETURN NULL; END IF;
+    SELECT principal.id INTO administrator_id FROM app.authentication_principals principal JOIN app.administrators administrator ON administrator.principal_id=principal.id
+        WHERE principal.canonical_username='admin' AND principal.disabled_at IS NULL;
+    IF administrator_id IS NULL THEN RETURN NULL; END IF;
+    SELECT catalog.payload INTO region FROM app.osm_region_catalog catalog WHERE catalog.id=job.region_id;
+    SELECT count(*) INTO steps FROM app.osm_region_update_steps WHERE update_id=job.id;
+    INSERT INTO app.administrator_notification_outbox(event_key,kind,recipient_id,payload)
+    VALUES('osm:'||job.id::text||':'||md5(job.finished_at::text||job.state),'osm',administrator_id,
+        jsonb_build_object('updateId',job.id,'regionId',job.region_id,'regionName',region->>'name','state',job.state,
+            'generation',CASE WHEN job.promoted AND region->>'buildId'=job.generation_id::text THEN region->'generation' END,
+            'databaseBytes',CASE WHEN region->>'buildId'=job.generation_id::text THEN COALESCE(NULLIF(region->'databaseBytes','null'::jsonb),region->'processedDatabaseBytes') END,
+            'elapsedMilliseconds',COALESCE(job.elapsed_total_ms,GREATEST(0,extract(epoch FROM job.finished_at-COALESCE(job.started_at,job.enqueued_at))*1000)),
+            'step',job.current_order,'steps',GREATEST(steps,58),'error',job.error_summary))
+    ON CONFLICT(event_key) DO NOTHING;
+    RETURN NULL;
+END;
+$function$;
+-- +goose StatementEnd
+GRANT CREATE ON SCHEMA app TO workouts_security_owner;
+ALTER FUNCTION app.queue_osm_completion_notification() OWNER TO workouts_security_owner;
+REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;
+REVOKE ALL ON FUNCTION app.queue_osm_completion_notification() FROM PUBLIC,workouts_api,workouts_worker,workouts_coverage_worker,workouts_tiles;
+CREATE CONSTRAINT TRIGGER osm_completion_notification AFTER UPDATE ON app.osm_region_updates
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+    WHEN(OLD.state IS DISTINCT FROM NEW.state AND NEW.state IN ('succeeded','failed'))
+    EXECUTE FUNCTION app.queue_osm_completion_notification();
 GRANT EXECUTE ON FUNCTION app.osm_finalize_durations(uuid) TO workouts_osm_controller;
 UPDATE app.schema_metadata SET schema_version=33 WHERE singleton;
 

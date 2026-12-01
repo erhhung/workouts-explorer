@@ -245,7 +245,7 @@ func TestEvaluateDenseIncidentEdgeOverflowDoesNotRecover(t *testing.T) {
 	snapshot := boundedEdgeSnapshot{&windowSnapshot{roads: roads}}
 	result, err := Evaluate(context.Background(), snapshot, points, fixtureConfig())
 	var overflow *osm.MatcherOverflowError
-	if !errors.As(err, &overflow) || overflow.Operation != "incident edges" || overflow.Limit != 4095 ||
+	if !errors.As(err, &overflow) || overflow.Operation != "incident edges" || overflow.Limit != 4096 ||
 		len(snapshot.calls) != 1 || snapshot.calls[0].size != 128 || !reflect.DeepEqual(result, Result{}) || snapshot.clipCalls+snapshot.copyCalls != 0 {
 		t.Fatalf("production-shaped edge overflow was retried or retained evidence: result=%+v calls=%v err=%v", result, snapshot.calls, err)
 	}

@@ -140,6 +140,45 @@ Browser    --> public base-map tiles
 - Never receives source credentials, database topology, or the internal tile-server URL.
 - Exposes nginx `stub_status` only on `127.0.0.1:8083/nginx_status` for its local native receiver; no public status/metrics route or API proxy is added.
 
+### Helm Configuration Inspector
+
+The administrator-only `/api/admin/helm-config` endpoint reads a bounded sanitized
+JSON snapshot from a projected ConfigMap file on every request. It does not access
+the Kubernetes API. API pods do not mount a Kubernetes service-account token.
+
+The chart's `files/default-values.yaml` is a repository symlink to `../values.yaml`,
+preserving one canonical defaults source. Helm follows it for `.Files.Get` and
+packages the resolved bytes as an ordinary file, including comments. There is no
+reference-generation step. Private `*.local.yaml` overrides are excluded from chart
+packages while their supplied values still appear in the release's configuration.
+
+A separate collector uses its own service account to
+get the exact current Helm release Secret and patch only its snapshot ConfigMap.
+It has no application credential mounts, database environment or HTTP listener,
+and never resolves referenced credential Secrets. The YAML `files/redaction-policy.yaml`
+has an empty `redactedKeyPaths` list by default: all unlisted values are visible.
+Listed dotted paths support array-item wildcards (`foo.bar[].baz`) and hide whole
+values/subtrees, including defaults used in tooltips, before snapshot publication.
+No key-name, value-pattern, URL or PEM inference is applied. A nonempty policy keeps
+raw defaults out of the reference ConfigMap; the collector validates their SHA-256
+and reads them from its protected release record. Comparisons retain
+changed/explicit-default/default state without publishing explicitly hidden values.
+Dotted inspector paths quote literal keys containing path punctuation.
+
+Every upgrade changes the mounted release reference and the Role's exact Secret
+name. The collector rereads projected files, refreshes its service-account token
+per request, validates deployed release/chart-reference identity, and uses a
+revision-fenced JSON patch to prevent stale publication. Both the collector and
+API observe configuration changes without restarting. Symlink identity, source
+bytes, packaged-file portability and policy behavior are covered by chart tests.
+The non-serving collector uses a single-replica Recreate strategy so different
+publisher versions do not race during an image update.
+
+The frontend renders separate supplied and merged trees, preserving null/empty
+overrides and Helm's whole-list replacement semantics. It uses Consistency report
+controls, shared help, session-owned view/expansion state and active-only polling.
+See [Helm configuration](admin-ui-spec.md#helm-configuration) for the UI contract.
+
 ### Administrator Workspace (Planned M10)
 
 The accepted 11/15/2026 design supersedes the original no-admin-UI assumption.
@@ -354,17 +393,41 @@ and [source-switch example](icloud-source-setup.md#worked-source-switch-example)
 - Preserve original start and end UTC offsets.
 - Store the workout's local start date for calendar filtering.
 - Store a nullable inferred IANA timezone name and its derivation source at workout level, not at each route point.
-- Derive timezone from a route point and offline timezone boundaries where possible.
-- Otherwise use the chronologically nearest GPS-derived workout in either direction with the same UTC offset.
+- A successful GPS boundary lookup is authoritative, including when the export's
+  UTC offset disagrees. Never discard a geographic IANA zone because of that offset.
+- Otherwise use the chronologically nearest GPS-derived workout in either direction
+  within the same account. A conflicting exported offset does not veto that seed.
 - When no IANA name can be inferred, leave the IANA field null and derive a display label such as `UTC-08:00` from the preserved offset.
 - Recompute affected inferred timezones after ingest or deletion.
 
 The route's first provider-sequenced coordinate is the definitive lookup point.
 `route_boundary` derivations record the promoted boundary release; only those
 direct results can seed `nearest_route_boundary` derivations. Nearest lookup is
-account-scoped, requires the same recorded start offset, and uses timestamp then
-workout ID as deterministic tie-breakers. Inferred rows retain the source workout
+account-scoped and minimizes absolute start-instant distance. For equally close
+seeds, prefer a zone whose historical offset at the target instant matches the
+export; then use seed timestamp and workout ID as deterministic tie-breakers.
+Only direct GPS-derived zones seed inference, never already inferred neighbors.
+Inferred rows retain the source workout
 ID so deletion and changed-route reconciliation can replace stale derivations.
+
+Coordinates identify an IANA zone, not a permanent abbreviation or UTC offset.
+Use the stored UTC instant plus that zone's historical rules to derive daylight
+saving: `America/New_York` gives EDT/UTC-04:00 in May and EST/UTC-05:00 in winter.
+Workout log dates, weekday labels, start/end details and mobile cards all format
+the instant in the displayed zone; changing only a badge is incorrect. Preserve
+exported offsets as provenance. A conflicting-offset tooltip shows the resolved
+zone/offset alongside the recorded export offset. Missing GPS seeds leave the
+IANA field null and retain the exported-offset display, without inventing a
+preference-based IANA zone. A midnight crossing may change the displayed date;
+source-recorded local date and UTC timestamps remain preserved.
+
+The global offline timezone-boundary dataset is independent of regional road/PBF
+processing and coverage readiness, despite sharing the OSM database. Its absence
+can prevent a coordinate lookup; an Available/unprocessed road region does not.
+Backfill resolves all routed workouts first and then reconciles route-less rows.
+Audit derived-zone changes separately from provider data; do not rewrite route
+points, original instants, offsets, content hashes or durations. The maintenance
+backfill can be account-scoped with `TIMEZONE_BACKFILL_ACCOUNT_ID`.
 An IANA result is discarded when its historical offset at workout start conflicts
 with the provider's preserved offset.
 
@@ -1537,7 +1600,8 @@ agree with these limits; diagnostics must not retain a smaller matching ceiling.
 | Sampled GPS points | **12,000** | One route, after sampling |
 | Graph nodes | 2,048 | One matching window |
 | Graph edges | 4,096 | One matching window |
-| Topology queries | At most the graph-node limit | One window; each node's adjacency is fetched once |
+| Incident rows | 4,096 | One topology reply, before policy filtering and physical-edge deduplication |
+| Topology queries | At most twice the graph-node limit minus one | One window, including overflow-only batch splits; each node's complete adjacency is loaded once |
 | Evidence portions, including dissolved preparation portions | 10,000 | One route |
 | Unique matched segments | 4,096 | One route |
 | OSM generation entries | 256 | One route |
@@ -1557,9 +1621,17 @@ Graph expansion caches adjacency per node and uses a distance-priority queue to
 settle shorter paths through already loaded edges before fetching unseen nodes.
 The former independent 64-round cap is removed: finer physical segmentation can
 require more hops without exceeding node/edge or distance budgets, and repeated
-label corrections are CPU work rather than new topology. Each query includes at
-least one previously unfetched node, so the node limit also bounds query count;
-empty adjacency is cached too. Distance, per-query node/row bounds, route-level
+label corrections are CPU work rather than new topology. Empty adjacency is cached
+too. Incident replies include existing edges, endpoint associations and edges that
+the movement policy excludes; their row allowance is independent of remaining
+unique graph capacity. Only a new eligible physical edge consumes that capacity,
+and insertion checks the graph bound before changing the graph. A recognized
+incident-row overflow splits a multi-node batch in half and discards any partial
+reply. Each split adds one failed query, so complete adjacency loads plus split
+attempts remain bounded by twice the node count minus one. A single-node overflow,
+unknown error, joined/transport failure or cancellation propagates without splitting
+or truncating topology. Genuine graph exhaustion still enters smaller-window
+recovery. Distance, per-query node/row bounds, route-level
 output limits, the admitted snapshot and caller deadline remain enforced. Unknown
 requested endpoints, disconnected responses and nonpositive/nonfinite weights
 fail closed. `ExpansionLayers` reports actual topology-loading waves, not cached
@@ -1609,6 +1681,21 @@ errors, other processing bounds and exhausted minimum-size windows propagate as
 errors, not silently successful partial matching. No APP transaction spans these
 OSM matching attempts.
 
+Policies using local processing-limit recovery also recognize the reader's exact
+typed per-observation candidate overflow: operation `candidates`, cap 256 and a
+valid bounded observation ordinal. This is a complete max+1 density check, not a
+batch-total or graph-cap allowance. It uses the existing progressively smaller
+windows down to two observations, then isolates an irreducibly limited observation
+as an unmatched processing-limit gap. Accepted anchors are retained, supplemental
+repairs cannot bridge the gap, and all-excluded routes remain failures rather than
+successful no-evidence results. Candidate sets are never truncated and the 256
+cap, search radius, graph/output bounds, source observations and caller deadline
+stay unchanged. Legacy recovery-disabled matching still propagates the overflow.
+Unknown operations/caps, missing or invalid ordinals, transport errors and any
+mixed permanent/canceled error branch remain fatal. Production and diagnostic
+adapters share this recovery classification; HTTP execution budgets remain
+independent.
+
 Periodic lease renewal remains active through matching and preparation. Immediately
 before final fenced persistence, the runner cooperatively stops renewal and joins
 any in-flight control transaction. Persistence owns the job row through COMMIT;
@@ -1630,6 +1717,43 @@ execution-time budgets. See the
 and [matcher evaluation design](coverage-matcher-evaluation.md#shared-matching-limits-and-window-recovery).
 
 #### Matching Performance And Termination
+
+Successful route persistence records an immutable matching-statistics event in
+the same APP transaction as the ordinary concise result log. Statistics belong
+only in Events: original and sampled point counts, persisted physical segments,
+distinct logical-path attributions, and sampled points excluded by local
+processing-limit recovery. Original counts are checked against the fenced input;
+segment and attribution counts come from persisted rows rather than estimates.
+Zero exclusions omit the parenthetical. Rejected, canceled, superseded or rolled-
+back persistence cannot publish a success-statistics event. These counts do not
+certify complete coverage, new paths, separate gap sections or a distance percentage.
+
+Owner-scoped Events and Logs readers prefix each known coverage-route entry with
+`Route type (Mon D, YYYY) — `, including lifecycle and failure entries, so multiple
+routes in one parent remain distinguishable. Existing colon or em-dash prefixes
+are normalized without duplication. Events retain their fields; Logs keep concise
+success text and elapsed duration. Previously emitted statistics-rich context logs
+project the retained original result text and empty fields, preserving all stored
+history and pagination. Non-route entries and unavailable route metadata retain
+their existing text rather than inventing a route identity.
+
+Snapshot memoization stores complete per-observation candidate outcomes, including
+explicit max+1 overflow markers with no candidate prefix. The reader must finish
+the entire bounded SQL reply without transport, scan or cancellation errors before
+any outcome is retained. Cached density markers rebase their observation ordinal
+for each request; the full request is validated before a cache hit can short-circuit
+an unknown point. Only misses reach SQL. Complete neighboring observations survive
+an overflow elsewhere in the same batch. Candidate and adjacency caches retain
+their 8 MiB charged budgets and 512/4,096 entry limits, respectively, within one
+immutable route snapshot. Incident lookups fetch missing adjacency only, preserve
+requested endpoint order and still enforce the combined cached-plus-loaded row cap.
+
+Access/direction checks share read-only decoded public tags within a matching
+window, bounded to 512 entries and a 1 MiB conservative charge. Exhaustion falls
+back to ordinary decoding. Sidewalk-support comparisons group candidate indexes
+by observation, preserving source order and predicates while avoiding comparisons
+with unrelated observations. These are work-elimination changes, not new matching
+policy, graph capacity, timeout or concurrency allowances.
 
 Parking repair preserves its established acceptance predicates and ordering.
 Bounded exact state tracking rejects only certified nonterminating continuation:
@@ -1655,6 +1779,27 @@ generic lifecycle `failed` Job Logs do not contradict it. A read-only core probe
 is not an actual job, persisted diagnostic or APP persistence proof. Dataset
 inputs/counters belong only in private operator evidence; the matcher policy and
 semantic limits remain unchanged.
+
+Worker failure logs additionally carry safe `limit_type`, `limit_field` and `limit`
+metadata for recognized guards, alongside job ID and stage. Four typed families
+cover route-pipeline limits, OSM evaluator/parking/service bounds, matcher request
+validation and matcher query-overflow sentinels. Only fixed identifier enums and
+bounded integers are emitted; never attach native errors, query text, credentials,
+coordinates or route data. Unknown future guard names retain their safe family
+but omit unrecognized field/bound metadata. An AST-based inventory test requires
+every named production guard to have a metadata mapping. These fields do not
+change processing thresholds, permanent/transient classification or retry policy.
+
+Recognized processing limits are also persisted atomically with route failure as
+append-only `coverage-route-limit` Events and Logs. A narrow fenced writer calls
+the existing completion path and journals only validated family/guard/bound/stage
+metadata; failure to journal rolls back the completion transaction. The safe-field
+predicate rejects unknown names, extra fields, null types and unbounded numbers.
+Owner job details project these durable records into the child's failure summary
+and the failed/partial parent's Run issue. Parent Events/Logs include direct route
+children, so the guard is diagnosable without Kubernetes access. Recovered historical
+facts are appended separately with worker-log provenance, never by rewriting the
+original failure event or inventing its timestamp. No retry or bound is changed.
 
 Candidate reads may batch spatial discovery into one geography superset and
 cache segment geography for exact per-observation tests. Materialization is
@@ -2757,3 +2902,14 @@ stays private. At the 10/19/2026 checkpoint, the final combined worker rerun and
 protected actual-backup rehearsal remained pending; a staged private repair bundle
 was not deployment authorization. Subsequent folded-028 release evidence is separate;
 see [current status](development-progress.md#current-status).
+## Application Build Identity
+
+The UI reads the application version from the repository's `VERSION` file during
+its build. Vite embeds that version and an immutable UTC build timestamp, and
+publishes the same non-secret values in `build-info.json`. The shared About dialog
+formats the timestamp using the signed-in identity's date order and time zone.
+
+Release builds can supply `SOURCE_DATE_EPOCH` (whole Unix seconds) for reproducible
+metadata. The UI Docker build accepts it as a build argument and includes VERSION
+and the referenced documentation contract in its build context. Build identity
+belongs to the artifact; it is not calculated from the browser's current clock.

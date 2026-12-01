@@ -448,6 +448,61 @@ type resumableUpdateStoreStub struct {
 	completeAfter map[string]int
 }
 
+type cancellationCauseStore struct {
+	resumableUpdateStoreStub
+	summary string
+}
+
+func (s *cancellationCauseStore) FailStage(_ context.Context, _ Generation, _ string, summary string) error {
+	s.summary = summary
+	return nil
+}
+
+type cancellationCausePipeline struct {
+	updatePipelineStub
+	cancel context.CancelCauseFunc
+	cause  error
+}
+
+func (p cancellationCausePipeline) Run(ctx context.Context, stage string, generation Generation, source, filtered string) ([]byte, error) {
+	if stage == "identity-propagate" {
+		p.cancel(p.cause)
+		return nil, ctx.Err()
+	}
+	return p.updatePipelineStub.Run(ctx, stage, generation, source, filtered)
+}
+
+func TestUpdatePersistsCancellationCauseAndPreservesCandidate(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	cause := errors.New("Application database heartbeat failed: connection reset by peer")
+	base := &updateStoreStub{}
+	store := &cancellationCauseStore{resumableUpdateStoreStub: resumableUpdateStoreStub{updateStoreStub: base}}
+	pipeline := cancellationCausePipeline{updatePipelineStub: updatePipelineStub{events: &base.events}, cancel: cancel, cause: cause}
+	updater := newTestUpdater(t, base, pipeline)
+	updater.Store = store
+	if _, err := updater.Run(ctx, "geofabrik:norcal"); !errors.Is(err, cause) {
+		t.Fatalf("cancellation reason replaced: %v", err)
+	}
+	if store.summary != cause.Error() || base.promoted || len(base.failures) != 0 {
+		t.Fatalf("summary=%q promoted=%v candidateFailures=%v", store.summary, base.promoted, base.failures)
+	}
+}
+
+func TestCommandPipelineRetainsCancellationCause(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	cause := errors.New("Application database heartbeat failed: network timeout")
+	cancel(cause)
+	pipeline := CommandPipeline{DatabaseURL: "postgresql://database/osm", Root: "/pipeline",
+		outputCommand: func(context.Context, []string, string, ...string) (string, error) { return "", ctx.Err() }}
+	if _, err := pipeline.Run(ctx, "identity-propagate", Generation{ID: 42, SchemaName: "osm_build_42"}, "", ""); err != cause {
+		t.Fatalf("cancellation reason replaced: %v", err)
+	}
+	if _, err := (CommandPipeline{}).output(ctx, nil, "sh", "-c", "exit 0"); err != cause {
+		t.Fatalf("subprocess cancellation reason replaced: %v", err)
+	}
+}
+
 func (s *updateStoreStub) LockUpdater(context.Context) (func(), error) {
 	return func() {}, nil
 }

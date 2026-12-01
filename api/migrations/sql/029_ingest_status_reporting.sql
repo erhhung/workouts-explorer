@@ -294,6 +294,91 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
 $function$;
 -- +goose StatementEnd
 
+-- Display limits never delete jobs or change direct job-detail access.
+-- +goose StatementBegin
+CREATE FUNCTION app.read_job_history(status_filter text, operation_filter text, page_size integer, page_offset bigint, max_ordinal integer, history_max_visible integer, history_max_age_days integer)
+RETURNS TABLE(job_id uuid, display_status text, total_items bigint)
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $function$
+    WITH history_window AS MATERIALIZED (
+        SELECT job.id, job.kind, job.status, job.created_at, CASE
+            WHEN job.kind = 'coverage_update' AND job.status = 'running' AND NOT EXISTS (
+                SELECT 1 FROM app.jobs child WHERE child.parent_job_id = job.id
+                    AND child.account_id = job.account_id AND child.status = 'running') THEN 'queued'
+            ELSE app.ingest_outcome_status(job.kind, job.status, progress.workouts_created, progress.workouts_updated) END AS public_status
+        FROM app.jobs job JOIN app.accounts account ON account.id = job.account_id AND account.state = 'active'
+        LEFT JOIN app.job_progress progress ON progress.job_id = job.id AND progress.account_id = job.account_id
+        WHERE job.account_id = app.current_account_id() AND job.parent_job_id IS NULL
+          AND job.kind IN ('manual_ingest','scheduled_ingest','workout_deletion','coverage_update')
+           AND page_size BETWEEN 1 AND 1000 AND page_offset >= 0 AND max_ordinal BETWEEN 1 AND 100
+           AND history_max_visible BETWEEN 0 AND 1000000
+           AND CASE WHEN history_max_age_days=0 THEN true
+               WHEN history_max_age_days BETWEEN 1 AND 36500 THEN
+                   COALESCE(job.started_at,job.created_at)>=transaction_timestamp()-history_max_age_days*interval '24 hours'
+               ELSE false END
+          AND NOT EXISTS (SELECT 1 FROM app.jobs successor WHERE successor.retry_of_job_id = job.id
+              AND successor.account_id = job.account_id AND successor.parent_job_id IS NULL
+              AND ((job.kind IN ('manual_ingest','scheduled_ingest') AND successor.kind IN ('manual_ingest','scheduled_ingest'))
+                  OR (job.kind = 'workout_deletion' AND successor.kind = 'workout_deletion')
+                  OR (job.kind = 'coverage_update' AND successor.kind = 'coverage_update')))
+         ORDER BY job.created_at DESC,job.id DESC
+         LIMIT CASE WHEN history_max_visible BETWEEN 0 AND 1000000 THEN NULLIF(history_max_visible,0) ELSE 0 END
+    ), candidates AS MATERIALIZED (
+         SELECT job.* FROM history_window job WHERE true
+          AND COALESCE(status_filter,'') IN ('','queued','running','succeeded','partially_succeeded','failed','canceled','superseded')
+          AND COALESCE(operation_filter,'') IN ('','manual_sync','automated_sync','workout_deletion','coverage_update')
+          AND (COALESCE(status_filter,'') NOT IN ('failed','partially_succeeded','superseded') OR job.status = status_filter
+              OR (job.kind IN ('manual_ingest','scheduled_ingest') AND job.status IN ('failed','partially_succeeded')
+                  AND status_filter IN ('failed','partially_succeeded'))
+              OR (status_filter = 'superseded' AND job.kind = 'coverage_update' AND job.status IN ('failed','partially_succeeded')))
+          AND (COALESCE(operation_filter,'') = '' OR job.kind = CASE operation_filter
+              WHEN 'manual_sync' THEN 'manual_ingest' WHEN 'automated_sync' THEN 'scheduled_ingest'
+              WHEN 'workout_deletion' THEN 'workout_deletion' WHEN 'coverage_update' THEN 'coverage_update' END)
+    ), plain_filtered AS MATERIALIZED (
+        SELECT * FROM candidates WHERE COALESCE(status_filter,'') NOT IN ('failed','partially_succeeded','superseded')
+          AND (COALESCE(status_filter,'') = '' OR public_status = status_filter)
+    ), plain_page AS MATERIALIZED (
+        SELECT * FROM plain_filtered ORDER BY created_at DESC,id DESC
+        LIMIT CASE WHEN page_size BETWEEN 1 AND 1000 THEN page_size ELSE 0 END OFFSET GREATEST(page_offset,0)
+    ), proof_targets AS MATERIALIZED (
+        SELECT candidate.id FROM candidates candidate
+        WHERE status_filter IN ('failed','partially_succeeded','superseded')
+          AND candidate.kind = 'coverage_update' AND candidate.status IN ('failed','partially_succeeded')
+        UNION ALL
+        SELECT candidate.id FROM plain_page candidate
+        WHERE candidate.kind = 'coverage_update' AND candidate.status IN ('failed','partially_succeeded')
+    ), eligibility AS MATERIALIZED (
+        SELECT candidate.id, (SELECT proof.reason FROM app.read_coverage_retry_eligibility(candidate.id,max_ordinal) proof) AS reason
+        FROM proof_targets candidate
+    ), projected AS MATERIALIZED (
+        SELECT candidate.id, candidate.created_at, CASE
+            WHEN eligibility.reason = 'already_current' THEN 'superseded'
+            ELSE candidate.public_status END AS projected_status
+        FROM candidates candidate LEFT JOIN eligibility ON eligibility.id = candidate.id
+        WHERE status_filter IN ('failed','partially_succeeded','superseded')
+    ), filtered AS MATERIALIZED (
+        SELECT * FROM projected WHERE projected_status = status_filter
+    ), classified_page AS (
+        SELECT * FROM filtered ORDER BY created_at DESC,id DESC
+        LIMIT CASE WHEN page_size BETWEEN 1 AND 1000 THEN page_size ELSE 0 END OFFSET GREATEST(page_offset,0)
+    ), page AS (
+        SELECT candidate.id, candidate.created_at, CASE
+            WHEN eligibility.reason = 'already_current' THEN 'superseded'
+            ELSE candidate.public_status END AS projected_status
+        FROM plain_page candidate LEFT JOIN eligibility ON eligibility.id = candidate.id
+        UNION ALL
+        SELECT * FROM classified_page
+    )
+    SELECT page.id, page.projected_status, totals.total
+    FROM (SELECT (SELECT count(*) FROM plain_filtered) + (SELECT count(*) FROM filtered) AS total) totals LEFT JOIN page ON true
+    ORDER BY page.created_at DESC,page.id DESC
+$function$;
+-- +goose StatementEnd
+GRANT CREATE ON SCHEMA app TO workouts_security_owner;
+ALTER FUNCTION app.read_job_history(text,text,integer,bigint,integer,integer,integer) OWNER TO workouts_security_owner;
+REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;
+REVOKE ALL ON FUNCTION app.read_job_history(text,text,integer,bigint,integer,integer,integer) FROM PUBLIC,workouts_api,workouts_worker,workouts_coverage_worker,workouts_tiles;
+GRANT EXECUTE ON FUNCTION app.read_job_history(text,text,integer,bigint,integer,integer,integer) TO workouts_api;
+
 -- Omission in persisted bounded jobs retains the shipped force policy. New API
 -- jobs explicitly persist reprocessAllFiles; incremental jobs never carry it.
 -- +goose StatementBegin

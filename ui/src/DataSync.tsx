@@ -52,6 +52,15 @@ import { DateInput } from "./DateInput";
 import { formatEnglishDate, formatDateOnly, type DateFormat } from "./date";
 
 const ACTIVE_STATUSES = new Set<JobStatus>(["queued", "running"]);
+function FailureSummary({ text }: { text: string }) {
+  return (
+    <>
+      {text
+        .split(/`([^`]+)`/g)
+        .map((part, index) => (index % 2 ? <code key={index}>{part}</code> : part))}
+    </>
+  );
+}
 const ACTIVITY_LABELS: Record<IngestActivity["phase"], string> = {
   resuming: "Resuming incomplete sync job.",
   preparing: "Preparing to read workout files.",
@@ -859,7 +868,9 @@ function ArtifactDisclosure({
                     </span>
                     <span>{file.sizeBytes.toLocaleString()} bytes</span>
                     {file.failureSummary && (
-                      <span className="failure-copy">{file.failureSummary}</span>
+                      <span className="failure-copy">
+                        <FailureSummary text={file.failureSummary} />
+                      </span>
                     )}
                   </li>
                 ))}
@@ -1464,7 +1475,7 @@ function JobDetailCard({
       {job.failureSummary && (
         <p className="failure-copy">
           <strong>{superseded ? "Historical run issue:" : "Run issue:"}</strong>{" "}
-          {job.failureSummary}
+          <FailureSummary text={job.failureSummary} />
         </p>
       )}
       {retryBlocked && (
@@ -1588,7 +1599,11 @@ function JobDetailCard({
               {!coverage && !deletion && (
                 <SyncActivity job={child} canceling={busy === "cancel" || job.cancelRequested} />
               )}
-              {child.failureSummary && <p className="failure-copy">{child.failureSummary}</p>}
+              {child.failureSummary && (
+                <p className="failure-copy">
+                  <FailureSummary text={child.failureSummary} />
+                </p>
+              )}
             </article>
           ))}
         </section>
@@ -1701,9 +1716,9 @@ function NotificationBanner({
                 {source.type === "health-auto-export-icloud" &&
                   source.statusCode === "source-auth-expired" && (
                     <p>
-                      Reconnect with Rclone, then update this source&apos;s cookies and trustToken
-                      through the API. Automatic sync can resume after a successful connection check
-                      if enabled.
+                      Run <code>rclone config reconnect remote:</code>, then update source
+                      credentials. Automatic sync can resume after a successful connection check if
+                      enabled.
                     </p>
                   )}
               </>
@@ -1769,7 +1784,11 @@ export function DataSync({
     };
   }, []);
   const queryClient = useQueryClient();
-  const [historyPage, setHistoryPage] = useState(1);
+  const historyPageSize = preferences.pageSize;
+  const [historyPaging, setHistoryPaging] = useState({ page: 1, pageSize: historyPageSize });
+  const historyPage = historyPaging.pageSize === historyPageSize ? historyPaging.page : 1;
+  if (historyPaging.pageSize !== historyPageSize)
+    setHistoryPaging({ page: 1, pageSize: historyPageSize });
   const [statusFilter, setStatusFilter] = useState("");
   const [operationFilter, setOperationFilter] = useState("");
   const [selectedSources, setSelectedSources] = useState<Set<string>>(new Set());
@@ -1934,11 +1953,17 @@ export function DataSync({
   }, [queryClient, snapshot.data, snapshotJobSignature]);
   const historyParams = new URLSearchParams({
     page: String(historyPage),
-    pageSize: String(PAGE_SIZE),
+    pageSize: String(historyPageSize),
   });
   if (operationFilter) historyParams.set("operation", operationFilter);
   if (statusFilter) historyParams.set("status", statusFilter);
-  const historyQueryKey = ["jobs", historyPage, operationFilter, statusFilter] as const;
+  const historyQueryKey = [
+    "jobs",
+    historyPage,
+    operationFilter,
+    statusFilter,
+    historyPageSize,
+  ] as const;
   const jobs = useQuery({
     enabled: tabActive,
     queryKey: historyQueryKey,
@@ -1951,7 +1976,8 @@ export function DataSync({
         previousKey?.length === historyQueryKey.length &&
         previousKey[0] === "jobs" &&
         previousKey[2] === operationFilter &&
-        previousKey[3] === statusFilter;
+        previousKey[3] === statusFilter &&
+        previousKey[4] === historyPageSize;
       return sameFilters && previousKey?.[1] !== historyPage ? previousData : undefined;
     },
   });
@@ -1960,14 +1986,35 @@ export function DataSync({
     pendingHistoryPageScroll.current = captureContentScroll(historyResultsRef.current);
     const currentHeight = historyResultsRef.current?.getBoundingClientRect().height;
     if (currentHeight) setHistoryResultsMinHeight((height) => Math.max(height ?? 0, currentHeight));
-    setHistoryPage(nextPage);
+    setHistoryPaging({ page: nextPage, pageSize: historyPageSize });
   }
 
   function resetHistoryPage() {
     pendingHistoryPageScroll.current = undefined;
     setHistoryResultsMinHeight(undefined);
-    setHistoryPage(1);
+    setHistoryPaging({ page: 1, pageSize: historyPageSize });
   }
+
+  useLayoutEffect(() => {
+    pendingHistoryPageScroll.current = undefined;
+    setHistoryResultsMinHeight(undefined);
+  }, [historyPageSize]);
+
+  useLayoutEffect(() => {
+    if (!jobs.isSuccess || jobs.isFetching || jobs.isPlaceholderData) return;
+    const lastPage = Math.max(1, jobs.data.pagination.totalPages);
+    if (historyPage > lastPage) {
+      pendingHistoryPageScroll.current = undefined;
+      setHistoryPaging({ page: lastPage, pageSize: historyPageSize });
+    }
+  }, [
+    jobs.isSuccess,
+    jobs.isFetching,
+    jobs.isPlaceholderData,
+    jobs.data,
+    historyPage,
+    historyPageSize,
+  ]);
 
   useEffect(() => {
     if (
@@ -1982,7 +2029,14 @@ export function DataSync({
     pendingHistoryPageScroll.current = undefined;
     const frame = window.requestAnimationFrame(() => restoreContentScroll(position));
     return () => window.cancelAnimationFrame(frame);
-  }, [tabActive, jobs.dataUpdatedAt, jobs.isFetching, jobs.isPlaceholderData, jobs.isSuccess]);
+  }, [
+    tabActive,
+    historyPageSize,
+    jobs.dataUpdatedAt,
+    jobs.isFetching,
+    jobs.isPlaceholderData,
+    jobs.isSuccess,
+  ]);
 
   function selectJob(jobId: string, command?: string) {
     if (!mounted.current) return;
@@ -2346,7 +2400,7 @@ export function DataSync({
   const historyBulkActions = () => (
     <JobHistoryBulkActions
       jobs={jobs.data?.items ?? []}
-      scope={`${historyPage}:${operationFilter}:${statusFilter}:${jobs.data?.items.map((job) => job.id).join(",") ?? ""}`}
+      scope={`${historyPageSize}:${historyPage}:${operationFilter}:${statusFilter}:${jobs.data?.items.map((job) => job.id).join(",") ?? ""}`}
       enabled={!historyReadonly}
       busy={commandBusy !== null}
       blockedRetry={blockedRetry}
@@ -2551,7 +2605,10 @@ export function DataSync({
                   id={reprocessHelpId}
                   className="manual-reprocess"
                   bubbleClassName="manual-reprocess-help"
-                  content="Download and process every eligible file in this date range, including previously successful files. This may be slow and transfer substantial data."
+                  content={
+                    "Download and process every eligible file in this\ndate range, including previously successful files\n(this may be slow and transfer substantial data)"
+                  }
+                  multiline
                   asChild
                   focusable={false}
                 >

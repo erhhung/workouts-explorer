@@ -10,3 +10,11 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- $root := index . 0 -}}{{- $name := index . 1 -}}
 {{- if $root.Values.image.registry }}{{ $root.Values.image.registry }}/{{ end }}{{ $name }}:{{ required "image.tag is required" $root.Values.image.tag }}{{- with index ($root.Values.image.digests | default dict) $name }}@{{ . }}{{ end }}
 {{- end }}
+{{- define "workouts.autoSyncInterval" -}}
+{{- $value := .Values.worker.autoSyncInterval -}}
+{{- if regexMatch "^[0-9]+d$" $value -}}
+{{- $days := int (trimSuffix "d" $value) -}}
+{{- if or (lt $days 1) (gt $days 7) -}}{{- fail "worker.autoSyncInterval day values must be 1d through 7d" -}}{{- end -}}
+{{- printf "%dh" (mul $days 24) -}}
+{{- else -}}{{- $value -}}{{- end -}}
+{{- end }}

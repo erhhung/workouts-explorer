@@ -40,6 +40,19 @@ func TestFailureUsesOnlyOwnedPodAndRetainsBoundedOOMDetails(t *testing.T) {
 	}
 }
 
+func TestFailureRetainsHeartbeatTerminationEvidence(t *testing.T) {
+	const message = "Application database heartbeat failed: connection reset by peer"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"items":[{"metadata":{"ownerReferences":[{"kind":"Job","uid":"owned"}]},"status":{"containerStatuses":[{"name":"osm-update","state":{"terminated":{"reason":"Error","exitCode":1,"message":"`+message+`"}}}]}}]}`)
+	}))
+	defer server.Close()
+	client := Kubernetes{client: server.Client(), base: server.URL, namespace: "workouts"}
+	failure, err := client.Failure(context.Background(), "request-id", "owned")
+	if err != nil || failure.Summary() != message {
+		t.Fatalf("heartbeat cause not retained from Kubernetes: %v %v", failure, err)
+	}
+}
+
 func TestJobsUseStableDeploymentOwnership(t *testing.T) {
 	const name, uid = "workouts-explorer-osm-controller", "stable-deployment-uid"
 	created := 0

@@ -1,0 +1,3 @@
+*.local.yaml
+*.tgz
+README.md.gotmpl

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -42,6 +43,46 @@ func TestFallbackAvatarCanBeGeneratedWithoutGravatar(t *testing.T) {
 	entry := fallbackAvatar("  owner ")
 	if entry.contentType != "image/svg+xml" || !strings.Contains(string(entry.body), `y="112"`) || !strings.Contains(string(entry.body), ">O</text>") {
 		t.Fatalf("unexpected fallback avatar %q", entry.body)
+	}
+}
+
+func TestHeaderAvatarCanUseClientFallbackWithoutChangingLegacySVG(t *testing.T) {
+	service := newAvatarService()
+	service.client.Transport = roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("")), Request: request}, nil
+	})
+	server := Server{avatars: service}
+	session := authenticatedSession{canonicalEmail: "avatar@example.test", fullName: "Avatar Fixture"}
+	for _, fixture := range []struct {
+		fallback, imageOnly bool
+		status              int
+	}{{false, true, 204}, {false, false, 200}, {true, true, 200}} {
+		response := httptest.NewRecorder()
+		server.writeAuthenticatedAvatar(response, httptest.NewRequest(http.MethodGet, "/api/me/avatar", nil), session, fixture.fallback, fixture.imageOnly)
+		if response.Code != fixture.status {
+			t.Fatalf("fallback=%v imageOnly=%v status=%d", fixture.fallback, fixture.imageOnly, response.Code)
+		}
+		cache := "private, max-age=30, must-revalidate"
+		if fixture.fallback {
+			cache = "private, no-store"
+		}
+		if response.Header().Get("Cache-Control") != cache {
+			t.Fatal("fallback response lost private cache policy")
+		}
+		if fixture.status == 204 && response.Body.Len() != 0 {
+			t.Fatal("image-only miss returned SVG content")
+		}
+		if fixture.status == 200 && !strings.Contains(response.Body.String(), ">A</text>") {
+			t.Fatal("legacy fallback changed")
+		}
+	}
+	service.client.Transport = roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"image/png"}}, Body: io.NopCloser(strings.NewReader("real-image")), Request: request}, nil
+	})
+	response := httptest.NewRecorder()
+	server.writeAuthenticatedAvatar(response, httptest.NewRequest(http.MethodGet, "/api/admin/me/avatar", nil), session, false, true)
+	if response.Code != 200 || response.Body.String() != "real-image" {
+		t.Fatal("real avatar was replaced with the letter fallback")
 	}
 }
 

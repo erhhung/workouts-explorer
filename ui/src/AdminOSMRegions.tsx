@@ -16,6 +16,7 @@ import { OSMRegionBoundaryDialog } from "./OSMRegionBoundaryDialog";
 import { OSMRegionProgressDialog } from "./OSMRegionProgressDialog";
 import { PageNavigation } from "./PageNavigation";
 import { useTabActive } from "./RetainedTab";
+import { useAdminPreferences } from "./AdminPreferences";
 import { useKeyboardShortcut } from "./keyboardShortcuts";
 import { Tooltip, dismissActivePortalTooltip } from "./Tooltip";
 import {
@@ -130,15 +131,16 @@ function useNameColumnWidth(table: RefObject<HTMLTableElement | null>) {
 }
 type Numeric = (typeof NUMERIC)[number];
 function useExtents(regions: OSMRegion[], table: RefObject<HTMLTableElement | null>) {
+  const display = useAdminPreferences();
   const candidates = useMemo(
     () =>
       Object.fromEntries(
         NUMERIC.map((field) => [
           field,
-          [...new Set(regions.map((region) => regionValue(region, field)))],
+          [...new Set(regions.map((region) => regionValue(region, field, display)))],
         ]),
       ) as Record<Numeric, string[]>,
-    [regions],
+    [regions, display],
   );
   const fallback = useMemo(
     () =>
@@ -205,7 +207,8 @@ function Value({
   field: RegionSort | "generation";
   extent?: string;
 }) {
-  const text = regionValue(region, field),
+  const display = useAdminPreferences();
+  const text = regionValue(region, field, display),
     unavailable = text === "n/a";
   const help =
     field === "workoutCount" && region.generation != null
@@ -216,7 +219,7 @@ function Value({
             : ""
         }`
       : field === "pbfModifiedAt"
-        ? regionExactTime(region.pbfModifiedAt)
+        ? regionExactTime(region.pbfModifiedAt, display)
         : field === "pbfBytes"
           ? exactBytes(region.pbfBytes)
           : field === "downloadedAt"
@@ -225,7 +228,7 @@ function Value({
               ? exactBytes(region.databaseBytes)
               : field === "generation" && region.promotedAt
                 ? [
-                    regionDate(region.promotedAt, true),
+                    regionDate(region.promotedAt, true, display),
                     elapsedTotal(region.generationElapsedSeconds),
                   ]
                     .filter(Boolean)
@@ -412,6 +415,7 @@ export function AdminOSMRegions({
   headingId: string;
   baseMaps: BaseMapsConfig;
 }) {
+  const display = useAdminPreferences();
   const active = useTabActive(),
     activeRef = useRef(active);
   activeRef.current = active;
@@ -596,10 +600,11 @@ export function AdminOSMRegions({
         }),
     [regions, showAll, search, sort],
   );
-  const pages = Math.ceil(rows.length / 25),
+  const pages = Math.ceil(rows.length / display.pageSize),
     currentPage = Math.max(1, Math.min(page, Math.max(1, pages))),
-    visible = rows.slice((currentPage - 1) * 25, currentPage * 25);
-  const slots = 25;
+    visible = rows.slice((currentPage - 1) * display.pageSize, currentPage * display.pageSize);
+  const slots = display.pageSize;
+  useEffect(() => setPage(1), [display.pageSize]);
   const pool = useRef<OSMRegion[]>([]);
   if (visible.length) pool.current = visible.concat(pool.current.slice(visible.length));
   const samples = useExtents(regions, table);
@@ -977,7 +982,7 @@ export function AdminOSMRegions({
         </label>
         <PageNavigation
           value={{ page: currentPage, totalPages: pages }}
-          reserveTotalPages={Math.ceil(regions.length / 25)}
+          reserveTotalPages={Math.ceil(regions.length / display.pageSize)}
           label="Region pages"
           busy={query.isPending}
           unavailable={!query.data}

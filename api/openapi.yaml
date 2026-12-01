@@ -126,6 +126,88 @@ paths:
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
+  /api/admin/me:
+    get:
+      operationId: getAdminMe
+      description: Returns the authenticated reserved administrator profile. Email is populated by administrator bootstrap and cannot be edited here.
+      tags: [admin]
+      security: [{bearerAuth: []}, {adminCookieAuth: []}]
+      responses:
+        '200': {description: Administrator profile, content: {application/json: {schema: {$ref: '#/components/schemas/AdminProfile'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    patch:
+      operationId: updateAdminMe
+      description: Changes only the authenticated administrator's full name. Cookie sessions require their administrator CSRF token.
+      tags: [admin]
+      security: [{bearerAuth: []}, {adminCookieAuth: []}]
+      parameters: [{$ref: '#/components/parameters/CSRFToken'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ProfilePatch'}}}}
+      responses:
+        '200': {description: Updated administrator profile, content: {application/json: {schema: {$ref: '#/components/schemas/AdminProfile'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/admin/me/preferences:
+    get:
+      operationId: getAdminPreferences
+      description: Returns administrator-only display preferences, independently from all owner preferences.
+      tags: [admin]
+      security: [{bearerAuth: []}, {adminCookieAuth: []}]
+      responses:
+        '200': {description: Administrator preferences, content: {application/json: {schema: {$ref: '#/components/schemas/AdminPreferences'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    patch:
+      operationId: updateAdminPreferences
+      description: Updates only the authenticated administrator's display preferences. Initialize-only requests preserve an existing initialized preference record.
+      tags: [admin]
+      security: [{bearerAuth: []}, {adminCookieAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+        - {name: initializeOnly, in: query, schema: {type: boolean, default: false}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AdminPreferencesPatch'}}}}
+      responses:
+        '200': {description: Saved administrator preferences, content: {application/json: {schema: {$ref: '#/components/schemas/AdminPreferences'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/admin/me/password:
+    post:
+      operationId: resetAdminPassword
+      description: Uses the current reserved-administrator session and CSRF proof to reset its password without email. Atomically revokes prior administrator sessions/reset links and creates a replacement session of the same credential kind. Does not change bootstrap Secrets or owner sessions.
+      tags: [admin]
+      security: [{bearerAuth: []}, {adminCookieAuth: []}]
+      parameters: [{$ref: '#/components/parameters/CSRFToken'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password, passwordConfirmation]
+              properties:
+                password: {type: string, minLength: 1, maxLength: 128, writeOnly: true}
+                passwordConfirmation: {type: string, minLength: 1, maxLength: 128, writeOnly: true}
+      responses:
+        '200':
+          description: Password reset with a replacement browser cookie/CSRF session or bearer token; prior administrator sessions are revoked.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/BrowserSession'}
+                  - {$ref: '#/components/schemas/TokenSession'}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/admin/me/avatar:
+    get:
+      operationId: getAdminAvatar
+      description: Privacy-proxied Gravatar or generated initial for the authenticated administrator only.
+      tags: [admin]
+      security: [{bearerAuth: []}, {adminCookieAuth: []}]
+      parameters:
+        - {name: fallback, in: query, schema: {type: boolean, default: false}}
+        - {name: imageOnly, in: query, description: Return 204 when no Gravatar image exists so the header can render a theme-matched letter fallback., schema: {type: boolean, default: false}}
+      responses:
+        '200': {description: Administrator avatar, content: {image/png: {schema: {type: string, format: binary}}, image/jpeg: {schema: {type: string, format: binary}}, image/webp: {schema: {type: string, format: binary}}, image/svg+xml: {schema: {type: string, format: binary}}}}
+        '204': {description: No avatar image; render the client-side fallback.}
+        '304': {description: Cached avatar remains valid}
+        default: {$ref: '#/components/responses/Problem'}
   /api/admin/users:
     get:
       operationId: listAdminUsers
@@ -433,6 +515,34 @@ paths:
       responses:
         '200': {description: Saved OSM processing defaults, content: {application/json: {schema: {$ref: '#/components/schemas/OSMProcessingSettings'}}}}
         default: {$ref: '#/components/responses/Problem'}
+  /api/admin/application-settings:
+    get:
+      operationId: getAdminApplicationSettings
+      description: Reads application-wide registration/region notification preferences and storage monitoring policy; notification defaults are disabled.
+      tags: [admin]
+      security: [{bearerAuth: []}, {adminCookieAuth: []}]
+      responses:
+        '200': {description: Application settings, content: {application/json: {schema: {$ref: '#/components/schemas/ApplicationSettings'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    patch:
+      operationId: updateAdminApplicationSettings
+      description: Atomically saves notification and optional storage-monitoring settings with optimistic revisions and administrator CSRF protection.
+      tags: [admin]
+      security: [{bearerAuth: []}, {adminCookieAuth: []}]
+      parameters: [{$ref: '#/components/parameters/CSRFToken'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ApplicationSettingsPatch'}}}}
+      responses:
+        '200': {description: Saved application settings, content: {application/json: {schema: {$ref: '#/components/schemas/ApplicationSettings'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/admin/helm-config:
+    get:
+      operationId: getAdminHelmConfig
+      description: Returns the current Helm configuration snapshot. Values are visible unless their key paths are explicitly listed in the chart's redaction policy. The API reads a mounted file and has no Kubernetes Secret access; the isolated collector never resolves referenced credential Secrets.
+      tags: [administration]
+      security: [{bearerAuth: []}, {adminCookieAuth: []}]
+      responses:
+        '200': {description: Current applied chart values and supplied overrides, content: {application/json: {schema: {$ref: '#/components/schemas/HelmConfiguration'}}}}
+        default: {$ref: '#/components/responses/Problem'}
   /api/admin/config:
     get:
       operationId: getAdminConfig
@@ -505,22 +615,54 @@ paths:
         '415': {$ref: '#/components/responses/Problem'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '503': {$ref: '#/components/responses/Problem'}
+  /api/password-resets/identity:
+    post:
+      operationId: resolvePasswordReset
+      description: Validates possession of a live single-use reset capability without consuming it, returning only its account username. The token stays in the request body, not an API URL; invalid, expired, revoked and used tokens return the same generic response.
+      tags: [public]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token: {$ref: '#/components/schemas/OpaqueToken'}
+      responses:
+        '200': {description: Valid reset-link identity, content: {application/json: {schema: {$ref: '#/components/schemas/PasswordResetIdentity'}}}}
+        default: {$ref: '#/components/responses/Problem'}
   /api/password-resets:
     post:
       operationId: createPasswordReset
       description: >-
-        Consumes a valid reset token, replaces the password, and revokes existing sessions. The required JSON body contains `token`, `password`, and matching `passwordConfirmation`.
+        Consumes a valid reset token, replaces the password, revokes existing sessions, and atomically creates a fresh browser session for the recovered identity. The required JSON body contains `token`, `password`, and matching `passwordConfirmation`. Browser sign-in origin restrictions apply.
       tags: [public]
       requestBody:
         required: true
         content: {application/json: {schema: {$ref: '#/components/schemas/PasswordResetCreate'}}}
       responses:
-        '204': {description: Password replaced and sessions revoked}
+        '200': {description: Password replaced and fresh browser session issued, content: {application/json: {schema: {$ref: '#/components/schemas/BrowserSession'}}}}
         '400': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
         '413': {$ref: '#/components/responses/Problem'}
         '415': {$ref: '#/components/responses/Problem'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '503': {$ref: '#/components/responses/Problem'}
+  /api/me/password:
+    post:
+      operationId: resetUserPassword
+      description: Replaces the signed-in owner's password without e-mail, revokes earlier sessions and reset links, and atomically issues a fresh session of the same credential kind. Cookie sessions require CSRF protection.
+      tags: [account]
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      parameters: [{$ref: '#/components/parameters/CSRFToken'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PasswordChange'}}}
+      responses:
+        '200': {description: Password replaced and session renewed, content: {application/json: {schema: {oneOf: [{$ref: '#/components/schemas/BrowserSession'}, {$ref: '#/components/schemas/TokenSession'}]}}}}
+        default: {$ref: '#/components/responses/Problem'}
   /api/me:
     get:
       operationId: getMe
@@ -593,8 +735,13 @@ paths:
           in: query
           description: Return the generated fallback directly without contacting Gravatar. Intended for previewing the authenticated identity's fallback.
           schema: {type: boolean, default: false}
+        - name: imageOnly
+          in: query
+          description: Return 204 for an unavailable Gravatar instead of the legacy SVG fallback; allows theme-matched client rendering.
+          schema: {type: boolean, default: false}
       responses:
         '200': {description: Privacy-proxied avatar or generated fallback, headers: {Cache-Control: {schema: {type: string}}, ETag: {schema: {type: string}}}, content: {image/png: {schema: {type: string, format: binary}}, image/jpeg: {schema: {type: string, format: binary}}, image/webp: {schema: {type: string, format: binary}}, image/svg+xml: {schema: {type: string, format: binary}}}}
+        '204': {description: No avatar image; render the client-side fallback.}
         '304': {description: Not modified}
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
@@ -717,7 +864,7 @@ paths:
       security: [{bearerAuth: []}, {cookieAuth: []}]
       parameters:
         - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
-        - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+        - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 1000, default: 25}}
         - {name: status, in: query, description: Filters the projected display status before counting and pagination. Superseded coverage parents are excluded from failed and partially_succeeded filters without changing their execution status., schema: {$ref: '#/components/schemas/JobDisplayStatus'}}
         - {name: operation, in: query, schema: {type: string, enum: [manual_sync, automated_sync, workout_deletion, coverage_update]}}
       responses:
@@ -1677,7 +1824,7 @@ components:
     AdminDirectoryEntry:
       type: object
       additionalProperties: false
-      required: [id, kind, username, fullName, email, registeredAt, state, activeSessionExpiresAt]
+      required: [id, kind, username, fullName, email, registeredAt, state, activeSessionExpiresAt, invitationSentAt]
       properties:
         id: {$ref: '#/components/schemas/CompactUUID'}
         kind: {type: string, enum: [user, invitation]}
@@ -1691,6 +1838,11 @@ components:
           format: date-time
           nullable: true
           description: Latest expiry among currently valid cookie/bearer sessions; null for invitations or no valid sessions. Not online presence.
+        invitationSentAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Issue timestamp of the latest invitation successfully handed to SMTP for this canonical email, including resends. Null for registered users or when no successful send is recorded.
     OSMRegionUpdate:
       type: object
       required: [id, regionId, state, phase, operation, resumable, promoted, currentOrder, createdAt]
@@ -1818,6 +1970,87 @@ components:
         storageMetricsConfigured: {type: boolean, description: Whether Helm enables and configures external storage metrics. Monitoring is forced off when false.}
         revision: {type: integer, format: int64, minimum: 1}
         updatedAt: {type: string, format: date-time}
+    AdminProfile:
+      type: object
+      additionalProperties: false
+      required: [id, username, email, fullName, avatarUrl]
+      properties:
+        id: {$ref: '#/components/schemas/CompactUUID'}
+        username: {type: string, enum: [admin], readOnly: true}
+        email: {type: string, format: email, readOnly: true}
+        fullName: {type: string, minLength: 1, maxLength: 200}
+        avatarUrl: {type: string, enum: [/api/admin/me/avatar], readOnly: true}
+    AdminPreferences:
+      type: object
+      additionalProperties: false
+      required: [theme, units, timezone, clockFormat, dateFormat, pageSize, initialized]
+      properties:
+        theme: {type: string, enum: [dark, light]}
+        units: {type: string, enum: [imperial, metric]}
+        timezone: {type: string, minLength: 1, maxLength: 64}
+        clockFormat: {type: string, enum: [12h, 24h]}
+        dateFormat: {type: string, enum: [mm/dd/yyyy, dd/mm/yyyy, yyyy/mm/dd]}
+        pageSize: {type: integer, enum: [25, 50, 75, 100]}
+        initialized: {type: boolean, readOnly: true}
+    AdminPreferencesPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        theme: {type: string, enum: [dark, light]}
+        units: {type: string, enum: [imperial, metric]}
+        timezone: {type: string, minLength: 1, maxLength: 64}
+        clockFormat: {type: string, enum: [12h, 24h]}
+        dateFormat: {type: string, enum: [mm/dd/yyyy, dd/mm/yyyy, yyyy/mm/dd]}
+        pageSize: {type: integer, enum: [25, 50, 75, 100]}
+    ApplicationSettings:
+      type: object
+      additionalProperties: false
+      required: [notifyOnUserRegistration,monitorDatabaseStorage,notifyOnOSMCompletion,storageMetricsConfigured,revision,osmProcessingRevision,updatedAt]
+      properties:
+        notifyOnUserRegistration: {type: boolean}
+        monitorDatabaseStorage: {type: boolean}
+        notifyOnOSMCompletion: {type: boolean}
+        storageMetricsConfigured: {type: boolean}
+        revision: {type: integer, format: int64, minimum: 1}
+        osmProcessingRevision: {type: integer, format: int64, minimum: 1}
+        updatedAt: {type: string, format: date-time}
+    ApplicationSettingsPatch:
+      type: object
+      additionalProperties: false
+      required: [notifyOnUserRegistration,notifyOnOSMCompletion,revision,osmProcessingRevision]
+      properties:
+        notifyOnUserRegistration: {type: boolean}
+        monitorDatabaseStorage: {type: boolean}
+        notifyOnOSMCompletion: {type: boolean}
+        revision: {type: integer, format: int64, minimum: 1}
+        osmProcessingRevision: {type: integer, format: int64, minimum: 1}
+    HelmConfigurationNode:
+      type: object
+      additionalProperties: false
+      required: [key, path, kind, value, state, redacted, children]
+      properties:
+        key: {type: string}
+        path: {type: string}
+        kind: {type: string, enum: [object, array, scalar]}
+        value: {type: string}
+        defaultValue: {type: string}
+        state: {type: string, enum: [changed, explicit, default]}
+        help: {type: string}
+        redacted: {type: boolean}
+        children: {type: array, items: {$ref: '#/components/schemas/HelmConfigurationNode'}}
+    HelmConfiguration:
+      type: object
+      additionalProperties: false
+      required: [formatVersion, releaseName, namespace, revision, chartVersion, collectedAt, merged, overridden]
+      properties:
+        formatVersion: {type: integer, enum: [1]}
+        releaseName: {type: string}
+        namespace: {type: string}
+        revision: {type: integer, minimum: 1}
+        chartVersion: {type: string}
+        collectedAt: {type: string, format: date-time}
+        merged: {type: array, items: {$ref: '#/components/schemas/HelmConfigurationNode'}}
+        overridden: {type: array, items: {$ref: '#/components/schemas/HelmConfigurationNode'}}
     AdminConfig:
       type: object
       additionalProperties: false
@@ -1876,6 +2109,7 @@ components:
         token: {$ref: '#/components/schemas/OpaqueToken'}
         username: {type: string, minLength: 1, maxLength: 128}
         fullName: {type: string, minLength: 1, maxLength: 200}
+        timezone: {type: string, minLength: 1, maxLength: 64, description: Browser-detected IANA time zone captured when registering; omitted by legacy clients to defer detection to first sign-in.}
         password: {type: string, format: password, minLength: 1, maxLength: 512, writeOnly: true}
         passwordConfirmation: {type: string, format: password, minLength: 1, maxLength: 512, writeOnly: true}
     PasswordResetRequest:
@@ -1883,6 +2117,19 @@ components:
       additionalProperties: false
       required: [username]
       properties: {username: {type: string, minLength: 1, maxLength: 254, description: Username or email}}
+    PasswordResetIdentity:
+      type: object
+      additionalProperties: false
+      required: [username]
+      properties:
+        username: {type: string, minLength: 1}
+    PasswordChange:
+      type: object
+      additionalProperties: false
+      required: [password, passwordConfirmation]
+      properties:
+        password: {type: string, format: password, minLength: 1, maxLength: 512, writeOnly: true}
+        passwordConfirmation: {type: string, format: password, minLength: 1, maxLength: 512, writeOnly: true}
     PasswordResetCreate:
       type: object
       additionalProperties: false
@@ -1924,7 +2171,7 @@ components:
         dateFormat: {type: string, enum: [mm/dd/yyyy, dd/mm/yyyy, yyyy/mm/dd], default: mm/dd/yyyy, description: English UI date ordering; API calendar dates remain ISO YYYY-MM-DD.}
         workoutColumns: {type: array, uniqueItems: true, maxItems: 12, items: {type: string, enum: [date, type, duration, distance, pace, calories, heartRate, elevationGain]}}
         pageSize: {type: integer, minimum: 10}
-        customDateRangeLimit: {type: integer, minimum: 1, maximum: 5, default: 3}
+        customDateRangeLimit: {type: integer, minimum: 1, maximum: 5, description: Initial value comes from users.defaultPreferences.customDateRanges; existing users retain their saved value.}
         recentCustomDateRanges:
           type: array
           readOnly: true

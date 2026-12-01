@@ -18,18 +18,18 @@ reinterpreted here. Documentation dates use `America/Los_Angeles` and M/D/YYYY.
 | Committed-route Coverage pipeline | Folded-028 contract introduced at Helm revision 29 remains deployed; exact eligible cohorts and mixed-failure automatic recovery active |
 | Metadata-driven Coverage reconciliation | Deployed at Helm 62; initialization complete; selected real PostgreSQL matrix and three live unchanged cycles PASS with no GPS/ROI, new jobs or changed rows |
 | Concurrent coverage and reader coordination | Deployed and focused verification complete; one coverage pod runs two jobs with shared least-active reader assignment |
-| Application database | Source/schema33, minimum runtime32, baseline27, ledger0-33; consolidated region management in033 and display currentness in030; retained ledger prefix/timestamps, original function identities and private data preserved |
+| Application database | Source/schema 33, minimum runtime 32, baseline 27, ledger 0-33; consolidated region management in 033 and display currentness in 030; retained ledger prefix/timestamps, original function identities and private data preserved |
 | Historical database checkpoints | Superseded; detailed historical source/catalog receipts are private and do not define current compatibility |
-| OSM database | Source/schema11, minimum10; durable regional generation high-watermarks and statistics receipts; healthy preparation skips installed map-data scans and retained promotion numbers/source hashes remain intact |
+| OSM database | Source/schema 11, minimum 10; durable regional generation high-watermarks and statistics receipts; healthy preparation skips installed map-data scans and retained promotion numbers/source hashes remain intact |
 | Park/education boundary correction | OSM NorCal generation 18 (build ID 62), derivation 21 active; both account campaigns complete; the three former graph-layer failures are recovered with current NorCal generation-18 evidence (build ID 62) |
-| Source layout | Account access/purge foundation002, source-check lane003; continuity009/010, pipeline028, status029, display/Stats/currentness030, tiles031, admin metadata/fences032, consolidated OSM region management033 |
+| Source layout | Account access/purge foundation 002, source-check lane 003; continuity 009/010, pipeline 028, status 029, display/Stats/currentness 030, tiles 031, admin metadata/fences 032, consolidated OSM region management 033 |
 | Old-contract 28 repair | Approved exact actual-profile repair rehearsed on a protected actual backup, then applied under the real non-superuser migration login; preservation and new readiness verified |
 | UI follow-up | Owner Data Sources dialog delivers source table, add/edit/delete, typed settings, write-only retention placeholders and bounded connection-check feedback; Preferences fixes retained |
 | Historical yearly recovery | Available-map Coverage independently settled; final measurements retained privately; M8 accepted without a capacity claim |
-| Chart semantics | Helm194 adds a separate limited OSM controller and approved updater template, default dispatch concurrency1; existing credentials/configuration and Martin preserved |
+| Chart semantics | Helm 194 adds a separate limited OSM controller and approved updater template, default dispatch concurrency 1; existing credentials/configuration and Martin preserved |
 | Legacy route repair | Authorized repair and failed-only retries complete; all affected routes have current durable matches, with no failed/queued repair work remaining |
 | Reader policy | Strict replica-only enforcement is active; the chart default remains false |
-| Release | Helm279, current dev-20261120 pins; immediate invalid-date feedback while typing; OSM11/10, application33/32 |
+| Release | Helm 341, current dev-20261120 pins; route type/date and em-dash context on Coverage Events/Logs; statistics only in Events and concise Logs, including the reviewed walk; OSM 11/10, application 33/32 |
 | Coverage parking-repair recovery | v83 deployed; two complete private replays succeeded with 222 prepared segments and no recovery-excluded GPS points; requested production retry is still queued, successful-v82 reuse and redundant policy-only queue cleanup remain open |
 | Ingest-phase progress | Deployed behavior retained in source 029; actual worker phases and durable Events, source-aware detail and faster Running polling; see [follow-up](#ingest-phase-progress-follow-up-029) |
 | Click-highlight follow-up | Deployed behavior retained in source 030; full-group geometry, cancellation/cache guards and camera/tile-ready highlighting active; earlier test counts retain their original scope |
@@ -47,19 +47,1018 @@ the milestone; no further owner decision is needed. Expired iCloud access was
 recovered through the API before historical ingest. Host `rclone.conf` was not
 read.
 
-Helm279 updates the invalid date frame during input rather than waiting for blur,
+Helm 341 keeps the matching statistics in **coverage-route-statistics** Events
+only, restores concise success Logs and prefixes every known route entry in both
+sections with its provider type/date plus an em dash. Folded 015 adds the shared
+bounded formatter and API-only event reader, normalizing old colon and current
+em-dash prefixes once. Its log projection uses the archived concise original and
+empty fields for previously enriched contexts; all stored logs/events remain
+unchanged. Folded 016 stops writing new statistics-rich context logs. Parent and
+child reads, multi-route attribution, pagination, existing history and account
+isolation are covered by native tests; full Go and native race checks pass.
+
+Populated rehearsal and exact-preimage live adoption preserve existing routine
+OIDs/owners/ACL/attributes, unrelated bodies, all jobs/events/logs, relation storage
+and RLS, namespace, schema 33/minimum 32/baseline 27 and Goose 0-33. Only intended
+015/016 and containing-prefix fingerprints change. The owned fixture is removed.
+The API rollout retains the separate deployed-admission compiler overlay; worker
+and UI pins remain unchanged. Seven Deployments are healthy, effective values and
+36 manifests agree, and all current Harbor tags match deployed references.
+
+Owner-role reads of existing parent `91eb7eaa-03a6-4a9c-8f67-076ecfdcd5ab`
+confirm its concise result is now **Outdoor Walk (May 12, 2024) — Coverage matching
+produced route attribution after 215,260 ms.**, with empty log fields. Its statistics
+Event keeps the same route prefix and all five counts: 2,081 / 8,722 points, 193
+segments, 58 unique attributions and 533 excluded sampled points. Every returned
+route artifact is contextual and displayed totals agree. Light/dark 1440/390px
+published checks with those actual artifact payloads verify context, Events-only
+statistics and concise Logs. No additional coverage run is needed. Private
+adoption, native, API rollout, artifact and browser receipts are under
+`/tmp/opencode/coverage-event-context/`.
+
+Helm 340 deploys atomic Coverage success statistics. Folded 006 adds the bounded
+five-count predicate and extends the existing safe-field validator without changing
+its identity/ACL. Folded 016 adds a narrow coverage-worker persistence wrapper;
+the original persistence/completion routines and their parent-first cancellation,
+lease and input fences are unchanged. The wrapper verifies original point counts,
+derives physical-segment and unique logical-path counts from persisted rows and
+appends an Event plus enriched result-context Log in the same transaction. Existing
+context suppression shows one enriched success message while preserving the shorter
+original log. Zero exclusions omit the parenthetical; one point uses singular
+grammar and multiple points use **points were excluded**. These are sampled points,
+not deleted raw GPS or separate gap sections, and attributions are not new coverage.
+
+Full Go, worker race and native persistence tests pass, including mismatched input
+rollback, cancellation, supersession, no-evidence success, duplicate completion,
+distinct physical/path counts, field validation and displayed log pagination.
+Populated adoption rehearsal and live guards preserve existing data/routines,
+validator OID/owner/ACL, storage/RLS, namespace, schema 33/minimum 32/baseline 27 and
+Goose 0-33. Only intended 006/016 and containing-prefix fingerprints change. The
+owned fixture is removed. The shared worker image changes only the coverage-worker
+binary, retaining the deployed-admission compiler overlay; the unfinished gate
+stays excluded. All seven Deployments, effective values, 36 manifests and all
+current Harbor tags agree. API/UI binaries remain at their deployed pins.
+
+At the user's request, an exact-preimage guarded one-workout force refresh uses the
+existing trusted enqueue core with ordinary admission, current input/policy and
+generation vector, without creating an adoption event or changing source data.
+Parent `91eb7eaa-03a6-4a9c-8f67-076ecfdcd5ab` / child
+`c5fe08a2-cf66-4154-88bc-4c32c82b89eb` both succeed after 215,288 ms, from
+2026-12-01T11:48:45.916585Z to 2026-12-01T11:52:21.204921Z. The route is current
+with a matched result. The enriched log reports 215,260 ms, 2,081 sampled GPS
+points out of 8,722 originals, 193 physical segments, 58 unique path attributions
+and 533 sampled GPS points excluded due to processing limits. Events retain the
+same five integer counts. Owner-role reads verify the short result is suppressed
+and pagination totals agree. Published light/dark 1440/390px checks using the actual
+artifact payload verify complete readable Logs/Events and no text overflow.
+Prior run history is preserved. Private adoption, native, image/rollout, forced-run,
+artifact and browser receipts are under `/tmp/opencode/coverage-statistics/`.
+
+Helm 339 deploys the profiled candidate/adjacency/tag-decoding corrections to both
+the coverage worker and diagnostic API, the scoped timeout-presentation reader,
+and the exact Helm tooltip **Chart default not defined**. Timeout messages use
+defined whole-minute allowances; a next-retry sentence requires exact current
+parent and per-route eligibility and a strictly higher allowance. Older ten- and
+fifteen-minute retries can be explained from their retained timeout counters;
+unknown historical initial budgets are not guessed from elapsed time. New standard
+failures record their allowance. Full Go and focused race suites, native SQL
+candidate-equivalence/bound tests, native API retry/timeout/isolation tests and
+light/dark 1440/390px published UI checks pass. The additive folded-027 reader was
+rehearsed on populated disposable state, then guardedly adopted without changing
+existing data/routines/ACL/RLS, schema metadata or ledger. The fixture was removed.
+All seven Deployments are healthy; effective values, 36 manifests and current
+Harbor tags match. API/worker compiler overlays continue excluding the unrelated
+unfinished processing-admission gate.
+
+The user-reported parent `1ff03142-cf3b-4669-b7e9-006fbacbb18a` / child
+`14d7e027-2a39-4fb5-96b8-b0021201b2f8` is the same May 12 walk; it failed at the
+15-minute cap. A three-minute read-only profile showed advancing recovery, not a
+stationary infinite loop: 123 candidate calls, 92 overflow replies, 4,305 repeated
+point lookups, and progress to only 1,653 distinct query observations. Successful
+neighbors were discarded along with a dense point and re-read during smaller
+window attempts. After eliminating those repeats, profiling exposed repeated tag
+decoding and full-batch sidewalk-support comparisons as further CPU hot spots.
+Complete per-point outcomes, missing-only adjacency, a bounded window-local tag
+cache and observation-local support scans let a read-only replay evaluate all
+8,722 raw / 2,081 sampled points in 75.25 seconds, with 30 candidate calls and no
+repeated candidate-point reads. This core replay alone was not persistence proof.
+
+The postdeployment, exact-preimage-guarded retry of that parent creates parent
+`4c1ee160-1f7e-425c-be26-b5ba53e16bf5` / child
+`9dbcf40c-741c-49b5-80c4-61bd4a7bbb4e`. Both succeed after 226,578 ms, from
+2026-12-01T11:04:52.843040Z to 2026-12-01T11:08:39.421494Z. The worker applies
+193 segments and the route becomes current with a matched result. Recovery logs
+report 4,056 bounded window retries, 533 excluded sampled points and zero skipped
+enhancements. These explicit processing-limit gaps remain; success is not complete
+route coverage or a capacity certification. No candidate prefix is accepted, GPS
+rewritten, or graph/query/output, concurrency, CPU/memory or configured deadline
+raised. Private profiles and rollout/retry evidence are under
+`/tmp/opencode/coverage-job-profile/` and `/tmp/opencode/timeout-message/`.
+
+Helm 335-338 deploy bounded local candidate-overflow recovery in the coverage worker
+and diagnostic API, the exact three-line Manual sync reprocessing tooltip and text
+cursors for Helm leaf values without tooltips. Existing chart-default/redaction
+help cursors, leaf-key help and expandable-row pointers remain intact. Native
+clipboard checks confirm plain values can be selected and copied. Both UI changes
+pass published light/dark 1440/390px checks; tooltip lines are measured without
+additional wrapping. The full Go suite, focused coverage/OSM/worker race suites,
+8 reprocessing UI tests, 9 Helm inspector tests, production UI build and CSS/CSP
+checks pass. All seven Deployments are healthy; effective values, 36 manifests and
+all four Harbor current-tag references match. API/worker builds keep the separate
+unfinished processing-admission gate excluded; APP33/minimum32/baseline27 and OSM
+11/minimum10 remain unchanged.
+
+An authorized read-only probe of the same walk and pinned New York generation 118
+confirms a single 40-meter point search has at least 257 preferred candidates. This
+is real local density, unlike the earlier incident-row allowance mismatch. Only
+the exact typed candidates/256 overflow with a valid bounded ordinal enters the
+existing local window/gap recovery; incomplete candidate prefixes, mixed failures
+and entirely excluded routes cannot become successful coverage. Regression cases
+cover first/interior/overlap/last points, evidence/Prepare, legacy behavior,
+cancellation/transport/database branches and all-limited failure.
+
+The first post-fix retry, parent `b5e3f523-503c-4c9c-8f7b-ceda895d387c` / child
+`57872b81-5973-41a3-9866-1ca8d5d74f67`, reaches the ordinary six-minute deadline
+and fails with `coverage-route-timeout` after 360,165 ms at 2026-12-01T09:23:02.647905Z;
+it does not terminate with candidate overflow. A second narrowly fenced retry,
+parent `0a3e06a7-0a16-4931-b844-90eb23faffc6` / child
+`d1f7a433-9ec1-4c99-9cee-8eae89260a2d`, uses the existing timeout-retry backoff;
+no configured timeout, graph/query/output bound, concurrency or policy is raised.
+That attempt also fails at evaluate with `coverage-route-timeout`, after 600,192 ms
+at 2026-12-01T09:35:02.936069Z. The route remains failed with no applied result;
+neither attempt proves successful Coverage or a count of recovered/excluded points.
+No further retry is issued; remaining work is evaluation-performance investigation,
+not another candidate-cap increase.
+Private receipts are under `/tmp/opencode/candidate-limit-fix/` and
+`/tmp/opencode/helm-leaf-cursor/`.
+
+Helm 333/334 deploy the user's stylesheet update and the incident-edge accounting
+correction. Topology reads retain their 4,096-row bound independently of remaining
+unique graph capacity, split recognized multi-node reply overflows and count only
+new eligible physical edges against the unchanged graph cap. Existing endpoint
+associations remain intact; single-node overflows, cancellation, transport and
+unknown failures propagate. Focused race tests, the full Go suite, 135 UI tests,
+production build and CSP/dialog/Data Sync/Map CSS checks pass. Published CSS
+`index-Bu7kMawQ.css` exactly matches the fresh build; light/dark 1440/390px browser
+checks pass. All seven Deployments are healthy; effective values and 36 manifests
+match, and all four current Harbor tags agree with deployed pins. The shared
+worker image changes only the coverage-worker binary through the established
+deployed-admission compiler overlay; the pending processing-admission gate stays
+undeployed. API remains at its deployed digest. No schema change is needed.
+
+The authorized, exact-preimage-guarded maintenance retry uses the existing private
+retry builder without manufacturing a user session or requester. It creates parent
+`06d68ac5-5e9c-4532-93b3-b2807b595452` and child
+`c45fc5bd-3f60-4efa-946c-535ea2c2136d` for the same May 12 walk. The child starts at
+2026-12-01T07:35:37.230224Z and fails at 2026-12-01T07:37:49.008157Z after
+131,778 ms. The new exact guard is `matcher_overflow` / `query_candidates` / bound
+256 at evaluate, persisted automatically with `worker` provenance in Events and
+Logs. This is a different remaining limit, not a successful coverage recovery;
+the route's processing state remains failed. No limit is raised, matching policy
+changed or unrelated workout retried. Private build/publication, rollout, CSS,
+browser and retry receipts are under `/tmp/opencode/incident-edge-fix/`.
+
+Helm 331/332 closes the worker-stdout versus UI visibility gap. Typed coverage
+limit failures now use one fenced transaction to finish the route and append
+`coverage-route-limit` Events/Logs with finite type, guard, bound, stage and
+provenance fields. Job detail reads project the durable record into failed route
+summaries and the failed/partial parent's Run issue. Parent diagnostics already
+include route children; the same detail now appears in both Logs and Events.
+No raw errors, SQL, GPS or credentials are attached, and no processing thresholds
+or retry rules change. Folded 006/016 additions are rehearsed against populated
+legacy state with validator OID/authority, other routines, storage/ACL/RLS,
+namespace, existing data and APP33/minimum32/baseline27/Goose0-33 preserved.
+
+The retry under parent `af61ed82-392b-4188-8a85-b93836ed738a`, route child
+`faa9e280-087d-4e19-9dea-332d48c65f0e`, emitted `matcher_overflow` /
+`query_incident_edges` / bound 60 at evaluate in the worker log at
+2026-12-01T05:28:24.923941624Z. That known fact is appended to durable diagnostics
+with `worker-log-recovery` provenance and a new recovery timestamp; original
+terminal status, generic failure rows, route evidence and timestamps are not
+rewritten. The number 60 is the current incident-edge fetch allowance, not a
+route-wide point limit or proof of a single intersection's degree.
+
+Native worker completion and API projection tests verify guard visibility in
+parent/child details, Logs and Events, OpenAPI response conformance and foreign
+account denial. Safe-field tests reject null/extra/unrecognized values. Full
+Go/Helm, focused race/generation checks and published light/dark 1440/390px browser
+checks pass. All seven Deployments are healthy; values/36 manifests and current
+API/worker Harbor pins agree. Only the coverage-worker binary is changed in the
+shared worker layer; the undeployed processing-admission gate is excluded through
+the established compiler overlay. The disposable fixture is removed. No staging
+or commit is performed. Progress prose spacing is repaired while preserving
+literal/code identifiers and the user's subsequent edits, including compact CSS
+units such as 1px and 2rem.
+
+Helm 328 extends coverage-worker structured failures to all 40 named production
+guards: 7 route-pipeline, 10 OSM evaluator/parking/service, 19 matcher-bound/request
+and 4 query-overflow guards (plus compatibility support for the legacy graph-layer
+identifier). Logs record finite `limit_type`, `limit_field` and a validated numeric
+`limit`, retaining generic public failure codes and avoiding raw errors/SQL/GPS.
+The inventory discovers guard constructors and checks wrapped/joined-error logging;
+unknown field canaries keep only safe family metadata. Thresholds and retry
+classification are unchanged. Only coverage-worker was overlaid into the shared
+worker image; other binaries were retained. The compiler overlay preserves the
+separately pending map-processing admission behavior and live readiness hashes.
+
+The May 12 Outdoor Walk investigation found two workouts: the long route
+`01a15ce3-251f-7eba-b398-08b0de9ebb85` has 8,722 points and failed under child
+`bda9ddce-6b9c-49d9-9abf-575fefc964c3` after 144,242 ms at evaluate; a prior attempt
+hit the same generic processing-limit failure after 152,620 ms, following an initial
+timeout. Its old record/stdout omit the exact guard, so no retrospective guard
+claim or automatic retry is made. The shorter walk's coverage succeeded.
+
+Helm 329/330 make GPS timezone resolution authoritative, remove both ingest and
+backfill export-offset vetoes, and render IANA-local dates/times/badges consistently
+despite conflicting raw offsets. Route-less rows choose the nearest direct GPS seed
+within the same account; the preserved offset only breaks equal-distance ties,
+using the target instant's historical IANA offset. Tooltip provenance distinguishes
+resolved and exported offsets. UTC instants, recorded offsets and source local
+dates remain unchanged. The global 2026c timezone dataset is independent of regional
+road generation availability. Scoped native tests verify neighbor priority/DST
+behavior and provider-data preservation. Folded 012 changes only the fallback
+routine and intended migration grant; guarded adoption is rehearsed on populated
+legacy state, preserves OID/owner/security/namespace/relations/ACL/RLS/schema/ledger,
+and rejects duplicate preimages. Deliberate 012/prefix fingerprints are updated.
+
+The one-shot repair audits all 2,534 existing workouts, resolves all 1,909 routed
+workouts first, then reconciles route-less rows. It changes 249 derivation records:
+220 direct GPS derivations and 29 neighbor updates; 247 IANA zone names change.
+Provider-row hashes confirm instants, offsets, durations, hashes and source data
+are preserved. The full internal list is
+`docs/internal/timezone-resolution-repair-2026-11-30.csv` (ignored, mode 0600).
+May 9-13 New York routes now resolve directly to America/New_York; May 14's indoor
+walk inherits New York from its nearer GPS seed. The May 12 starts display 10:40:09 AM
+and 7:04:18 PM EDT while their exports retain UTC-07:00. May 15/16 California workouts
+remain America/Los_Angeles. Only derived timezone fields/reference provenance are
+patched. The maintenance job and disposable native fixture are removed.
+
+Full Go/Helm, focused worker race/metadata, 100 Summary tests, generated checks and
+build/CSP/dialog checks pass. Published light/dark 1440/390px tests cover EDT/EST,
+Pacific export conflicts, midnight date display, duration start/end conversion,
+offset-only fallback and provenance. All seven Deployments are healthy;
+values/36 manifests and current Harbor worker/UI tags agree with pins. API/OSM
+images remain unchanged. APP 33/minimum 32/baseline 27 and Goose 0-33 remain.
+Functional specs contain only reusable heuristic/display behavior; all counts,
+affected IDs and receipts stay here or in ignored internal evidence. No staging
+or commit is performed.
+
+Helm 325 fixes shared native-table final-row treatment. The former DOM-last-child
+rule hid Taiwan's initial divider, then changed after Show all grew the retained
+row pool. `useTableRowDividers` now measures whether real table content reaches
+its scroll frame, preserving the divider above reserved space and blending only
+the last visible row's edge/corners into the outer outline when fitted/overflowing.
+Border width remains 1px for consistent natural/sample/frozen heights. The shared
+DialogTableViewport covers Regions, Workout log, Road Coverage, visit/detail and
+progress tables; Users, Data Sources and main Stats frames use the same hook.
+Resize/content/hidden-row observations keep initial, filtered, paging and restored
+states consistent without adding fake rows or rebuilding retained row pools.
+
+Forgot-password now controls its identifier field and disables **Send reset link**
+until a valid-format username/e-mail is entered. Username normalization, Unicode
+categories and length bounds, dot-atom mail local parts and IDNA DNS checks support
+the existing identity formats. A submit-time guard blocks invalid programmatic
+requests, and trimmed input is submitted. Syntax gating performs no existence
+lookup; generic accepted/inbox messaging remains. Pending submission stays disabled.
+
+Helm 326/327 update `source-auth-expired` to **iCloud access expired. Run
+`rclone config reconnect remote:`, then update source credentials.** The API safe
+failure map changes dynamically for existing runs; no worker or database change is
+needed. Run/child/file summaries render backtick commands as escaped inline code,
+and source-expiry detail gives the same command. Data Sources grows from 52rem to
+53rem, with all 16px assigned to Status: desktop Name/Type/Auto Sync/action widths
+remain 228.77/233.59/141.81/52px while Status grows 116.83 to 132.83px. Its table's
+responsive minimum grows 48rem to 49rem; **Connection failed** fits the padded cell.
+
+The 261 focused divider/recovery/Regions/Users/Stats/source cases and 279 sync/source
+cases pass, alongside API tests, type/build, CSP/dialog/format and generated checks.
+Published light/dark 1440/390px checks verify initial versus toggle-identical dividers,
+short Users pages, filtered Workout log, natural Data Sources frames and Stats
+spacers. Recovery checks pass at 1440/390/320px, including invalid-submit suppression,
+valid username/IDNA e-mail enabling and all existing reset flows. Source dialog
+geometry and reconnect-code rendering pass in both themes/widths. All seven
+Deployments are healthy; values/36 non-hook manifests agree and current API/UI
+Harbor tags match pins. Application 33/32, OSM 11/10 and worker/OSM images remain;
+the private compiler overlay preserves undeployed Coverage admission work.
+No staging or commit is performed.
+
+Helm 324 treats `n keys`/`n items` as structural summaries: standard n/a
+`--text-faint` gray, italic, transparent background and no outline or value-tooltip
+owner. Summary cells no longer announce a comparison category. Scalar highlights,
+chart-default tooltips, key-help tooltips, explicit redaction symbols and branch
+row toggles remain intact. The 9 inspector tests, build/CSP/dialog/format checks and
+published light/dark 1440/390px browser checks pass, including exact standard n/a
+color, italic style, transparent/no-outline summaries and absent summary tooltip
+triggers. All seven Deployments are healthy; values/36 manifests agree, the current
+Harbor UI tag matches its pin, and the 324 snapshot refreshes without API/collector
+restarts. No staging or commit is performed.
+
+Helm 323 widens inspector search to 22rem and balances the legend/count line's
+vertical whitespace against its standard right inset. The header remains in the
+logical treegrid but is outside the body scrollport, with opaque Regions-style
+`--surface` backgrounds and `--border-strong` dividers above and below. The body
+has 16px clipping margins above/below, preserving its 75rem cap; scrollbars stay
+below the header. ResizeObserver-driven gutter compensation keeps header/value
+columns aligned with classic or overlay scrollbars. Row hover uses Regions'
+`--row-hover`, and **Override** Source text matches its legend swatch.
+
+Login, Forgot-password, inbox confirmation, owner/admin authenticated reset and
+both email reset routes now share the login title rule:
+`clamp(1.8rem,10cqi,3.1rem)`, with container sizing on every password-flow card.
+Their computed sizes match at 49.6px/35px/28.8px for 1440/390/320px widths, in both
+themes. Every title remains on one line; prompt/action 32px gaps, live inward error
+frames and stable label errors remain intact. Built/published browser checks
+verify sign-in renewal/return navigation and no page errors/overflow in all flows.
+
+All 65 inspector/admin UI tests and 44 public-auth/reset cases, type/build,
+CSP/dialog/format and generated checks pass. Browser geometry checks compare
+table surfaces/hover/dividers with standard table CSS, confirm body-only clipping,
+header stability during scrolling, column alignment, legend insets and 22rem search.
+The live 323 snapshot refreshes without API/collector restarts, preserves all 173
+supplied/399 merged nodes and the default-visible empty redaction policy, and
+continues to match Helm scalars and canonical symlink bytes. All seven Deployments
+are healthy; values/36 non-hook manifests agree, current Harbor UI tag matches its
+pin, and API/worker/OSM pins are unchanged. No staging or commit is performed.
+
+Helm 322 replaces the positive inspection-policy JSON with
+`helm/files/redaction-policy.yaml`, containing the documented empty
+`redactedKeyPaths: []` list. Every unlisted value is now visible: no path allowlist,
+value-pattern, URL or PEM heuristics remain. Explicit dotted paths support
+`foo.bar[].baz`, specific array indexes, quoted literal keys and parent/subtree
+redaction, including default tooltips and opaque container values. Invalid or
+missing policy lists fail validation rather than silently dropping a rule.
+
+`helm/files/default-values.yaml` is now a real repository symlink to
+`../values.yaml`, not a generated copy. The generation command and associated
+Make/check-generated steps are removed. Helm `.Files.Get` reads the exact
+canonical source bytes/comments, and packaging resolves the link into an identical
+regular file. Chart packaging excludes private `*.local.yaml` overrides. Tests
+capture manifest stdout separately from Helm's informational symlink notices.
+The collector validates the defaults SHA-256 against its protected release record;
+when explicit redactions are configured, the reference ConfigMap omits raw defaults
+and the collector reads that source from the same release record instead.
+
+All Go/Helm tests, focused collector race tests, generated checks, Helm lint,
+inspector UI/CSP/dialog checks and published-asset light/dark 1440/390px checks pass.
+The real 322 snapshot has 173 supplied nodes, 399 merged nodes and 0 redacted nodes.
+Every supplied scalar round-trips to its Helm value, and the reference bytes match
+canonical `values.yaml`. API/collector permissions remain scoped as before: no API
+Kubernetes token, exact current-release read only, no Secret listing or referenced
+database Secret access. All seven Deployments are healthy; values/36 non-hook
+manifests agree and current Harbor tags match pins. UI, worker and OSM images are
+unchanged. Application 33/32, OSM 11/10 and the undeployed Coverage admission work
+are preserved. No staging or commit is performed.
+
+Helm 320/321 refine the inspector to **Applied Chart Values**, remove the
+Administration eyebrow/footer, and rename the grouping label **Show chart values**.
+Overridden/Merged remain session-retained with guarded **O/M** shortcuts through
+the shared dispatcher, including the existing Stats Month shortcut behavior.
+Expandable rows now toggle exactly once from the key, value or empty area, retain
+native keyboard disclosure and text selection, and use the hand cursor throughout.
+The hovered row's quoted/dotted path appears in the key font at left while the
+legend/counts align right beneath the search. Hover state clears outside rows,
+on window blur or inactivity and reconciles on scroll/layout updates.
+
+The search reuses OSM Regions' field styles and icon with **Search key or value**,
+20rem width and narrow-screen bounds. Categories are **Override**,
+**Override=default**, **Chart default**, with matching rounded outward 1px solid
+outlines for yellow/gray override highlights. Object/array summaries are italic,
+the sticky header is opaque and says **Value**, viewport max-height is 75rem,
+and metadata reads **Chart 0.1.0 | Release 321**.
+
+The ingress proxy-read-timeout was initially redacted because annotations are
+unreviewed by default. A reviewed exact-path numeric value rule now exposes this
+non-secret operational setting; other/nonnumeric annotations remain redacted.
+Literal path punctuation is quoted, retaining complete key identity. Redaction
+help is exactly **Sensitive value redacted**. The isolated collector uses Recreate
+to avoid publisher-version overlap during image changes. No API Kubernetes
+credentials, broader Secret access, database contracts or worker/OSM pins change.
+
+Go/Helm tests, the inspector/shortcut/Stats/Consistency UI cases, generated checks,
+focused collector race tests, build/CSP/dialog and formatting checks pass. Built
+and published browser checks in light/dark at 1440/390px verify all requested
+refinements against the real 321 snapshot, including numeric timeout visibility,
+row click targets, pointer cursors, hover typography, legend/search alignment,
+opaque header, exact outline geometry, shortcuts and text-entry guards. The source
+tree still has 173 supplied nodes and 399 merged nodes; redactions decrease from 6
+to 5. The 321 upgrade updates API/collector snapshots without restarting either pod.
+
+One new API replacement pod stalled pulling its image; recreating only that
+pending pod resolved the rollout while the existing replica remained available.
+An interrupted UI image upload resumed using the same generated artifact. All
+seven Deployments are healthy; values/36 non-hook manifests agree and current
+Harbor tags match pins. No staging or commit is performed.
+
+Helm 318/319 deploy the **Helm configuration** prototype under Settings, titled
+**Applied Helm Values**, using Consistency's grouping/control composition.
+**Show chart values as** defaults to **Overridden**, with **Merged** second.
+**Close all keys** appears only when all expandable keys are open; otherwise the
+action is **Open all keys**. The searchable fixed-width tree preserves chart/array
+order, view-specific expansion/scroll, ancestry during search and retained admin
+workspace state. Keys are neutral, branch keys have hand cursors and toggle on
+click, leaf keys have help cursors, and values use theme-aware type colors.
+Changed values have translucent yellow backgrounds, explicit defaults gray, and
+unsupplied defaults none. Redactions are red circle-slash SVGs. Key help comes
+from Helm-doc comments and changed-value help shows sanitized defaults.
+
+A chart-owned generated commented reference and reviewed public-path policy feed
+the isolated collector, using the API image's separate collector executable. Its
+own service account can get only the exact current release Secret and patch only
+the snapshot ConfigMap. It has no application credential mounts/database env or
+HTTP listener. Unknown values fail closed; credential-bearing URL portions and
+PEM values are redacted before either ConfigMap publication or API serialization.
+Secret references remain metadata and are never resolved. The API mounts only
+the sanitized snapshot and explicitly disables service-account-token mounting.
+No new schema/migration contract is added; application 33/32 and OSM 11/10 remain.
+The private API compiler overlay retains the independently unfinished Coverage
+admission contract rather than deploying that work.
+
+Live snapshots preserve all 173 supplied-tree nodes against 399 merged nodes, with
+6 redacted nodes. Release 318 to 319 refreshes the snapshot and projected API file
+without changing API/collector pod UIDs. Exact-release Secret access succeeds;
+Secret listing, database Secret reads and API service-account release reads are
+denied. Anonymous HTTP inspection returns 401. The disposable PostgreSQL fixture
+verifies owner 403/admin 200, unavailable 503, OpenAPI response validity, no secret
+literal leakage and revision reload in the same server instance; it is removed.
+
+All 61 affected UI tests, full Go/Helm tests, focused API/collector race tests,
+generated-reference checks, build/CSP/dialog checks, edited-file formatting and
+Helm lint pass. Built and published browser checks use the production snapshot in
+light/dark at 1440/390px and verify controls, all-open semantics, view retention,
+help/default tooltips, cursors, type colors, redactions and no page overflow/errors.
+All seven Deployments are healthy; effective values and 36 non-hook manifests
+agree. Current Harbor API/UI tags match pins; worker/OSM image references remain
+consistent. Public Helm documentation stays installer-focused. No staging or
+commit is performed.
+
+Helm 317 removes the experimental initial Username focus and its unused shared
+input-ref option after the user's browser confirmed that focus alone does not
+commit Chromium's saved-credential preview. Login now leaves focus on the
+document until user interaction. All 32 public-authentication tests, build/type,
+CSP and edited-file formatting pass. Built/published browser checks in light/dark
+at 1440/390px confirm body focus on initial load, refresh and returning from
+Forgot-password, with natural Tab order through Username then Password and
+unchanged spacing. All six Deployments are healthy; values/30 non-hook manifests
+agree and the current Harbor UI tag matches its pin. No staging or commit is
+performed.
+
+Helm 316 programmatically focuses Username once after the React login component
+mounts, using an explicit input ref and `focus({preventScroll:true})`. Refresh and
+returning from Forgot-password focus the mounted field; later form-state updates
+do not reclaim focus. All 32 public-authentication tests, type/build, CSP and
+edited-file formatting pass. Built/published browser checks in light/dark at
+1440/390px verify initial/refresh focus, Tab to Password, no username refocus on
+login errors, unchanged spacing and no page errors. A CDP read with no user gesture
+confirms initial programmatic focus occurs without user activation. This verifies
+focus behavior; Chromium's real saved-password preview/font transition remains
+for the user's browser review. All six Deployments are healthy; values/30 non-hook
+manifests agree and the current Harbor UI tag matches its pin. No staging or commit
+is performed.
+
+Helm 315 shortens the shared administrator reset action to **Back to console**.
+Both affected reset/retained-Storage tests, build and CSP checks pass; no former
+button-label instances remain in source. All six Deployments are healthy,
+values/30 non-hook manifests agree and the current Harbor UI tag matches its pin.
+No staging or commit is performed.
+
+Helm 314 narrows the login Password-input-to-Forgot-password-link gap to 8px,
+matching the shared label-to-textbox spacing. The link-to-Sign-in and
+prompt-to-Username-label gaps remain 32px. Build, CSP, edited-file formatting and
+the existing login composition test pass. Built/published browser measurements
+in light/dark at 1440/390px verify exact 8/8px and 32/32px equality, one-line heading,
+non-underlined link and no overflow/errors. All six Deployments are healthy;
+effective values/30 non-hook manifests agree and the current Harbor UI tag matches
+its pin. No staging or commit is performed.
+
+Helm 312/313 unify login, Forgot-password, inbox confirmation, authenticated
+owner/admin reset and email-link reset. Shared reset fields/actions retain live
+policy/match gates, right-aligned label errors and stable inward red frames.
+One-line headings omit trailing periods; reset prompts name the actual username.
+Forgot-password uses the exact requested two-line desktop prompt, e-mail label,
+centered arrow-free submit and secondary Back. The compact circled checkmark sits
+beside the accepted-request copy (one desktop line, readable wrapping on mobile).
+Login uses **Find your way home**, the existing bold non-underlined text-action
+treatment for **Forgot password**, and centered arrow-free **Sign in**. All
+specified prompt/label and corresponding action gaps measure 32px.
+
+The owner profile menu offers **Reset password** immediately after Data Sources,
+opening an authenticated no-email form. Both authenticated roles renew the
+caller's credential kind atomically. Email-token completion now returns a fresh
+browser session instead of 204; the token remains single-use. Earlier sessions are
+revoked only for the affected identity. Successful UI renewal clears old private
+caches and returns to the origin; email recovery restores a remembered page only
+when a server-validated, unexpired prior session matches the recovered identity.
+The browser-tab-local destination has a shared same-browser fallback for links
+opened in another tab; neither stores credentials. Without a valid prior session,
+owners land on Summary and administrators on Application settings.
+
+Folded 032 adds three narrow security-owner helpers: username-only capability
+inspection, lifecycle-ordered token/principal locking, and session-authorized
+owner password replacement. A guarded additive adoption passes on populated
+legacy fixtures and production while preserving all existing data, routines,
+storage/OIDs, ACL/RLS, namespace, schema 33/minimum 32/baseline 27 and Goose 0-33.
+Session insertion failure rolls back password change, consumption and revocation.
+Native cookie/bearer, CSRF/role/origin, expired/used/revoked/disabled-token,
+identity-isolation and synthetic failure cases pass, including focused race tests.
+Full Go/Helm, generated checks, 199 affected UI tests, build/CSP/dialog/Data Sync CSS
+and edited-file formatting checks pass. The repository-wide formatter still
+flags the unchanged `ui/scripts/check-data-sync-css.mjs`; that unrelated file is
+not modified. Built and published-asset synthetic browser checks pass all flows
+in light/dark at 1440/390px, including navigation, live error geometry and login
+spacing. Production readiness, published API contracts and generic 404 for an
+unknown reset capability pass. Both affected Harbor tags match their new pins;
+all six Deployments are healthy and values/30 non-hook manifests agree. The API
+compiler overlay preserves the separately unfinished Coverage admission contract.
+The disposable PostgreSQL fixture and forwarding are removed. No staging or
+commit is performed.
+
+Helm 311 moves reset validation text from below inputs to a stable right-aligned
+label row in the shared TextField's reset-only mode. Messages use **Must be at
+least 12 characters** (configured minimum), **Passwords do not match**, and no
+trailing periods, including returned server policy text. Empty/error/valid changes
+no longer alter field/action positions. Full aria-describedby text remains while
+long messages can ellipsize without row growth. Other forms retain below-field
+errors. All 179 App/AdminApp/reset tests, type/build/CSP and formatting pass;
+built/published synthetic browser checks pass both flows/light-dark at 1440/390px,
+verifying exact right-edge alignment, no typing layout shifts, focused inward
+frames, empty fields, button gates and existing session/navigation contracts.
+All six Deployments are healthy; effective values and 30 non-hook manifests match;
+Harbor's current UI tag matches its pin. No Git staging or commit is performed.
+
+Helm 310 shares live reset validation between authenticated admin and public
+email-link resets for either role. Empty entries are unmarked; non-empty New
+password checks the configured Unicode minimum plus existing 128-character/512-byte/
+NUL backend limits. Non-empty confirmation revalidates against New password on
+either edit. Reset is disabled until both pass and while submitting; server field
+policy errors require correction, while transient failures retain valid retry.
+The scoped invalid treatment combines the native 1px red border with 2px inset
+shadow, matching the date field's 3px inward frame without changing input size.
+Shared TextField optionally accepts controlled entry props; other forms preserve
+their behavior. All 179 affected App/AdminApp/reset unit tests, type/build/CSP and
+format checks pass. Built/published synthetic checks cover both reset flows in both
+themes at 1440/390px, focused correction, cleared-field styling, button gating,
+mismatch after New-password edits, sizing/spacing and existing session/navigation
+contracts. Email links retain their public-token flow; authenticated reset still
+rotates its current session. All six Deployments are healthy; values and 30 non-hook
+manifests match; Harbor's current UI tag matches its pin. No Git staging or commit
+is performed.
+
+Helm 308/309 refine authenticated administrator reset. The heading is exactly
+**Reset password**, scoped to a single line with a smaller responsive maximum;
+the prompt is **Enter a new password for user @admin.** The grouped actions now
+start 32px after Confirm's input, matching the 32px prompt-to-New-password-label gap.
+The menu captures a validated admin-only return URL, including query parameters;
+both Back and success restore that origin, with Application settings as the safe
+direct-link fallback. While resetting, the console is hidden/inactive but retained,
+so Back preserves Storage disclosure state and hidden polling remains paused.
+
+The API reuses the existing 032 reset routine inside a transaction that also inserts
+a fresh same-kind session. Prior admin sessions/recovery links are revoked; cookie
+callers receive new HttpOnly cookie/CSRF metadata and bearer callers a new token.
+Only after commit does the UI replace session-specific caches/metadata and return,
+without a sign-in detour. Owner sessions, Secret material and bootstrap behavior
+remain separate. No further schema adoption is required. Native tests prove the
+new cookie/token works, old credentials are rejected, owner sessions survive, and
+a synthetic session-insert failure rolls back both password change and revocation.
+Full Go/Helm, API race, generated checks, 185 affected UI tests, build/CSP/CSS and
+formatting pass. Built/published synthetic browser checks verify both themes at
+1440/390px, exact 32px gap equality, one-line heading, cancel/state retention,
+error/retry and successful return to Storage or Announcements without email/login.
+All six Deployments are healthy; effective values and 30 non-hook manifests agree;
+current Harbor API/UI tags match pins. The API compiler overlay retains the existing
+deployed Coverage-readiness contract for the separate unfinished gate. Disposable
+native fixture/forwarding are removed. No Git staging or commit is performed.
+
+Helm 305-307 remove `api.bootstrap.enabled`. Normal bootstrap is emitted only for
+Helm installation and uses the post-install phase; routine upgrades have no
+bootstrap Job, while schema migrations remain independent pre-upgrade hooks.
+Explicit `rotateExistingPassword=true` permits the controlled upgrade/rotation
+hook. Named normal Argo hooks retain completed status to avoid repeated template
+sync recreation. Existing reserved administrators are creation-complete no-ops:
+normal bootstrap does not read initialization email/password, retrieve their hash,
+run Argon 2, change profile/enabled state or write a rotation audit. Initial
+creation and explicit identity-adoption/rotation retain validation. Scripts,
+schema, defaults and current public/operator docs remove the enable flag; the
+rotation helper strips that retired field from private older installed values.
+Both API and the updated bootstrap executable are packaged into the API image.
+
+Storage Usage now has its own retained OSM sub-workspace, preserving deliberate
+primary/replica disclosure state through Regions/sidebar and top-tab changes.
+Polling pauses while hidden; login/browser reload creates fresh disclosure state.
+Administrator access is removed from Settings. The shared admin profile menu adds
+Reset password directly after Preferences, opening `/admin/reset-password` with
+New password/Confirm password, no email or public reset token. An administrator-
+session-bound CSRF-protected API enforces policy/confirmation, revokes that
+administrator's sessions and unused recovery links, clears only the admin cookie,
+and returns to admin-targeted login. Owner sessions and bootstrap Secret stay
+unchanged. The reset routine is folded into 032 and guarded additive live adoption
+preserves credentials/sessions/data/routine metadata/ACL/RLS and ledger until an
+actual authorized reset request. No new migration/version is introduced.
+
+Full Go/Helm suites, API races, generated checks, scripts/shell syntax, 176 affected
+UI tests, build/CSP and formatting pass. Fresh 001-033 migration and native tests
+verify stale/missing initialization credentials are ignored only for existing
+admins, explicit rotation, public account lifecycle, current-session reset/CSRF,
+owner isolation and new-password signin. Populated legacy reset adoption rejects
+duplicates. Built/published synthetic browser checks pass both themes at 1440/390px
+for Storage retention/polling/reload defaults and password form validation/retry/
+sign-in return without email. All six Deployments are healthy; effective values
+and 30 non-hook manifests match; current Harbor API/UI tags match deployed pins.
+The API compiler overlay preserves the deployed Coverage-readiness contract for
+the separate unfinished gate. Disposable native fixture/forwarding are removed.
+No Git staging or commit is performed.
+
+Helm 304 removes first-entry footer movement: the initial loading announcement is
+visually hidden/non-layout while the form remains aria-busy and controls disabled.
+The populated scaffold keeps its final height instead of adding/removing a loading
+grid row. A deferred-response regression covers first navigation from another tab;
+all 53 AdminApp tests, build/CSP/format checks and built/published light/dark browser
+checks at 1440/390px pass with identical footer top/height before/after release of
+the first response. Existing pointer/keyboard help, error/retry, success-without-
+notice and geometry contracts still pass. Helm tests and lint pass after the
+public installation guide/values description clarify disabling bootstrap after
+initial setup: if explicitly left enabled, the post-upgrade hook verifies the
+Secret password and rejects a stale value unless explicit rotation is enabled.
+The bootstrap runtime semantics and setting values are not changed. All six
+Deployments are healthy; effective values and 30 non-hook manifests match; Harbor's
+current UI tag matches its pin. No Git staging or commit is performed.
+
+Helm 303 removes the Application settings success notice. Accepted values reset
+the draft and disable Save as the success indicator. Failed saves retain selected
+values, show the error and keep Save enabled; a subsequent successful retry removes
+the error and disables Save without adding any success banner. All 52 AdminApp
+tests, build/CSP/format checks and built/published synthetic browser checks pass
+light/dark at 1440/390px, including injected 503 followed by successful retry, no
+success notice, unchanged geometry/tooltips and stored-monitoring preservation.
+All six Deployments are healthy; effective values and 30 non-hook manifests match;
+Harbor's current UI tag matches its pin. No Git staging or commit is performed.
+
+Helm 302 fixes sticky Application settings help after clicking a checkbox label.
+Those tooltips now use the existing keyboard-only focus activation option: native
+mouse focus stays on the checkbox without pinning its help after pointer leave.
+Keyboard Tab/Shift+Tab focus, Space toggling, accessible descriptions and Escape
+dismissal remain intact. Shared Tooltip defaults and deliberately pinned InfoTips
+are not changed. A regression covers clicked-label focus retention and separate
+keyboard behavior; all 75 AdminApp/Tooltip tests, build/CSP/format checks pass.
+Built/published synthetic checks exercise repeated label clicks/leave for all three
+controls plus keyboard help in both themes at 1440/390px, with existing geometry,
+saves and unconfigured-storage behavior retained. All six Deployments are healthy;
+effective values and 30 non-hook manifests match; Harbor's current UI tag matches
+its pin. No Git staging or commit is performed.
+
+Helm 301 increases separation above the Application settings footer divider to 24px
+and removes Save's right inset so its edge aligns exactly with the divider end.
+Save retains 20px top/bottom inset, the transparent footer and matching gray line
+treatment. Built/published synthetic browser checks verify these exact dimensions
+in both themes at 1440/390px, along with unchanged widths, labels/tooltips, saves and
+unconfigured-storage behavior. Build/CSP/format checks pass. All six Deployments
+are healthy; effective values and 30 non-hook manifests match; Harbor's current UI
+tag matches its pin. No Git staging or commit is performed.
+
+Helm 300 refines Application settings wording and separators. Labels are **Notify
+on new account registration** and **Notify on job completion or failure**. Styled
+help matches the requested 2/4/2-line strings exactly, including the em dash,
+specified line breaks and absent final periods. Top/footer dividers now use the
+same brighter gray token; the footer has no fill. Browser geometry confirms 20px
+above/below the outer dividers and 20px top/right/bottom Save inset in both themes
+at 1440/390px. All three checkbox frames still share their minimal intrinsic width;
+Preferences-width/category spacing and backend notification behavior are retained.
+All 51 AdminApp tests, build/CSP/format checks and built/published synthetic visual/
+behavior checks pass. All six Deployments are healthy; effective values and 30
+non-hook manifests match; Harbor's current UI tag matches its pin. No Git staging
+or commit is performed.
+
+Helm 298/299 rename Settings/OSM Processing to **Application settings**, redirecting
+the old route. The page removes its Administration/OSM Processing title block and
+uses the shared all-caps Settings caption/divider, 832px Preferences-width panel,
+20px inner padding, orange category legends and 32px inter-category spacing.
+Accounts contains default-off Notify on user registration; OSM processing contains
+the existing storage-monitoring policy and default-off Notify on job completion.
+Subgrid shares the intrinsic 271px frame width across all three controls. Exact
+2/4/2-line styled tooltip content replaces visible policy prose; the page uses
+shared Save, loading, conflict and failure behavior. Notification edits work with
+unconfigured storage without resetting its saved monitor flag; the existing policy
+continues to snapshot only at job start/resume.
+
+Folded 032 adds application opt-ins, private forced-RLS notification outbox and
+session-independent API service claim/finish functions, plus a registration-accept
+trigger retaining only opaque owner identity and invitation issue time. Current
+name/email and admin formatting preferences are resolved transiently for delivery;
+purged owners are skipped. Folded 033 adds a deferred terminal update trigger that
+observes finalized duration, actual promoted regional generation/storage and safe
+failure evidence, including automatic regions. Pause/cancel/delete and equal-state
+updates do not notify. API SMTP processing is outside event transactions, durably
+leased/retried with stable sender-domain Message-IDs and bounded sanitized outcomes.
+The requested registration/success/failure message text is covered, including 19h
+31m 35s/generation 19/5.2 GiB and failed step 20 of 58 examples. SMTP acknowledgement
+plus database acknowledgement is at-least-once across ambiguous interruptions, not
+a claim of network exactly-once delivery.
+
+Native fresh 001-033 and populated-legacy additive-adoption tests pass, including
+CSRF/auth, atomic revisions, legacy monitoring integration, finalized deferred
+events, no duplicated terminal notice, disabled defaults, local SMTP transcripts,
+minimal queue payload and durable retry. Live adoption preserves existing data,
+monitoring, old routines, storage/ACL/RLS, namespace and ledger, introduces only
+the required metadata-read grants, and queues no old events. Full Go/Helm suites,
+API/database race checks, generated contracts, 266 affected UI tests, build/CSP/CSS
+and formatting pass. Built/published synthetic browser checks verify both themes
+at 1440/390px, exact desktop line counts, width/spacing/heading comparisons against
+Preferences, intrinsic uniform frames, CSRF saves and disabled-storage behavior.
+All six Deployments are healthy; values and 30 non-hook manifests match; current
+Harbor API/UI tags match deployed pins. The existing Coverage-readiness compiler
+overlay is retained for the separate unfinished gate; worker/controller binaries
+are unchanged. Disposable native fixture/forwarding are removed. No Git staging
+or commit is performed.
+
+Helm 297 broadens the dark magenta orb highlight to a circular 11px radius and lowers
+its opacity/whiteness to a pink-tinted 48% layer, removing the concentrated shiny
+spot while retaining the approved rim/feather treatment. Avatar letters now use
+exactly 1.5rem/weight 450 (24px at the default root size). The shared information
+dialog's large heading is **Workouts Explorer**, with its existing About menu
+action retained. Build/CSP/format checks and five focused About/avatar/metadata
+tests pass. Built/published synthetic checks pass 16 role/theme/viewport/image
+combinations for the exact font/weight, unchanged image/gradient masks and trigger
+geometry, diffused highlight, menu/keyboard behavior and dialog heading. All six
+Deployments are healthy; effective values and 30 non-hook manifests agree; Harbor's
+current UI tag matches its pin. No Git staging or commit is performed.
+
+Helm 296 refines the shared avatar treatment. Photo visuals are 46px with a 2px mask
+transition (1px inward/1px outward around the 44px nominal circle). Gradient visuals
+remain 48px with a 3px transition (1px inward/2px outward). A localized dark-theme
+upper-left specular layer strengthens the spherical highlight without changing
+the original gradient/rim color stops; the light palette is retained. Lettering
+increases from 0.82rem to 1.2rem (13.12px to 19.2px at the default root size). The
+trigger footprint, hover geometry and keyboard outline remain stable. All 159
+App/AdminApp tests, build/CSP and formatting pass. Built/published synthetic checks
+pass 16 owner/admin/theme/viewport/image combinations, including exact dimensions,
+mask widths, larger font, highlight state, menu and keyboard behavior. All six
+Deployments are healthy; values and 30 non-hook manifests match; Harbor's current
+UI tag matches its deployed pin. No Git staging or commit is performed.
+
+Helm 294/295 introduce the first shared avatar style iteration: transparent border,
+unchanged 44px trigger footprint and a 48px visual whose outer 4px radial mask fades
+around the nominal circle. The center lettering/photo is not blurred. Dark mode
+uses a deeper plum-magenta gradient and pale lettering; light mode uses a lighter
+rose-magenta gradient with dark lettering. Both roles share the same component.
+Optional imageOnly avatar requests return private-cacheable 204 when Gravatar is
+unavailable, allowing the header's theme-aware fallback rather than an opaque
+server SVG. Existing/forced SVG previews, real image delivery, authentication,
+privacy proxying and identity-scoped caching are retained. No database changes.
+API regression tests verify image/no-image/legacy variants; all 159 App/AdminApp
+tests, generated checks, UI build/CSP and formatting pass. Built/published-site
+synthetic browser checks cover 16 role/theme/viewport/image combinations, verifying
+transparent border, feather mask, no layout shift/overflow, sharp center, menu
+interaction and keyboard focus. All six Deployments are healthy; values and 30
+non-hook manifests match; current Harbor API/UI tags match deployed pins. API
+compilation preserves the deployed Coverage-readiness contract for the separate
+unfinished gate. No Git staging or commit is performed.
+
+Helm 292/293 replace the administrator's standalone Sign out with the shared
+avatar/full-name menu: Preferences, persisted admin theme switch, shared About and
+Sign out, without Data Sources. Profile fixes username admin and the bootstrap-
+populated email read-only, with editable full name defaulting to Administrator.
+The shared Preferences form keeps only Profile and six Display fields for admin;
+no owner-only controls or Diagnostics are submitted. Its content-height variant
+measures 772px at 1440 x 1100, with exactly 20px standard padding from the last Display
+row to the footer separator; 390px viewports retain bounded internal scrolling.
+Console preferences is removed from Settings navigation and its legacy route opens
+the new dialog. Admin date/time formatting and Users/Regions paging consume the
+independent saved preferences. Shared owner UI behavior remains covered.
+
+Folded 032 adds a forced-RLS administrator preference table and three administrator-
+session-bound routines, API-executable without direct API table privileges. Only
+the security owner's two required principal-column grants are added. No new
+migration/version or credential/email reset occurs. Native fresh 001-033 tests
+verify bootstrap identity, profile edit, preference persistence/initialize-only,
+owner isolation, CSRF, immutable email, avatar fallback and database privilege
+boundaries. Guarded populated-legacy adoption rejects duplicates and preserves
+existing identities, sessions, owner preferences, old routines, table storage/
+ACL/RLS, namespace and ledger. Live adoption passes the same checks.
+
+The shared About footer now reads Version 0.1.0 | <preferred build date>, using
+repository VERSION (singular) and the immutable UI build timestamp. Vite embeds
+and publishes the same metadata in build-info.json; SOURCE_DATE_EPOCH supports
+reproducible release metadata. The Docker build includes VERSION and the referenced
+OSM documentation contract. The deployed artifact records 2026-11-29 T 04:08:50.588 Z
+(Nov 28 in Pacific time). All 278 affected UI tests, native API tests, full Go/Helm,
+API/database race, generated checks, CSS/CSP, formatting and builds pass. Built/
+published synthetic browser checks pass light/dark at 1440/390px for dialog fields/
+height, full-name save, theme persistence after reload, preferred About date and
+absence of owner endpoint requests. All six Deployments are healthy; effective
+values and 30 non-hook manifests match; current Harbor API/UI tags match pins.
+The API compiler overlay retains the existing deployed Coverage-readiness contract
+for the separate unfinished gate. Disposable native fixture/forwarding are removed.
+No Git staging or commit is performed.
+
+Helm 291 narrows administrator Operations to **Announcements**. Overview, System
+tasks, Incidents, Audit and Recovery menu entries are removed; retired/default
+Operations URLs replace-navigate to `/admin/operations/announcements`. The existing
+Announcements placeholder remains for the next page-design discussion. Specs now
+record selected-user dismissible notices delivered into already-active sessions,
+selected-user email messages, planned Settings/OSM Processing completion/failure
+email and Settings/Accounts new-registration email, Alertmanager failure routing,
+and Recovery under the published Administrator's Guide. Current status remains in
+its owning account/region view; forensic database evidence is retained without a
+dedicated audit UI. No notification/email controls or delivery backend are claimed
+implemented by this navigation cleanup. All 48 AdminApp tests, UI build/CSP and
+formatting pass; built/published synthetic browser checks pass light/dark at
+1440/390px for the single section, six legacy/default links, retained tab selection,
+keyboard navigation and absence of owner API requests. All six Deployments are
+healthy; effective values and 30 non-hook manifests agree; Harbor's current UI tag
+matches the deployed pin. No Git staging or commit is performed.
+
+Helm 289/290 fix a production workspace crash for the valid empty workout-column
+selection. PostgreSQL stores the empty array correctly, but the API's enum-slice
+append loop left its JSON result nil, emitting `workoutColumns:null`. The mounted
+Preferences component called `.includes` even while its dialog was closed, crashing
+the complete signed-in workspace. API reads now allocate a non-nil empty result;
+the UI tolerates legacy nulls both in checkbox rendering and first-login preference
+initialization. Saved preferences are preserved, including the empty selection and
+the existing Date/Type/Duration display fallback. The UI fix deploys first to restore
+loading even against an older API response, followed by the serializer fix. Native
+account-lifecycle coverage verifies PATCH/GET empty arrays and the actual response
+schema. All 208 App/Summary tests, API checks, build/CSP and formatting pass. Built
+and published-site synthetic checks exercise both null and empty-array responses
+in both themes at 1440/390px, with successful workspace/Preferences loading and no
+page errors. All six Deployments are healthy; effective values and 30 non-hook
+manifests match; current Harbor API/UI tags match deployed pins. No database
+adoption or user-preference rewrite is needed. The disposable fixture and forwarding
+are removed. No Git staging or commit is performed.
+
+Helm 287/288 implement `ui.dataSync.taskHistory.maxVisible=1000` and
+`maxAgeDays=180` as display-only server controls, with 0 disabling either limit.
+Owned top-level/latest-attempt rows are limited by Started/Created age and newest
+creation order before operation/display-status filters and pagination. A new
+seven-argument read-only history overload is folded into 029; the old five-argument
+routine is unchanged. Direct job detail remains accessible and no history is
+purged. Task history follows preferred page size, isolates old-size cache replies,
+resets page 1 on size changes and corrects a shrinking last page. Bulk actions scope
+only to that displayed page; Coverage routes/job and batch construction are not
+changed. Existing artifact pagination remains independent.
+
+The same rollout makes `worker.autoSyncInterval` authoritative for every source.
+Both UI labels share its backend-reported words. Whole-day cadences use the selected
+local clock and calendar-day stepping across DST; other cadences use a durable
+accepted-Save anchor, first running one interval later and skipping missed slots
+without completion-time drift. Every Save resets that anchor. Policy/time-zone
+changes recompute future slots appropriately. Helm 1 d..7 d aliases normalize to
+24 h..168 h for the existing worker binary. Folded 006/021 add the anchor/helper and
+preserve scheduler leases, frozen source sets, source-generation checks and purge
+guards; no numbered migration or schema/ledger change is introduced. Native fresh
+001-033 migration and restricted-role history/scheduler tests pass, including 12 h,
+48 h, local DST clocks, Save/reset and policy changes. Populated guarded adoption
+rehearsals cover both pre-existing trigger forms, reject duplicates, preserve old
+job/event tuples, existing timers/source/preferences, routine metadata, storage/
+ACL/RLS and ledgers; live adoption passes the same checks. Existing next-run values
+are preserved at adoption and old anchors use last-known source-update timestamps.
+
+Full Go/Helm suites, config/database/API/worker race checks, generated checks,
+391 affected UI tests, build/CSP and lint/render pass. Built/published synthetic
+browser checks pass light/dark at 1440/390px across all preferred page sizes,
+partial-page 27-job commands with unchanged 2000-route payload counts, page correction,
+matching 12 h/48 h labels and correct local-time picker enablement. All six Deployments
+are healthy; values and 30 non-hook manifests match; Harbor API/UI current tags
+match the deployed pins. The API compiler overlay retains the deployed Coverage
+readiness contract for the separate unfinished gate; worker binaries are unchanged.
+The user-edited values layout and requested numbers are preserved, with missing
+descriptions restored and Helm docs regenerated. The disposable fixture databases,
+pod and forwarding are removed. No Git staging or commit is performed.
+
+The Helm README is rewritten as a first-time installation/configuration guide:
+prerequisites, values, Secrets, HTTPS routing, install/check commands, map regions,
+user defaults, optional monitoring and upgrade references. Deployment journals,
+dated receipts, milestone claims, SQL internals and extended recovery procedures
+are removed from the public template; the former narrative is archived under
+ignored `docs/internal/helm-readme-deployment-history.md`. Values descriptions no
+longer repeat stale folded-contract/undeployed claims. Users and all values groups
+use readable Title Case headings. Root AGENTS.md and a non-rendered template note
+define this audience/style boundary and regeneration workflow. New Helm tests reject
+deployment-history markers, non-generic example hosts, oversized prose, lowercase
+headings and broken local links. Helm tests/lint/render checks pass; the complete
+rendered manifest is byte-for-byte unchanged across this documentation-only edit.
+Setting values are preserved and no application rollout or Git commit is performed.
+
+Helm 285/286 add the top-level `users` block between `logging` and `ui`.
+`users.invitations.expirationDays` defaults to 7 whole 24-hour days and accepts 1..30;
+new invitations/resends capture the current setting without rewriting existing
+expiry values. `users.defaultPreferences` uses stored enums and defaults to dark,
+imperial, 12 h, mm/dd/yyyy, monday, 5 recent custom ranges, 25 rows and only
+date/type/duration/distance. Browser registration supplies its detected IANA time
+zone; there is no deployment time-zone default. Registration seeds preferences
+transactionally, marks browser registrations initialized, and preserves the legacy
+first-sign-in detection path for API clients omitting time zone. Existing saved
+preferences are not reset. There are no duplicated chart settings; API pagination
+ceiling and shared password minimum remain distinct existing settings. Helm/schema/
+runtime validation cover all enums, bounds, duplicate columns, unknown/legacy keys,
+and the page-size ceiling. The user's simplified column list is preserved; generic
+Helm documentation now supports a scalar list documented as one setting, with all
+allowed columns described. Existing 002 folds a validated whole-day 1..30 constraint
+and narrow expiry INSERT permission, with no new migration/version. Guarded adoption
+passes on a populated legacy-contract fixture and live, preserving original token/
+preference tuples, storage identities, ownership/RLS/table ACL, unrelated column
+privileges/constraints/functions, namespace and ledger. Duplicate adoption and
+invalid durations are rejected. Native account/configured-default tests verify
+1/30-day creation/resend, unchanged old expiry, all configured preferences and
+registration time zone, invalid input, and persistence across deployment changes.
+Full Go/Helm suites, config/API/database race checks, 107 App tests, generated
+contracts, UI build/CSP and formatting pass. Built/published-site fixtures pass in
+both themes at 1440/390px in Pacific/Tokyo with registration time-zone capture and
+successful sign-in redirection. API deploys before the new registration payload.
+All six Deployments are healthy; effective values and 30 non-hook manifests agree;
+Harbor current API/UI tags match pins. Disposable databases/pod/port-forward are
+removed. API compilation retains the deployed Coverage-readiness contract for the
+separate unfinished gate. No Git staging or commit is performed.
+
+Helm 284 adds shared styled help to Accounts/Users **Invited** and **Expired**
+statuses: **Invitation sent on Nov 28, 2026 at 1:42 PM**, with the question-mark
+cursor and equivalent keyboard focus/Escape behavior. The administrator-only
+directory adds nullable `invitationSentAt`, using the latest successfully delivered
+token's issue timestamp across the canonical email's invitation history; resends
+refresh it, failed/unconfirmed sends do not supersede success, and registered
+users/missing evidence expose null. Formatting follows the existing local English
+console convention with no seconds. No migration or runtime schema version changes
+are needed. Native restricted-role API tests verify initial/resend/failed/expired/
+accepted behavior, administrator authorization, JSON contracts and real SMTP
+transport. All 64 focused admin/tooltip tests, full Go/Helm suites, API race tests,
+generated-contract checks, UI build/CSP and formatting checks pass. Built and
+published-site fixtures pass in light/dark at 1440/390px in Pacific/UTC, checking
+styled portals, cursor, keyboard/Escape, resend refresh and unchanged active status.
+All six Deployments are healthy; effective values and 30 non-hook manifests agree,
+and Harbor's current API/UI tags match deployed pins. A cold-node API image pull
+stalled; a desired-ReplicaSet-owned replacement on the existing API's cached node
+completed the rollout without changing deployment manifests or interrupting the
+healthy API. The disposable fixture and port-forward are removed. API compilation
+retains the deployed Coverage-readiness contract for the separate unfinished gate.
+No Git staging or commit is performed.
+
+Helm 283 fixes the progress dialog's promotion storage handoff. The controller
+projects only the affected region as soon as its owned build becomes active,
+publishing promoted identity and measured size together rather than clearing the
+candidate and waiting up to five minutes for a catalog refresh. Already-current
+projections are not repeatedly remeasured. The dialog accepts either polling
+order, preserving the same current request's measured candidate until the matching
+active footprint arrives and keeping candidate-only values pending. Superseded
+requests and other build identities still show n/a. A restricted-role native
+PostgreSQL regression passes through candidate/promotion reconciliation without
+waiting for job completion or periodic refresh; foreign execution and missing-region
+guards and idempotence pass. All 106 Regions UI tests, the full Go/Helm suites,
+focused OSM/controller race checks, UI build/CSP and formatting checks pass. Built
+and published-site synthetic browser checks pass in both themes at 1440/390px with
+zero n/a gaps through either polling order, pending/normal color transitions and
+unrelated-request protection. All six Deployments are healthy; effective values
+and 30 non-hook manifests agree. Harbor current UI/worker tags match deployed pins;
+the shared worker image changes only osm-controller. Disposable database fixture
+and port-forward are removed. Nevada build 116/generation 2 completed successfully
+at 12:27:35 PST with its matching 1,436,327,936-byte footprint. No Git staging or
+commit is performed.
+
+Helm 281/282 harden managed updater application-database heartbeats after Nevada
+build 116 stopped during identity propagation. Heartbeats retain the database or
+network cause as **Application database heartbeat failed: ...** through context
+cancellation, checkpoint summaries and termination evidence used by the controller
+and progress dialog. Actual credentials/capabilities are redacted. Helm
+`osm.regionUpdates.heartbeat.failureThreshold` defaults to 3 (supported 1..100),
+passed as `OSM_HEARTBEAT_FAILURE_THRESHOLD`; successful heartbeats reset the count.
+Processing and deletion stop only at that consecutive-failure threshold, while
+explicit pause/cancel and rejected execution capabilities stop immediately.
+Existing best-effort bounded cancellation cleanup is preserved. Current image tags
+and deployed pins agree; the updater image changes only osm-update and the shared
+worker image changes only osm-controller, retaining the existing ingestion/Coverage
+binaries. No SQL adoption is needed for this rollout. Full Go/Helm suites and
+focused updater/OSM/controller race checks pass. Published-image smoke pods verify
+invalid-threshold rejection and descriptive real connection-refusal termination
+evidence under the non-root/read-only configuration; disposable pods are removed.
+All six Deployments are healthy, effective values and 30 non-hook manifests agree,
+and the live job template contains threshold 3. Nevada remains failed/resumable with
+its original historical error; a subsequent resume uses the new executor. No Git
+staging or commit is performed.
+
+Helm 280 removes the redundant unfiltered session count from Summary's pager. When
+column filters are applied, accepted matching results show **N** filtered workouts
+at the table's left edge, vertically centered with the right-aligned page controls;
+one uses singular workout and zero remains visible. Drafts and requests for new
+filters do not mislabel retained results; clearing all filters hides the count
+immediately. Range totals remain unfiltered. All 111 Summary/pagination tests,
+type/build/CSP and formatting checks pass. Built/published synthetic browser
+fixtures pass in both themes at 1440/768/390px, with exact desktop left/vertical
+alignment and unchanged page-control positions; narrow footers retain shared
+wrapping without overflow. Six Deployments are healthy, effective values and 30
+non-hook manifests agree, and Harbor's current UI tag matches the deployed pin.
+No Git staging or commit is performed.
+
+Helm 279 updates the invalid date frame during input rather than waiting for blur,
 matching Apply disabling. Required fields cleared through editing or the native
 picker also remain visibly invalid after interaction; untouched empty fields are
 not marked prematurely. Valid correction/picker selection clears the error in the
-same update. All114 focused date/range/Summary cases and build/CSP/dialog checks
-pass. Built/published browser fixtures confirm the3px red frame while the actual
+same update. All 114 focused date/range/Summary cases and build/CSP/dialog checks
+pass. Built/published browser fixtures confirm the 3px red frame while the actual
 input still owns focus for both fields and all three date orders in both themes
-at1440/390px. Both public origins, six healthy Deployments, current tags/pins,
-effective default/local values and30 non-hook manifests agree. No Git staging or
+at 1440/390px. Both public origins, six healthy Deployments, current tags/pins,
+effective default/local values and 30 non-hook manifests agree. No Git staging or
 commit is performed.
 
-Helm277/278 keep the valid date-field border accented when the pointer enters the
-calendar's padded area, alongside the icon. Invalid date fields draw a3px inset
+Helm 277/278 keep the valid date-field border accented when the pointer enters the
+calendar's padded area, alongside the icon. Invalid date fields draw a 3px inset
 overlay above both input/calendar, with unchanged measured geometry and pointer
 events passing through. Shared DateInput validity observes canonical calendar and
 native constraints, reports changes to range forms, and clears its invalid state
@@ -67,15 +1066,15 @@ on correction or picker selection. Custom-range Apply is disabled for empty/inva
 required dates and while a submitted date-order error marks the fields invalid;
 range completion and native-picker recovery restore the enabled state correctly.
 
-All563 affected UI cases pass across the main suites and focused error-state
+All 563 affected UI cases pass across the main suites and focused error-state
 regression. Built/published browser fixtures check both fields in all three date
-orders at1440/390px in each theme: shared hover colors, four3px inward edges,
+orders at 1440/390px in each theme: shared hover colors, four 3px inward edges,
 identical control dimensions, disabled Apply and valid correction, with native
 picker/ISO-form behavior intact. Build/CSP/dialog checks pass. Both public origins
 serve matching assets; six Deployments, current tags/pins, effective default/local
-values and30 non-hook manifests agree. No Git staging or commit is performed.
+values and 30 non-hook manifests agree. No Git staging or commit is performed.
 
-Helm276 standardizes primary centered-state messages with content-state-message
+Helm 276 standardizes primary centered-state messages with content-state-message
 and the existing Regions --table-message-font-size token (1.1rem/17.6px). Loading,
 empty and unavailable/error text share this treatment across dialog-table overlays,
 Summary totals/provenance, Consistency chart placeholders, Stats table states,
@@ -85,51 +1084,51 @@ query-error typography applies to message text while recovery controls retain
 their existing sizing. Inline field-value placeholders and progress notices keep
 their contextual treatment. Storage's unavailable pie text is width-bounded.
 
-All542 affected UI tests, build/CSP and focused CSS checks pass. Explicit held-fetch
-browser fixtures verify31 loading/empty/unavailable message instances in each theme
+All 542 affected UI tests, build/CSP and focused CSS checks pass. Explicit held-fetch
+browser fixtures verify 31 loading/empty/unavailable message instances in each theme
 against the actual Regions font, with no page errors. Table/chart text is centered
-to within0.01px horizontally and exactly vertically in its existing region. The
+to within 0.01px horizontally and exactly vertically in its existing region. The
 same checks pass on published assets, both public origins match the build, and all
-six Deployments, current tags/pins, default/local values and30 non-hook manifests
+six Deployments, current tags/pins, default/local values and 30 non-hook manifests
 agree. No Git staging or commit is performed; the accumulated changes remain in
 the user's working tree pending explicit approval.
 
-Helm275 redeploys the user's manual change to12px heading padding. The stylesheet
+Helm 275 redeploys the user's manual change to 12px heading padding. The stylesheet
 hash is identical before/after the build. Published-asset browser checks confirm
-12px computed padding and24.5px balanced visible whitespace in both themes and
+12px computed padding and 24.5px balanced visible whitespace in both themes and
 wide/narrow layouts; both public origins serve the verified assets. Build/CSP/Data
 Sync CSS checks pass, and all six Deployments, current tags/pins, effective default/
-local values and30 non-hook manifests agree. No additional application styling edits.
+local values and 30 non-hook manifests agree. No additional application styling edits.
 
-Helm274 aligns the page-only menu heading with the action text's shared12px
-horizontal inset. Its vertical menu inset accounts for the first44px action's
-centered19px text line; browser range measurements show exactly20.5px visible
-whitespace above/below the heading while retaining the0.68rem header font.
-Built/published browser fixtures cover both themes at1440/390px, keyboard and
+Helm 274 aligns the page-only menu heading with the action text's shared 12px
+horizontal inset. Its vertical menu inset accounts for the first 44px action's
+centered 19px text line; browser range measurements show exactly 20.5px visible
+whitespace above/below the heading while retaining the 0.68rem header font.
+Built/published browser fixtures cover both themes at 1440/390px, keyboard and
 bulk-action behavior without production mutations. Build/CSP/Data Sync CSS checks
 pass. Both public origins match the verified assets; the UI-only rollout's pins,
-effective default/local values and30 non-hook manifests agree and all six
+effective default/local values and 30 non-hook manifests agree and all six
 Deployments are healthy.
 
-Helm273 removes the generic history-action-note class from the page-only menu
-heading: its later0.85rem rule had overridden the shared0.68rem header declaration.
+Helm 273 removes the generic history-action-note class from the page-only menu
+heading: its later 0.85rem rule had overridden the shared 0.68rem header declaration.
 Dedicated label padding preserves geometry. Browser acceptance now compares the
 actual computed heading font with both table headers and Run detail field-label
-CSS:10.88px, weight720, tracking0.6528px and uppercase in both themes.
+CSS: 10.88px, weight 720, tracking 0.6528px and uppercase in both themes.
 
 Common numeric dates and date-entry output no longer zero-pad month/day, including
-callers requesting two-digit Intl parts. July4 displays7/4/2026,4/7/2026 or2026/7/4;
+callers requesting two-digit Intl parts. July 4 displays 7/4/2026, 4/7/2026 or 2026/7/4;
 format-choice names/placeholders, four-digit years, parsing of padded inputs,
 canonical ISO values and named-month dates remain intact. Explicit Map/App test
 display selectors follow the new numeric presentation without broadening identity
-matching. All701 affected UI cases pass across focused suites, with build/CSP/CSS
+matching. All 701 affected UI cases pass across focused suites, with build/CSP/CSS
 checks. Built/published-asset browser fixtures verify all three saved orders,
 unpadded field values, ISO submission, native-picker behavior and computed menu
-typography in light/dark at1440/390px. Both public origins serve matching assets;
-the UI-only rollout preserves all other pins, default/local values and30 non-hook
+typography in light/dark at 1440/390px. Both public origins serve matching assets;
+the UI-only rollout preserves all other pins, default/local values and 30 non-hook
 manifests, with six healthy Deployments. No API, database or migration changes.
 
-Helm272 adds the per-user date-format enum mm/dd/yyyy (default), dd/mm/yyyy and
+Helm 272 adds the per-user date-format enum mm/dd/yyyy (default), dd/mm/yyyy and
 yyyy/mm/dd. The Display grid follows Theme/Units, Time zone/Clock format,
 Date format/First weekday and Custom date ranges/Table rows per page. Shared pure
 English date helpers cover numeric, written month/day/year and month/year displays;
@@ -143,7 +1142,7 @@ dates, supports ISO paste/compact numeric entry and synchronously propagates ran
 completion during focus transfer. Field focus selects text for replacement; the
 native picker and enlarged 44px button remain intact. Browser acceptance verifies
 all three preferences across Save/reload, English month order, placeholders, native
-picker activation and ISO form values in both themes at1440/390px.
+picker activation and ISO form values in both themes at 1440/390px.
 
 The date_format column/default and named CHECK are folded only into the existing
 002 account/preferences migration. Approved source inventories change only for
@@ -161,47 +1160,47 @@ column-header typography, without a divider below, and actions read Retry
 (partially) failed jobs / Cancel running/queued jobs. Preparation results are
 ordered by the visible page before sequential submission. Shared Consistency/
 Storage disclosures extend 12px above and below the title; equal negative margins
-preserve visible spacing. Native geometry checks confirm 28px to52px targets with
+preserve visible spacing. Native geometry checks confirm 28px to 52px targets with
 unchanged text/card/chart coordinates, and clicking both added regions works.
 
 The Go suite, modified API/database race checks and generated contracts pass. A
-full1231-test UI run passed1228 cases; three old native-date-value expectations were
+full 1231-test UI run passed 1228 cases; three old native-date-value expectations were
 updated to assert canonical ISO fields, and all seven targeted Map cases then pass.
 Other date/preference and popup suites pass. Build, CSP and focused CSS checks pass.
 Published-asset browser fixtures verify preferences, disclosures and renamed bulk
 commands without mutating production jobs or personal preferences. Both public
 origins serve the exact HTML/CSS/JS and new API contract. All six Deployments and
-current Harbor/local/deployed pins, effective default/local values and30 non-hook
+current Harbor/local/deployed pins, effective default/local values and 30 non-hook
 manifests agree. The owned native fixture and port forwards are removed.
 
-Helm271 adds the Task history header ellipsis and current-page-only bulk retry/
+Helm 271 adds the Task history header ellipsis and current-page-only bulk retry/
 cancel actions using authoritative row-action eligibility, four bounded detail
 reads and sequential existing-endpoint submissions. Exact full-acceptance notices
 and partial-rejection counts preserve scope/navigation; auth/context loss or
 unmount stops remaining dispatch. It also deploys the shared padded calendar
 button and delayed styled native-picker hint across manual/custom date fields.
-All517 affected UI tests and built/published browser fixtures pass. Verification
+All 517 affected UI tests and built/published browser fixtures pass. Verification
 uses synthetic jobs only; actual user jobs are not bulk-commanded by the agent.
 
-Helm270 emphasizes available GiB and bold available percentage with the theme's
+Helm 270 emphasizes available GiB and bold available percentage with the theme's
 foreground color. The used-size label now includes usable-filesystem percentage;
 the existing measured-label fit check includes the entire string and padding.
 Both themes retain their appropriate inside readability shadow, while outside
-labels keep the existing margin and no shadow. All48 affected UI tests, build and
-CSP checks pass. Built and published-asset browser checks at1920/1440/390px verify
+labels keep the existing margin and no shadow. All 48 affected UI tests, build and
+CSP checks pass. Built and published-asset browser checks at 1920/1440/390px verify
 foreground/700-weight emphasis and a boundary case where the old padded label
-fits but the new padded143.6px label correctly moves outside an86.2px fill. Default/
-local values, all30 non-hook manifests, current Harbor/local/deployed pins and six
+fits but the new padded 143.6px label correctly moves outside an 86.2px fill. Default/
+local values, all 30 non-hook manifests, current Harbor/local/deployed pins and six
 healthy Deployments agree. Both public origins serve the verified entry assets.
 
-Helm269 moves Storage usage above Update history in OSM Maps navigation, keeping
+Helm 269 moves Storage usage above Update history in OSM Maps navigation, keeping
 Regions first. All 37 administrator-workspace tests, the UI build and CSP checks
 pass. The UI-only rollout preserves routes/default selection and matches current
 Harbor/local/deployed pins, effective default/local values and 30 non-hook manifests.
 
-Helm267 adds optional requested capacity to Storage Usage from
+Helm 267 adds optional requested capacity to Storage Usage from
 `kube_persistentvolumeclaim_resource_requests_storage_bytes`. Live Prometheus
-reports exactly53,687,091,200bytes (50GiB) for each of the three configured PVCs.
+reports exactly 53,687,091,200 bytes (50 GiB) for each of the three configured PVCs.
 Requested-size observations are matched by namespace/PVC and aggregated once per
 pod; missing, stale, ambiguous, unsupported or incomplete request metrics fall
 back to measured filesystem capacity without discarding usable filesystem charts.
@@ -211,21 +1210,21 @@ denominator. The API build preserves the existing deployed Coverage-readiness
 contract via its private compiler overlay; no independent gate adoption or SQL
 changes are included.
 
-Helm268 aligns automatic X-axis intervals and positions with that same displayed
-requested-or-fallback size. It does not demand or append an end tick:50GiB naturally
-includes50 in five-GiB intervals, while63GiB uses regular ticks through60. Regression
-tests distinguish a50GiB request from a49.9375GiB filesystem and confirm unchanged
+Helm 268 aligns automatic X-axis intervals and positions with that same displayed
+requested-or-fallback size. It does not demand or append an end tick: 50 GiB naturally
+includes 50 in five-GiB intervals, while 63 GiB uses regular ticks through 60. Regression
+tests distinguish a 50 GiB request from a 49.9375 GiB filesystem and confirm unchanged
 bar-fill/free-space percentages, missing-request fallback and non-forced endpoints.
-The Go suite, storage-reader race checks, generated API contract,48 affected UI
+The Go suite, storage-reader race checks, generated API contract, 48 affected UI
 tests, production UI build and CSP/dialog checks pass. Explicit-metric browser
 fixtures on both built and published assets verify requested labels, fallback,
 tooltips, axis positions, geometry, simulated failover polling and retained errors
-in both themes at1920/1440/390px. Both public origins serve matching assets and the
-new API schema. Releases267/268 are healthy with default/local values,30 non-hook
+in both themes at 1920/1440/390px. Both public origins serve matching assets and the
+new API schema. Releases 267/268 are healthy with default/local values, 30 non-hook
 manifests and current Harbor/deployed pins consistent; no dated tag aliases are
 created.
 
-Helm266 refines Storage Usage: desktop sections use 80% of the prior report width,
+Helm 266 refines Storage Usage: desktop sections use 80% of the prior report width,
 the pie circle is 108px (25% smaller), and its legend group sits at the content's
 right edge. The bar receives remaining space, with twice the card padding between
 the capacity label and pie. Measurement/PVC and availability share the row above
@@ -235,12 +1234,12 @@ vertically centered on the pie circle. Shared local date/time formatters produce
 the requested measured-on date/time copy. Foreground emphasis and the exact footer
 and retained-refresh error text are included. Narrow layouts preserve readability.
 
-Native df -B1 and Prometheus agree on 53,619,982,336 bytes (49.9375 GiB), which is
-64 MiB below the nominal 50-GiB provisioned volume; df -h rounds it to 50G while the
+Native df -B 1 and Prometheus agree on 53,619,982,336 bytes (49.9375 GiB), which is
+64 MiB below the nominal 50-GiB provisioned volume; df -h rounds it to 50 G while the
 page shows 49.9 GiB. Normal visible polling remains 30 seconds with a 15-second
 backend snapshot cache. During the outage investigation, direct read-only SQL and
-fresh exporter metrics both reported pod0 and pod1 as writable primaries; pod2
-was streaming from pod0. The unchanged API correctly rejects that ambiguous role
+fresh exporter metrics both reported pod 0 and pod 1 as writable primaries; pod 2
+was streaming from pod 0. The unchanged API correctly rejects that ambiguous role
 snapshot instead of guessing the selected primary. A new regression case covers
 multiple-primary reports, and UI tests verify legitimate role changes and exact
 retained-data error text. Database election/rejoin state was not modified.
@@ -254,7 +1253,7 @@ serve matching HTML and entry assets. The UI-only rollout is healthy; all six
 Deployments, current Harbor tag/pin, default/local values and 30 non-hook manifests
 match. No API/database changes or new migrations are deployed.
 
-Helm265 implements OSM Maps > Storage usage with the Storage Usage content heading
+Helm 265 implements OSM Maps > Storage usage with the Storage Usage content heading
 and Consistency's disclosure cards. The actual observed primary opens by default;
 replicas start collapsed. Each pod has a capacity-anchored green/yellow/orange/red
 usage bar and a two-slice used-space pie, with per-pod configured-database sizes.
@@ -281,72 +1280,72 @@ documentation and 80 affected UI tests pass. Native administrator authentication
 cookie/bearer precedence and private/no-store storage responses pass. The broader
 native admin fixture's unrelated current-policy job-claim case remains blocked
 by the unfinished gate fixture prerequisites; it is not claimed as passing here.
-Built-UI browser checks cover both themes at1440/390px, bar/reference sizing,
+Built-UI browser checks cover both themes at 1440/390px, bar/reference sizing,
 capacity/value alignment, transition stops, outside-label fallback, disclosures,
 no overflow and the exactly centered unavailable frame. Authenticated deployed
 browser checks confirm all three real pod sections and pies in both themes with
 no page errors. Both public origins serve the exact built HTML/CSS/JS. All six
-Deployments, current Harbor tags/pins, effective default/local values and all30
+Deployments, current Harbor tags/pins, effective default/local values and all 30
 non-hook manifests match. The owned native fixture and port forwards are removed.
 The previously requested Stats navigation-only New coverage label is included;
 the report heading remains New Coverage.
 
-Helm264 deploys the Summary data-ready reveal and OSM progress follow animation.
-Totals start their existing30%-to-full500ms/ten-step fade only when visible data
+Helm 264 deploys the Summary data-ready reveal and OSM progress follow animation.
+Totals start their existing 30%-to-full 500 ms/ten-step fade only when visible data
 is ready, including first entry after refreshing another tab and fast refreshes;
-card DOM/focus and reduced motion are preserved. Automatic task following past20
-uses a one-second250ms acceleration/450ms cruise/300ms deceleration profile.
+card DOM/focus and reduced motion are preserved. Automatic task following past 20
+uses a one-second 250 ms acceleration/450 ms cruise/300 ms deceleration profile.
 Manual scroll input interrupts it; stable polls do not restart it. Unit and
 real-browser checks verify timing, final alignment and reduced-motion behavior in
 both themes and wide/narrow viewports. The deployment's initial wait expired on
 a slow image pull; it subsequently completed with the new UI pod fully ready.
 
-Helm263 corrects disk-bound identity-label aggregation for current imports. The
-previous250000-segment label batch took18m5s with random heap/index probes and a
+Helm 263 corrects disk-bound identity-label aggregation for current imports. The
+previous 250000-segment label batch took 18 m 5 s with random heap/index probes and a
 full identity-table scan. Read-only EXPLAIN ANALYZE measured a sequential/hash
-aggregation at32.424seconds, compared with the live slow batch; batch keys can be
+aggregation at 32.424 seconds, compared with the live slow batch; batch keys can be
 read index-only from the immutable identity table instead of fetching wide path
-heap pages. The optimized script uses64MB work memory, disables JIT/nested-loop
+heap pages. The optimized script uses 64 MB work memory, disables JIT/nested-loop
 plans only for initialization/label aggregation, and bounds parallel shared-memory
 use. Initialization verifies that path and identity segment key sets agree.
 
 The unchanged legacy script retains its exact original bytes and source fence.
 Current-import script selection, invocation and fencing are generation-specific;
-all public task identities,250000-row boundaries and label/neighbor rules remain
+all public task identities, 250000-row boundaries and label/neighbor rules remain
 unchanged. Native old/new tests cover cross-batch accumulation, directional names,
 locality isolation, unnamed/path exclusions and unique/ambiguous neighbor decisions.
 On the real paused candidate, full key-set comparison found no missing/extra IDs;
-recomputing all174844 accumulated labels preserved names/grouping/scope and every
-25m short-label decision. Maximum sum-order rounding was4.37e-11metres.
+recomputing all 174844 accumulated labels preserved names/grouping/scope and every
+25 m short-label decision. Maximum sum-order rounding was 4.37 e-11 metres.
 
-Normal Pause retained build82, eight stage checkpoints and1750000 processed keys.
+Normal Pause retained build 82, eight stage checkpoints and 1750000 processed keys.
 The active classifier backend was canceled so pause cleanup could complete. A
 native-rehearsed exact-preimage adoption changed only this paused candidate's
 label-stage source fingerprint. Resume preserves prior derived geometry and label
-accumulations. The first resumed live250000-key batch completed in39seconds, versus
-the previous18m5s. All six Deployments are healthy; current Harbor/local/deployed
-updater pins, effective values and all30 non-hook manifests agree. Go suite,
+accumulations. The first resumed live 250000-key batch completed in 39 seconds, versus
+the previous 18 m 5 s. All six Deployments are healthy; current Harbor/local/deployed
+updater pins, effective values and all 30 non-hook manifests agree. Go suite,
 modified-package race tests and native label equivalence checks pass. Later
 neighbors/rewrite/validation/promotion remain pending; the separate Coverage
 map-processing admission-gate work is not included in this rollout.
 
-Helm262 corrects a residential-context query-planning regression found during the
+Helm 262 corrects a residential-context query-planning regression found during the
 first full regional rebuild. PostgreSQL flattened the frontage lateral subquery,
-scanning approximately3.8million building footprints and computing nearest roads
-before restricting the result to each500-road batch. NorCal had advanced through
-11000of210825 access roads, with recent batches taking approximately20minutes;
+scanning approximately 3.8 million building footprints and computing nearest roads
+before restricting the result to each 500-road batch. NorCal had advanced through
+11000 of 210825 access roads, with recent batches taking approximately 20 minutes;
 the public postprocess task also contains this residential-context stage.
 
-A lateral planning barrier keeps the40m footprint lookup parameterized by each
+A lateral planning barrier keeps the 40 m footprint lookup parameterized by each
 batch road and uses the existing geography GiST indexes. Classification rules,
-evidence, source inputs, importer4 and derivation21 remain unchanged. Native tests
+evidence, source inputs, importer 4 and derivation 21 remain unchanged. Native tests
 compare all prior/new classifications and evidence across shared/single-house,
 address, apartment, outbuilding and leaf fixtures, and require a road-parameterized
-spatial plan with20000 irrelevant footprints. A bounded500-road replay on the real
-public candidate took4.235seconds including the client round trip, with zero
+spatial plan with 20000 irrelevant footprints. A bounded 500-road replay on the real
+public candidate took 4.235 seconds including the client round trip, with zero
 classification/evidence mismatches against previously completed work.
 
-The supported administrator Pause retained build82 and235 committed context
+The supported administrator Pause retained build 82 and 235 committed context
 batches. The disconnected psql backend was explicitly canceled after it continued
 running and blocked pause cleanup; its current uncommitted batch rolled back.
 The exact old image SQL was compared with the planning-only change. A native-
@@ -354,29 +1353,29 @@ rehearsed guarded adoption changed only this candidate stage's source fingerprin
 preserving every other checkpoint field, candidate metadata and active head;
 duplicate/stale adoption is rejected. The SQL-only updater image overlay preserves
 all existing binaries and other scripts. The current Harbor tag, local/deployed
-pin, effective default/local values and all30 non-hook manifests match. All six
-Deployments are healthy. Normal Resume uses the same build82, skips the completed
-download/import and immediately commits frontage batches in approximately1-4seconds.
-At4:27PM PST, completed frontage increased from11000to29000roads in roughly90seconds;
+pin, effective default/local values and all 30 non-hook manifests match. All six
+Deployments are healthy. Normal Resume uses the same build 82, skips the completed
+download/import and immediately commits frontage batches in approximately 1-4 seconds.
+At 4:27 PM PST, completed frontage increased from 11000 to 29000 roads in roughly 90 seconds;
 the managed request is Processing with no error, and the active map remains
-generation18/build62 while build82 continues toward generation19. The owned native
+generation 18/build 62 while build 82 continues toward generation 19. The owned native
 fixture and port forwards are removed after verification.
 Promotion and later derivation/validation remain pending; this rollout does not
 include the separate in-progress Coverage map-processing admission-gate change.
 
-Helm261 adds importer4 residential building/land-use/address/entrance context from
+Helm 261 adds importer 4 residential building/land-use/address/entrance context from
 the normal PBF download. A bounded checkpointed stage under the existing
 postprocess task compiles shared-access classification/count/reason/provenance
-tags before derivation21. Raw context scratch is removed afterward. Importer3
+tags before derivation 21. Raw context scratch is removed afterward. Importer 3
 resumes retain their exact filter/style/stage/fence contract; comparison against
-the deployed legacy image confirms all20 old import/SQL files byte-identical.
+the deployed legacy image confirms all 20 old import/SQL files byte-identical.
 
 Matcher v84 accepts evidenced shared neighborhood roads independently of name or
 private-access tags and genuinely traversed parking aisles, while classified
 single-house/ambiguous driveways stay excluded. Aisle candidates require aligned
 nearby motion and clipped geometry needs continuous raw support. Context-confirmed
 short shared turning arms use tightly bounded bidirectional/better-fit evidence;
-ordinary/legacy short-stub thresholds are unchanged. V82/v83 remain explicit
+ordinary/legacy short-stub thresholds are unchanged. V 82/v83 remain explicit
 execution contracts, and approved ordinary-route v83 goldens stay byte-identical
 after removing only v84's additional display decision.
 
@@ -394,41 +1393,41 @@ job overlays. Outdated importer/derivation contracts show yellow Stale with exac
 shared tooltip `Updated matcher policies require reprocessing`; current maps show
 Ready. Stale retains reprocessing and historical progress actions. Clearing an
 overlay preserves underlying Stale while catalog refresh is pending. Actual built
-UI tests verify both themes at1440px/390px, exact tooltip, semantic color, retained
-progress/focus, menus and no horizontal document overflow;143 admin tests pass.
+UI tests verify both themes at 1440px/390px, exact tooltip, semantic color, retained
+progress/focus, menus and no horizontal document overflow; 143 admin tests pass.
 
 Go suite, modified-package race checks, generation checks, native app read/display/
-authorization and legacy/current persistence tests pass. Real osmium/osm2pgsql
+authorization and legacy/current persistence tests pass. Real osmium/osm 2 pgsql
 import plus full derive/validate/promote on an independently fetched public map
-fixture succeeds as importer4/derivation21. Five authorized private replay windows
+fixture succeeds as importer 4/derivation 21. Five authorized private replay windows
 recover the cited missing geometry with v84 while retaining existing coverage;
 these are staging receipts, not completed production rematches. Raw private replay
 input was removed and the owned two-container fixture/port forwards are deleted.
 
 All six application Deployments are healthy; both public origins serve final UI
 assets. All four current Harbor tags match local/deployed pins; installed values
-and all30 non-hook resources exactly match defaults/local. Normal authenticated
-admin admission started fresh NorCal request01A21884355A77C6968FC0D1A1D85ED7/build82
-with importer4 and storage monitoring enabled. Previous failed candidates had
+and all 30 non-hook resources exactly match defaults/local. Normal authenticated
+admin admission started fresh NorCal request 01 A 21884355 A 77 C 6968 FC 0 D 1 A 1 D 85 ED 7/build 82
+with importer 4 and storage monitoring enabled. Previous failed candidates had
 already been canceled by the user; no checkpoint was discarded by this rollout.
-Build82 is still running and its promotion/context-dependent production rematches
+Build 82 is still running and its promotion/context-dependent production rematches
 remain pending. Old promoted maps and valid Coverage continue serving meanwhile.
 
-Helm260 corrects the display-only blanket driveway exclusion for matcher-approved
-named private neighborhood roads. Canonical030 display facts, entity detail,
-focused GeoJSON and legacy MVT plus031 tile-local MVT now preserve the same
+Helm 260 corrects the display-only blanket driveway exclusion for matcher-approved
+named private neighborhood roads. Canonical 030 display facts, entity detail,
+focused GeoJSON and legacy MVT plus 031 tile-local MVT now preserve the same
 exception. A shared accepted/rejected service-road fixture checks Go foot/bicycle
 eligibility against native PostgreSQL display facts, visit counts, detail/focus
 geometry and decoded tiles. Existing driveway/parking negatives stay covered.
-The functional spec and ADR0009 require testing both policy layers whenever either
+The functional spec and ADR 0009 require testing both policy layers whenever either
 changes; AGENTS.md is unchanged at the user's request.
 
-Native fresh APP33 installation, complete canonical-display/precomputation and
+Native fresh APP 33 installation, complete canonical-display/precomputation and
 selected tile/authorization suites pass, as do runtime-role readiness and Go race
 tests for coverage/database/migration packages. Live preimage adoption and derived
 repair were rehearsed before deployment. Four existing function bodies are replaced
 under their owner, preserving exact OIDs/ACLs/settings, namespace ACL and all
-schema/Goose metadata. Derived facts were refreshed for35 affected workouts across
+schema/Goose metadata. Derived facts were refreshed for 35 affected workouts across
 two accounts, including one already-present fact with incomplete bounds. Guarded
 receipts preserve route-cache content, match geometry/lengths and applied authority;
 normal generation invalidation renews stale UI capabilities without rematching.
@@ -436,33 +1435,33 @@ normal generation invalidation renews stale UI capabilities without rematching.
 API/worker images contain the new exact-body readiness contract and canonical
 migrator sources. New containers start before the live SQL adoption, then all four
 affected Deployments roll out healthy. UI, Martin and updater image pins are
-unchanged. Current Harbor tags match both new pins; installed values and all30
+unchanged. Current Harbor tags match both new pins; installed values and all 30
 non-hook resources exactly match defaults/local. All six Deployments are ready;
 the disposable fixture pod and its port forwards are removed. Actual-case receipt
 is private under docs/internal and temporary adoption artifacts are outside Git.
 
-Helm259 throttles Coverage worker cycle errors across both execution loops and the
+Helm 259 throttles Coverage worker cycle errors across both execution loops and the
 automatic-retry loop. The first failure is logged immediately, subsequent cycle
-errors are aggregated for30 seconds, and each periodic entry includes the number
+errors are aggregated for 30 seconds, and each periodic entry includes the number
 of suppressed errors. Idle siblings do not reset the cadence. Existing error
 redaction, polling, matching, per-route outcomes, automatic-retry budgets and
 health probes are unchanged. Full worker/coverage-command race tests and reader
-placement/database tests pass, including simulated30-second concurrent polling,
+placement/database tests pass, including simulated 30-second concurrent polling,
 suppression counts and redaction. The worker image pin/current tag is updated;
 general worker, Coverage worker and OSM controller rollouts complete healthy.
-Installed values and all30 non-hook resources exactly match defaults/local.
+Installed values and all 30 non-hook resources exactly match defaults/local.
 
 The associated read-only incident investigation correlates nine latest failed
-Coverage routes with PostgreSQL40001 and roughly nine standby snapshot-recovery
+Coverage routes with PostgreSQL 40001 and roughly nine standby snapshot-recovery
 conflicts in the same window. Both OSM standbys were re-cloning and repeatedly
-exited when the image's60-second startup-readiness deadline expired. They later
+exited when the image's 60-second startup-readiness deadline expired. They later
 recovered without configuration changes and returned to streaming with zero byte
 replay lag before the application rollout completed. Replica feedback remains off
-and recovery-conflict delays remain30 seconds. No database/replication settings
+and recovery-conflict delays remain 30 seconds. No database/replication settings
 or failed jobs were changed by this logging release; see the
 [PostgreSQL HA recommendations](internal/postgresql-ha-resilience.md).
 
-Helm258 vertically centers Map feedback text, including wrapped lines, with its
+Helm 258 vertically centers Map feedback text, including wrapped lines, with its
 dismiss action. The banner uses its intrinsic width bounded by the canvas instead
 of unnecessarily wrapping within half the mobile map. Initial selection creation
 now applies the existing five-delay retry budget to network failures and transient
@@ -474,21 +1473,21 @@ map/camera retention remain intact. Manual sync Scope reuses the date fields'
 two-column composition and gutter, with the same narrow-screen stacking, and Start
 sync uses a centered content-sized standard button with the normal form spacing.
 
-All661 affected Map, app-shell and Data Sync tests pass, including bounded failure
+All 661 affected Map, app-shell and Data Sync tests pass, including bounded failure
 exhaustion and recovery through dismissal, Retry and retained-tab return. Production
 build, type/CSS/CSP checks and diff whitespace checks pass. Actual built-UI Chromium
-fixtures verify both themes at1440px/390px: single/multiline text and dismiss centers
+fixtures verify both themes at 1440px/390px: single/multiline text and dismiss centers
 match, dismissal loads route choices, Scope/date edges and widths match, Start sync
 is centered and no horizontal overflow occurs. These are synthetic presentation
 and API-response fixtures, not private production route-rendering evidence. Only
 the UI pin changes; the UI rollout is healthy, the current Harbor tag matches its
-pin, and installed values plus all30 non-hook resources exactly match defaults/local.
+pin, and installed values plus all 30 non-hook resources exactly match defaults/local.
 Both public origins serve the exact built HTML/JavaScript/CSS. A separate live
 health check found the existing worker and Coverage worker unready with OSM reader
 preflight failures; their image pins and Deployment templates were not changed by
 this UI rollout. API and UI are ready.
 
-Helm257 replaces the progress monitoring line with a semantic two-column/two-row
+Helm 257 replaces the progress monitoring line with a semantic two-column/two-row
 summary in the same right-hand position. The monitoring row keeps its uppercase
 state and shares the current-task line; both columns are left-aligned with cell
 padding. Database storage used shows the matching job's measured retained-build
@@ -499,7 +1498,7 @@ builds show n/a rather than substituting the current region's newer data. The
 catalog polling interval is five seconds while progress is open, and the dialog
 subscribes to those same cached measurements without additional size scans.
 
-All101 Regions/progress tests, production build and CSS checks pass. Actual-dialog
+All 101 Regions/progress tests, production build and CSS checks pass. Actual-dialog
 Chromium fixtures verify both themes and desktop/mobile containment, two-by-two
 semantics, first-row task alignment, separate left column alignment, live snapshot
 updates, bold mixed-case formatting, pending/promoted/succeeded colors and ID-fenced
@@ -508,14 +1507,14 @@ theme/default dark; Console preferences is still unimplemented. Only the UI pin
 changes. Current defaults/local values exactly match all installed values and
 30 non-hook resources; rollout is healthy and current Harbor tag matches the pin.
 
-Helm256 restores osm.regionUpdates.enabled=true in the xdev file and removes the
+Helm 256 restores osm.regionUpdates.enabled=true in the xdev file and removes the
 temporary review comment. That single value is the only configuration change.
 The controller Deployment/pod is recreated and healthy; lifecycle actions and the
 enabled API projection are restored. Storage metrics, OTel and existing image
-pins are unchanged. All computed installed values and30 non-hook manifests match
+pins are unchanged. All computed installed values and 30 non-hook manifests match
 the current defaults plus the local file exactly.
 
-Helm255 fixes the mixed-basis pace presentation: full and final partial unit
+Helm 255 fixes the mixed-basis pace presentation: full and final partial unit
 intervals are built from cumulative accepted observed-leg distance/time, with
 component/invalid-time gaps contributing nothing. Each partial is normalized to
 the full preferred unit. Extrema and the mean share that same dataset; the mean
@@ -526,14 +1525,14 @@ consistency constraint bracket the mean in both units; native tests explicitly
 reject contradictory data. The API uses this basis for Workout log, extents,
 numeric filtering/sorting and map pace metadata, with provider fallback only when
 no usable GPS pace exists. Source Duration/Distance and imported observations are
-unchanged. The old12-column helper and fenced worker ABI retain their identities
-and permissions through a private v2 implementation. App33/32 and Goose metadata
+unchanged. The old 12-column helper and fenced worker ABI retain their identities
+and permissions through a private v2 implementation. App 33/32 and Goose metadata
 are unchanged; the adoption is rehearsed against live preimages.
 
-Historical repair checked1,907 caches:1,906 updated, one unchanged, no busy/timeouts.
-All1,906 measured pace caches satisfy the range invariant. The 11/10 walk now has
-17'25"/28'42" extrema and21'18" average; 11/8 has15'47"/34'47" and19'59" average.
-Native cases include six minutes over half a mile producing12'00"/mi, partial
+Historical repair checked 1,907 caches: 1,906 updated, one unchanged, no busy/timeouts.
+All 1,906 measured pace caches satisfy the range invariant. The 11/10 walk now has
+17'25"/28'42" extrema and 21'18" average; 11/8 has 15'47"/34'47" and 19'59" average.
+Native cases include six minutes over half a mile producing 12'00"/mi, partial
 weighting, exact-unit stopped tails, gaps, duplicate/backward time, outliers,
 privacy/no-op behavior and cache constraints. API integration verifies GPS pace
 reads, extents, filter/sort behavior and legacy provider fallback.
@@ -548,13 +1547,13 @@ mounts; standalone SDK configuration also defaults off. The xdev override keeps
 the existing gateway enabled, and both collector sidecars remain present. Region
 updates stay explicitly disabled and the controller Deployment/pods remain absent.
 
-All1,169 UI tests, Go/API/worker/config/database/migration/telemetry/Helm checks,
+All 1,169 UI tests, Go/API/worker/config/database/migration/telemetry/Helm checks,
 native regressions and production builds pass. Current defaults/local values match
-every installed value and all25 non-hook manifests exactly. API/worker/UI current
+every installed value and all 25 non-hook manifests exactly. API/worker/UI current
 tags match deployed pins; the five remaining Deployments are healthy, and owned
 native fixtures/forwards are removed.
 
-Helm254 leaves the chart's region-updates default enabled but temporarily sets the
+Helm 254 leaves the chart's region-updates default enabled but temporarily sets the
 xdev override false for review. The controller Deployment and pods are absent;
 the five remaining Deployments are healthy. Regions shows the Data Sync-style
 warning above its heading, with exact disabled-installation wording and a Dismiss
@@ -567,42 +1566,42 @@ mobile containment. Storage-metrics capability remains enabled independently.
 
 Pace help returns to fastest/slowest-only formatting; the cell already contains
 the overall source average. The prior cleanup's duplicate-timestamp reset was too
-strict: the 11/10 walk's32 duplicate steps made35 short chains, and the 11/8 run
-retained only one full-mile sample (equal extrema20'38"). Equal timestamps now
+strict: the 11/10 walk's 32 duplicate steps made 35 short chains, and the 11/8 run
+retained only one full-mile sample (equal extrema 20'38"). Equal timestamps now
 preserve continuity while their zero-time distance/elevation legs are ignored;
 backward time, rejected fixes and genuine gaps still break chains. Native tests
 cover both behaviors plus existing outlier/partial-unit invariants. Historical
-repair checked1,907 caches and changed1,794, with113 unchanged and no busy/timeouts.
+repair checked 1,907 caches and changed 1,794, with 113 unchanged and no busy/timeouts.
 Scoped source/geometry/provider/Coverage fingerprints are preserved. Corrected
-11/10 mile extrema are1044.767004/1054.139953 seconds (17'25"/17'34"); 11/8 extrema
-are946.684197/1315.11126 (15'47"/21'55"). The original ingest authorization and all
-old function identities/ACLs/settings/schema33/32/Goose metadata are preserved.
+11/10 mile extrema are 1044.767004/1054.139953 seconds (17'25"/17'34"); 11/8 extrema
+are 946.684197/1315.11126 (15'47"/21'55"). The original ingest authorization and all
+old function identities/ACLs/settings/schema 33/32/Goose metadata are preserved.
 
-Regions97 and Summary97 tests, native PostgreSQL regression cases, Go/Helm checks
+Regions 97 and Summary 97 tests, native PostgreSQL regression cases, Go/Helm checks
 and production builds pass. Current defaults plus the revised local values match
-every installed computed value and all25 non-hook resources exactly. API/UI tags
+every installed computed value and all 25 non-hook resources exactly. API/UI tags
 match deployed pins; owned native fixtures/forwards are removed.
 
-Helm253 makes settled dialog size alignment synchronous in ResizeObserver delivery,
+Helm 253 makes settled dialog size alignment synchronous in ResizeObserver delivery,
 avoiding a paint of expanded/collapsed source content at its old top coordinate.
 Entry animation handling, layout-based device-pixel snapping and child alignment
 events remain intact. Actual Chromium pre-paint instrumentation reproduces four
-stale-position deliveries with the former callback and zero across32 Add/Edit/
-Cancel transitions in both themes, desktop/mobile and1x/2x display scales. Four
-alignment and19 source-dialog tests plus production build/CSS checks pass.
+stale-position deliveries with the former callback and zero across 32 Add/Edit/
+Cancel transitions in both themes, desktop/mobile and 1 x/2 x display scales. Four
+alignment and 19 source-dialog tests plus production build/CSS checks pass.
 
 GPS-derived split/altitude/elevation caches now use existing raw display/export
 membership, workout-time validity and separate contiguous positive-time chains.
 Complete kilometer/mile accumulation resets at component/sequence/time breaks;
 partial tails and rejected fixes cannot create fake full-unit splits. Cached
 envelopes cover the existing displayed geometry. Imported points, geometry,
-source-reported totals and Coverage matching input are preserved. Canonical011
+source-reported totals and Coverage matching input are preserved. Canonical 011
 adds the private computation helper and retains the existing fenced worker ABI;
 approved foundation source snapshots reflect that fold. Live adoption is rehearsed
-from the existing function preimage with owner/ACL/OID/settings/schema33/32 and
+from the existing function preimage with owner/ACL/OID/settings/schema 33/32 and
 Goose metadata preserved.
 
-Historical correction examined1,907 route caches:1,900 statistics updates and14
+Historical correction examined 1,907 route caches: 1,900 statistics updates and 14
 subsequent envelope-alignment adjustments, with no busy/time-out rows. The scoped
 2026-11-19 Outdoor Walk receipt confirms unchanged observations/geometry/provider
 metrics and Coverage input revision; its cleaned fastest/slowest mile splits are
@@ -610,30 +1609,30 @@ metrics and Coverage input revision; its cleaned fastest/slowest mile splits are
 units, short tails, pre-start fixes, retained geometry bounds, spatial/time gaps,
 duplicate time, walking spikes, private helper ACLs and no-op idempotence. Go
 API/worker/database/migration checks pass. API/UI tags match deployed pins; the
-current defaults/local file still match all computed values and30 non-hook
+current defaults/local file still match all computed values and 30 non-hook
 manifests. Owned route-statistics test pods/forwards are removed.
 
-Helm252 adds overall average pace to Workout log Pace help after fastest/slowest
+Helm 252 adds overall average pace to Workout log Pace help after fastest/slowest
 split paces, using the same preferred-unit conversion and rounding as the visible
-cell. The Summary suite's97 tests and production build pass. Only the UI image
+cell. The Summary suite's 97 tests and production build pass. Only the UI image
 changes; chart defaults plus the local file still match every computed installed
-value and all30 non-hook manifests exactly. The current UI tag/pin matches and
+value and all 30 non-hook manifests exactly. The current UI tag/pin matches and
 the rollout is healthy.
 
-Helm251 deploys current defaults plus the revised values-xdev.local.yaml directly
+Helm 251 deploys current defaults plus the revised values-xdev.local.yaml directly
 using --reset-values, without carrying hidden stored overrides. All computed
-values and all30 rendered non-hook manifests match the installed release exactly.
+values and all 30 rendered non-hook manifests match the installed release exactly.
 This applies the explicit storage-metrics enablement/PVC selectors, 300-second
 ingress timeouts and local attribution URLs. Only API/UI image pins are refreshed;
 the user's other local-file revisions are preserved. All six Deployments are healthy.
 
 Region updates/controller now default enabled; optional storage metrics still
 default disabled. The xdev file explicitly enables both, supplies its Prometheus
-Service IP10.43.198.58 and selects the current writer's data-postgresql-postgresql-0
+Service IP 10.43.198.58 and selects the current writer's data-postgresql-postgresql-0
 PVC in namespace postgresql. Fresh metric samples and a verified-HTTPS request
 from a disposable pod using the real updater image/CA/DNS override confirm
 reachability and cardinality. The independent saved monitoring preference remains
-off at revision2; capability enablement does not overwrite the administrator's choice.
+off at revision 2; capability enablement does not overwrite the administrator's choice.
 
 Disabled region updates now retain boundaries and existing progress/Status-cell
 reads, disable every lifecycle menu action, close stale deletion confirmations
@@ -643,7 +1642,7 @@ explicitly disables managed regional dispatch for its synthetic data. Controller
 probes use the shared six-failure/five-second contract. Owned native PostgreSQL
 and metrics-check pods and the native port-forward are removed.
 
-Helm250 replaces unimplemented admin sections with the shared content-sized cyan
+Helm 250 replaces unimplemented admin sections with the shared content-sized cyan
 future-release note, centered horizontally/vertically without the Administration
 eyebrow or page heading. Storage and cleanup is renamed Storage usage; Update
 history and storage functionality remain deferred. Regions displays measured
@@ -668,20 +1667,20 @@ configuration; no Prometheus lookup is required while disabled.
 
 Native PostgreSQL tests validate post-cleanup physical sizes, removed-schema
 suppression, admin settings enforcement and legacy/new execution policy capture.
-Fresh source33 migration preserves the approved lifecycle guard with an early
-source-timer fence; application032 avoids rewrapping that capability-aware guard.
+Fresh source 33 migration preserves the approved lifecycle guard with an early
+source-timer fence; application 032 avoids rewrapping that capability-aware guard.
 The app/OSM adoption is rehearsed from live preimages, preserves old function
 identities/owners/ACLs/settings, namespaces and Goose ledgers, and retains schema
-33/32 and11/10. Unit Go/worker/controller/config/database/migration/Helm tests,
+33/32 and 11/10. Unit Go/worker/controller/config/database/migration/Helm tests,
 134 focused UI tests, generated contracts and production builds pass. Real
 Chromium fixtures verify both themes, centered content-width frames, mobile
 containment, yellow independent byte targets, numeric column fit and forced-off
-monitoring. All six live Deployments are healthy, all555 catalog entries have the
+monitoring. All six live Deployments are healthy, all 555 catalog entries have the
 new snapshot fields, and the catalog role can read both new columns. API/worker/
 updater/UI current tags match deployed pins. Owned native fixtures/forward are removed.
 
-Helm249 separates cursor gaps: standard styled tooltips and Summary hints use
-1.5rem, while map route/Coverage popups with bottom-center triangles use1rem in
+Helm 249 separates cursor gaps: standard styled tooltips and Summary hints use
+1.5rem, while map route/Coverage popups with bottom-center triangles use 1rem in
 all modes. Both derive pixels from the root font through the same helper, using
 separate theme tokens and matching fallbacks. Styled select hover-accent borders
 now require an enabled trigger, covering unchecked source Auto Sync and temporary
@@ -691,36 +1690,36 @@ The 44 focused source/tooltip/map tests, CSS checks and production build pass.
 Actual source-editor Chromium fixtures in both themes confirm unchanged resting
 borders over all three disabled time controls in both unchecked and pending-Save
 states, enabled hover accents and the stable disabled Save label. Separate fixed/
-following tooltip fixtures confirm shared24px/30px and map16px/20px offsets at
+following tooltip fixtures confirm shared 24px/30px and map 16px/20px offsets at
 16px/20px root sizes, in both themes, with keyboard anchoring preserved. The current
 UI tag matches the deployed digest, and the rollout is healthy.
 
-Helm248 keeps the source editor action labeled Save while saving/checking, with
+Helm 248 keeps the source editor action labeled Save while saving/checking, with
 its existing disabled/busy state preventing repeat submissions. The source table
 continues conveying connection progress. The shared tooltip gap and fallback are
-reduced from3rem to2rem across standard help, Summary hints and map popups. The
+reduced from 3rem to 2rem across standard help, Summary hints and map popups. The
 44 focused source/tooltip/map tests, CSS checks and production build pass. Actual
 shared-component Chromium fixtures confirm fixed/following modes in both themes,
 32px/40px gaps at 16px/20px root sizes and keyboard anchoring. The current UI tag
 matches the deployed digest, and the rollout is healthy.
 
-Helm247 matches source help-label input gaps to Type/Name at the shared 8px spacing
+Helm 247 matches source help-label input gaps to Type/Name at the shared 8px spacing
 without changing the circled markers. The daily-sync frame has equal 12px inner
 padding around its time controls, making it 8px taller at the standard root size.
 Hours/minutes/AM-PM selects opt into the shared compact panel variant: no checkmark,
 reduced horizontal item padding and nonwrapping centered numeric/period values;
 other selects retain their existing indicators. The shared cursor-tooltip gap and
-fallback increase from1rem to3rem, including map popups and Summary hints.
+fallback increase from 1rem to 3rem, including map popups and Summary hints.
 
 The 44 focused source/tooltip/map tests, production build and CSS checks pass.
 Actual-component Chromium fixtures verify all source-label gaps, equal frame
 padding, unchanged marker dimensions and single-line unchecked time options in
 light/dark 12/24-hour desktop layouts, plus mobile containment. Separate fixed/
-following tooltip fixtures confirm 48px and60px gaps at 16px/20px root sizes in both
+following tooltip fixtures confirm 48px and 60px gaps at 16px/20px root sizes in both
 themes and element anchoring for keyboard focus. Current UI tag and deployed digest
 match, and the rollout is healthy.
 
-Helm246 unifies pointer-triggered styled help on both cursor coordinates and a
+Helm 246 unifies pointer-triggered styled help on both cursor coordinates and a
 shared 1rem vertical gap. Tooltips portal by default, including Summary precision
 and time-zone help; Manual sync reprocess help now uses that same component while
 preserving its native checkbox, single Tab stop and immediate focus reveal.
@@ -735,9 +1734,9 @@ Chromium fixtures verify fixed/following modes in light/dark themes at 16px and
 20px root sizes, with the corresponding 1rem gaps and keyboard anchoring. The
 current UI tag matches the deployed digest and the rollout is healthy.
 
-Helm245 moves source field help from inputs to muted circled question marks beside
+Helm 245 moves source field help from inputs to muted circled question marks beside
 labels. The shared InfoTip uses the existing portal/cursor-positioning owner with
-the 750ms hover delay, immediate pinning and keyboard anchoring. Source inputs
+the 750 ms hover delay, immediate pinning and keyboard anchoring. Source inputs
 retain their accessible descriptions without hover/focus popups. The editor
 consumes Escape for active help before the dialog can close. All Automated sync
 question-mark tooltips use the same cursor-centered positioning, with explicit
@@ -750,25 +1749,25 @@ Stale lines and pin/Escape behavior without closing the editor. The current UI t
 matches the deployed digest and the rollout is healthy. The owned disposable
 scheduler databases and their port-forward have been removed.
 
-Helm244 adds independent daily source times to Add/Edit source. The setting's
+Helm 244 adds independent daily source times to Add/Edit source. The setting's
 full-width highlight holds the checkbox and right-aligned Time of day controls:
 hours/minutes and AM/PM only for 12-hour preferences. Disabled sync retains muted,
-disabled time controls. Saving uses HH:mm in the preferred zone, and Next run
+disabled time controls. Saving uses HH: mm in the preferred zone, and Next run
 reports the earliest enabled-source timer. Existing interval sources retain their
-timing until saved with an explicit daily time. Canonical006/021 and the rehearsed
-live adoption retain source/schema33, original function metadata and Goose ledger.
+timing until saved with an explicit daily time. Canonical 006/021 and the rehearsed
+live adoption retain source/schema 33, original function metadata and Goose ledger.
 Native tests cover independent admission, wrong leases, legacy exclusion, secret
 snapshots, source-time validation/isolation, preferred-zone updates and DST. Full
 API/worker/Coverage readiness and the scheduler privilege-fault matrix pass.
 
-The Stale badge uses dark orange #b45a12 and white text at 4.76:1 contrast in both
+The Stale badge uses dark orange #b 45 a 12 and white text at 4.76:1 contrast in both
 themes, with unchanged compact dimensions. Nineteen source-dialog tests, four
 shell source tests, Go API/database/migration checks and generated contracts pass.
 Real Chromium checks cover both themes, 12/24-hour formats and desktop/mobile
 containment, with one desktop setting row and retained values across format changes.
 The API/UI current tags match the deployed immutable digests; both rollouts are healthy.
 
-Helm243 groups Users actions with a divider after View usage for registered users,
+Helm 243 groups Users actions with a divider after View usage for registered users,
 and separates Workout log view actions from available exports. Region boundaries
 and workout map actions use View boundaries and View on map. Task history inserts
 a divider after View detail only when another action is present, including Reload
@@ -778,7 +1777,7 @@ fixtures exercise 11 account/workout/job menu cases in each theme, confirming
 labels, painted dividers and absence of trailing or duplicate dividers. The
 current UI tag and deployed digest match.
 
-Helm242 opts the Regions Name tooltip into shared cursor-following positioning,
+Helm 242 opts the Regions Name tooltip into shared cursor-following positioning,
 centering the provider-qualified ID over the pointer instead of the full-width
 label wrapper. The hand cursor and boundary-map click action are retained.
 All 100 focused Regions/Tooltip tests and the production build pass. A real
@@ -786,25 +1785,25 @@ Chromium fixture using the actual Name tooltip markup and shared component
 confirms pointer centering at two positions, the hand cursor and click-through
 in light/dark themes. The current UI tag and deployment digest are updated.
 
-Helm241 uses displayed Name ascending as the case-insensitive tie-breaker for all
+Helm 241 uses displayed Name ascending as the case-insensitive tie-breaker for all
 Regions sort columns, including equal unavailable values, instead of hidden IDs.
 Primary descending sorts keep Name ties ascending. The UI image is published
 under the current tag and deployed directly for review.
 
-Helm240 makes Status start descending when selected in Regions, placing Available
+Helm 240 makes Status start descending when selected in Regions, placing Available
 last. The initial Name-ascending order and subsequent sort toggling are retained.
 The UI image is published under the current tag and deployed directly for review.
 
-Helm238/239 correct UI cache validation after overlay image packaging used a fixed
+Helm 238/239 correct UI cache validation after overlay image packaging used a fixed
 file timestamp. Equal-length app shells then shared nginx's size/mtime ETag, allowing
 a browser refresh to retain an old JavaScript bundle map. UI artifacts now have a
 fresh timestamp. Both image-default and Helm-mounted nginx configs serve index.html
 with no-cache and disable ETag/date conditional responses while inheriting CSP.
-Requests carrying the former ETag and date return fresh HTTP200 HTML without an
+Requests carrying the former ETag and date return fresh HTTP 200 HTML without an
 ETag on both public origins and the Regions route. The currently served bundle
-contains the missing-region tooltip, and live NorCal progress is1667/1664/missing3.
+contains the missing-region tooltip, and live NorCal progress is 1667/1664/missing 3.
 
-Helm237 replaces broad account-exclusive Coverage guards with shared lifecycle
+Helm 237 replaces broad account-exclusive Coverage guards with shared lifecycle
 protection. Actual queue edits serialize through a private account-scoped Coverage
 admission advisory mutex, without excluding ordinary account FK checks. Readiness
 and cohort preparation take no job locks; queue mutation locks only affected live
@@ -815,8 +1814,8 @@ parents. Native tests cover unrelated job locks, account references, same-target
 deduplication, lifecycle exclusion, cancellation, source deletion and ownership.
 
 The new administrator progress ABI preserves the old counts ABI and adds confirmed
-missing-map route counts. The live values are NorCal1667/1664 with 3 missing additional
-regions, and Nevada6/6 with zero. Stale selection proofs do not count as confirmed
+missing-map route counts. The live values are NorCal 1667/1664 with 3 missing additional
+regions, and Nevada 6/6 with zero. Stale selection proofs do not count as confirmed
 missing maps. The Workouts tooltip appends its suffix only for incomplete coverage
 with a positive missing-map count. All 91 focused UI tests and native aggregate
 cases pass. Existing ledgers, function identities/permissions/settings and schema
@@ -831,7 +1830,7 @@ The published updater image is checked in an immediately removed, database-free
 Pod: both tools/importer/new SQL are present and old flat SQL is absent. API,
 worker, updater and UI images are published without a local container-image cache.
 
-Helm236 addresses slow promotion discovery. An account's ordinary UUID-ordered
+Helm 236 addresses slow promotion discovery. An account's ordinary UUID-ordered
 campaign previously made newly covered routes wait behind unrelated workouts, and
 brief NOWAIT collisions caused five-minute campaign backoffs. A fenced priority
 reader now uses the private region-membership index and accepted active heads to
@@ -843,24 +1842,24 @@ negative proofs and routes already current for their regional generation are ski
 
 Readiness queries use a transaction-local custom plan and do not search the entire
 provider catalog when an active region already covers a point. Selection writes
-retry brief 55P03 collisions in fresh transactions without rereading GPS; persistent
+retry brief 55 P03 collisions in fresh transactions without rereading GPS; persistent
 lock contention and shutdown recovery use a one-minute retry, other failures retain
 five minutes. Native checks exercise priority admission, ordinary-cursor preservation,
 wrong-lease denial, a real short account lock and no duplicate batches or repeated ROI.
-The reader is folded into APP033 and installed with no ledger/version changes or
-altered existing function permissions. API and worker images roll out as Helm236.
+The reader is folded into APP 033 and installed with no ledger/version changes or
+altered existing function permissions. API and worker images roll out as Helm 236.
 After deployment, the old interrupted campaign's pending retry timing is explicitly
 woken without changing its cursor or inserting jobs directly. All four requested
 Nevada workouts are then observed discovered: the 2023 swim and 2024 hike are current,
 and the two 2026 hikes are running through ordinary Coverage jobs.
 
-Helm235 restores filled success badges and check circles to their original green
+Helm 235 restores filled success badges and check circles to their original green
 and white ink. Table success text and complete Workouts values retain the route-start
 green through a separate text token. Computed-color checks in both themes confirm
-badge RGB(39,115,79), white ink and text RGB(32,164,100). The UI-only image is
+badge RGB(39,115, 79), white ink and text RGB(32,164,100). The UI-only image is
 published under the current tag and deployed for review.
 
-Helm234 colors Workouts values green when a generation exists and workout/current
+Helm 234 colors Workouts values green when a generation exists and workout/current
 Coverage counts are equal, and yellow when fewer routes are current. Zero of zero
 is complete; regions without a generation retain ordinary text and the hand cursor
 without a tooltip. Table success text, filled badges and check icons now use the
@@ -870,18 +1869,18 @@ the paler cycling/activity palette. Dark success-badge ink preserves legibility.
 The build and existing CSS checks pass; browser computed-color checks confirm the
 shared RGB(32,164,100) in light/dark themes and their existing yellow tokens. The
 UI-only image is published by reusing registry layers, without a local image cache,
-and deployed as Helm234.
+and deployed as Helm 234.
 
-Helm233 corrects Coverage's provider-qualified region identifier grammar to match
-OSM11: provider names remain bounded to 64 characters and hierarchical region
+Helm 233 corrects Coverage's provider-qualified region identifier grammar to match
+OSM 11: provider names remain bounded to 64 characters and hierarchical region
 paths to 192, with a 257-character complete identifier. Nevada's promotion used
 `geofabrik:us/nevada`, which the former flat grammar rejected before accepting the
-catalog observation. This left application catalog revision21 behind primary22
+catalog observation. This left application catalog revision 21 behind primary 22
 and prevented the six intersecting workouts from being reconsidered.
 
 Five live validators and five CHECK constraints are patched under the existing
 application owner, preserving original function identities, permissions, settings,
-indexes, schema metadata and Goose ledger0-33. Definitions are folded into their
+indexes, schema metadata and Goose ledger 0-33. Definitions are folded into their
 original migrations; no migration or matching-policy version is added. API region
 length bounds and generated OpenAPI are updated. Native rehearsal and runtime-role
 readiness checks pass. All 554 current Geofabrik IDs, including 53 hierarchical
@@ -891,42 +1890,42 @@ public-ID regression fixture records the catalog provenance, not a runtime allow
 The native first-promotion test queues previously unavailable hierarchical-region
 routes and a repeat pass creates no duplicate batches.
 
-The live catalog accepts Nevada at revision22, reconciliation revision33 begins,
+The live catalog accepts Nevada at revision 22, reconciliation revision 33 begins,
 and the recurring catalog validation errors stop. Existing matching workers stay
 running. The API image is published by appending its two updated binaries to the
 existing registry layers, avoiding a reconstructed local container-image cache;
-Helm233 rolls out the API. All six deployments are healthy. Discovery of the six
+Helm 233 rolls out the API. All six deployments are healthy. Discovery of the six
 specific Nevada routes is asynchronous; their queue states are checked separately
 rather than inferred from successful catalog acceptance.
 
-Helm232 capitalizes the first letter of each displayed Coverage route outcome in
+Helm 232 capitalizes the first letter of each displayed Coverage route outcome in
 Data Sync's Route runs list, replacing underscore separators with spaces. Existing
 Processing/No result fallbacks and elapsed-millisecond formatting are retained.
 The UI-only change is built and deployed directly for review. Protected evidence:
 `coverage-route-status-capitalization`.
 
-Helm231 shows the Workouts value tooltip only when the region has a generation.
+Helm 231 shows the Workouts value tooltip only when the region has a generation.
 Without one, the value renders without a tooltip wrapper and inherits the row's
 hand cursor. This UI-only change is built and deployed directly for review,
 preserving the requested column widths. Protected evidence: `regions-workouts-tooltip`.
 
-Helm230 narrows Workouts by 1rem to 9rem and gives that 1rem to Status. The table
-width and all other tracks retain their Helm229 dimensions. The UI-only image is
+Helm 230 narrows Workouts by 1rem to 9rem and gives that 1rem to Status. The table
+width and all other tracks retain their Helm 229 dimensions. The UI-only image is
 published under the current tag and deployed directly for user review, with no
 additional verification requested. Protected evidence: `regions-column-rebalance`.
 
-Helm229 adjusts only the Regions table layout: Workouts is 4rem wider, Status is
+Helm 229 adjusts only the Regions table layout: Workouts is 4rem wider, Status is
 2rem narrower and PBF size is 1rem narrower. Other column widths are retained;
-the overall table is 1rem wider than Helm228. The UI image is published under the
+the overall table is 1rem wider than Helm 228. The UI image is published under the
 existing current tag and its rollout completes. Further post-deployment verification
 is skipped at the user's request for direct review and possible further tweaks.
 Protected evidence: `regions-column-widths`.
 
-Helm228 removes the static region list from Helm, runtime configuration, environment
+Helm 228 removes the static region list from Helm, runtime configuration, environment
 and catalog bootstrap. The OSM region configured flag is removed; every promoted
 active region is eligible for Coverage. Version-2 catalog fingerprints invalidate
 old negative readiness proofs when active-region membership changes. The live
-app33/OSM11 patch is folded into the existing schema definitions, without new
+app 33/OSM 11 patch is folded into the existing schema definitions, without new
 migration IDs or ledger changes. Actual OSM ownership is discovered rather than
 assumed; original function identities/permissions, generation numbering and map
 data are preserved. The coordinated rollout restores workers/controller after
@@ -935,13 +1934,13 @@ adoption and leaves six deployments healthy.
 Regions adds **Workouts** between Database usage and Status, with a 6rem track and
 no reduction in the existing column widths. Its total counts intersecting routed
 workouts across all accounts, including workouts retained after source deletion;
-the minimum-2em styled hover target reports **n coverage routes** using current
+the minimum-2 em styled hover target reports **n coverage routes** using current
 route-input proofs and the latest regional generation. A private, cascading spatial
 membership index avoids redoing all route/boundary intersections during polling.
 Native checks cover both accounts, multi-region routes, generation reset/progress,
 route/boundary changes, retained-source workouts and access restrictions. All 88
 focused UI tests pass; candidate/deployed Chromium dark and WebKit light compare
-desktop/mobile column widths directly with Helm227. Final API migration packaging
+desktop/mobile column widths directly with Helm 227. Final API migration packaging
 includes the retained-source correction; unchanged runtime/UI artifacts and each
 image's source provenance are recorded. Harbor current tags match deployed pins.
 
@@ -953,13 +1952,13 @@ negative proof is actionable. Ordinary backfill is asynchronous and has encounte
 transient NOWAIT row contention; the requested run has not yet been observed queued.
 Protected evidence: `promoted-region-coverage`.
 
-Helm227 corrects Data Sync Coverage generation labels without restyling the existing
+Helm 227 corrects Data Sync Coverage generation labels without restyling the existing
 region/number table. Retained per-build promotion numbers are projected through the
 catalog cache; NorCal build 62 displays regional generation **18**, including old
 jobs. Deleted/retired regions retain their recorded number; missing metadata displays
 unavailable rather than an internal ID or a substituted current generation. Build
 provenance and freshness comparisons remain unchanged. All 241 Data Sync tests,
-focused native app33/OSM11 label/history checks, Go tests/vet and generated-source
+focused native app 33/OSM 11 label/history checks, Go tests/vet and generated-source
 checks pass. Chromium dark and WebKit light verify candidate/deployed desktop and
 mobile presentation. Six deployments are healthy; Harbor current tags match the
 deployed digest pins, with schemas, ledgers, configuration, Martin and active updater
@@ -970,7 +1969,7 @@ no-evidence success, 35 transient failures, two OSM-unavailable failures and ten
 parameter rejections from the initial rollout. The requested route remains queued;
 these aggregate successes do not confirm that specific recovery end to end.
 
-Helm226 deploys bounded window recovery for typed local matcher limits. It retries
+Helm 226 deploys bounded window recovery for typed local matcher limits. It retries
 smaller windows before excluding an irreducible observation and never joins across
 an excluded gap. Two complete private replays produced 222 prepared segments with
 zero recovery-excluded observations. Legacy v82 jobs retain their original policy.
@@ -985,80 +1984,80 @@ and narrowly scoped redundant-queue cleanup are not complete.
 The same rollout includes job/regional-generation/ruleset batch banners, complete
 download destination logging, waiting-only prestart status, current-task following
 that preserves manual scroll during stable polling, and modal-aware `/` search
-focus. Native app33/OSM11 checks and candidate/deployed light/dark browsers pass.
+focus. Native app 33/OSM 11 checks and candidate/deployed light/dark browsers pass.
 The pre-follow-adjustment full UI suite passed 1,134 tests; 157 focused tests passed
-after its ResizeObserver correction. Helm225's waiting command was canceled after
-healthy worker rollout; direct binary verification and successful Helm226 activation
+after its ResizeObserver correction. Helm 225's waiting command was canceled after
+healthy worker rollout; direct binary verification and successful Helm 226 activation
 confirmed the deployed images.
 
-Helm224 retains its checkpoint: locality sliver containment, failed-candidate
+Helm 224 retains its checkpoint: locality sliver containment, failed-candidate
 cancellation and the Regions A shortcut. Four retained-candidate attribution errors
 were traced to county reassignment without geometry containment; corrected producer
 SQL excludes those invalid assignments while validation stays strict. Incompatible
 completed checkpoints require a fresh job, with a safe cancellation action now
 available. All 1,119 UI tests and native PostGIS checks pass; six deployments are healthy.
 At that checkpoint the requested private Coverage run was diagnosed as a
-parking-repair rewrite loop; the subsequent bounded recovery is recorded at Helm226.
+parking-repair rewrite loop; the subsequent bounded recovery is recorded at Helm 226.
 
-Helm223 retains its checkpoint: prefix-free OSM task errors, retained
+Helm 223 retains its checkpoint: prefix-free OSM task errors, retained
 validation-gate causes and configurable six-hour completed/failed Job retention.
 Terminal retained pods do not hold processing slots; cleanup retries have unique
 names. Generic errors say Review the updater pod logs for this job. Existing UI
 history normalizes the old prefix/instruction. Helm/Go/native checks and 93 focused
 UI tests pass; both themes and deployed assets are verified. Six deployments are healthy.
 
-Helm222 retains its checkpoint: concise download failures and copyable URL.
+Helm 222 retains its checkpoint: concise download failures and copyable URL.
 Download errors use `Failed to download <URL> | <reason>` without redundant task
 prefixes. The inline URL copies on click or keyboard activation, with shared tooltip,
 accessible success/failure feedback and mobile wrapping. Focused UI/Go and native
 controller persistence checks pass; six deployments are healthy.
 
-Helm221 retains its checkpoint: OSM executor/UI final-task completion and
+Helm 221 retains its checkpoint: OSM executor/UI final-task completion and
 shared current/table task icons. Final validation no longer completes task 58
 before publication, cleanup, statistics and local scratch removal finish. Promoted
 maintenance retries reopen the final task, including historical 57-step requests.
 All 1,109 UI tests and disposable native protocol/maintenance checks pass; light/dark
 candidate/deployed browsers verify 24 states each. Six deployments are healthy.
 
-Helm220 retains its checkpoint: UI-only transform-free settled dialogs.
+Helm 220 retains its checkpoint: UI-only transform-free settled dialogs.
 Painted border samples now match their theme color on all four edges in the
-verified Chromium/WebKit matrix, including map scrolling. This corrects Helm219's
+verified Chromium/WebKit matrix, including map scrolling. This corrects Helm 219's
 coordinate-only check, which missed compositor blurring despite integral bounds.
 All 1,101 UI tests pass; schemas, configuration and non-UI pods are preserved.
 
-Helm219 retains its checkpoint: UI-only shared dialog pixel alignment.
+Helm 219 retains its checkpoint: UI-only shared dialog pixel alignment.
 All modal entry points use the shared primitive, including nested confirmations,
 content-sized forms and the mobile Map sheet. Table frames retain only their
 internal residual correction and remeasure after the dialog moves. Light/dark
 browser checks cover normal/high-DPI rendering, resizing and focus/scroll behavior;
 all 1,100 UI tests pass and six deployments are healthy.
 
-Helm218 retains its checkpoint: UI-only admin sidebar caption alignment.
+Helm 218 retains its checkpoint: UI-only admin sidebar caption alignment.
 Accounts/Users and OSM Maps/Regions align exactly; Operations/Settings match their
 content-heading insets. Light/dark checks cover desktop/tablet/mobile pane layouts,
 with the shared owner Stats sidebar rules untouched. All six deployments are healthy.
 
-Helm217 retains its checkpoint: UI-only monitoring-indicator alignment,
+Helm 217 retains its checkpoint: UI-only monitoring-indicator alignment,
 raised by 0.25rem. Candidate/deployed light/dark checks verify the computed offset,
 table alignment and responsive fit. Schemas, configuration and non-UI pods are preserved.
-The [route markers and displayed-geometry fitting](#route-markers-and-displayed-geometry-fitting) retains its Helm216 checkpoint.
-The [monitoring indicator typography](#monitoring-indicator-typography) retains its Helm215 checkpoint.
-The [execution policy, inline indicator and OSM source consolidation](#execution-policy-inline-indicator-and-osm-source-consolidation) retains its Helm214 checkpoint.
-The [OSM storage-monitoring policy and adaptive safeguards](#osm-storage-monitoring-policy-and-adaptive-safeguards) retains its Helm213 checkpoint; its immutable-per-request policy is superseded by per-execution capture.
-The [plain-language OSM step help](#plain-language-osm-step-help) retains its Helm212 checkpoint.
-The [metrics-inclusive durations and historical reconciliation](#metrics-inclusive-durations-and-historical-reconciliation) retains its Helm211 checkpoint.
-The [short progress and completed deletion history](#short-progress-and-completed-deletion-history) retains its Helm208 checkpoint.
-The [consolidated region management and Coverage continuity](#consolidated-region-management-and-coverage-continuity) retains its Helm207 checkpoint.
+The [route markers and displayed-geometry fitting](#route-markers-and-displayed-geometry-fitting) retains its Helm 216 checkpoint.
+The [monitoring indicator typography](#monitoring-indicator-typography) retains its Helm 215 checkpoint.
+The [execution policy, inline indicator and OSM source consolidation](#execution-policy-inline-indicator-and-osm-source-consolidation) retains its Helm 214 checkpoint.
+The [OSM storage-monitoring policy and adaptive safeguards](#osm-storage-monitoring-policy-and-adaptive-safeguards) retains its Helm 213 checkpoint; its immutable-per-request policy is superseded by per-execution capture.
+The [plain-language OSM step help](#plain-language-osm-step-help) retains its Helm 212 checkpoint.
+The [metrics-inclusive durations and historical reconciliation](#metrics-inclusive-durations-and-historical-reconciliation) retains its Helm 211 checkpoint.
+The [short progress and completed deletion history](#short-progress-and-completed-deletion-history) retains its Helm 208 checkpoint.
+The [consolidated region management and Coverage continuity](#consolidated-region-management-and-coverage-continuity) retains its Helm 207 checkpoint.
 The [processed title and Coverage retention clarification](#processed-title-and-coverage-retention-clarification) retains its earlier checkpoint; its stale-on-removal description is superseded by the continuity contract.
-The [progress and typed user confirmation](#progress-and-typed-user-confirmation) retains its Helm205 checkpoint.
-The [region deletion and recovered timing](#region-deletion-and-recovered-timing) retains its Helm204 checkpoint.
+The [progress and typed user confirmation](#progress-and-typed-user-confirmation) retains its Helm 205 checkpoint.
+The [region deletion and recovered timing](#region-deletion-and-recovered-timing) retains its Helm 204 checkpoint.
 The [Finished elapsed help and historical recovery](#finished-elapsed-help-and-historical-recovery) retains its earlier recovery checkpoint.
-The [Region-local generations and build identity](#region-local-generations-and-build-identity) retains its Helm199 checkpoint.
-The [Successful elapsed totals and final UI help](#successful-elapsed-totals-and-final-ui-help) retains its Helm198 checkpoint.
-The [Region progress actions and OOM diagnosis](#region-progress-actions-and-oom-diagnosis) retains its Helm196 checkpoint.
-The [American vocabulary and updater help](#american-vocabulary-and-updater-help) retains its Helm195 checkpoint.
-The [Managed region update workflows](#managed-region-update-workflows) retain their Helm194 checkpoint.
-The [Regions live-progress tooltip dismissal](#regions-live-progress-tooltip-dismissal) retains its Helm193 checkpoint.
+The [Region-local generations and build identity](#region-local-generations-and-build-identity) retains its Helm 199 checkpoint.
+The [Successful elapsed totals and final UI help](#successful-elapsed-totals-and-final-ui-help) retains its Helm 198 checkpoint.
+The [Region progress actions and OOM diagnosis](#region-progress-actions-and-oom-diagnosis) retains its Helm 196 checkpoint.
+The [American vocabulary and updater help](#american-vocabulary-and-updater-help) retains its Helm 195 checkpoint.
+The [Managed region update workflows](#managed-region-update-workflows) retain their Helm 194 checkpoint.
+The [Regions live-progress tooltip dismissal](#regions-live-progress-tooltip-dismissal) retains its Helm 193 checkpoint.
 The [Regions minor words, track transfer and join limit](#regions-minor-words-track-transfer-and-join-limit) retain their Helm-192 checkpoint.
 The [Regions columns, title casing and map polish](#regions-columns-title-casing-and-map-polish) retain their Helm-191 checkpoint.
 The [Regions behavior and presentation follow-up](#regions-behavior-and-presentation-follow-up) retains its Helm-190 checkpoint.
@@ -1162,12 +2161,12 @@ is complete for available map data; source success alone was not used as proof.
 
 ## Locality Sliver Containment And Regions Shortcut
 
-Helm224 fixes the producer behind the four material locality residuals in retained
-attempt75. Sliver attribution previously assumed an admin-level8 municipality was
-geometrically contained in the neighboring admin-level6 county. Four short trail
-pieces (2.38m to 18.14m) were reassigned entirely outside that county. Each had a
+Helm 224 fixes the producer behind the four material locality residuals in retained
+attempt 75. Sliver attribution previously assumed an admin-level 8 municipality was
+geometrically contained in the neighboring admin-level 6 county. Four short trail
+pieces (2.38 m to 18.14 m) were reassigned entirely outside that county. Each had a
 valid original municipality. The producer now requires outside-county length no
-greater than the unchanged 0.01m validation tolerance before absorbing a sliver.
+greater than the unchanged 0.01 m validation tolerance before absorbing a sliver.
 It preserves the original scope otherwise. No validation metric, geometry or
 identity rule is weakened, and valid nested slivers/road/length exclusions remain.
 
@@ -1193,14 +2192,14 @@ tests/vet pass. Candidate/deployed Chromium dark and WebKit light verify desktop
 mobile shortcut guards, recovery messaging and the real cancellation command path
 using synthetic API fixtures. Only updater/UI images and the approved updater
 template checksum change; API/worker/coverage/Martin pods, schemas/ledgers, secrets,
-TTL21600, active execution identities and Harbor current tag consistency are preserved.
+TTL 21600, active execution identities and Harbor current tag consistency are preserved.
 Six deployments are healthy. Protected evidence is under
 `deploy-internal/osm-locality-residuals`; its disposable fixture pod/forward are removed.
 
 ### Requested Coverage Failure Diagnosis
 
 The requested private Outdoor Run was inspected without changing its route or
-Coverage state. Its retained target uses Northern California attempt62; 7,333
+Coverage state. Its retained target uses Northern California attempt 62; 7,333
 original points are below the route-point bound. The old log index was absent, so
 a read-only replay used the production snapshot/matcher with normal global/account/
 region/backend diagnostic admission and strict standby placement. The replay hit
@@ -1216,14 +2215,14 @@ verified unchanged.
 
 ## Task Error Causes, Pod Logs And Job Retention
 
-Helm223 removes the redundant task-failed prefix from controller summaries,
+Helm 223 removes the redundant task-failed prefix from controller summaries,
 including SQL/detail, OOM, eviction and generic container exits. Structured logs
 retain task identity. Generic instructions now read **Review the updater pod logs
 for this job.** The dialog also normalizes the old prefix/instruction in retained
 history without rewriting its durable event records; download URL copying remains.
 
-The latest Israel/Palestine attempt75 generic exit was investigated in archived
-`fluent-bit-*` logs. Its actual final exception at 2026-11-22T19:20:46.397Z was
+The latest Israel/Palestine attempt 75 generic exit was investigated in archived
+`fluent-bit-*` logs. Its actual final exception at 2026-11-22 T 19:20:46.397 Z was
 `OSM validation gate: materialLocalityResiduals is 4, expected 0`. The candidate
 was not promoted. SQL validation had committed, but the later Go validation gate
 did not retain its rejection reason. The updater now records that specific cause
@@ -1244,14 +2243,14 @@ capture race. Forced stopping of stale active executions remains available.
 
 Go updater/controller tests, vet, all Helm tests and 93 focused UI tests pass.
 Helm tests cover default/zero/custom retention and reject negative/fractional/
-out-of-range/string values. Disposable application33/OSM11 native checks cover
+out-of-range/string values. Disposable application 33/OSM 11 native checks cover
 retained terminal Jobs, processing capacity release, unique cleanup retry names,
 legacy cleanup, specific download/validation error persistence and unchanged
 committed validation checkpoints. Its test pod/forward are removed. Candidate and
 deployed Chromium dark/WebKit light each verify ten desktop/mobile error states,
 historical prefix/instruction normalization and continued URL clipboard copying.
 
-The deployed approved Job template and Helm values both contain TTL21600. Six
+The deployed approved Job template and Helm values both contain TTL 21600. Six
 deployments are healthy; schemas/ledgers, secrets, API/Martin pods, other worker/
 coverage binaries, rclone and active execution identities/policies are preserved.
 Both origins serve reviewed assets and current Harbor tags match deployed pins.
@@ -1261,7 +2260,7 @@ under `deploy-internal/osm-task-errors` outside the repository.
 
 ## Download Failure URLs And Clipboard Copy
 
-Helm222 formats region-download errors once at the downloader boundary as
+Helm 222 formats region-download errors once at the downloader boundary as
 `Failed to download <URL> | <reason>`. The updater preserves this message rather
 than adding a source-PBF prefix; the controller recognizes the URL-specific download
 message and does not prepend the task name. Network failures retain their underlying
@@ -1291,9 +2290,9 @@ receipts are under `deploy-internal/osm-download-errors` outside the repository.
 
 ## OSM Final-Task Completion And Icon Agreement
 
-Helm221 corrects the Monaco observation: processing attempt 72 genuinely downloaded,
+Helm 221 corrects the Monaco observation: processing attempt 72 genuinely downloaded,
 imported and validated a fresh 704,884-byte extract in about 18.4 seconds, then spent
-another 3m23s in post-publication cleanup/statistics maintenance. Validation SQL had
+another 3 m 23 s in post-publication cleanup/statistics maintenance. Validation SQL had
 incorrectly completed the final task before that maintenance, and the current-task
 icon independently represented aggregate job state rather than its table row.
 
@@ -1310,13 +2309,13 @@ processing/deletion reserves the waiting spinner in both places; queued resume
 retains matching task history. Timing, counters, monitoring policy and dialog/table
 geometry are preserved.
 
-The minutes in finalization are not additional Monaco derivation: PostgreSQL17.6
+The minutes in finalization are not additional Monaco derivation: PostgreSQL 17.6
 recursively analyzes installed partitions when refreshing shared partitioned-table
 statistics. That server has no parent-only ANALYZE syntax. This release retains
 the existing statistics policy and makes its active work accurately visible.
 
 All 1,109 UI tests, Go updater/controller tests, vet, production/type/CSP/CSS/format
-checks pass. Disposable application33/OSM11 native checks verify new/legacy final
+checks pass. Disposable application 33/OSM 11 native checks verify new/legacy final
 Running/no-Finished boundaries, post-publication failure/reopen/success, execution
 duration fencing and existing statistics recovery. The owned test pod/forward are
 removed. Candidate/deployed Chromium dark and WebKit light each verify 24 states
@@ -1331,9 +2330,9 @@ post-rollout asset 504 cleared on retry. Protected release receipts are under
 
 ## Transform-Free Settled Dialog Borders
 
-Helm220 corrects the follow-up shown in the user's partial boundary-dialog capture:
+Helm 220 corrects the follow-up shown in the user's partial boundary-dialog capture:
 the horizontal stroke was spread across two dim rows while the vertical stroke
-occupied one bright column. Helm219 could produce integral DOM bounds while its
+occupied one bright column. Helm 219 could produce integral DOM bounds while its
 centering transform and compensating translation still blurred the compositor's
 rasterized layer. Checking coordinates alone did not establish crisp paint.
 
@@ -1345,9 +2344,9 @@ remeasure after parent positioning changes.
 
 Pixel regression checks sample three positions along every edge at six viewport
 sizes, at the beginning/middle/end of map scrolling. Candidate Chromium dark and
-WebKit light pass at DPR1/2; deployed DPR1 checks repeat all 18 states per browser.
-All sampled strokes match the computed border color exactly. Retained Helm219
-samples at 1441x1001 differ by up to 51 RGB levels in Chromium and 44 in WebKit;
+WebKit light pass at DPR 1/2; deployed DPR 1 checks repeat all 18 states per browser.
+All sampled strokes match the computed border color exactly. Retained Helm 219
+samples at 1441 x 1001 differ by up to 51 RGB levels in Chromium and 44 in WebKit;
 the same samples now differ by zero. Broader candidate/deployed checks preserve
 the 18-state modal, table, focus-return, content-growth and responsive matrix.
 
@@ -1360,7 +2359,7 @@ pixel-comparison and release receipts are under `deploy-internal/dialog-border-p
 
 ## Shared Dialog Pixel Alignment
 
-Helm219 initially aligns every dialog's outer position to device pixels through the shared
+Helm 219 initially aligns every dialog's outer position to device pixels through the shared
 `Dialog.Content` primitive, preserving Radix portals, focus handling, `asChild`
 forms and dismissal. Alignment waits for entry animations and updates after size,
 font, viewport or display-resolution changes. Existing transforms and responsive
@@ -1369,11 +2368,11 @@ dimensions are preserved; corrections do not accumulate across measurements.
 `DialogTableViewport` no longer positions the ancestor dialog. It corrects only
 its own remaining internal offset and remeasures after the shared dialog reports
 a position adjustment, so parent and child corrections cannot compete. Its centered
-dialog translation mechanism is superseded by Helm220's transform-free positioning. A source
+dialog translation mechanism is superseded by Helm 220's transform-free positioning. A source
 check prevents application dialogs from bypassing the shared primitive.
 
 All 1,100 UI tests and the production/type/CSP/CSS/format checks pass. Candidate
-Chromium dark and WebKit light checks at DPR1/2 each cover 18 states: boundary and
+Chromium dark and WebKit light checks at DPR 1/2 each cover 18 states: boundary and
 progress dialogs at odd/even desktop, tablet and mobile dimensions, an explicitly
 fractional internal table layout, confirmation/form dialogs, Preferences, About,
 content-sized source editing, nested source deletion and custom date ranges.
@@ -1385,7 +2384,7 @@ receipts remain under `deploy-internal/dialog-pixel-alignment` outside the repos
 
 ## Route Markers And Displayed-Geometry Fitting
 
-Helm216 updates API/UI only. The ENABLED state and round route-start marker share
+Helm 216 updates API/UI only. The ENABLED state and round route-start marker share
 the same bright green token. The centered red finish square and its outline scale
 by 1.25 on each side within the existing image canvas; the start-marker radius is
 unchanged. Indicator tracking, non-breaking spacing and disabled gray remain intact.
@@ -1408,8 +2407,8 @@ removed; current Harbor tags match deployed pins.
 
 ## Monitoring Indicator Typography
 
-Helm215 changes only the UI. ENABLED/DISABLED keep the shared all-caps font and
-semantic colors while using a local `0.04em` tracking override. Two U+00A0 characters
+Helm 215 changes only the UI. ENABLED/DISABLED keep the shared all-caps font and
+semantic colors while using a local `0.04em` tracking override. Two U+00 A 0 characters
 separate monitoring from the state; shared heading spacing is unchanged.
 Sixty-two Regions component tests and candidate/deployed Chromium dark/WebKit
 light checks confirm exact text characters, computed tracking, table alignment,
@@ -1418,7 +2417,7 @@ deployments are healthy; schemas, configuration and non-UI pods remain unchanged
 
 ## Execution Policy, Inline Indicator And OSM Source Consolidation
 
-Helm214 captures the current global storage-monitoring default at the first
+Helm 214 captures the current global storage-monitoring default at the first
 authenticated read for each updater execution capability. Starts and paused/failed
 resumes reload the default without resetting checkpoint identity or task history.
 Repeated reads and later default changes cannot mutate a running execution;
@@ -1431,13 +2430,13 @@ heading's all-caps typography, green or n/a-gray respectively. Narrow viewports
 wrap cleanly without overflow or losing table alignment. Settings help and the
 operator contract describe the new start/resume semantics.
 
-OSM region management is consolidated in `011_region_management.sql`, mode0644,
-with source/schema11, minimum10 and ledger0-11. Catalog refresh metadata, request
+OSM region management is consolidated in `011_region_management.sql`, mode 0644,
+with source/schema 11, minimum 10 and ledger 0-11. Catalog refresh metadata, request
 binding, deletion receipts, generation high-watermarks and statistics receipts
 remain intact. Fresh and adopted function/security contracts match; retained
 ledger timestamps, all function identities/owners/grants/settings, trigger modes,
-region/generation data and numbering are preserved. Application schema/ledger33
-and minimum32 stay unchanged; obsolete higher OSM migration references are removed.
+region/generation data and numbering are preserved. Application schema/ledger 33
+and minimum 32 stay unchanged; obsolete higher OSM migration references are removed.
 
 The Go suite, 96 focused UI tests, native first-read/running/repeated-read/pause/
 failed-resume/history checks and fresh/adopted rehearsals pass. Candidate/deployed
@@ -1449,7 +2448,7 @@ protected preimages and receipts remain outside Git.
 
 ## OSM Storage-Monitoring Policy And Adaptive Safeguards
 
-Helm213 implements Settings > OSM Processing > **Monitor available database
+Helm 213 implements Settings > OSM Processing > **Monitor available database
 storage**, persisted in the application database and enabled by default. Revision-
 fenced saves require administrator authentication/CSRF and create sanitized audit
 records. New region requests atomically capture the policy and settings revision;
@@ -1471,8 +2470,8 @@ missing/stale/invalid required metrics still fail closed. The authoritative
 [work-unit skip matrix](osm-region-updates.md#storage-monitoring-policy) documents
 each work unit and the disabled-policy behavior.
 
-The additive canonical033 adoption is rehearsed against the prior installed
-catalog and preserves schema/ledger33, minimum32, all existing function identities,
+The additive canonical 033 adoption is rehearsed against the prior installed
+catalog and preserves schema/ledger 33, minimum 32, all existing function identities,
 owners/grants/settings and original job policies. The OSM runtime contract is retained. Native
 checks cover authorization/CSRF, strict inputs, revision conflicts/idempotent saves,
 audit counts, new versus existing policy snapshots, trigger immutability and the
@@ -1487,7 +2486,7 @@ protected schema/function preimages and release receipts remain outside Git.
 
 ## Plain-Language OSM Step Help
 
-Helm212 updates only the UI. All 58 updater descriptions are reviewed and rewritten
+Helm 212 updates only the UI. All 58 updater descriptions are reviewed and rewritten
 as concise, human-readable action/purpose summaries, with no more than two
 sentences each. Database/algorithm jargon is removed from the tooltip column;
 technical frequencies and surrounding specifications remain available to operators.
@@ -1502,7 +2501,7 @@ ledger and non-UI pods are preserved, and current Harbor tags match deployed pin
 
 ## Metrics-Inclusive Durations And Historical Reconciliation
 
-Helm211 corrects task and job duration semantics. A task's Finished timestamp is
+Helm 211 corrects task and job duration semantics. A task's Finished timestamp is
 the end of its last batch's metrics settling, and its tooltip is the active
 first-to-final span. The job total independently covers all active execution,
 including metrics waits, publication and maintenance. Paused/queued gaps are
@@ -1519,12 +2518,12 @@ retained event boundaries and protected execution evidence, with preimages and
 row/event guards. The historical Svalbard stop/container-start receipts close its
 old recovery gaps without counting overnight/pause time. Monaco derive/segments
 finishes at 11:25:50 AM, spans 90.754 seconds including metrics settling, and its
-job total is 1h18m28s. The previous partial SQL-time counters are superseded.
+job total is 1 h 18 m 28 s. The previous partial SQL-time counters are superseded.
 
 Native tests cover ninety-second repeated work with tiny SQL increments, no
 premature Finished value during settling, timestamp/span consistency, pause/queue
 exclusion, idempotent reports and old/new task inventories. Fresh/adopted function
-contracts match with schema/ledger33, existing identities and grants preserved.
+contracts match with schema/ledger 33, existing identities and grants preserved.
 Candidate/deployed Chromium dark and WebKit light review every repaired Finished
 tooltip and timestamp. All six deployments are healthy; current Harbor tags match
 deployed pins. UI/Martin and credentials remain intact; the disposable test pod is
@@ -1532,7 +2531,7 @@ removed. Detailed preimages and receipts remain protected outside Git.
 
 ### Queued Progress, Preparation And Ownership
 
-Helm209 enabled View job progress from both menu and status before a queued job
+Helm 209 enabled View job progress from both menu and status before a queued job
 has started. New 58-step requests separate prepare-source from download, with
 operation-appropriate titles and the first step/waiting spinner. Earlier 57-step
 requests retain compatible numbering. Healthy source preparation checks a durable
@@ -1540,7 +2539,7 @@ statistics receipt instead of rescanning installed regions. New generations or
 interrupted maintenance still require repair; removal preserves valid surviving
 statistics. The running clock includes active between-batch overhead.
 
-Helm210 adds stable Deployment ownership for updater/cleanup Jobs, with only a
+Helm 210 adds stable Deployment ownership for updater/cleanup Jobs, with only a
 name-scoped Deployment GET and no owner-delete privilege. Real API admission
 under the controller service account verifies the owner reference. Pod/ReplicaSet
 rollouts do not replace the owner identity. The earlier native verification pod
@@ -1548,7 +2547,7 @@ was also removed after its checks completed.
 
 ## Short Progress And Completed Deletion History
 
-Helm208 updates only the UI under the current `dev-20261120` tag. Progress lists
+Helm 208 updates only the UI under the current `dev-20261120` tag. Progress lists
 with twenty steps or fewer fit the actual header/rows; longer processing lists
 retain the established twenty-row viewport. Successful deletion switches the
 dialog title to **Deleted <region ID>**, both during completion polling and when
@@ -1557,20 +2556,20 @@ totals are preserved.
 
 Verification passes 57 Regions component tests and candidate/deployed Chromium
 dark/WebKit light checks. Browser evidence uses the actual Virgin Islands deletion
-history and its **0.39s total**. One-, three- and twenty-step lists fit without
+history and its **0.39 s total**. One-, three- and twenty-step lists fit without
 unused vertical space or a clipped final row; twenty-one- and fifty-seven-step
 lists retain prior sizing. Desktop/tablet/mobile bounds, open completion and
 Available-history reopening pass. All six deployments are healthy; application
-schema/ledger33, minimum32, OSM11, configurations and non-UI pods remain intact.
+schema/ledger 33, minimum 32, OSM 11, configurations and non-UI pods remain intact.
 Harbor's current tags match the deployed pins; protected receipts remain outside Git.
 
 ## Consolidated Region Management And Coverage Continuity
 
-Helm207 deploys the consolidated application source and the revised region
-deletion/retained-Coverage contract. Canonical033 now owns public catalog refresh,
-durable region processing, successful-work timing and deletion. Canonical030 owns
-display currentness. Application source/schema33, minimum32, baseline27 and
-ledger0-33 match a fresh installation. Removed source files and obsolete higher
+Helm 207 deploys the consolidated application source and the revised region
+deletion/retained-Coverage contract. Canonical 033 now owns public catalog refresh,
+durable region processing, successful-work timing and deletion. Canonical 030 owns
+display currentness. Application source/schema 33, minimum 32, baseline 27 and
+ledger 0-33 match a fresh installation. Removed source files and obsolete higher
 migration references are absent from the repository.
 
 The adoption was rehearsed under the non-superuser migration role. Live cutover
@@ -1587,13 +2586,13 @@ enabled with the current icon and no missing-map warning. Changed route/matching
 identity or a newer accepted regional generation still makes prior Coverage stale;
 new routes without applied Coverage remain unavailable while map data is absent.
 
-OSM11 adds durable regional high-watermarks and immutable promotion numbers,
+OSM 11 adds durable regional high-watermarks and immutable promotion numbers,
 backfilled without renumbering existing promotions. Retirement/deletion does not
 reset the counter. A fresh successful promotion increments it atomically; failed
 processing does not consume a number. Native physical-deletion/reconciliation
 checks preserve copied Coverage, cover historical results without auxiliary proof,
-reject cross-account/policy/route changes, and confirm that generation2 with an
-older timestamp still supersedes generation1. Existing-generation backfill is
+reject cross-account/policy/route changes, and confirm that generation 2 with an
+older timestamp still supersedes generation 1. Existing-generation backfill is
 also verified with an eighteen-promotion fixture.
 
 Delete region uses the requested three logical lines and processing-job wording;
@@ -1605,7 +2604,7 @@ deployed application image references. Protected receipts remain outside Git.
 
 ## Processed Title And Coverage Retention Clarification
 
-Helm206 updates only the UI under the current `dev-20261120` tag. Successful
+Helm 206 updates only the UI under the current `dev-20261120` tag. Successful
 processing jobs now show **Processed <region ID>**, both when opened from Ready
 and when an already-open dialog refreshes at completion. The recorded total and
 step-table focus remain intact. Active/non-successful and deletion titles retain
@@ -1628,13 +2627,13 @@ retained-result rendering without reading private workout data or deleting a reg
 
 ## Progress And Typed User Confirmation
 
-Helm205 publishes only API/UI changes under the current `dev-20261120` tag. All six
-deployments are healthy; the then-current application contract, OSM11/minimum10 and the original
+Helm 205 publishes only API/UI changes under the current `dev-20261120` tag. All six
+deployments are healthy; the then-current application contract, OSM 11/minimum 10 and the original
 ledger/configuration remain unchanged. Worker, Coverage worker, OSM controller and
 Martin pods are preserved.
 
 - Generation reuses the shared right-aligned numeric lane and provides a minimum
-  2em styled-help target without making the entire cell a help cursor.
+  2 em styled-help target without making the entire cell a help cursor.
 - Progress names its first column Step and initially focuses its scrollable list.
   Native Up/Down/Home/End scroll only the list, retaining the underlying workspace
   position and the normal close-focus handoff.
@@ -1660,15 +2659,15 @@ forward are removed, and Harbor's current tags match deployed references.
 
 ## Region Deletion And Recovered Timing
 
-Helm204 deploys the administrator region-deletion workflow and checkpoint timing
+Helm 204 deploys the administrator region-deletion workflow and checkpoint timing
 recovery, retaining the `dev-20261120` tag with matching Harbor/deployment digests.
 All six deployments are healthy. Application the then-current application contract and OSM
-schema13/minimum10 preserve their earlier ledger rows, capability RPC identity and
+schema 13/minimum 10 preserve their earlier ledger rows, capability RPC identity and
 active NorCal, Virgin Islands and Svalbard data.
 
-Svalbard generation1, build66 now has **1h 17m 34s total** in its promotion tooltip.
+Svalbard generation 1, build 66 now has **1 h 17 m 34 s total** in its promotion tooltip.
 The recovery uses the saved job accumulator, successful batch audit boundaries,
-the committed task27 checkpoint and surviving later task counters. It excludes
+the committed task 27 checkpoint and surviving later task counters. It excludes
 failed attempts and pause/queue gaps. Checkpoint reconciliation now adds a safely
 bounded lost batch to prior totals instead of clearing the accumulated job time;
 ambiguous intervals remain unknown.
@@ -1696,7 +2695,7 @@ outside the repository. Developer workflow details live in
 
 ## Finished Elapsed Help And Historical Recovery
 
-**11/20/2026, Helm200:** The visible legacy runs predated timing counters and had
+**11/20/2026, Helm 200:** The visible legacy runs predated timing counters and had
 null totals, so Finished values rendered without their tooltip wrapper. Finished
 timestamps now always expose the shared help cursor/tooltip; missing timing gets
 an explicit unavailable explanation instead of silently becoming plain text.
@@ -1712,10 +2711,10 @@ receipt is appended. Unrun legacy steps are safely initialized to zero for later
 resume accounting. No wall-clock task-span estimates or rounded console-duration
 guesses are used.
 
-The actual Virgin Islands API response now has totals for all57 Finished rows;
-`identity-propagate/compress` shows **20m 30s total**. Both live Chromium dark and
+The actual Virgin Islands API response now has totals for all 57 Finished rows;
+`identity-propagate/compress` shows **20 m 30 s total**. Both live Chromium dark and
 WebKit light compare every rendered tooltip against that real response and verify
-the help cursor/hover display. Focused UI tests cover the requested 15m24s format,
+the help cursor/hover display. Focused UI tests cover the requested 15 m 24 s format,
 missing legacy timing, and plain Started/n/a values. The UI-only rollout preserves
 backend/controller/Martin pods, the then-current application contract, and current image-tag pins.
 Protected audit preimages/recovery guards and real-data screenshots are retained
@@ -1723,11 +2722,11 @@ under `osm-finished-elapsed-help` outside the repository.
 
 ## Region-Local Generations And Build Identity
 
-**11/20/2026, Helm199:** Generation means the sequential successful-promotion
-number within one region, starting at1. A global build ID identifies an attempt
+**11/20/2026, Helm 199:** Generation means the sequential successful-promotion
+number within one region, starting at 1. A global build ID identifies an attempt
 and is never a generation number. Failed/canceled attempts do not advance regional
-generations. Virgin Islands displays generation1 with build65; NorCal displays
-generation18 with build62, based on retained promotion history.
+generations. Virgin Islands displays generation 1 with build 65; NorCal displays
+generation 18 with build 62, based on retained promotion history.
 
 Public catalog `generation` is regional; `buildId` retains the immutable internal
 key for schemas, checkpoints, matching and duration lookup. Public job/operator
@@ -1742,34 +2741,34 @@ Verification includes read-only live catalog checks across both promoted regions
 and failed history, promotion-log unit coverage, Go/generated/format/vet/Helm checks,
 45 focused UI tests, and live Chromium dark/WebKit light checks. A guarded public
 projection refresh updates existing cached metadata without changing build IDs or
-map data. the then-current application contract and OSM11 remain unchanged, all six deployments are
+map data. the then-current application contract and OSM 11 remain unchanged, all six deployments are
 healthy, and four pinned references match current Harbor `dev-20261120` tags.
 Protected mapping, source/image and browser evidence is retained under
 `osm-regional-generations` outside the repository.
 
 ## Successful Elapsed Totals And Final UI Help
 
-**11/20/2026, Helm198:** Failed and Canceled menus keep Show boundaries first,
+**11/20/2026, Helm 198:** Failed and Canceled menus keep Show boundaries first,
 View job progress second, a divider, then Resume processing/Clear job status or
 Download region/Clear job status. Ready reprocesses; Paused resumes/cancels.
 Clear dismisses only the latest terminal overlay, restoring Available or Ready
 while retaining data/audit history. Status action colors are preserved in both
 themes, with the shared accent hover.
 
-The Virgin Islands failure was a task4 importer connection routed to a read-only
+The Virgin Islands failure was a task 4 importer connection routed to a read-only
 standby. The adapter now preserves each host/port and primary-only session
 selection for libpq tools. A live standby-first transactional temporary-DDL probe
 passes. The original request was resumed with the corrected approved image and
-completed all57 tasks, promoting Virgin Islands generation 1 (build ID 65); the earlier NorCal data is retained.
+completed all 57 tasks, promoting Virgin Islands generation 1 (build ID 65); the earlier NorCal data is retained.
 
 Task Finished help and Generation help use accumulated successful execution time,
-not wall-clock gaps: **2m 40s total** and **November 8, 2026 | 16h 24m 23s total**.
+not wall-clock gaps: **2 m 40 s total** and **November 8, 2026 | 16 h 24 m 23 s total**.
 The consolidated region-management source adds nullable counters plus execution-scoped sequence deduplication.
 Successful batch/promotion/cleanup increments survive pause/failure/resume without
 counting idle time or failed attempts. No per-batch start/end records are added.
 Unknown historical totals stay omitted. The Generation lookup matches promoted
 generation history independently of newer failed/cleared attempts. Source/schema
-are35, minimum32, baseline27; the original0-34 ledger prefix and public RPC OID are
+are 35, minimum 32, baseline 27; the original 0-34 ledger prefix and public RPC OID are
 preserved. Secrets and Martin remain intact.
 
 Summary aggregate hints now use two lines: Click to view averages; press and hold
@@ -1786,7 +2785,7 @@ are retained under `osm-elapsed-totals` outside the repository.
 
 ## Region Progress Actions And OOM Diagnosis
 
-**11/20/2026, Helm196:** Eligible Downloading, Processing, Canceled, Paused, Failed
+**11/20/2026, Helm 196:** Eligible Downloading, Processing, Canceled, Paused, Failed
 and Ready status cells now open View progress, sharing menu availability and the
 standard full-cell action. Ready requires retained managed run history. Dismissal
 returns focus to the originating status/menu action. The current-task line uses
@@ -1795,9 +2794,9 @@ returns focus to the originating status/menu action. The current-task line uses
 The Svalbard/Jan Mayen run started its container at 3:25:07 AM PST but did not emit
 its first task event until 3:28:36. Download completed in about two seconds; the
 kernel then killed `osmium tags-filter` and the updater together when their memory
-cgroup hit **1Gi**. A bounded, database-free reproduction using the same source
+cgroup hit **1 Gi**. A bounded, database-free reproduction using the same source
 URL/filter command succeeded with **1,101,084 KiB** peak resident filter memory.
-The updater now reserves **2Gi**, capped at **4Gi**, independently of PostgreSQL
+The updater now reserves **2 Gi**, capped at **4 Gi**, independently of PostgreSQL
 storage preflight.
 
 Fresh source preparation reports task activity after exclusive writer acquisition
@@ -1813,14 +2812,14 @@ lock with exact request/generation guards; active NorCal generation 18 (build ID
 Verification includes Go/generated/format/vet/Helm checks, 35 focused UI tests,
 production assets, native PostgreSQL OOM-evidence persistence and live Chromium
 dark/WebKit light status-click/focus/responsive passes. API and Martin pod UIDs,
-Secrets, the then-current application contract and the existing OSM11 contract remain unchanged.
+Secrets, the then-current application contract and the existing OSM 11 contract remain unchanged.
 Worker/controller, UI and OSM use new immutable pins under the current
 `dev-20261120` tag. Protected diagnosis, reproduction and deployment evidence is
 retained under `osm-progress-diagnostics` outside the repository.
 
 ## American Vocabulary And Updater Help
 
-**11/20/2026, Helm195:** All four application images now use `dev-20261120` with
+**11/20/2026, Helm 195:** All four application images now use `dev-20261120` with
 matching immutable deployment pins. Superseded application tags/artifacts and
 their attached accessories were removed from Harbor after live/retained image
 reference checks; unrelated repositories are unaffected. Six deployments are
@@ -1829,7 +2828,7 @@ healthy, Secrets/configuration and the Martin pod are preserved.
 Source, API fields/states, metrics and database contracts use American
 `canceled`/`canceling`. A quiet-writer backup and transactional reconciliation
 preserve all original Goose rows/timestamps, function ownership/settings/ACLs and
-trigger modes. Application source/schema/minimum remain **34/34/32**, baseline27,
+trigger modes. Application source/schema/minimum remain **34/34/32**, baseline 27,
 the pre-fold ledger, with no permanent spelling-only migration. Native synthetic-data preservation
 and all 289 fresh/converted function contracts match.
 
@@ -1838,8 +2837,8 @@ before totals/pagination. Actual future workouts retain their bucket even when
 they have no Coverage visits. Current periods resolve in the report time zone.
 Native PostgreSQL regression coverage includes both groupings and pagination.
 
-Progress titles now read **Downloading geofabrik:monaco** / **Processing
-geofabrik:monaco**, and the X shares the boundary dialog's hover border. All 57
+Progress titles now read **Downloading geofabrik: monaco** / **Processing
+geofabrik: monaco**, and the X shares the boundary dialog's hover border. All 57
 task names expose styled help with the question-mark cursor and keyboard-focus
 support. The UI imports the rebuild inventory's **Work and completion boundary**
 cells directly from Markdown; there is no separate maintained description list.
@@ -1853,9 +2852,9 @@ receipts are retained under `dev-20261120-american` outside the repository.
 
 ## Managed Region Update Workflows
 
-**Deployed at Helm194.** Download/Reprocess now enqueue a coalesced audited region
+**Deployed at Helm 194.** Download/Reprocess now enqueue a coalesced audited region
 request. The dedicated controller dispatches approved UID-fenced Kubernetes Jobs
-with default concurrency1, configurable through Helm. The stronger shared OSM
+with default concurrency 1, configurable through Helm. The stronger shared OSM
 writer lock is retained; legitimate managed waiters use a distinct PostgreSQL
 application name so stale-updater recovery does not terminate them.
 
@@ -1875,14 +2874,14 @@ logical-task timestamps; every Order cell reserves its icon position. Completed,
 running, failed, canceled and paused states use the shared circular status art.
 Stopped outcomes retain framed status/error detail and audit history.
 
-Application033/OSM11 migrations pass on isolated PostgreSQL/PostGIS. Native
+Application 033/OSM 11 migrations pass on isolated PostgreSQL/PostGIS. Native
 tests verify admission/CSRF/role separation, ordered cancellation history,
 single capacity, paused resume queueing, ambiguous-create adoption, stale-token
 rejection, owned-only deletion, cleanup gating and preservation of active data
 during real candidate abort. All Go/generated/format/vet/Helm checks, **1,045 UI
 tests**, and candidate/deployed Chromium dark/WebKit light workflows pass.
-Kubernetes smoke checks verify the published updater's pinned osmium1.19.0 and
-osm2pgsql2.3.1 plus its SQL/Lua inputs.
+Kubernetes smoke checks verify the published updater's pinned osmium 1.19.0 and
+osm 2 pgsql 2.3.1 plus its SQL/Lua inputs.
 
 Live API admission/coalescing/cancellation retains all 57 tasks. A writer-lock-
 gated live check launches two real owned Kubernetes executions through pause,
@@ -2021,7 +3020,7 @@ Protected evidence is under `deploy-internal/osm-regions-followup`.
 ## Regions Table And Retained Boundary Map
 
 **Deployed at Helm 189 after the owner approved the current Helm-188 baseline.**
-Regions now uses the Users H2/text-action composition, Workout log maximum width
+Regions now uses the Users H 2/text-action composition, Workout log maximum width
 and Road Coverage search/viewport/footer. Columns are Name, Date, PBF size,
 Downloaded, Generation, Database usage and Status, plus the standard action menu.
 The table keeps 25 stable row slots across compatible paging/search/sort/polling,
@@ -2215,7 +3214,7 @@ catalogs with current provider size/file date and installed-generation download/
 database measurements. **Refresh provider catalogs** accepts one coalesced,
 audited admin job. The independent worker lane saves each index first, then
 enriches metadata with HEAD-only requests, bounded by
-`osm.catalogRefresh.metadataConcurrency` (default5, range1-32), independent of
+`osm.catalogRefresh.metadataConcurrency` (default 5, range 1-32), independent of
 ingest slots. Browser navigation does not cancel accepted work; active polling,
 retained row nodes/search/sort and safe partial results are verified.
 
@@ -2223,7 +3222,7 @@ The restricted OSM runtime login cannot update/promote generations, delete
 regions or create schemas. Primary selection uses three certificate-valid node
 Service DNS endpoints and `target_session_attrs=read-write`, with exact-name
 vcluster DNS forwarding. Existing credentials, DNS entries and app configuration
-values remain intact. This adds no worker Kubernetes privileges. Source33/OSM11
+values remain intact. This adds no worker Kubernetes privileges. Source 33/OSM 11
 migrations are additive; active map NorCal generation 18 (build ID 62), source SHA and downloaded bytes
 are unchanged. Completed-download timestamps and processed-size snapshots are
 recorded going forward, without inventing old timestamps. Current public storage
@@ -2313,7 +3312,7 @@ Earlier follow-ups retain their own evidence:
 Richer lifecycle history/detail remains pending. Administrator-triggered password
 recovery was dropped on 11/17/2026; self-service Forgot password is implemented.
 At this historical checkpoint OSM Maps and Operations were navigation placeholders;
-later Helm181 adds Regions catalog refresh, not the remaining M10 workflows.
+later Helm 181 adds Regions catalog refresh, not the remaining M10 workflows.
 
 ## Account Deletion And In-Place Users Refresh
 
@@ -2411,7 +3410,7 @@ and read **existing value retained unless provided**, fitting half-width Apple I
 and Password. A scoped real italic face is bundled without changing other text.
 
 Apple ID/Password use Rclone-specific field names, form autocomplete suppression,
-Password's `new-password` token and 1Password/LastPass/Bitwarden ignore hints. Browser
+Password's `new-password` token and 1 Password/LastPass/Bitwarden ignore hints. Browser
 extensions can override these hints; no hidden decoys or focus/read-only tricks
 are introduced. Stored credentials remain write-only and blank edits retain them.
 
@@ -2560,8 +3559,8 @@ tags and schema/minimum runtime 32/32 remain preserved.
 **Deployed 11/16/2026, Helm 164.** Preferences uses the exact requested
 `height: min(64.5rem, calc(100dvh - 1rem))`, retaining shared compact insets and
 the fixed header/footer. Production build and formatting pass. Candidate/deployed
-Chromium dark and WebKit light verify the computed height at 1440x1200, 1440x1000,
-1024x768 and 768x1024, including the tall-screen cap, viewport containment, body
+Chromium dark and WebKit light verify the computed height at 1440 x 1200, 1440 x 1000,
+1024 x 768 and 768 x 1024, including the tall-screen cap, viewport containment, body
 scrolling where needed, 20px insets and Save/Cancel/close/Escape behavior. Browser
 APIs are synthetic. Both public origins serve the verified UI asset hashes; all
 five deployments are healthy. Four other pods, configuration tuples, canonical
@@ -2581,7 +3580,7 @@ saved preferences and content-focus return remain intact.
 
 All 107 App tests, Prettier and the production build pass. Candidate and deployed
 Chromium dark/WebKit light checks compare computed Preferences spacing with a
-real Custom date range dialog at **1440x1000, 1024x768 and 768x1024**. Header/body
+real Custom date range dialog at **1440 x 1000, 1024 x 768 and 768 x 1024**. Header/body
 padding, footer insets and button gap match; body scrolling leaves header/actions
 fixed, content fits horizontally, and Save/Cancel/close/Escape retain state, CSRF
 and focus behavior. Review uses synthetic private APIs. Both public origins serve
@@ -2742,7 +3741,7 @@ the user that email was unsent. Dedicated transport/recording regression tests
 pass; live create/resend/re-invite acknowledges three real SMTP messages again.
 Both workers, UI and Martin remain on the same pods at this follow-up.
 
-Verification includes the **980-test UI baseline**, Go suite, native32 lifecycle/
+Verification includes the **980-test UI baseline**, Go suite, native 32 lifecycle/
 readiness/privacy suites and final focused resend/JSON retests. The final focused
 UI retest disables Node 26's conflicting experimental Web Storage implementation;
 this is a harness setting, not a product change. Chromium dark/WebKit light pass
@@ -2961,7 +3960,7 @@ results, and All time future-row exclusion; owned resources are cleaned afterwar
 Chromium dark and WebKit light verify actual cursor tracking and persistence,
 This year ending at the current week/month, exact row sizing, lazy command reads,
 correct-job Cancel/Retry and CSRF, and responsive menu containment with synthetic
-private APIs. No actual-account browser E2E or new capacity claim is made.
+private APIs. No actual-account browser E 2 E or new capacity claim is made.
 
 Only API/UI roll. All five deployments are healthy; three other pods and all 18
 configuration tuples are unchanged. Both strict-TLS origins serve reviewed assets,
@@ -3073,9 +4072,9 @@ receipts retain computed styles, insets and build/deployment proofs.
 ## Consistency Chart Refinements
 
 **Helm 144** implements the nine owner-requested chart refinements. Panel-title
-dividers are removed and disclosure markers enlarged. Bars use **#bc067a**, rounded
+dividers are removed and disclosure markers enlarged. Bars use **#bc 067 a**, rounded
 top corners and a 75%-to-100% bottom/top opacity gradient; overflow caps use
-**#d70d0d**. Week/month bars share a common measured date-label slot and width.
+**#d 70 d 0 d**. Week/month bars share a common measured date-label slot and width.
 Weekly labels are unpadded **M/D/YY**; tooltip dates expand to unpadded four-digit
 years or full month names, separated from values by the requested heavy rule.
 
@@ -3135,7 +4134,7 @@ Final keyboard refinements pass **39 targeted tests** against that full-suite
 baseline. Candidate Chromium dark/WebKit light review verifies seven 1440px panels
 and 204px chart viewports against 136px Summary cards, required ticks, bar widths,
 red caps, delayed help, final-period scrolling, report/tab retention, preferred
-units and narrow containment using synthetic private APIs. No actual-account E2E
+units and narrow containment using synthetic private APIs. No actual-account E 2 E
 or new capacity-certification claim is made.
 
 All five deployments are healthy. The initial release rolls only API/UI and
@@ -3162,7 +4161,7 @@ private data to verify all three configured families, Routes, focused production
 Coverage, diagnostics, style reload, Space, endpoint order and topmost blink.
 Each browser records nine layer snapshots; camera state remains unchanged across
 style/mode transitions and narrow containment still passes. This does not claim
-actual-account browser E2E or a new full UI-suite run.
+actual-account browser E 2 E or a new full UI-suite run.
 
 Only UI rolls. All five deployments are healthy; four other pods and all 18
 configuration tuples are preserved. Both strict-TLS origins serve the reviewed
@@ -3195,8 +4194,8 @@ receipts retain the state-color matrix, exact menu geometry and deployment proof
 ## Range Totals Refresh Fade
 
 **Current: Helm 138**, after owner clarification. Range totals starts at **30%
-opacity** and reaches full opacity over **500ms** using `steps(10, end)`: one
-seven-percentage-point increase every **50ms**. Chromium dark and WebKit light
+opacity** and reaches full opacity over **500 ms** using `steps(10, end)`: one
+seven-percentage-point increase every **50 ms**. Chromium dark and WebKit light
 verify the declared duration/step function and quantized, monotonic intermediate
 frame samples on a real tab return with a controlled synthetic Summary response.
 Reduced motion still sets duration to zero. Build, CSS/CSP and deployed-asset
@@ -3204,7 +4203,7 @@ checks pass; this is a UI-only rollout with all five services healthy, four othe
 pods and all 18 configuration tuples preserved, and canonical tags matching pins.
 
 Initially deployed **11/12/2026 at Helm 137** after owner review of the existing Summary
-refresh effect. Its former 120ms transition from 58% opacity becomes **360ms with
+refresh effect. Its former 120 ms transition from 58% opacity becomes **360 ms with
 ease-in-out timing from 88% opacity**, so the cards begin only slightly dimmed and
 settle more gently. The opacity state is scoped to the aggregate grid. Existing
 refresh ownership, retained-tab behavior and interactions are unchanged, and the
@@ -3213,8 +4212,8 @@ reduced-motion preference makes the transition immediate.
 Chromium dark and WebKit light verify an actual Data Sync-to-Summary return with
 a held synthetic Summary response: busy opacity settles at 88%, response release
 produces continuous monotonically increasing intermediate opacity samples, and
-the final opacity is 100%. Both browsers report a 0.36s ease-in-out transition and
-0s duration after enabling reduced motion. Build, CSS/CSP and deployed-asset checks
+the final opacity is 100%. Both browsers report a 0.36 s ease-in-out transition and
+0 s duration after enabling reduced motion. Build, CSS/CSP and deployed-asset checks
 pass. This CSS-only follow-up does not rerun or claim a new full component suite.
 
 Only UI rolls. All five deployments are healthy; four unrelated pods and all 18
@@ -3309,7 +4308,7 @@ review receipts retain the failing baseline and corrected geometry measurements.
 Implemented and deployed **11/12/2026** as a post-M9 Summary extension.
 
 - All eight Workout log columns have long-press filters, sharing the Map type
-  picker's 500ms duration and transactional Apply/Cancel composition. Only one
+  picker's 500 ms duration and transactional Apply/Cancel composition. Only one
   popup owns focus; Space/Arrow Down opens it, while click/Enter retains sorting.
   Outside/Escape/tab exit discards drafts, including superseded-popup focus races.
 - Weekday choices follow First weekday. Alphabetical type choices come from the
@@ -3335,7 +4334,7 @@ type/build and documentation checks pass. A fresh disposable PostgreSQL schema
 verifies owner reads, every column, combined/empty filters, exact comparisons and
 unfiltered metadata. Candidate Chromium dark and WebKit light exercise desktop
 and narrow layouts with synthetic private APIs, held responses and real browser
-focus/layout behavior. These checks do not claim actual-account browser E2E or
+focus/layout behavior. These checks do not claim actual-account browser E 2 E or
 capacity certification. The owned test database/proxy were removed and the native
 cluster stopped afterward.
 
@@ -4729,7 +5728,7 @@ preserved, and both strict-TLS origins serve the exact published assets.
 
 ## Route Picker Timing, Alignment And Help
 
-**Deployed 11/4/2026 at Helm 75.** The type-picker hold threshold is 500ms, and
+**Deployed 11/4/2026 at Helm 75.** The type-picker hold threshold is 500 ms, and
 the panel's top edge aligns with the scrolling routes list while retaining the
 full frame's left edge and width. Other dropdown offsets remain 12px. The native
 checkbox title is replaced with the shared portal tooltip, using 16px text and
@@ -4887,7 +5886,7 @@ bytes (86.6%)**; this is not a final live latency measurement.
 
 **Recorded source verification:** **701 UI tests**, including **267 MapPage and
 46 scheduler tests**; **9/9 native MapLibre 5.24 / Chromium 151 cases**, including
-40 delayed tiles whose admission exceeds 15s. Full Go tests, API/config races,
+40 delayed tiles whose admission exceeds 15 s. Full Go tests, API/config races,
 **24 guarded authorization cases plus eight blocked-encoder invalidations**,
 vet, CSS and TypeScript/build checks passed. Generated consistency remains stable;
 there are no new public OpenAPI property changes after the 65 contract. Guarded
@@ -4898,7 +5897,7 @@ not a complete endpoint benchmark or an additional accepted test pass.
 **Sanitized live finding:** the earlier authorized pre-fix normal/4K viewport reproduction
 exposed server admission/SQL failures and exhausted the old source-wide retry
 budget. 66 removed the observed HTTP errors in that run but exposed premature
-15s browser **queue** expiry. 67 separates bounded queue wait from service time
+15 s browser **queue** expiry. 67 separates bounded queue wait from service time
 and adds bounded compression. The final canonical run reached every target camera
 and loaded every required tile at settlement, with no observed HTTP/non-abort
 transport errors, client deadlines or required errored tiles. Coverage 4K early/
@@ -4933,10 +5932,10 @@ schema/delivery status is recorded in the [031 follow-up](#tile-rendering-and-de
 **All six optimizations implemented and deployed for both maps at Helm 65.**
 The user-approved forward-only [031](database-migrations.md#tile-local-geometry-031) raises source
 `SupportedSchemaVersion`, schema and minimum runtime to **31**, retaining baseline
-**27** and ledger **0-31**. Historical **001-030 are byte-identical**. At that checkpoint live was
-**Helm 65 / APP 31/minimum 31 / OSM 10/minimum 10**, retaining the revision-64 UI
-fix and unchanged SVG. Historical
-pre-squash `031_ingest_reprocessing` is unrelated to this new tile migration.
+**27** and ledger **0-31**. Historical **001-030 are byte-identical**. At that checkpoint
+live was **Helm 65 / APP 31/minimum 31 / OSM 10/minimum 10**, retaining the revision-64 UI
+fix and unchanged SVG. Historical pre-squash `031_ingest_reprocessing` is unrelated to this
+new tile migration.
 
 The [architecture](architecture.md#tile-local-rendering-031) records projected private
 chunks, local clipping/LOD, source-scoped Coverage deduplication, independent exact
@@ -4965,8 +5964,8 @@ integration checks ran separately against explicit disposable endpoints; passing
 the ordinary Go suite does not mean every opt-in operational fixture executed.
 
 **Approved deployment receipt:** native migration under the actual role took
-**50.77s**, Job **67.65s**, bounded by **90s statement / 500ms lock**. Existing Goose
-tuples were preserved and 031 appended at row **55**, high-water **55**, without
+**50.77s**, Job **67.65s**, bounded by **90s statement / 500ms lock**. Existing
+Goose tuples were preserved and 031 appended at row **55**, high-water **55**, without
 reset. Native full readiness passed under the actual API/general-worker/Coverage-worker
 roles before writers started and after rollout. Fresh actual tile login verified
 `row_security=on`, **4s statement / 250ms lock / 5s idle transaction** limits.
@@ -4990,7 +5989,8 @@ catalog-checkpoint restoration passed twice at approximately **152s**, restoring
 the exact old catalog without `CASCADE` and preserving sequence high-water.
 **No recovery ran live; resumed writers make that pre-start checkpoint ineligible
 now.** It is not an ongoing rollback guarantee. Actual dataset and storage metrics
-remain private; [migration recovery limits](database-migrations.md#tile-local-geometry-031) apply.
+remain private; [migration recovery limits](database-migrations.md#tile-local-geometry-031)
+apply.
 
 Both strict-HTTPS origins served HTML and all **eight frozen assets** with matching
 hashes. No owner UI login, session, selection or provider was created for this
@@ -5007,8 +6007,8 @@ execution and does not rerun the recorded tests.
 
 **Implemented and deployed at Helm revision 62; initialization and live
 unchanged-cycle acceptance PASS.**
-[ADR 0014](decisions/014-metadata-driven-coverage-reconciliation.md) records the
-design and motivation. This is an additional behavior change, not just the
+[ADR 0014](decisions/014-metadata-driven-coverage-reconciliation.md) records
+the design and motivation. This is an additional behavior change, not just the
 source-history mapping; deployment verification is not steady-idle acceptance.
 
 APP **029** now includes independent selection and successful applied-match proof,
@@ -5043,8 +6043,8 @@ These are separate, overlapping run scopes, not counts to sum as unique cases.
 The campaign-counter correction additionally passed **14 top-level / 29 subtests**
 in its own overlapping PostgreSQL run.
 Full **`go test ./...` PASS** is also recorded. Isolated verification used
-PostgreSQL **18.6**. Actual OSM native Up on PG17 and primary/two-standby **10/10**
-verification passed, but do not establish a full PG17 matrix or completion of all
+PostgreSQL **18.6**. Actual OSM native Up on PG 17 and primary/two-standby **10/10**
+verification passed, but do not establish a full PG 17 matrix or completion of all
 historical races. This documentation task does not rerun those tests.
 
 The approved review fixes preserve a due N+1 campaign when N completes, fence
@@ -5145,7 +6145,7 @@ Logs remain manual-refresh only.
 Named display identity uses region + normalized actual DISPLAY name/place,
 excluding kind/class/components and internal jurisdiction IDs. PostgreSQL 18 UTF8
 `pg_c_utf8` pins NFC/casefold and explicit White_Space normalization; directions,
-accents and punctuation survive. Length-prefixed versioned SHA-256 UUIDv8 keys
+accents and punctuation survive. Length-prefixed versioned SHA-256 UUIDv 8 keys
 retain normalized fields for collision rejection; unnamed sources remain
 kind/UUID-distinct. Mixed named park/path members share one canonical group with
 park-preferred presentation and retained source provenance.
@@ -5183,7 +6183,7 @@ loading/**Cancel** feedback in a bottom map banner, visible on desktop and mobil
 at **z-index 7**, below tooltips at **8**. Errors and the **30-second** request
 timeout show map-level **Retry / Close**, with manual Retry and no hidden detail
 retry. Exact geometry and expanded fit bounds arrive before any fit; the existing
-**350ms** camera animation and immediate white blink are retained. The existing
+**350 ms** camera animation and immediate white blink are retained. The existing
 **three-second** highlight countdown waits for camera/tiles readiness, retaining
 the bounded fallback.
 
@@ -5191,8 +6191,8 @@ The existing detail endpoint in [the map API](../api/maps.go) retains its respon
 and six query arguments. Current source calls the stored
 `app.map_selection_coverage_entity_detail`, retained in source 030 with canonical
 whole-group geometry, rather than the earlier API-local source-only query.
-Metadata gates geometry through the correlated `LATERAL`/`OFFSET 0` barrier in
-one statement snapshot; denied metadata cannot start geometry work. The
+Metadata gates geometry through the correlated `LATERAL`/`OFFSET 0` barrier
+in one statement snapshot; denied metadata cannot start geometry work. The
 transaction remains read-only with critical `SET LOCAL jit=off`, not a global
 setting change. This stored-reader contract belongs to combined source 030.
 
@@ -5202,31 +6202,30 @@ extension. This is serialized accounting, not a heap guarantee; oversized detail
 is displayed without caching. No bulk geometry prefetch is added. Latest-request
 and selection/generation/range, deletion, subset and mode/diagnostics/refresh
 guards isolate results, now including display policy/revision. Context changes
-clear detail state/cache; stale work,
-abort, Cancel and unmount cannot surface late UI errors, cache late responses or
-trigger recovery. The same installed geometry avoids redundant source `setData`;
-style/source replacement reinstalls it. Reopening Road Coverage cancels pending
-detail rather than allowing completion behind the dialog. Late 200, 503 or 404
-responses cannot fit, cache, invalidate the bulk-table cache or automatically
-refresh the capability after reopen. Already-completed detail cache entries and
-highlights are preserved. A current 404 invalidates detail/table caches and leaves
-visible Retry feedback. Manual Retry refreshes the capability;
+clear detail state/cache; stale work, abort, Cancel and unmount cannot surface
+late UI errors, cache late responses or trigger recovery. The same installed
+geometry avoids redundant source `setData`; style/source replacement reinstalls it.
+Reopening Road Coverage cancels pending detail rather than allowing completion behind
+the dialog. Late 200, 503 or 404 responses cannot fit, cache, invalidate the bulk-table
+cache or automatically refresh the capability after reopen. Already-completed detail
+cache entries and highlights are preserved. A current 404 invalidates detail/table
+caches and leaves visible Retry feedback. Manual Retry refreshes the capability;
 the user reopens the table and chooses again, without replaying the stale click.
 The separate hover-stats cache and bulk-table cache/client-side paging are unchanged.
 
 At the earlier click-only checkpoint, focused verification passed **203 MapPage
-tests**, covering the click flow, cache bounds/TTL, context/cancellation and reopen guards,
-and highlight source lifecycle. API regression coverage includes query/geometry
-parity and authorization checks. Final `make verify` and full uncached Go race
-checks passed, with all **521 UI tests** passing. This is not a fresh combined-source receipt.
-Separate restricted-role PostgreSQL integration runs passed query/geometry/fit parity and denied-query
-execution checks under race detection; database-gated skips in broad suites are
-not counted as integration passes. Real MapLibre checks covered immediate dismissal,
-pointer-accessible loading/Cancel/Retry/Close feedback, cache reuse, style replay,
-and late-response isolation on desktop and narrow layouts. These earlier receipts
-retain their original scope; current deployment and final browser acceptance are
-recorded separately in [M8 closeout](#milestone-8-closeout). No private data or
-operational measurements are included. See the
+tests**, covering the click flow, cache bounds/TTL, context/cancellation and reopen
+guards, and highlight source lifecycle. API regression coverage includes query/geometry
+parity and authorization checks. Final `make verify` and full uncached Go race checks
+passed, with all **521 UI tests** passing. This is not a fresh combined-source receipt.
+Separate restricted-role PostgreSQL integration runs passed query/geometry/fit parity
+and denied-query execution checks under race detection; database-gated skips in broad
+suites are not counted as integration passes. Real MapLibre checks covered immediate
+dismissal, pointer-accessible loading/Cancel/Retry/Close feedback, cache reuse, style
+replay, and late-response isolation on desktop and narrow layouts. These earlier receipts
+retain their original scope; current deployment and final browser acceptance are recorded
+separately in [M8 closeout](#milestone-8-closeout). No private data or operational
+measurements are included. See the
 [functional contract](functional-spec.md#click-highlight-follow-up)
 and [architecture](architecture.md#click-highlight-follow-up).
 
@@ -5283,12 +6282,12 @@ reader and receives `RoadCoverageEntity` without geometry or expanded fit bounds
 Click highlights still fetch full detail. Compact facts are restricted by entity
 before aggregation, with entity-first indexes inside account scope. Candidate
 workout IDs also bound the live eligibility work, without dropping independent
-context-only or bounds-only contributors. Live
-eligibility, education deduplication, counts/dates/navigation ties and the detail
-reader's canonical park-geometry availability are preserved. The API-only
-security-definer reader has a fixed search path and `jit=off`; structural readiness
-checks exact body fingerprints, catalog definitions, ownership and ACLs rather
-than trusting the schema number alone. The compact list reader also disables JIT.
+context-only or bounds-only contributors. Live eligibility, education deduplication,
+counts/dates/navigation ties and the detail reader's canonical park-geometry
+availability are preserved. The API-only security-definer reader has a fixed
+search path and `jit=off`; structural readiness checks exact body fingerprints,
+catalog definitions, ownership and ACLs rather than trusting the schema number
+alone. The compact list reader also disables JIT.
 
 The deployed timing follow-up starts an uncached lookup after a brief stable
 hover, while retaining the full visibility dwell and bounded server-503 retry. A separate
@@ -5359,8 +6358,8 @@ goldens against the pre-fix implementation. Revision 41 deployed only API and
 shared-worker images, and selective failed-target recovery was verified. This is
 not a new performance/capacity benchmark; historical measurements retain their
 original scope. Real-case inputs, measurements and operational receipts remain
-private. Existing resources, bounds, concurrency, deadlines and 6m/10m/15m timeout
-policy remain unchanged.
+private. Existing resources, bounds, concurrency, deadlines and 6m/10m/15m
+timeout policy remain unchanged.
 
 Path policy v82, sampling v1, rules v1 and `coverage-production-v1` remain fixed
 because this restores intended hard-gap handling. No database/minimum-runtime
@@ -5458,9 +6457,9 @@ artifacts/backups; incompatible-image rollback needs the old DB contract and
 images, not images alone. Private operator evidence owns repair SQL and receipts;
 no public old-contract archive or active compatibility fixture is added.
 
-Policy remains `coverage-production-v1`, **500m CPU / 256 MiB**, **two lanes**,
-admission **2/2/2**, **one per reader**, **6m/10m/15m**; no worker transaction retry
-or deadline allowance is added. The prior **346-test UI follow-up remains
+Policy remains `coverage-production-v1`, **500 m CPU / 256 MiB**, **two lanes**,
+admission **2/2/2**, **one per reader**, **6 m/10 m/15 m**; no worker transaction
+retry or deadline allowance is added. The prior **346-test UI follow-up remains
 undeployed**. Chart semantic work remains **frozen/not started**. No live apply,
 deploy, source/provider call, import or manual retry is performed by this docs
 update. Dataset-specific probes and counters stay private; source completion is
@@ -5484,8 +6483,8 @@ All five deployments have desired/updated/Ready/Available replica counts of one.
 API, worker, UI and operator OSM images were rebuilt and published under the
 requested tag; exact configured references and runtime image identities passed
 verification. The standalone Martin public image and full specification are
-unchanged; its pod restarted when the paused deployment resumed. The operator OSM
-image remains Job-only, not an extra normal deployment.
+unchanged; its pod restarted when the paused deployment resumed. The operator
+OSM image remains Job-only, not an extra normal deployment.
 
 The native migration succeeded and applied **only 028**, without replaying 027.
 Read-only history proof confirms applied ledger rows 0-28 and retained IDs/timestamps
@@ -5503,9 +6502,9 @@ images cannot be rolled back alone against minimum-runtime-28 data; rollback
 requires the coordinated protected database/image recovery procedure.
 
 - At this release, active migration source was **001-028**. Ordinary static 027
-  advances 26 to 27; it has no legacy dispatch or archived-fixture dependency. New 028 implements
-  the pipeline and requires schema/minimum runtime **28**, retaining
-  `migration_baseline=27`. Earlier staged 028 work is retired history.
+  advances 26 to 27; it has no legacy dispatch or archived-fixture dependency.
+  New 028 implements the pipeline and requires schema/minimum runtime **28**,
+  retaining `migration_baseline=27`. Earlier staged 028 work is retired history.
 - The native CLI holds its advisory lock, runs read-only `ValidateHistory`, then
   Goose Up. Canonical 27 advances through 028 without replaying 027. Unknown
   histories fail closed for manual private preparation; normal protected backups
@@ -5544,8 +6543,8 @@ or multi-user capacity certificate. Full 250,000-point parsing/snapshot proof is
 separate from actual 50,001-point source ingestion; the larger per-row source
 stress attempt did not finish within its test budget.
 
-Policy remains `coverage-production-v1`, Coverage 500m CPU / 256 MiB, two lanes,
-admission 2/2/2, one per reader and unchanged 6m/10m/15m/automatic retry policy.
+Policy remains `coverage-production-v1`, Coverage 500 m CPU / 256 MiB, two lanes,
+admission 2/2/2, one per reader and unchanged 6 m/10 m/15 m/automatic retry policy.
 No live source configuration or jobs change as part of documentation preparation.
 At this checkpoint, M8 still awaited explicit owner acceptance; its later
 [closeout](#milestone-8-closeout) supersedes that status. Deployment verification
@@ -5559,7 +6558,7 @@ Dataset-specific counts, storage and timings stay in the ignored internal backfi
 - M8 adds encrypted iCloud source configuration, asynchronous connection checks,
   incremental remote imports and safe expired-access recovery. Setup and recovery
   use owner-authenticated Swagger/REST with externally completed Apple sign-in.
-  Local/NFS remains the fallback; source CRUD UI and in-app Apple 2FA are outside
+  Local/NFS remains the fallback; source CRUD UI and in-app Apple 2 FA are outside
   the MVP. See [iCloud Source Setup](icloud-source-setup.md).
 - The authorized legacy repair and normal failed-only retries finished for all
   affected routes within the active public NorCal extract. The earlier five-function
@@ -5626,10 +6625,10 @@ This receipt uses **pre-squash historical numbering**
 ([mapping](database-migrations.md#current-source-layout)); its earlier 027-030
 recovery numbering was already consolidated into baseline 027, not today's 029/030.
 
-At this historical checkpoint, migrations 027-030 and runtime 30 deployed at revision 23, retaining minimum
-runtime 26. The release adds durable routed ingest counters, cause-aware
-configurable automatic retries and runtime-capability compatibility. Existing
-failed historical jobs were not automatically enrolled; authorized selective
+At this historical checkpoint, migrations 027-030 and runtime 30 deployed at revision
+23, retaining minimum runtime 26. The release adds durable routed ingest counters,
+cause-aware configurable automatic retries and runtime-capability compatibility.
+Existing failed historical jobs were not automatically enrolled; authorized selective
 recovery is being tracked separately.
 
 - Route counters snapshot route presence in import events, recover committed-file
@@ -5715,7 +6714,7 @@ functional specification, architecture, job-state machine and
   revision-25 binary rollout produced no actual jobs or diagnostics before a
   same-schema return to revision-24 images, recorded as Helm revision 26. That
   rule is absent from the final revision-27 release.
-- V1 raw-support predicates, margins, ordering and supported-middle replacement
+- V 1 raw-support predicates, margins, ordering and supported-middle replacement
   behavior remain. Exact state/suffix certificates require deterministic
   continuation; ambiguous choices remain unchanged under a strict work limit.
   Filtered graph views avoid whole-graph reconstruction. Explicit limits fail
@@ -5807,7 +6806,7 @@ Historical results retain their original boundaries.
 |---|---|
 | M8 ordinary checks, 10/12/2026 | `make verify` passed Go tests/vet, generation/format, typecheck, Go/UI builds, Helm checks and 303 UI tests; database-backed skips are not integration passes |
 | M8 scoped race and disposable PostGIS, 10/12/2026 | Scoped race checks and actual M8 PostgreSQL 18.6/PostGIS 3.6.4 integration passed within the linked schema-21 scope; the wider database suite was not wholly green |
-| M8 local image and synthetic browser, 10/12/2026 | Local amd64 native/non-root checks and synthetic desktop/tablet flows passed; no cloud calls, publication or deployment; arm64 execution and full worker startup were not verified |
+| M8 local image and synthetic browser, 10/12/2026 | Local amd 64 native/non-root checks and synthetic desktop/tablet flows passed; no cloud calls, publication or deployment; arm 64 execution and full worker startup were not verified |
 | Legacy repair, 10/13/2026 | Disposable schema-22 and schema-20 compatibility checks plus authorized repair/retry verification completed; not a fresh whole-suite or concurrency benchmark pass |
 | Earlier reader-policy checks | Scoped configuration/protocol/TLS fixtures and disposable lag/wait checks were recorded; headless DNS/TCP and a separate direct-backend TLS/authentication client were verified, not in-pod TLS/authentication or mTLS |
 | Final focused schema-23 normal/race and actual PostGIS checks | Final summary: 598 passing leaf-test executions, zero failures and zero skips; 35 binaries compiled, including 26 tested package binaries, with no compile failures |
@@ -5844,7 +6843,7 @@ proof of ingestion, dashboard completeness or retroactive CPU/RSS evidence.
 ## Telemetry-Enabled Follow-Up
 
 The 10/14/2026 follow-up ran on `dev-20261014`, Helm revision 15, with the new
-6m/10m/15m timeout schedule and a seven-minute renewable lease. Schema 23,
+6 m/10 m/15 m timeout schedule and a seven-minute renewable lease. Schema 23,
 one Coverage pod, two execution lanes, resource limits and admission caps were
 unchanged during the measurement. Samples were selected randomly within point-count
 strata, excluding prior samples; this was not a uniform draw. Case measurements
@@ -5894,7 +6893,7 @@ and replica replay establish the successful refresh.
   refreshing statistics alone does not establish that this bottleneck is fixed.
 - The scoped SQL remains a diagnostic alternative, not deployed application
   behavior. No indexes, schema, global planner settings, imports, application
-  records or worker resource settings were changed. Worker CPU remains 250m;
+  records or worker resource settings were changed. Worker CPU remains 250 m;
   there was no Helm upgrade for this comparison.
 - Preparation adds provenance columns after earlier analysis stages. At this
   maintenance-only point, durable lifecycle refresh and a tested bounded copy
@@ -5905,9 +6904,9 @@ and replica replay establish the successful refresh.
 The authorized 10/14/2026 rollout published `dev-20261015` and upgraded the release
 from revision 15 to 16. All five deployments are Ready/Available, all three normal
 hooks succeeded, and schema/Goose/minimum runtime remain 23. Coverage CPU is now
-500m, verified in both pod configuration and cgroup quota, with unchanged 256 MiB
+500 m, verified in both pod configuration and cgroup quota, with unchanged 256 MiB
 memory, one pod, two execution lanes, replica-only enforcement, admission caps and
-6m/10m/15m timeout policy. Other resources, credentials and source configuration
+6 m/10 m/15 m timeout policy. Other resources, credentials and source configuration
 were preserved. No real iCloud access, date-range ingest or regional OSM import
 was performed.
 
@@ -5926,7 +6925,7 @@ was performed.
   image checks, focused race tests, and disposable database tests for query
   equivalence, statistics, privileges, locks, cancellation and lifecycle failures.
   Environment-gated tests skipped by the ordinary suite are not integration passes.
-  The stale 250m chart-test expectation was corrected to the 500m default before
+  The stale 250 m chart-test expectation was corrected to the 500 m default before
   the successful verification/publication retry.
 
 Canonical inputs, region/generation vectors and matching contracts were held fixed
@@ -5985,14 +6984,14 @@ targeted recursive analysis. Regression tests require populated, non-null endpoi
 statistics on inherited parents and every synthetic active leaf, alongside the
 provenance statistics. Ordinary Go/UI/Helm and image checks passed, as did focused
 race and disposable database lifecycle/statistics tests. `dev-20261015-r1` deployed
-at revision 17, preserving 500m CPU, 256 MiB memory, two execution lanes, strict
+at revision 17, preserving 500 m CPU, 256 MiB memory, two execution lanes, strict
 reader-only placement, admission caps and the six-minute initial timeout. The
 scoped copy query is retained; rolling back application images alone would not
 undo database statistics and would reintroduce the earlier preparation overhead.
 
 The acceptance comparison held canonical inputs, generation vectors and matching
 contracts fixed, without resampling or ingestion. Corrected statistics resolved
-the observed regression while preserving stored evidence. CPU remained 500m;
+the observed regression while preserving stored evidence. CPU remained 500 m;
 no optimizer hints or matching-algorithm changes were deployed for the repair.
 Case counts and performance measurements remain in private operational records.
 
@@ -6026,7 +7025,7 @@ retained workouts after source deletion.
 All four components were rebuilt and republished with the requested
 `dev-20261015` tag, and revision 18 deployed successfully with all five services
 healthy and normal hooks successful. The verified digests are identical to the
-fixed `dev-20261015-r1` build; Coverage remains at 500m CPU, two lanes and a
+fixed `dev-20261015-r1` build; Coverage remains at 500 m CPU, two lanes and a
 six-minute initial budget, with schema/minimum runtime 23 unchanged. Historical
 revision-16 references to `dev-20261015` describe the earlier, now-replaced tag
 contents, not this fixed release. Use revision and digest receipts for identity.
@@ -6052,7 +7051,7 @@ The authorized 10/15/2026 implementation and data migration deployed migrations
 024-026 with schema/Goose/minimum runtime 26 at Helm revision 19. All four images
 were rebuilt as `dev-20261015`, verified remotely and rolled out together. All five
 services and all three application runtime-role readiness checks pass. Coverage
-retains 500m CPU, two lanes, strict replica-only placement, existing admission caps
+retains 500 m CPU, two lanes, strict replica-only placement, existing admission caps
 and the six-/ten-/fifteen-minute timeout policy. The matching algorithm and OSM
 queries are unchanged; no public OSM data/import or resource policy was changed.
 
@@ -6169,7 +7168,7 @@ release or verification records. **Nothing in this checkpoint is a deployment.**
 
 - The new production matcher change is confined to
   `internal/coverage/matcher.go`: exact unsigned-varint state keys plus an exact
-  same-cursor period-one/two positive-push certificate. V1/V2 implementation labels
+  same-cursor period-one/two positive-push certificate. V 1/V 2 implementation labels
   are not new matcher-policy versions; `coverage-production-v1` remains unchanged.
 - Smaller keys reduce equal-work synthetic key payload but do not resolve
   unbounded insertion by themselves. The certificate rejects only a provably
@@ -6208,8 +7207,8 @@ migration role, final combined verification, new images and separately authorize
 coordinated rollout remain pending. Native Goose does not replay applied 028;
 numeric version equality does not make old images compatible with the new
 contract. Earlier synthetic checks are not an actual-backup rehearsal. Chart
-semantics remain frozen/not started. Coverage remains 500m CPU / 256 MiB, two
-lanes, admission 2/2/2, one per reader and unchanged 6m/10m/15m budgets.
+semantics remain frozen/not started. Coverage remains 500 m CPU / 256 MiB, two
+lanes, admission 2/2/2, one per reader and unchanged 6 m/10 m/15 m budgets.
 
 User-owned probe evidence and all dataset-specific measurements remain private.
 Diagnostic guards describe processing work, not a claim of excessive route mileage.
@@ -6259,10 +7258,10 @@ Coverage for the mixed-failure successor cohort. This is persisted recovery
 evidence, not just a read-only probe;
 it is not yet independent closure of the entire historical year.
 
-Coverage remains **500m CPU / 256 MiB**, **two lanes**, admission **2/2/2**, one
-per reader, **6m/10m/15m**, B=**25**, and **one additional automatic attempt**
+Coverage remains **500 m CPU / 256 MiB**, **two lanes**, admission **2/2/2**, one
+per reader, **6 m/10 m/15 m**, B=**25**, and **one additional automatic attempt**
 shared per root across manual/automatic descendants. The source worker remains
-**250m / 256 MiB**. All other resources/infrastructure, chart semantics and
+**250 m / 256 MiB**. All other resources/infrastructure, chart semantics and
 defaults are unchanged. Strict TLS passed for both public origins. Original-DNS
 hostname-verified TLS 1.3 and physical standby reader evidence passed; the backend
 does **not** request client certificates, so **mTLS is not claimed**. Stored source
@@ -6308,8 +7307,8 @@ only its own operator watcher after checking accepted journal admissions and
 terminal targets. No application jobs were canceled or database/deployment
 changes made by that watcher shutdown.
 
-At this checkpoint, the live release was **`dev-20261020`, Helm revision 29**, with all four
-release images digest-pinned, all five deployments healthy, schema/Goose/minimum
+At this checkpoint, the live release was **`dev-20261020`, Helm revision 29**, with
+all four release images digest-pinned, all five deployments healthy, schema/Goose/minimum
 runtime **28**, marker **27**, and active **001-028**, no **029**. Fresh read-only
 runtime-contract checks under each application role passed using operator
 `SET LOCAL ROLE`; these are not fresh authenticated runtime-login tests. Prior

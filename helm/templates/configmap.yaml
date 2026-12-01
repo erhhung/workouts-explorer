@@ -1,3 +1,6 @@
+{{- if gt (int .Values.users.defaultPreferences.tableRowsPerPage) (int .Values.api.pageSizeMaximum) }}
+{{- fail "users.defaultPreferences.tableRowsPerPage cannot exceed api.pageSizeMaximum" }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -6,6 +9,9 @@ metadata:
     {{- include "workouts.labels" . | nindent 4 }}
 data:
   LOG_FORMAT: {{ .Values.logging.format | quote }}
+  USERS_JSON: {{ mustToJson .Values.users | quote }}
+  TASK_HISTORY_MAX_VISIBLE: {{ .Values.ui.dataSync.taskHistory.maxVisible | quote }}
+  TASK_HISTORY_MAX_AGE_DAYS: {{ .Values.ui.dataSync.taskHistory.maxAgeDays | quote }}
   PUBLIC_URL: {{ .Values.api.publicUrl | quote }}
   BROWSER_SIGNIN_ORIGINS: {{ join "," .Values.api.browserSigninOrigins | quote }}
   UI_POLLING_INTERVAL_SECONDS: {{ .Values.api.publicConfig.pollingIntervalSeconds | quote }}

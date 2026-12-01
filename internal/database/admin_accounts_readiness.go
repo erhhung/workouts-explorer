@@ -53,4 +53,4 @@ SELECT $1<32 OR (
     AND EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='app.jobs'::regclass
         AND tgname='jobs_require_active_account' AND tgfoid=to_regprocedure('app.require_active_job_account()')
         AND tgtype=7 AND tgenabled='O' AND NOT tgisinternal)
-))`
+)) AND ($1<32 OR (` + runtimeAdminConsoleReadinessSQL + `)) AND ($1<33 OR (` + runtimeAdministratorNotificationsReadinessSQL + `))`

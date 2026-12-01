@@ -35,6 +35,38 @@ const parkingAisleRawSupportOffsetMeters = 20.0
 type pathPolicy struct {
 	version PathPolicyVersion
 	mode    MovementMode
+	decoder *tagDecoder
+}
+
+type tagDecoder struct {
+	values map[string]map[string]string
+	bytes  int
+}
+
+func (policy pathPolicy) withDecodedTags() pathPolicy {
+	if policy.decoder == nil {
+		policy.decoder = &tagDecoder{values: make(map[string]map[string]string)}
+	}
+	return policy
+}
+
+func (policy pathPolicy) decodedTags(raw json.RawMessage) map[string]string {
+	if policy.decoder == nil {
+		return decodeTags(raw)
+	}
+	key := string(raw)
+	if tags, found := policy.decoder.values[key]; found {
+		return tags
+	}
+	tags := decodeTags(raw)
+	charge := 256 + 2*len(raw) + 64*len(tags)
+	// Immutable decoded public tags belong to this matching window only. When
+	// the optional cache fills, decode normally rather than changing eligibility.
+	if len(policy.decoder.values) < 512 && policy.decoder.bytes+charge <= 1<<20 {
+		policy.decoder.values[key] = tags
+		policy.decoder.bytes += charge
+	}
+	return tags
 }
 
 func experimentalPathPolicy(mode MovementMode) pathPolicy {
@@ -48,14 +80,14 @@ func pathPolicyForVersion(mode MovementMode, version PathPolicyVersion) pathPoli
 	if version == "" {
 		version = CurrentPathPolicyVersion
 	}
-	return pathPolicy{version, mode}
+	return pathPolicy{version: version, mode: mode}
 }
 
 func (policy pathPolicy) transitionEligible(highway string, rawTags json.RawMessage) bool {
 	if policy.eligible(highway, rawTags) {
 		return true
 	}
-	tags := decodeTags(rawTags)
+	tags := policy.decodedTags(rawTags)
 	if policy.mode != MovementFoot && policy.mode != MovementBicycle {
 		return false
 	}
@@ -80,7 +112,7 @@ func pedestrianParkingAisle(highway string, tags map[string]string) bool {
 }
 
 func (policy pathPolicy) eligible(highway string, rawTags json.RawMessage) bool {
-	tags := decodeTags(rawTags)
+	tags := policy.decodedTags(rawTags)
 	highway = strings.ToLower(highway)
 	privatePath := policy.privatePedestrianAccess(highway, tags)
 	if (policy.mode == MovementFoot || policy.mode == MovementBicycle) && policy.excludedServiceRoad(highway, tags) {
@@ -213,7 +245,7 @@ func pedestrianOnlyPathTags(highway string, tags map[string]string) bool {
 }
 
 func (policy pathPolicy) directions(rawTags json.RawMessage, motorForward, motorReverse bool) (bool, bool) {
-	tags := decodeTags(rawTags)
+	tags := policy.decodedTags(rawTags)
 	switch policy.mode {
 	case MovementFoot:
 		if value := tags["oneway:foot"]; value != "" {

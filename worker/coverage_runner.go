@@ -372,12 +372,16 @@ func (r *CoverageRunner) RunOnce(ctx context.Context) (bool, error) {
 			// renewal first so its next heartbeat cannot cancel its own writer.
 			heartbeat.stopAndWait()
 			if matchErr = matchCtx.Err(); matchErr == nil {
-				outcome, matchErr = r.persist(matchCtx, claim, int(time.Since(started).Milliseconds()), generations, payload)
+				outcome, matchErr = r.persist(matchCtx, claim, int(time.Since(started).Milliseconds()), generations, payload,
+					coverageMatchingStatistics{OriginalPoints: result.Counts.OriginalPoints, SampledPoints: result.Counts.SampledPoints, LimitExcludedPoints: result.Stats.LimitSkippedPoints})
 			}
 		}
 	}
 	// Classify before cleanup can cancel or expire the matcher context.
 	failure := classifyCoverageFailure(matchCtx, failureStage, matchErr)
+	if failure.code == "coverage-route-timeout" {
+		failure.summary = coverage.TimeoutFailureSummary(matchTimeout)
+	}
 	closeCtx, closeCancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	closeErr := snapshot.Close(closeCtx)
 	cleanupConfirmed = snapshot.PhysicalConnectionClosed()
@@ -785,15 +789,19 @@ func (r *CoverageRunner) releaseSlotDetached(claim coverageClaim, slot uuid.UUID
 	return err
 }
 
-func (r *CoverageRunner) persist(ctx context.Context, claim coverageClaim, duration int, generations, matches []byte) (string, error) {
+type coverageMatchingStatistics struct {
+	OriginalPoints, SampledPoints, LimitExcludedPoints int
+}
+
+func (r *CoverageRunner) persist(ctx context.Context, claim coverageClaim, duration int, generations, matches []byte, statistics coverageMatchingStatistics) (string, error) {
 	tx, err := r.beginAccount(ctx, claim.accountID)
 	if err != nil {
 		return "", coverageDatabaseFailure(err)
 	}
 	defer r.rollback(tx)
 	var outcome *string
-	if err := tx.QueryRow(ctx, `SELECT app.persist_coverage_route($1,$2,$3,$4,$5,$6)`, claim.jobID,
-		r.workerID, claim.leaseID, duration, generations, matches).Scan(&outcome); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT app.persist_coverage_route_with_statistics($1,$2,$3,$4,$5,$6,$7,$8,$9)`, claim.jobID,
+		r.workerID, claim.leaseID, duration, generations, matches, statistics.OriginalPoints, statistics.SampledPoints, statistics.LimitExcludedPoints).Scan(&outcome); err != nil {
 		return "", coverageDatabaseFailure(err)
 	}
 	if err := tx.Commit(ctx); err != nil {

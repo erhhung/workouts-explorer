@@ -73,6 +73,7 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
+      automountServiceAccountToken: false
       {{- with .Values.osm.regionUpdates.storageMetrics }}
       {{- if and .enabled .prometheusServiceIP .prometheusURL }}
       hostAliases:
@@ -93,6 +94,9 @@ spec:
           env:
             - name: POD_UID
               valueFrom: {fieldRef: {fieldPath: metadata.uid}}
+            {{- if .Values.helmConfiguration.enabled }}
+            - {name: HELM_CONFIGURATION_FILE, value: /var/run/helm-configuration/snapshot.json}
+            {{- end }}
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: {{ printf "service.namespace=%s,service.instance.id=$(POD_UID),deployment.environment.name=%s" .Values.otel.serviceNamespace .Values.otel.environment | quote }}
             - name: API_DATABASE_URL
@@ -118,6 +122,9 @@ spec:
           resources: {{- toYaml .Values.api.resources | nindent 12 }}
           volumeMounts:
             - {name: source-keyring, mountPath: /var/run/secrets/workouts-source, readOnly: true}
+            {{- if .Values.helmConfiguration.enabled }}
+            - {name: helm-configuration, mountPath: /var/run/helm-configuration, readOnly: true}
+            {{- end }}
             - {name: trusted-ca, mountPath: /var/run/secrets/workouts-trust, readOnly: true}
             {{- if .Values.api.coverageDiagnostics.enabled }}
             - {name: diagnostics-database-tls, mountPath: /tls/prod-db, readOnly: true}
@@ -131,6 +138,10 @@ spec:
             secretName: {{ required "sources.keyringSecret.name is required" .Values.sources.keyringSecret.name }}
             defaultMode: 0440
             items: [{key: {{ required "sources.keyringSecret.key is required" .Values.sources.keyringSecret.key }}, path: keyring.json}]
+        {{- if .Values.helmConfiguration.enabled }}
+        - name: helm-configuration
+          configMap: {name: {{ include "workouts.fullname" . }}-helm-config-snapshot}
+        {{- end }}
         - name: trusted-ca
           secret:
             secretName: {{ required "api.trustedCASecret.name is required" .Values.api.trustedCASecret.name }}
@@ -260,7 +271,7 @@ spec:
             - {name: WORKER_COVERAGE_BATCH_SIZE, value: {{ .Values.worker.coverageBatchSize | quote }}}
             - {name: ACCOUNT_FILE_CONCURRENCY, value: {{ .Values.worker.accountFileConcurrency | quote }}}
             - {name: GLOBAL_FILE_CONCURRENCY, value: {{ .Values.worker.globalFileConcurrency | quote }}}
-            - {name: AUTO_SYNC_INTERVAL, value: {{ .Values.worker.autoSyncInterval | quote }}}
+            - {name: AUTO_SYNC_INTERVAL, value: {{ include "workouts.autoSyncInterval" . | quote }}}
             - {name: AUTO_SYNC_POLL_INTERVAL, value: {{ .Values.worker.autoSyncPollInterval | quote }}}
             - {name: AUTO_SYNC_STALE_DAYS, value: {{ .Values.worker.autoSyncStaleDays | quote }}}
             - {name: SCHEDULER_LEASE_DURATION, value: {{ .Values.worker.schedulerLeaseDuration | quote }}}

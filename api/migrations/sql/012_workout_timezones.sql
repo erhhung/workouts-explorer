@@ -263,9 +263,11 @@ BEGIN
                 FROM app.workouts candidate
                WHERE candidate.account_id = target.account_id
                  AND candidate.timezone_source = 'route_boundary'
-                 AND candidate.start_offset_minutes = target.start_offset_minutes
-                 AND candidate.deletion_requested_at IS NULL
-               ORDER BY abs(extract(epoch FROM candidate.started_at - target.started_at)), candidate.started_at, candidate.id
+                  AND candidate.deletion_requested_at IS NULL
+               ORDER BY abs(extract(epoch FROM candidate.started_at - target.started_at)),
+                   CASE WHEN extract(epoch FROM ((target.started_at AT TIME ZONE candidate.timezone_name)
+                       - (target.started_at AT TIME ZONE 'UTC'))) = target.start_offset_minutes * 60 THEN 0 ELSE 1 END,
+                   candidate.started_at, candidate.id
                LIMIT 1
           ) seed ON true
          WHERE target.account_id = target_account_id AND target.timezone_source IS DISTINCT FROM 'route_boundary'
@@ -386,6 +388,8 @@ EXECUTE ON FUNCTION app.read_workout_timezone_backfill (uuid, uuid, integer) TO 
 
 GRANT
 EXECUTE ON FUNCTION app.reconcile_all_workout_timezones () TO workouts_migration;
+
+GRANT EXECUTE ON FUNCTION app.reconcile_account_workout_timezones_internal(uuid) TO workouts_migration;
 
 GRANT CREATE ON SCHEMA app TO workouts_security_owner;
 

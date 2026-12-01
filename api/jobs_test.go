@@ -66,7 +66,8 @@ func TestJobRequestsAreValidatedByActualRouter(t *testing.T) {
 		{http.MethodGet, "/api/jobs", "", "", http.StatusUnauthorized},
 		{http.MethodGet, "/api/jobs?status=superseded", "", "", http.StatusUnauthorized},
 		{http.MethodGet, "/api/jobs?page=0", "", "", http.StatusBadRequest},
-		{http.MethodGet, "/api/jobs?pageSize=101", "", "", http.StatusBadRequest},
+		{http.MethodGet, "/api/jobs?pageSize=1000", "", "", http.StatusUnauthorized},
+		{http.MethodGet, "/api/jobs?pageSize=1001", "", "", http.StatusBadRequest},
 		{http.MethodGet, "/api/jobs?status=invented", "", "", http.StatusBadRequest},
 		{http.MethodGet, "/api/jobs?operation=invented", "", "", http.StatusBadRequest},
 		{http.MethodGet, "/api/jobs/" + jobID, "", "", http.StatusUnauthorized},
@@ -170,7 +171,12 @@ func TestCoverageFailureRedaction(t *testing.T) {
 }
 
 func TestICloudFailureReauthenticationGuidance(t *testing.T) {
-	for _, value := range []string{"source-auth-expired", "source-auth-failed", "source-adp-approval-required"} {
+	expired := "source-auth-expired"
+	_, summary := safeJobFailure(&expired)
+	if summary == nil || *summary != "iCloud access expired. Run `rclone config reconnect remote:`, then update source credentials." {
+		t.Fatal("expired iCloud guidance lacks the reconnect command")
+	}
+	for _, value := range []string{"source-auth-failed", "source-adp-approval-required"} {
 		code, summary := safeJobFailure(&value)
 		if code == nil || *code != value || summary == nil || !strings.Contains(*summary, "externally") ||
 			!strings.Contains(*summary, "update this source's credentials") {

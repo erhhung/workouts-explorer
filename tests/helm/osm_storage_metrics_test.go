@@ -18,7 +18,7 @@ func TestOptionalOSMStorageMetricsWiring(t *testing.T) {
 				"--set-string", "osm.regionUpdates.storageMetrics.prometheusURL=https://metrics.example.test:9443", "--set-string", "osm.regionUpdates.storageMetrics.prometheusServiceIP=10.43.1.2",
 				"--set-string", "osm.regionUpdates.storageMetrics.availableMetric=node_filesystem_avail_bytes", "--set-string", "osm.regionUpdates.storageMetrics.capacityMetric=node_filesystem_size_bytes",
 				"--set-json", `osm.regionUpdates.storageMetrics.selectorLabels={"instance":"standalone:9100","mountpoint":"/srv/postgresql"}`}
-			raw, err := exec.Command("helm", args...).CombinedOutput()
+			raw, err := helmOutput(exec.Command("helm", args...))
 			if err != nil {
 				t.Fatal(err, string(raw))
 			}
@@ -91,7 +91,7 @@ func TestRegionUpdatesDefaultOnAndExplicitDisable(t *testing.T) {
 		if !enabled {
 			args = append(args, "--set", "osm.regionUpdates.enabled=false")
 		}
-		raw, err := exec.Command("helm", args...).CombinedOutput()
+		raw, err := helmOutput(exec.Command("helm", args...))
 		if err != nil {
 			t.Fatal(err, string(raw))
 		}

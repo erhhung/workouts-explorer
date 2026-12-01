@@ -95,11 +95,11 @@ func TestSnapshotMemoPreservesIncidentTotalBoundsAndRequestOrder(t *testing.T) {
 	}
 	_, err = cache.IncidentEdges(ctx, []uuid.UUID{a, b}, 1)
 	var overflow *osm.MatcherOverflowError
-	if !errors.As(err, &overflow) || fixture.incident != 2 {
+	if !errors.As(err, &overflow) || fixture.incident != 1 {
 		t.Fatal("cached rows bypassed the total response bound", err)
 	}
 	_, _ = cache.IncidentEdges(ctx, []uuid.UUID{a, a}, 2)
-	if fixture.incident != 3 {
+	if fixture.incident != 2 {
 		t.Fatal("duplicate request did not retain original backend semantics")
 	}
 }

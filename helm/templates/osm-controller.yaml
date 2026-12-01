@@ -131,6 +131,7 @@ spec:
             - {name: OSM_UPDATE_SCRATCH, value: /scratch}
             - {name: OSM_PIPELINE_ROOT, value: /app/osm}
             - {name: OSM_MAX_DOWNLOAD_BYTES, value: {{ $updates.maxDownloadBytes | int64 | toString | quote }}}
+            - {name: OSM_HEARTBEAT_FAILURE_THRESHOLD, value: {{ $updates.heartbeat.failureThreshold | quote }}}
             - {name: OSM_STORAGE_METRICS_ENABLED, value: {{ $metrics.enabled | quote }}}
             - {name: OSM_PROMETHEUS_URL, value: {{ $metrics.prometheusURL | default "" | quote }}}
             - {name: OSM_STORAGE_AVAILABLE_METRIC, value: {{ $metrics.availableMetric | quote }}}

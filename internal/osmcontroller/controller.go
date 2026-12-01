@@ -150,15 +150,19 @@ func (c *Controller) syncBuildSize(ctx context.Context, e execution) error {
 	var size *int64
 	var measured *time.Time
 	var id *int64
+	var active bool
 	err := c.Catalog.QueryRow(ctx, `SELECT CASE WHEN promoted_at IS NULL AND to_regnamespace(schema_name::text) IS NOT NULL THEN build_database_bytes END,
         CASE WHEN promoted_at IS NULL AND to_regnamespace(schema_name::text) IS NOT NULL THEN build_database_measured_at END,
-        CASE WHEN promoted_at IS NULL AND to_regnamespace(schema_name::text) IS NOT NULL THEN id END
-        FROM osm_catalog.generations WHERE id=$1 AND control_job_id=$2`, *e.Generation, e.ID).Scan(&size, &measured, &id)
+        CASE WHEN promoted_at IS NULL AND to_regnamespace(schema_name::text) IS NOT NULL THEN id END,state='active'
+        FROM osm_catalog.generations WHERE id=$1 AND control_job_id=$2 AND region_id=$3`, *e.Generation, e.ID, e.Region).Scan(&size, &measured, &id, &active)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	if active {
+		return c.syncPromotedRegion(ctx, e)
 	}
 	raw, err := json.Marshal(map[string]any{"buildDatabaseBytes": size, "buildDatabaseMeasuredAt": measured, "buildDatabaseId": id})
 	if err != nil {
@@ -168,6 +172,32 @@ func (c *Controller) syncBuildSize(ctx context.Context, e execution) error {
         WHERE id=$1 AND (payload->'buildDatabaseBytes' IS DISTINCT FROM ($2::jsonb)->'buildDatabaseBytes'
             OR payload->'buildDatabaseMeasuredAt' IS DISTINCT FROM ($2::jsonb)->'buildDatabaseMeasuredAt'
             OR payload->'buildDatabaseId' IS DISTINCT FROM ($2::jsonb)->'buildDatabaseId')`, e.Region, raw)
+	return err
+}
+
+func (c *Controller) syncPromotedRegion(ctx context.Context, e execution) error {
+	var current bool
+	err := c.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM app.osm_region_catalog
+        WHERE id=$1 AND payload->>'buildId'=($2::bigint)::text
+            AND payload->>'databaseBytes' IS NOT NULL
+            AND payload->>'databaseMeasuredAt' IS NOT NULL)`, e.Region, *e.Generation).Scan(&current)
+	if err != nil || current {
+		return err
+	}
+	region, err := osm.CatalogRegionByID(ctx, c.Catalog, e.Region)
+	if err != nil {
+		return err
+	}
+	if region.BuildID == nil || *region.BuildID != *e.Generation {
+		return nil
+	}
+	raw, err := json.Marshal(region)
+	if err != nil {
+		return err
+	}
+	// Publish the promoted identity and size together before removing candidate data.
+	_, err = c.DB.Exec(ctx, `INSERT INTO app.osm_region_catalog(id,provider,payload) VALUES($1,$2,$3::jsonb)
+        ON CONFLICT(id) DO UPDATE SET provider=EXCLUDED.provider,payload=EXCLUDED.payload`, region.ID, region.Provider, raw)
 	return err
 }
 
@@ -402,7 +432,7 @@ func (c *Controller) reconcile(ctx context.Context, e execution) error {
 				if readErr := c.Catalog.QueryRow(ctx, `SELECT COALESCE(failure_summary,'') FROM osm_catalog.generations WHERE id=$1 AND control_job_id=$2`, *e.Generation, e.ID).Scan(&detail); readErr != nil && !errors.Is(readErr, pgx.ErrNoRows) {
 					return readErr
 				}
-				if detail != "" {
+				if detail != "" && !strings.HasPrefix(failure.Message, "Application database ") {
 					summary = failureDetailSummary(detail)
 				}
 			}
@@ -498,7 +528,7 @@ func (c *Controller) reconcile(ctx context.Context, e execution) error {
 }
 
 func failureDetailSummary(detail string) string {
-	if index := strings.LastIndex(detail, "ERROR:"); index >= 0 {
+	if index := strings.LastIndex(detail, "ERROR:"); index >= 0 && !strings.HasPrefix(detail, "Application database ") {
 		detail = detail[index:]
 	}
 	text := []rune(detail)

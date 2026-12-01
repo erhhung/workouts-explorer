@@ -157,7 +157,7 @@ BEGIN
         FOR source_row IN SELECT source.id FROM app.sources source WHERE source.account_id=target_account_id ORDER BY source.id LOOP
             PERFORM app.evaluate_source_staleness(source_row.id,policy.stale_days,clock_timestamp());
         END LOOP;
-        UPDATE app.source_sync_schedules timer SET next_run_at=app.next_daily_sync_run(timer.local_time,timer.timezone,clock_timestamp())
+        UPDATE app.source_sync_schedules timer SET next_run_at=app.next_source_sync_run(timer.local_time,timer.timezone,timer.anchor_at,clock_timestamp(),policy.cadence)
             WHERE timer.account_id=target_account_id AND timer.source_id=ANY(source_ids) AND timer.next_run_at<=clock_timestamp();
         UPDATE app.account_sync_schedules schedule SET
             last_enqueued_at=CASE WHEN enqueued_job_id IS NOT NULL THEN clock_timestamp() ELSE schedule.last_enqueued_at END,

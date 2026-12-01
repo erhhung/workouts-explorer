@@ -170,7 +170,10 @@ CREATE TABLE app.invitation_tokens (
     replaced_at timestamptz,
     delivery_state text NOT NULL DEFAULT 'pending' CHECK (delivery_state IN ('pending', 'delivered', 'failed', 'unknown')),
     delivery_category text CHECK (delivery_category IN ('timeout', 'tls', 'authentication', 'rejected', 'queue_full', 'interrupted')),
-    CHECK (expires_at = issued_at + interval '7 days')
+    CONSTRAINT invitation_tokens_expiration_days_check CHECK (
+        expires_at-issued_at BETWEEN interval '24 hours' AND interval '720 hours'
+        AND mod(extract(epoch FROM expires_at-issued_at),86400)=0
+    )
 );
 
 CREATE UNIQUE INDEX invitation_tokens_live_idx ON app.invitation_tokens (invitation_id)
@@ -483,7 +486,7 @@ SELECT
         delivery_state,
         delivery_category
     ),
-    INSERT (invitation_id, verifier),
+    INSERT (invitation_id, verifier, expires_at),
 UPDATE (used_at, delivery_state, delivery_category) ON app.invitation_tokens TO workouts_api;
 
 GRANT

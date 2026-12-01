@@ -89,14 +89,14 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 	}
 	mismatch := bootstrap
 	mismatch.Email = "mismatch" + suffix + "@example.test"
-	if err := BootstrapAdmin(context.Background(), adminDB, mismatch); err == nil {
-		t.Fatal("bootstrap accepted mismatched existing credentials")
+	if err := BootstrapAdmin(context.Background(), adminDB, mismatch); err != nil {
+		t.Fatal("ordinary bootstrap compared existing recovery email", err)
 	}
 	if err := os.WriteFile(passwordFile, []byte("rotated administrator password"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := BootstrapAdmin(context.Background(), adminDB, bootstrap); err == nil {
-		t.Fatal("bootstrap rotated an existing password without explicit permission")
+	if err := BootstrapAdmin(context.Background(), adminDB, bootstrap); err != nil {
+		t.Fatal("ordinary bootstrap compared an outdated Secret password", err)
 	}
 	rotated := bootstrap
 	rotated.RotateExistingPassword = true
@@ -185,13 +185,13 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 	if initialPreferences.DateFormat != "mm/dd/yyyy" {
 		t.Fatalf("unexpected date-ordering default: %s", initialPreferences.DateFormat)
 	}
-	if initialPreferences.CustomDateRangeLimit != 3 || len(initialPreferences.RecentCustomDateRanges) != 0 {
+	if initialPreferences.CustomDateRangeLimit != 5 || len(initialPreferences.RecentCustomDateRanges) != 0 {
 		t.Fatalf("custom date range defaults: %+v", initialPreferences)
 	}
 	if initialPreferences.Initialized || initialPreferences.CoverageDiagnosticsEnabled || initialPreferences.Theme != "dark" || initialPreferences.Units != "imperial" || initialPreferences.Timezone != "UTC" ||
 		initialPreferences.FirstWeekday != "monday" || initialPreferences.ClockFormat != "12h" || initialPreferences.PageSize != 25 ||
-		len(initialPreferences.WorkoutColumns) != 5 || initialPreferences.WorkoutColumns[0] != "date" || initialPreferences.WorkoutColumns[1] != "type" ||
-		initialPreferences.WorkoutColumns[2] != "duration" || initialPreferences.WorkoutColumns[3] != "distance" || initialPreferences.WorkoutColumns[4] != "calories" {
+		len(initialPreferences.WorkoutColumns) != 4 || initialPreferences.WorkoutColumns[0] != "date" || initialPreferences.WorkoutColumns[1] != "type" ||
+		initialPreferences.WorkoutColumns[2] != "duration" || initialPreferences.WorkoutColumns[3] != "distance" {
 		t.Fatalf("new account preferences are not uninitialized defaults: %+v", initialPreferences)
 	}
 	initializeOnly := true
@@ -203,6 +203,22 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 	initializedPreferences := getPreferences(t, server, userToken)
 	if !initializedPreferences.Initialized || initializedPreferences.Timezone != "America/Denver" || !initializedPreferences.DateRange.IsSpecified() || !initializedPreferences.DateRange.IsNull() {
 		t.Fatalf("preference initialization was not persisted: %+v", initializedPreferences)
+	}
+	emptyColumns := callEndpoint(http.MethodPatch, "/api/me/preferences", `{"workoutColumns":[]}`, userToken, "")
+	server.UpdateMyPreferences(emptyColumns.recorder, emptyColumns.request, generated.UpdateMyPreferencesParams{})
+	if emptyColumns.recorder.Code != http.StatusOK || !strings.Contains(emptyColumns.recorder.Body.String(), `"workoutColumns":[]`) {
+		t.Fatal("empty workout-column PATCH was not serialized as an array")
+	}
+	readEmpty := callEndpoint(http.MethodGet, "/api/me/preferences", "", userToken, "")
+	server.GetMyPreferences(readEmpty.recorder, readEmpty.request)
+	if readEmpty.recorder.Code != http.StatusOK || !strings.Contains(readEmpty.recorder.Body.String(), `"workoutColumns":[]`) {
+		t.Fatal("empty stored workout columns were serialized as null")
+	}
+	validateRecordedResponse(t, http.MethodGet, "/api/me/preferences", readEmpty.recorder)
+	restoreColumns := callEndpoint(http.MethodPatch, "/api/me/preferences", `{"workoutColumns":["date","type","duration","distance","calories"]}`, userToken, "")
+	server.UpdateMyPreferences(restoreColumns.recorder, restoreColumns.request, generated.UpdateMyPreferencesParams{})
+	if restoreColumns.recorder.Code != http.StatusOK {
+		t.Fatal("restoring fixture column selection failed")
 	}
 	diagnosticsSet := callEndpoint(http.MethodPatch, "/api/me/preferences", `{"coverageDiagnosticsEnabled":true}`, userToken, "")
 	server.UpdateMyPreferences(diagnosticsSet.recorder, diagnosticsSet.request, generated.UpdateMyPreferencesParams{})
@@ -458,7 +474,7 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 	}
 	reset := callEndpoint(http.MethodPost, "/api/password-resets", `{"token":"`+resetToken+`","password":"replacement password","passwordConfirmation":"replacement password"}`, "", "")
 	server.CreatePasswordReset(reset.recorder, reset.request)
-	if reset.recorder.Code != http.StatusNoContent {
+	if reset.recorder.Code != http.StatusOK {
 		t.Fatalf("reset: %d %s", reset.recorder.Code, reset.recorder.Body.String())
 	}
 	oldSession := callEndpoint(http.MethodGet, "/api/me", "", userToken, "")

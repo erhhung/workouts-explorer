@@ -33,6 +33,14 @@ func run(ctx context.Context) error {
 		return errors.New("MIGRATION_DATABASE_URL and OSM_DATABASE_URL are required")
 	}
 	batchSize := 250
+	var targetAccount *uuid.UUID
+	if raw := os.Getenv("TIMEZONE_BACKFILL_ACCOUNT_ID"); raw != "" {
+		value, err := uuid.Parse(raw)
+		if err != nil {
+			return errors.New("TIMEZONE_BACKFILL_ACCOUNT_ID must be a UUID")
+		}
+		targetAccount = &value
+	}
 	if raw := os.Getenv("TIMEZONE_BACKFILL_BATCH_SIZE"); raw != "" {
 		value, err := strconv.Atoi(raw)
 		if err != nil || value < 1 || value > 1000 {
@@ -53,8 +61,13 @@ func run(ctx context.Context) error {
 
 	processed, resolved := 0, 0
 	var afterAccount, afterWorkout *uuid.UUID
+	if targetAccount != nil {
+		afterAccount = targetAccount
+		zero := uuid.Nil
+		afterWorkout = &zero
+	}
 	for {
-		batch, err := readBatch(ctx, appDB, afterAccount, afterWorkout, batchSize)
+		batch, err := readBatch(ctx, appDB, afterAccount, afterWorkout, batchSize, targetAccount)
 		if err != nil {
 			return err
 		}
@@ -62,21 +75,11 @@ func run(ctx context.Context) error {
 			break
 		}
 		for _, item := range batch {
-			var name, release *string
-			if err := osmDB.QueryRow(ctx, `SELECT zone.name,dataset.release
-				FROM osm_catalog.timezone_datasets dataset
-				CROSS JOIN LATERAL (SELECT osm_active.timezone_at($1,$2) AS name) zone
-				WHERE dataset.state='active'`, item.longitude, item.latitude).Scan(&name, &release); err != nil {
+			zone, err := workouttimezone.ResolveCoordinate(ctx, osmDB, item.longitude, item.latitude)
+			if err != nil {
 				return fmt.Errorf("resolve workout %s time zone: %w", item.workoutID, err)
 			}
-			var offset *int
-			if item.offsetMinutes != nil {
-				value := int(*item.offsetMinutes)
-				offset = &value
-			}
-			if name != nil && !workouttimezone.MatchesRecordedOffset(*name, item.startedAt, offset) {
-				name = nil
-			}
+			name, release := zone.Name, zone.Release
 			var changed bool
 			if name != nil {
 				resolved++
@@ -94,15 +97,21 @@ func run(ctx context.Context) error {
 		afterAccount, afterWorkout = &a, &w
 	}
 	var inferred int
-	if err := appDB.QueryRow(ctx, `SELECT app.reconcile_all_workout_timezones()`).Scan(&inferred); err != nil {
+	query := `SELECT app.reconcile_all_workout_timezones()`
+	args := []any{}
+	if targetAccount != nil {
+		query = `SELECT app.reconcile_account_workout_timezones_internal($1)`
+		args = append(args, *targetAccount)
+	}
+	if err := appDB.QueryRow(ctx, query, args...).Scan(&inferred); err != nil {
 		return fmt.Errorf("reconcile nearest workout time zones: %w", err)
 	}
 	_, err = fmt.Fprintf(os.Stdout, "processed %d routed workouts: %d boundary matches, %d nearest-workout updates\n", processed, resolved, inferred)
 	return err
 }
 
-func readBatch(ctx context.Context, db *pgxpool.Pool, afterAccount, afterWorkout *uuid.UUID, batchSize int) ([]candidate, error) {
-	rows, err := db.Query(ctx, `SELECT * FROM app.read_workout_timezone_backfill($1,$2,$3)`, afterAccount, afterWorkout, batchSize)
+func readBatch(ctx context.Context, db *pgxpool.Pool, afterAccount, afterWorkout *uuid.UUID, batchSize int, targetAccount *uuid.UUID) ([]candidate, error) {
+	rows, err := db.Query(ctx, `SELECT * FROM app.read_workout_timezone_backfill($1,$2,$3) WHERE ($4::uuid IS NULL OR account_id=$4)`, afterAccount, afterWorkout, batchSize, targetAccount)
 	if err != nil {
 		return nil, fmt.Errorf("read time zone backfill batch: %w", err)
 	}

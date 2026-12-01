@@ -5,6 +5,7 @@ export type Shortcut =
   | { kind: "page"; delta: number }
   | { kind: "map"; action: "routes" | "coverage" | "fit" }
   | { kind: "osm-regions"; action: "show-all" }
+  | { kind: "helm-config"; view: "overridden" | "merged" }
   | { kind: "search" }
   | { kind: "stats"; group: "week" | "month" | "year" };
 
@@ -30,6 +31,8 @@ export function shortcutForKey(event: KeyboardEvent): Shortcut | undefined {
   if (event.key === "ArrowLeft" || event.key === "ArrowRight")
     return { kind: "page", delta: (event.key === "ArrowLeft" ? -1 : 1) * (event.shiftKey ? 5 : 1) };
   switch (event.key.toLowerCase()) {
+    case "o":
+      return { kind: "helm-config", view: "overridden" };
     case "/":
       return { kind: "search" };
     case "a":
@@ -208,7 +211,13 @@ function registryFor(document: Document) {
     const candidates = [...registry.entries].filter((entry) => {
       const root = entry.root();
       return (
-        entry.kind === shortcut.kind && root && visible(root) && (!modal || modal.contains(root))
+        (entry.kind === shortcut.kind ||
+          (entry.kind === "helm-config" &&
+            shortcut.kind === "stats" &&
+            shortcut.group === "month")) &&
+        root &&
+        visible(root) &&
+        (!modal || modal.contains(root))
       );
     });
     let chosen: Registration | undefined;
@@ -229,7 +238,12 @@ function registryFor(document: Document) {
       event.stopPropagation();
       return;
     }
-    if (chosen.handle(shortcut)) {
+    // M selects Month in Stats or Merged in the visible Helm inspector.
+    const command: Shortcut =
+      chosen.kind === "helm-config" && shortcut.kind === "stats"
+        ? { kind: "helm-config", view: "merged" }
+        : shortcut;
+    if (chosen.handle(command)) {
       if (shortcut.kind === "page") registry.lastPager = chosen;
       event.preventDefault();
       event.stopPropagation();

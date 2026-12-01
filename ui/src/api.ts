@@ -10,7 +10,7 @@ export interface Profile {
   username: string;
   email: string;
   fullName: string;
-  avatarUrl?: "/api/me/avatar";
+  avatarUrl?: "/api/me/avatar" | "/api/admin/me/avatar";
 }
 
 export interface Session {
@@ -894,6 +894,7 @@ function isPublicRequest(pathname: string, method: string) {
     method === "POST" &&
     (pathname === "/api/registrations" ||
       pathname === "/api/password-reset-requests" ||
+      pathname === "/api/password-resets/identity" ||
       pathname === "/api/password-resets")
   );
 }

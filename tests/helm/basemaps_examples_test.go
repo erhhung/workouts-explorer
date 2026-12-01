@@ -15,7 +15,7 @@ func TestHelmBaseMapExamples(t *testing.T) {
 	if _, err := exec.LookPath("helm"); err != nil {
 		t.Skip("helm is required")
 	}
-	output, err := exec.Command("helm", "template", "map-examples", chartDir, "--show-only", "templates/configmap.yaml").CombinedOutput()
+	output, err := helmOutput(exec.Command("helm", "template", "map-examples", chartDir, "--show-only", "templates/configmap.yaml"))
 	if err != nil {
 		t.Fatalf("render map examples: %v\n%s", err, output)
 	}

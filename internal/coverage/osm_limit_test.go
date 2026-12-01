@@ -3,6 +3,7 @@ package coverage
 import (
 	"context"
 	"errors"
+	"github.com/erhhung/workouts-explorer/internal/osm"
 	"testing"
 
 	"github.com/google/uuid"
@@ -24,7 +25,8 @@ func TestOSMExpansionLimitsAreTyped(t *testing.T) {
 			segments := map[uuid.UUID]physicalSegment{
 				testPhysicalSegment: {startNode: testStartNode, endNode: testEndNode},
 			}
-			err := expandOSMGraph(context.Background(), &fakeOSMTopology{}, segments,
+			topology := &expansionTopology{edges: []osm.MatcherIncidentEdge{expansionRoad(100, testStartNode, expansionID(1, 99), 1)}}
+			err := expandOSMGraph(context.Background(), topology, segments,
 				experimentalPathPolicy(MovementSharedPublic), options, 500, &OSMEvaluationStats{})
 			var limit *OSMEvaluationLimitError
 			if !errors.As(err, &limit) || limit.Field != test.field || limit.Limit != test.limit {

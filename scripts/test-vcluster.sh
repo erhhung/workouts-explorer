@@ -144,7 +144,6 @@ helm_args=(
   --set-string "api.smtp.fromAddress=${smtp_from_address}"
   --set-string "api.smtp.username=${SMTP_USER}"
   --set api.smtp.allowInsecureLocal=false
-  --set api.bootstrap.enabled=true
   --set "api.bootstrap.rotateExistingPassword=${bootstrap_rotate_existing}"
   --set ingress.enabled=true
   --set-string ingress.className=nginx

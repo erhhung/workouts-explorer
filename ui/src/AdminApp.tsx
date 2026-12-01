@@ -10,11 +10,24 @@ import { ADMIN_SESSION_EXPIRED_EVENT, ApiError, api, type PublicConfig, type Ses
 import { ContentBackground } from "./ContentBackground";
 import { AdminUsers } from "./AdminUsers";
 import { AdminOSMRegions } from "./AdminOSMRegions";
-import { AdminOSMProcessingSettings } from "./AdminOSMProcessingSettings";
+import { AdminApplicationSettings } from "./AdminApplicationSettings";
+import { AdminHelmConfiguration } from "./AdminHelmConfiguration";
 import { AdminOSMStorage } from "./AdminOSMStorage";
 import { FutureReleasePlaceholder } from "./FutureReleasePlaceholder";
-import { RetainedTab, useTabActive } from "./RetainedTab";
+import { RetainedTab } from "./RetainedTab";
 import { useKeyboardShortcut } from "./keyboardShortcuts";
+import { AdminPasswordReset, adminResetReturnTo } from "./AdminPasswordReset";
+import { rememberResetPage } from "./passwordResetNavigation";
+import { AccountMenu, AboutDialog } from "./AccountMenu";
+import { PreferencesDialog, browserTimeZone } from "./PreferencesDialog";
+import {
+  AdminPreferencesProvider,
+  adminPreferenceShape,
+  pickAdminPreferences,
+  type AdminPreferences,
+} from "./AdminPreferences";
+import { applyTheme } from "./theme";
+import type { Profile, Preferences } from "./api";
 
 const TABS = [
   {
@@ -34,34 +47,18 @@ const TABS = [
   {
     id: "operations",
     title: "Operations",
-    sections: [
-      ["overview", "Overview"],
-      ["tasks", "System tasks"],
-      ["incidents", "Incidents"],
-      ["announcements", "Announcements"],
-      ["audit", "Audit"],
-      ["recovery", "Recovery"],
-    ],
+    sections: [["announcements", "Announcements"]],
   },
   {
     id: "settings",
     title: "Settings",
     sections: [
-      ["preferences", "Console preferences"],
-      ["osm-processing", "OSM Processing"],
-      ["access", "Administrator access"],
-      ["configuration", "Effective configuration"],
+      ["application", "Application settings"],
+      ["configuration", "Helm configuration"],
     ],
   },
 ] as const;
 type Navigate = (path: string, replace?: boolean) => void;
-type AdminConfig = {
-  passwordMinimumLength: number;
-  pageSizeMaximum: number;
-  sessionLifetimeSeconds: number;
-  pollingIntervalSeconds: number;
-  mapFamilies: string[];
-};
 
 export function AdminRoot(props: {
   path: string;
@@ -256,6 +253,41 @@ function AdminShell({
   const shell = useRef<HTMLDivElement>(null);
   const shortcutFocus = useRef(false);
   const signoutLock = useRef(false);
+  const accountTrigger = useRef<HTMLButtonElement>(null);
+  const mounted = useRef(true);
+  const [dialog, setDialog] = useState<"preferences" | "about" | null>(null);
+  const [menuError, setMenuError] = useState("");
+  const profile = useQuery({
+    queryKey: ["admin-profile"],
+    queryFn: ({ signal }) => api<Profile>("/api/admin/me", { signal }),
+  });
+  const preferences = useQuery({
+    queryKey: ["admin-preferences"],
+    queryFn: async ({ signal }) => {
+      const stored = await api<AdminPreferences>("/api/admin/me/preferences", { signal });
+      const value = stored.initialized
+        ? stored
+        : await api<AdminPreferences>(
+            "/api/admin/me/preferences?initializeOnly=true",
+            { method: "PATCH", body: JSON.stringify({ timezone: browserTimeZone() }), signal },
+            session.csrfToken,
+          );
+      return value;
+    },
+  });
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const current = () =>
+    mounted.current &&
+    client.getQueryData<Session>(["admin-session"])?.id === session.id &&
+    client.getQueryData<Session>(["admin-session"])?.csrfToken === session.csrfToken;
+  useLayoutEffect(() => {
+    if (preferences.data) applyTheme(preferences.data.theme);
+  }, [preferences.data?.theme]);
   const [remembered, setRemembered] = useState<Record<string, string>>({});
   const selectedSection =
     tab.sections.find(([id]) => id === segments[3])?.[0] ?? tab.sections[0][0];
@@ -283,6 +315,15 @@ function AdminShell({
   useEffect(() => {
     if (tab.id === "accounts" && ["invitations", "deletions"].includes(segments[3]))
       navigate("/admin/accounts/users", true);
+    if (tab.id === "operations" && segments[3] !== "announcements")
+      navigate("/admin/operations/announcements", true);
+    if (tab.id === "settings" && segments[3] === "preferences") {
+      setDialog("preferences");
+      navigate("/admin/settings/application", true);
+    }
+    if (tab.id === "settings" && segments[3] === "osm-processing")
+      navigate("/admin/settings/application", true);
+    if (tab.id === "settings" && segments[3] === "access") navigate("/admin/reset-password", true);
   }, [tab.id, segments[3], navigate]);
   const signout = useMutation({
     mutationFn: () => api<void>("/api/admin/session", { method: "DELETE" }, session.csrfToken),
@@ -296,206 +337,283 @@ function AdminShell({
       signoutLock.current = false;
     },
   });
-  return (
-    <div className="shell admin-shell" ref={shell}>
-      <header className="app-header">
-        <a
-          className="wordmark"
-          href="/admin"
-          onClick={(event) => {
-            event.preventDefault();
-            navigate("/admin");
-          }}
-        >
-          {brand}
-        </a>
-        <nav aria-label="Administration">
-          {TABS.map((item) => (
-            <a
-              key={item.id}
-              href={`/admin/${item.id}/${remembered[item.id] ?? item.sections[0][0]}`}
-              aria-current={tab.id === item.id ? "page" : undefined}
-              onClick={(event) => {
-                event.preventDefault();
-                navigate(`/admin/${item.id}/${remembered[item.id] ?? item.sections[0][0]}`);
-              }}
-            >
-              {item.title}
-            </a>
-          ))}
-        </nav>
-        <button
-          className="secondary admin-signout"
-          aria-busy={signout.isPending}
-          onClick={() => {
-            if (!signoutLock.current) {
-              signoutLock.current = true;
-              signout.mutate();
-            }
-          }}
-        >
-          Sign out
-        </button>
-      </header>
-      {TABS.map((item) => {
-        const selected =
-          item.sections.find(
-            ([id]) => id === (item.id === tab.id ? segments[3] : remembered[item.id]),
-          ) ?? item.sections[0];
-        const tableCaption =
-          (item.id === "accounts" && selected[0] === "users") ||
-          (item.id === "osm" && selected[0] === "regions");
-        const planned =
-          !tableCaption &&
-          !(item.id === "osm" && selected[0] === "storage") &&
-          !(
-            item.id === "settings" &&
-            ["osm-processing", "configuration", "access"].includes(selected[0])
-          );
-        return (
-          <RetainedTab key={item.id} id={`/admin/${item.id}`} active={item.id === tab.id}>
-            <main
-              className={`stats-page admin-page${tableCaption ? " admin-page--table-caption" : ""}`}
-            >
-              <aside className="stats-sidebar" data-app-scroll>
-                <nav className="stats-report-nav" aria-label={`${item.title} sections`}>
-                  <h2>{item.title}</h2>
-                  {item.sections.map(([id, title]) => (
-                    <button
-                      type="button"
-                      key={id}
-                      aria-current={id === selected[0] ? "page" : undefined}
-                      onClick={() => {
-                        setRemembered((old) => ({ ...old, [item.id]: id }));
-                        navigate(`/admin/${item.id}/${id}`);
-                      }}
-                    >
-                      {title}
-                    </button>
-                  ))}
-                </nav>
-              </aside>
-              <div className="stats-report-viewport content-background">
-                <ContentBackground />
-                <section
-                  className={`stats-report admin-content${planned ? " admin-content--planned" : ""}${item.id === "osm" && selected[0] === "storage" ? " admin-content--storage" : ""}`}
-                  data-app-content
-                  data-app-scroll
-                  tabIndex={-1}
-                  aria-labelledby={
-                    planned || (item.id === "osm" && selected[0] === "storage")
-                      ? undefined
-                      : `admin-heading-${item.id}`
-                  }
-                  aria-label={
-                    planned || (item.id === "osm" && selected[0] === "storage")
-                      ? selected[1]
-                      : undefined
-                  }
-                >
-                  {!tableCaption &&
-                    !planned &&
-                    !(item.id === "osm" && selected[0] === "storage") && (
-                      <header className="stats-heading">
-                        <p className="eyebrow">Administration</p>
-                        <h1 id={`admin-heading-${item.id}`}>{selected[1]}</h1>
-                      </header>
-                    )}
-                  {signout.isError && (
-                    <p role="alert" className="error-summary">
-                      Sign out failed. Try again.
-                    </p>
-                  )}
-                  {item.id === "osm" && (
-                    <RetainedTab
-                      id="/admin/osm/regions"
-                      active={tab.id === "osm" && selected[0] === "regions"}
-                    >
-                      <AdminOSMRegions
-                        baseMaps={config.baseMaps}
-                        polling={config.pollingIntervalSeconds}
-                        session={session}
-                        headingId={`admin-heading-${item.id}`}
-                      />
-                    </RetainedTab>
-                  )}
-                  {item.id === "osm" && selected[0] === "regions" ? null : item.id === "accounts" &&
-                    selected[0] === "users" ? (
-                    <AdminUsers
-                      polling={config.pollingIntervalSeconds}
-                      session={session}
-                      headingId={`admin-heading-${item.id}`}
-                    />
-                  ) : item.id === "osm" && selected[0] === "storage" ? (
-                    <AdminOSMStorage polling={config.pollingIntervalSeconds} />
-                  ) : item.id === "settings" && selected[0] === "osm-processing" ? (
-                    <AdminOSMProcessingSettings session={session} />
-                  ) : item.id === "settings" && selected[0] === "configuration" ? (
-                    <EffectiveConfig />
-                  ) : item.id === "settings" && selected[0] === "access" ? (
-                    <div className="sync-card">
-                      <h2>Administrator identity</h2>
-                      <p>@{session.identity.username}</p>
-                      <a href="/forgot-password">Recover administrator password</a>
-                      <p className="muted">
-                        Password changes and session management are planned in this milestone.
-                      </p>
-                    </div>
-                  ) : (
-                    <FutureReleasePlaceholder />
-                  )}
-                </section>
-              </div>
-            </main>
-          </RetainedTab>
-        );
-      })}
-    </div>
-  );
-}
-
-function EffectiveConfig() {
-  const active = useTabActive();
-  const query = useQuery({
-    queryKey: ["admin-effective-config"],
-    queryFn: ({ signal }) => api<AdminConfig>("/api/admin/config", { signal }),
-    enabled: active,
-  });
-  return (
-    <div className="sync-card admin-section">
-      <h2>Managed by Helm/GitOps</h2>
-      <p className="muted">Effective deployment settings are read-only.</p>
-      {query.data && (
-        <dl className="admin-config">
-          {[
-            ["Minimum password length", query.data.passwordMinimumLength],
-            ["Maximum page size", query.data.pageSizeMaximum],
-            ["Session lifetime (seconds)", query.data.sessionLifetimeSeconds],
-            ["Polling interval (seconds)", query.data.pollingIntervalSeconds],
-            ["Base-map families", query.data.mapFamilies.join(", ")],
-          ].map(([name, value]) => (
-            <div key={name}>
-              <dt>{name}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {query.isPending && (
-        <p className="content-state-message content-state-message--centered" role="status">
-          Loading effective configuration...
+  async function switchTheme() {
+    if (!preferences.data || !current()) return;
+    const before = preferences.data,
+      theme = before.theme === "dark" ? "light" : "dark";
+    setMenuError("");
+    try {
+      const saved = await api<AdminPreferences>(
+        "/api/admin/me/preferences",
+        { method: "PATCH", body: JSON.stringify({ theme }) },
+        session.csrfToken,
+      );
+      if (current()) client.setQueryData(["admin-preferences"], saved);
+    } catch {
+      if (current()) setMenuError("Theme change wasn't saved.");
+    }
+  }
+  const resetting = path.split("?")[0] === "/admin/reset-password",
+    returnTo = adminResetReturnTo(path);
+  useEffect(() => {
+    if (!resetting) rememberResetPage(session, path);
+  }, [session.id, path, resetting]);
+  const resetPage = resetting ? (
+    <AdminPasswordReset
+      session={session}
+      minimum={config.passwordMinimumLength}
+      isCurrent={current}
+      onBack={() => navigate(returnTo)}
+      onComplete={async (replacement) => {
+        const privateQuery = (query: { queryKey: readonly unknown[] }) =>
+          query.queryKey[0] !== "public-config" && query.queryKey[0] !== "admin-session";
+        await client.cancelQueries({ predicate: privateQuery });
+        client.removeQueries({ predicate: privateQuery });
+        client.setQueryData(["admin-session"], replacement);
+        navigate(returnTo, true);
+      }}
+    />
+  ) : null;
+  if (!resetting && (profile.isPending || preferences.isPending))
+    return (
+      <main className="center-state" aria-busy="true">
+        <p className="content-state-message" role="status">
+          Loading administrator preferences...
         </p>
+      </main>
+    );
+  if (!resetting && (!profile.data || !preferences.data))
+    return (
+      <main className="center-state">
+        <p className="content-state-message" role="alert">
+          Administrator preferences could not be loaded.
+        </p>
+        <button
+          onClick={() => {
+            void profile.refetch();
+            void preferences.refetch();
+          }}
+        >
+          Try again
+        </button>
+      </main>
+    );
+  return (
+    <>
+      {resetPage}
+      {profile.data && preferences.data && (
+        <AdminPreferencesProvider value={preferences.data}>
+          <div className="shell admin-shell" ref={shell} hidden={resetting} inert={resetting}>
+            <header className="app-header">
+              <a
+                className="wordmark"
+                href="/admin"
+                onClick={(event) => {
+                  event.preventDefault();
+                  navigate("/admin");
+                }}
+              >
+                {brand}
+              </a>
+              <nav aria-label="Administration">
+                {TABS.map((item) => (
+                  <a
+                    key={item.id}
+                    href={`/admin/${item.id}/${remembered[item.id] ?? item.sections[0][0]}`}
+                    aria-current={tab.id === item.id ? "page" : undefined}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      navigate(`/admin/${item.id}/${remembered[item.id] ?? item.sections[0][0]}`);
+                    }}
+                  >
+                    {item.title}
+                  </a>
+                ))}
+              </nav>
+              <AccountMenu
+                profile={profile.data}
+                theme={preferences.data.theme}
+                triggerRef={accountTrigger}
+                onPreferences={() => setDialog("preferences")}
+                onResetPassword={() =>
+                  navigate(`/admin/reset-password?returnTo=${encodeURIComponent(path)}`)
+                }
+                onAbout={() => setDialog("about")}
+                onSwitchTheme={() => void switchTheme()}
+                signingOut={signout.isPending}
+                onSignout={() => {
+                  if (!signoutLock.current) {
+                    signoutLock.current = true;
+                    signout.mutate();
+                  }
+                }}
+              />
+            </header>
+            {menuError && (
+              <div className="shell-alert dismissible-notice" role="alert">
+                {menuError}
+                <button aria-label="Dismiss message" onClick={() => setMenuError("")}>
+                  &times;
+                </button>
+              </div>
+            )}
+            <PreferencesDialog
+              open={dialog === "preferences"}
+              administrator
+              isCurrent={current}
+              onOpenChange={(open) => setDialog(open ? "preferences" : null)}
+              onCloseFocus={() => accountTrigger.current?.focus()}
+              profile={profile.data}
+              preferences={adminPreferenceShape(preferences.data)}
+              csrfToken={session.csrfToken}
+              pageSizeMaximum={config.pageSizeMaximum}
+              onSaved={(savedProfile: Profile, savedPreferences: Preferences) => {
+                if (!current()) return;
+                client.setQueryData(["admin-profile"], savedProfile);
+                client.setQueryData(["admin-preferences"], pickAdminPreferences(savedPreferences));
+                client.setQueryData(["admin-session"], {
+                  ...session,
+                  identity: { ...session.identity, fullName: savedProfile.fullName },
+                });
+              }}
+            />
+            <AboutDialog
+              preferences={preferences.data}
+              open={dialog === "about"}
+              onOpenChange={(open) => setDialog(open ? "about" : null)}
+              returnFocus={accountTrigger}
+            />
+            {TABS.map((item) => {
+              const selected =
+                item.sections.find(
+                  ([id]) => id === (item.id === tab.id ? segments[3] : remembered[item.id]),
+                ) ?? item.sections[0];
+              const tableCaption =
+                (item.id === "accounts" && selected[0] === "users") ||
+                (item.id === "osm" && selected[0] === "regions");
+              const planned =
+                !tableCaption &&
+                !(item.id === "osm" && selected[0] === "storage") &&
+                !(item.id === "settings" && ["application", "configuration"].includes(selected[0]));
+              return (
+                <RetainedTab
+                  key={item.id}
+                  id={`/admin/${item.id}`}
+                  active={!resetting && item.id === tab.id}
+                >
+                  <main
+                    className={`stats-page admin-page${tableCaption ? " admin-page--table-caption" : ""}`}
+                  >
+                    <aside className="stats-sidebar" data-app-scroll>
+                      <nav className="stats-report-nav" aria-label={`${item.title} sections`}>
+                        <h2>{item.title}</h2>
+                        {item.sections.map(([id, title]) => (
+                          <button
+                            type="button"
+                            key={id}
+                            aria-current={id === selected[0] ? "page" : undefined}
+                            onClick={() => {
+                              setRemembered((old) => ({ ...old, [item.id]: id }));
+                              navigate(`/admin/${item.id}/${id}`);
+                            }}
+                          >
+                            {title}
+                          </button>
+                        ))}
+                      </nav>
+                    </aside>
+                    <div className="stats-report-viewport content-background">
+                      <ContentBackground />
+                      <section
+                        className={`stats-report admin-content${planned ? " admin-content--planned" : ""}${item.id === "osm" && selected[0] === "storage" ? " admin-content--storage" : ""}`}
+                        data-app-content
+                        data-app-scroll
+                        tabIndex={-1}
+                        aria-labelledby={
+                          planned || (item.id === "osm" && selected[0] === "storage")
+                            ? undefined
+                            : `admin-heading-${item.id}`
+                        }
+                        aria-label={
+                          planned || (item.id === "osm" && selected[0] === "storage")
+                            ? selected[1]
+                            : undefined
+                        }
+                      >
+                        {!tableCaption &&
+                          !planned &&
+                          !(item.id === "osm" && selected[0] === "storage") &&
+                          !(item.id === "settings" && selected[0] === "application") && (
+                            <header className="stats-heading">
+                              {!(item.id === "settings" && selected[0] === "configuration") && (
+                                <p className="eyebrow">Administration</p>
+                              )}
+                              <h1 id={`admin-heading-${item.id}`}>
+                                {item.id === "settings" && selected[0] === "configuration"
+                                  ? "Applied Chart Values"
+                                  : selected[1]}
+                              </h1>
+                            </header>
+                          )}
+                        {signout.isError && (
+                          <p role="alert" className="error-summary">
+                            Sign out failed. Try again.
+                          </p>
+                        )}
+                        {item.id === "osm" && (
+                          <RetainedTab
+                            id="/admin/osm/regions"
+                            active={tab.id === "osm" && selected[0] === "regions"}
+                          >
+                            <AdminOSMRegions
+                              baseMaps={config.baseMaps}
+                              polling={config.pollingIntervalSeconds}
+                              session={session}
+                              headingId={`admin-heading-${item.id}`}
+                            />
+                          </RetainedTab>
+                        )}
+                        {item.id === "osm" && (
+                          <RetainedTab
+                            id="/admin/osm/storage"
+                            active={tab.id === "osm" && selected[0] === "storage"}
+                          >
+                            <AdminOSMStorage polling={config.pollingIntervalSeconds} />
+                          </RetainedTab>
+                        )}
+                        {item.id === "settings" && (
+                          <RetainedTab
+                            id="/admin/settings/configuration"
+                            active={tab.id === "settings" && selected[0] === "configuration"}
+                          >
+                            <AdminHelmConfiguration polling={config.pollingIntervalSeconds} />
+                          </RetainedTab>
+                        )}
+                        {item.id === "osm" && selected[0] === "regions" ? null : item.id ===
+                            "accounts" && selected[0] === "users" ? (
+                          <AdminUsers
+                            polling={config.pollingIntervalSeconds}
+                            session={session}
+                            headingId={`admin-heading-${item.id}`}
+                          />
+                        ) : item.id === "osm" && selected[0] === "storage" ? null : item.id ===
+                            "settings" && selected[0] === "application" ? (
+                          <AdminApplicationSettings
+                            session={session}
+                            headingId={`admin-heading-${item.id}`}
+                          />
+                        ) : item.id === "settings" && selected[0] === "configuration" ? null : (
+                          <FutureReleasePlaceholder />
+                        )}
+                      </section>
+                    </div>
+                  </main>
+                </RetainedTab>
+              );
+            })}
+          </div>
+        </AdminPreferencesProvider>
       )}
-      {query.isError && (
-        <div role="alert">
-          <p className="content-state-message content-state-message--centered">
-            Effective configuration is unavailable.
-          </p>
-          <button className="secondary" onClick={() => void query.refetch()}>
-            Retry
-          </button>
-        </div>
-      )}
-    </div>
+    </>
   );
 }

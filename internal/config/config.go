@@ -46,6 +46,9 @@ type API struct {
 	PasswordMinimum          int
 	AllowAdminPassword       bool
 	PageSizeMaximum          int
+	HelmConfigurationFile    string
+	Users                    *Users
+	TaskHistory              *TaskHistory
 	RateLimitKey             []byte
 	TrustedProxyCIDRs        []*net.IPNet
 	LocalDevelopment         bool
@@ -155,6 +158,18 @@ func LoadAPI() (API, error) {
 		return API{}, err
 	}
 	pageMaximum, err := integerRange("PAGE_SIZE_MAXIMUM", 100, 25, 1000)
+	if err != nil {
+		return API{}, err
+	}
+	users, err := loadUsers(pageMaximum)
+	if err != nil {
+		return API{}, err
+	}
+	historyMaxVisible, err := integerRange("TASK_HISTORY_MAX_VISIBLE", 1000, 0, 1_000_000)
+	if err != nil {
+		return API{}, err
+	}
+	historyMaxAgeDays, err := integerRange("TASK_HISTORY_MAX_AGE_DAYS", 180, 0, 36500)
 	if err != nil {
 		return API{}, err
 	}
@@ -271,6 +286,9 @@ func LoadAPI() (API, error) {
 		PasswordMinimum:          passwordMinimum,
 		AllowAdminPassword:       allowAdminPassword,
 		PageSizeMaximum:          pageMaximum,
+		HelmConfigurationFile:    os.Getenv("HELM_CONFIGURATION_FILE"),
+		Users:                    users,
+		TaskHistory:              &TaskHistory{MaxVisible: historyMaxVisible, MaxAgeDays: historyMaxAgeDays},
 		RateLimitKey:             rateKey,
 		TrustedProxyCIDRs:        trustedProxies,
 		LocalDevelopment:         localDevelopment,

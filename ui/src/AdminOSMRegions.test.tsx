@@ -523,6 +523,12 @@ describe("administrator OSM Regions", () => {
     );
     const promoted = { ...update, promoted: true };
     view.setUpdate(promoted);
+    await act(async () => {
+      await view.client.invalidateQueries({ queryKey: ["admin-osm-region-update", update.id] });
+    });
+    expect(within(summary).getByText("512.0 MiB")).toHaveClass("osm-update-storage-used--pending");
+    expect(within(summary).queryByText("n/a")).not.toBeInTheDocument();
+    view.setUpdate(update);
     view.set({
       ...initial,
       updatesEnabled: true,
@@ -537,6 +543,12 @@ describe("administrator OSM Regions", () => {
     expect(await within(summary).findByText("3.0 GiB")).toHaveClass(
       "osm-update-storage-used--pending",
     );
+    expect(within(summary).queryByText("n/a")).not.toBeInTheDocument();
+    view.setUpdate(promoted);
+    await act(async () => {
+      await view.client.invalidateQueries({ queryKey: ["admin-osm-region-update", update.id] });
+    });
+    expect(within(summary).getByText("3.0 GiB")).toHaveClass("osm-update-storage-used--pending");
     view.setUpdate({ ...promoted, state: "succeeded" });
     await act(async () => {
       await view.client.invalidateQueries({ queryKey: ["admin-osm-region-update", update.id] });

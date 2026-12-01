@@ -1,272 +1,331 @@
+{{- /*
+MAINTAINERS: This is the public guide for a first-time installer.
+Use short paragraphs, clear steps, Title Case headings, and generic examples.
+Link to technical references rather than copying implementation details here.
+Keep private deployments, dated rollouts, revision receipts, milestone results,
+and change history in development progress or ignored docs/internal/ only.
+The same rule applies to values.yaml descriptions: they render into this guide.
+Update group labels when adding settings and regenerate with:
+helm-docs --chart-search-root helm --sort-values-order file
+See AGENTS.md and tests/helm/installer_guide_test.go for maintenance checks.
+*/ -}}
 # Workouts Explorer Helm Chart
 
 {{ template "chart.badgesSection" . }}
 
-Install Workouts Explorer on Kubernetes to browse workout routes on a map, synchronize workout files, and track route coverage. Supply the databases, images, and credentials for your installation; this chart runs the application around them.
+Install Workouts Explorer on Kubernetes to browse workout routes, synchronize
+workout files, and track road coverage.
 
-## Components
+## What This Chart Installs
 
-- **UI:** serves the browser application.
-- **API:** handles accounts, source settings, workout data, and authenticated tile access.
-- **Ingestion worker:** synchronizes sources and imports workout files.
-- **Coverage worker:** matches routes against OpenStreetMap data, separately from file ingestion.
-- **Martin tile server:** serves private vector tiles internally through the API.
-- **Jobs and monitoring:** database migration hooks, timezone import, optional role provisioning and administrator bootstrap, optional telemetry sidecars, Grafana dashboard ConfigMaps, and Pyrra objectives.
+- **UI and API:** the browser application, accounts, and workout data.
+- **Ingestion worker:** imports workouts from configured sources.
+- **Coverage worker:** matches workout routes against OpenStreetMap data.
+- **Tile server:** serves the application's private map layers.
+- **OSM controller and jobs:** download and process map regions.
+- **Helm configuration collector:** publishes sanitized values for administrator inspection.
 
-## Before Installing
+Database setup jobs and optional monitoring resources are included. PostgreSQL,
+SMTP, container images, and credential Secrets must be supplied separately.
 
-1. Provide reachable external PostgreSQL/PostGIS application and OSM databases. Create the databases, install the required extensions, and provision the migration/runtime identities and their credentials. Prepare the coverage-worker, tile, and security-owner roles and required migration membership through database-owner automation, or enable `api.roleProvisioning.enabled` with a suitably privileged connection, including `CREATEROLE`. This optional job requires the `workouts_migration` role to exist and does not set login passwords or replace your credential provisioning.
-2. Use the administrator Regions UI to refresh provider catalogs and download/process map regions. Every promoted active region becomes eligible for Coverage; there is no static region list in Helm or application bootstrap. Ensure OSM readers can see the required catalog generations and timezone data before relying on matching. The enabled-by-default timezone hook downloads and imports the pinned boundary archive; it needs outbound HTTPS and OSM writer access. If you disable it, supply compatible timezone data yourself.
-3. Publish or select compatible application images and configure `image.registry`, `image.tag`, optional `image.digests`, and any existing image-pull Secrets. Martin and collector images use their own complete references.
-4. Provision the existing Secrets described below in the release namespace before running Helm, including Secrets needed by pre-install hooks. Set your browser URL, SMTP server, and usable base-map styles. The default style families are complete MapTiler Outdoor/Streets examples with attribution links and resource origins; replace `YOUR_MAPTILER_KEY` in all four style URLs with your browser-restricted public key and follow the provider's licensing requirements. The mail and application domains remain placeholders.
-5. Choose browser access and monitoring. Built-in ingress is disabled by default; when enabled, it creates both an Ingress and a Certificate and requires an ingress controller, cert-manager, and the `StepClusterIssuer` named `step-issuer`. Keep `ingress.tlsSecretName` and `ingress.certificateSecretName` aligned. OpenTelemetry is off by default: set `otel.enabled: true` with a reachable TLS OTLP endpoint to enable SDK export and bundled UI/Martin metrics collectors. Dashboard ConfigMaps need an existing Grafana importer; Pyrra resources need its CRD/controller and an existing rule evaluator.
+## Before You Start
 
-The chart does **not** create application/OSM databases, connection or application credential Secrets, OSM map imports, PostgreSQL high availability, DNS infrastructure, an NFS server, or monitoring backends. Its ingress Certificate can ask the existing certificate controller to populate the selected ingress TLS Secret. Resource names are fixed as `workouts-explorer` rather than derived from the release name; use a separate namespace for each installation.
+Have the following ready:
 
-## Workout-Type Map Styles
+- A Kubernetes cluster, `kubectl`, and Helm 3.
+- Two reachable PostgreSQL databases with PostGIS: one for application data and
+  one for OpenStreetMap data.
+- Database logins with the required permissions. See the
+  [database setup reference](../docs/database-migrations.md).
+- A registry containing compatible `workouts-api`, `workouts-ui`,
+  `workouts-worker`, and `workouts-osm` images.
+- An SMTP server for invitations and password recovery.
+- An HTTPS hostname and a map-provider account or compatible map styles.
 
-`api.publicConfig.baseMaps.workoutTypeMappings` selects a style family; it does not rename or reclassify workouts. Set `providerLabel` to the original exported workout name. The application derives a stable key from its Unicode-normalized, case-folded, outer-trimmed identity, which remains unchanged when the UI canonicalizes display names. For example, `Outdoor Cycling` can display as `Outdoor Cycle` while still matching an `Outdoor Cycling` mapping.
+The chart uses fixed resource names. Install separate instances in separate
+namespaces.
 
-Exact provider identity takes precedence. Qualified indoor/outdoor run, walk and cycle aliases have a limited display-label fallback only when the matching aliases select one unambiguous family. Unmapped or conflicting selections use `fallbackFamilyId`; a valid manual map-family selection takes precedence over automatic matching. These mappings are global, not per account or source.
+## 1. Prepare Your Values
 
-The active chart defaults map `Hiking` to `outdoor` and `Running` to `streets`, with `streets` as the fallback. Supply additional provider labels and families for your installation; existing installation-specific arrays replace these example defaults.
-
-## Credentials And Writes
-
-Values contain **Secret names and keys**, not passwords or connection URLs. A referenced key contains the connection URL or other credential in an existing Secret. References may share a Secret object, but use separate least-privilege database identities for each task. All references resolve in the release namespace.
-
-| Values reference | Access or contents |
-|------------------|--------------------|
-| `api.databaseSecret.{name,key}` | Runtime application database access for the API; not migration or role-management privileges. |
-| `worker.databaseSecret.{name,key}` | Runtime application database access for source synchronization and file ingestion. |
-| `coverageWorker.databaseSecret.{name,key}` | Runtime application database access for coverage jobs and their leases/reservations. |
-| `tileServer.databaseSecret.{name,key}` | Restricted application database access for Martin tile queries. |
-| `api.migration.databaseSecret.{name,key}` | Application schema migration credentials with the required ownership/DDL privileges. |
-| `api.roleProvisioning.databaseSecret.{name,key}` | Optional role-management credentials, including `CREATEROLE`; disabled by default. The default migration-key reference does not mean ordinary migration credentials can create roles. |
-| `api.bootstrap.databaseSecret.{name,key}` | Application database credentials permitted to bootstrap an administrator; distinct from the administrator account Secret. |
-| `osm.writerDatabaseSecret.{name,key}` | OSM schema migration and timezone import writes, not runtime reader access. |
-| `worker.osmDatabaseSecret.{name,key}` | Read-only OSM catalog access for the ingestion worker. |
-| `coverageWorker.osmDatabaseSecret.{name,key}` | Read-only OSM matching access for coverage workers. |
-| `api.coverageDiagnostics.databaseSecret.{name,key}` | Read-only OSM access for API diagnostics, only when enabled. |
-
-Also provide `api.securitySecret` with the private rate-limit key and SMTP password, and `sources.keyringSecret` with the source-configuration encryption keyring shared by API and ingestion workers. Preserve old decryption keys during keyring rotation. Source-account credentials belong in encrypted account source configuration, not chart values. Optional administrator bootstrap uses `api.bootstrap.secretName` and its username/email/password keys; it is disabled by default and does not rotate an existing password unless explicitly requested.
-
-For database TLS, `worker.databaseTLSSecret`, `coverageWorker.databaseTLSSecret`, `api.coverageDiagnostics.databaseTLSSecret`, and `osm.writerDatabaseTLSSecret` mount existing Secrets at `/tls/prod-db`. Connection URLs must refer to the certificate paths actually mounted for their component. Supply client certificates and private keys only where your database authentication requires them; direct backend access does not itself require mutual TLS. API trust uses `api.trustedCASecret`; collector sidecars mount only a public CA bundle and use `otel.trustedCASecret`, falling back to the entire API CA reference when its name is empty. Preserve database hostname verification and the configured TLS server names.
-
-Application and OSM migrations run as pre-install/pre-upgrade hooks, before the new workloads start; optional role provisioning runs first and timezone import follows migrations. Optional administrator bootstrap is a Helm post-install/post-upgrade hook (an Argo CD PreSync hook). These jobs write to your supplied databases. Review backups and database privileges before upgrading; Helm rollback does not undo completed database migrations.
-
-The source application sequence is **001-033**, with schema/runtime33, minimum runtime32, baseline27 and ledger0-33. Canonical030 owns Coverage display/currentness; canonical033 owns public OSM catalog refresh and durable region processing/timing/deletion. See the [migration guide](../docs/database-migrations.md).
-
-Existing installations must use the protected, rehearsed catalog/ledger reconciliation for a source fold before deploying matching runtimes. Ordinary Helm hooks/Goose Up cannot replay already-applied source files. Current deployment receipts are recorded in [Development Progress](../docs/development-progress.md).
-
-Context warming uses existing evidence with no job, generation-policy or matcher-policy change and needs no provider check, new ingest, OSM regeneration/download or route rematching. M8 acceptance remains **PASS**, governed only by [Milestone 8 Closeout](../docs/development-progress.md#milestone-8-closeout); historical passes are not relabeled as fresh squash verification. This README does not certify capacity. Values-table historical `(undeployed)` comments below remain intentionally unchanged.
-
-**Historical checkpoint (10/20/2026):** at that release, the approved application sequence was **001-028**, with **no active 029**, schema/minimum runtime **28**, marker **27** and `SupportedSchemaVersion=28`. Folded 028's generation locking, strict eligible cohorts and mixed-failure retries, exact parking repair and UI follow-up deployed in `dev-20261020`, Helm revision **29**. All four release images were digest-pinned and all five deployments were Ready/Available. Equal numeric versions do not prove feature/runtime compatibility. The frozen-chart receipt covered all 23 release-manifest chart files unchanged at that checkpoint, not the current chart state. The administrator-password debugging setting below is a default-off opt-in, not a deployment claim. This docs-only update changes only this README template and its generated README, not values comments, hooks or runtime settings.
-
-At that historical checkpoint, native Goose did not replay applied 028. An old-contract 28 required a **private guarded offline repair**, explicit operator approval, a fresh protected backup and rehearsal on a protected restore of an **actual application backup** using the actual migration role and released-source/catalog proof. For that release, the approved exact actual-profile rehearsal and transactional live repair passed under the real non-superuser migration login with its existing security-owner SET capability. Full original-tuple hashes and exact ledger 0-28 IDs/timestamps were preserved without data-field exclusions before startup; new readiness passed. This is a frozen-corpus qualification, not generic SQL-lexer equivalence. Old apply-10/defer-6 ABIs were intentionally absent: old runtime-28 readiness failed and new runtime-28 readiness required private builders. There was **no rolling reuse of old runtime-28 images**. Data, matcher roots/budgets, sources and credentials were preserved. Verified protected local rollback exports retained the final whole-database dump, password-free roles and four old OCI images after authorized old-artifact cleanup. Incompatible-image rollback requires a **full old-database restore and matching old OCI images**, never images alone. No global registry GC or blob deletion occurred; physical blob-space reclamation is not claimed. See [Application Database Migrations](../docs/database-migrations.md) and the [historical release evidence](../docs/development-progress.md#folded-028-production-release-10202026); private repair SQL, backup locations and dataset metrics are not published here.
-
-## Administrator Password Debugging
-
-**WARNING: `api.allowAdminPassword` grants administrator access to ALL user accounts using the administrator password. Enable judiciously ONLY for development/debugging, NEVER in production.** It defaults to `false` and renders `ALLOW_ADMIN_PASSWORD: "false"` in the API ConfigMap. It is independent of `api.localDevelopment`, including for HTTPS debugging; do not weaken origin, TLS, or other authentication controls.
-
-For a generic, render-only example of the explicit opt-in (not a live deployment command):
+Run these commands from the repository root:
 
 ```sh
-helm template debug-example ./helm --set api.allowAdminPassword=true
+kubectl create namespace workouts-explorer
+cp helm/values.yaml helm/values.local.yaml
 ```
 
-Sign in with an existing active non-administrator user's username or email and either that user's own password or the current password of the sole enabled administrator in the database. The resulting session has the target user's full privileges, including access to private data and user-authorized writes, not administrator privileges. This deliberately bypasses the normal separation of administrator and private user data.
-
-`api.bootstrap.enabled` controls only the bootstrap job. An existing enabled administrator and its Argon2id password hash remain in the database when that job is disabled. The fallback verifies that current database hash; it does not mount the bootstrap Secret in the API or use a plaintext configuration password. An old bootstrap Secret password that no longer matches after rotation does not work. With zero or more than one enabled administrator, fallback is denied. Supplied passwords must meet the current password policy, including `api.passwordMinimumLength`, before either hash is checked when the flag is enabled; an older administrator password below the current minimum is not exempt.
-
-Fallback sign-ins retain the standard distributed network/subject limits and add a shared global limit of 10 attempts per 10 minutes. When enabled, failed own-password attempts that reach fallback consume this budget regardless of identity eligibility or administrator availability, including unknown, inactive, and administrator identities, so limit behavior does not reveal target eligibility. Successful own-password sign-ins do not consume the fallback budget. Successful fallback session creation and an audit record identifying the administrator actor, target user, and account commit atomically. Auditing is not an authorization lifetime control. After debugging, explicitly log out or revoke the debug session and disable the flag. Turning it off stops new fallback sign-ins once applied to the API, but does not automatically revoke already-issued user sessions. See [Administrator Password Debugging](../docs/admin-password-debugging.md) for the security contract and cleanup guidance.
-
-### Administrator Password Rotation
-
-Changing the bootstrap Secret after installation does **not** update the database hash: there is no automatic Secret watcher. `api.bootstrap.enabled=false` omits the job, and skipping Helm hooks skips it during install/upgrade. An API restart does not import the Secret password. With `api.bootstrap.rotateExistingPassword=false`, a different password fails the existing-state check rather than updating it.
-
-Prefer [`scripts/rotate-admin-password.sh`](../scripts/rotate-admin-password.sh). It requires an explicit `--context` and either `--dry-run` for read-only validation or `--yes` for mutation. Dependencies are Bash, `helm`, `kubectl`, `jq`, and `openssl`. First validate using a reviewed context; `development-example` below is synthetic:
-
-```sh
-scripts/rotate-admin-password.sh --context development-example --dry-run
-```
-
-Only after review and explicit approval, authorize rotation separately:
-
-```sh
-scripts/rotate-admin-password.sh --context development-example --yes
-```
-
-Optional arguments default to `--namespace workouts-explorer`, `--release workouts-dev`, `--chart <repository>/helm`, and `--timeout 300s` (positive whole seconds with an `s` suffix). Override selectors if the intended installation differs. These are usage examples, not live rotation evidence; automated script tests use mocked cluster commands, not a live deployment.
-
-The script reads installed values into private temporary JSON, validates the native bootstrap template against installed references/image, and selects the **maximum** of the installed Helm minimum and live API ConfigMap `PASSWORD_MINIMUM_LENGTH`; both must be integers in 12 through 64. Dry-run validates without generating a password, patching a Secret, or creating a Job, but does not check database identity matching. With `--yes`, it generates a fresh 64-character hexadecimal password from 256 bits of cryptographic randomness, patches only the configured bootstrap Secret password key with a `resourceVersion` guard, and creates a uniquely named native one-shot bootstrap Job with Helm/Argo CD hook metadata removed. Rendering uses only the private installed-values JSON plus command-local `api.bootstrap.enabled=true`, `api.bootstrap.rotateExistingPassword=true`, and selected-minimum overrides. No values file or stored release values change; there are no persistent bootstrap overrides to restore.
-
-The script runs no `helm upgrade`/`install` or other hooks, restarts no API, and changes no API configuration flags. It does not enable `api.allowAdminPassword`, which remains default-off and development/debugging-only, never for production; no deployment or enablement is claimed here. Neither old nor new passwords are printed or passed as plaintext arguments. Sensitive temporary files are mode `0600` in a `0700` directory with exit/signal trap cleanup. Retrieve a password only through an authorized private Secret-management process, never shared command output.
-
-Before rotation, the Secret username and email must match the single existing active administrator under canonical matching; disabled or additional administrator records cause the Job to fail. The script updates neither identity field. Changing only the Secret email does not update the database email and causes bootstrap mismatch failure; resolve identity alignment separately before rotation. The native job validates policy, prepares an Argon2id hash, and verifies the database hash; a changed hash and rotation audit commit atomically. A password already matching is an idempotent check, not a new rotation audit.
-
-Successful native Job completion confirms the database hash matches the generated password. **If the Secret was patched but completion is unconfirmed, do not blindly roll back or rerun:** the database commit may already have happened. Inspect the reported Job and database/audit state privately and reconcile before retrying; an unconfirmed patch or resource-version conflict also needs inspection. Jobs, including failed Jobs, are left for investigation with a one-hour TTL after finishing, not immediately deleted. See the [full rotation and failure procedure](../docs/admin-password-debugging.md#password-rotation).
-
-**Advanced manual fallback:** if the script cannot be used, render only `templates/bootstrap-job.yaml` using `helm template --show-only templates/bootstrap-job.yaml`, a reviewed private installed-values snapshot, and command-local bootstrap/rotation/minimum overrides, without editing values or release settings. Privately supply exact password bytes without an accidental newline, assign a new standalone Job name, remove hook metadata, and review the image, namespace, Secrets, privileges, and arguments before separately authorizing execution. Keep release bootstrap flags false. **Do not run an ordinary Helm upgrade just to rotate a password:** it can also run application/OSM migrations, optional role provisioning, and timezone-import hooks. See the [advanced manual procedure](../docs/admin-password-debugging.md#advanced-manual-fallback).
-
-Hash rotation alone needs no API restart; subsequent password checks use the current database hash. Raising `api.passwordMinimumLength` or changing other API environment configuration requires a separately reviewed API configuration change and rollout across all replicas. A standalone bootstrap Job does not apply the API ConfigMap or roll out pods. Rotation does **not** revoke any already-issued sessions, including administrator sessions and fallback-issued target-user sessions; they continue until normal expiry or explicit revocation. Explicitly log out/revoke sessions that must end.
-
-## Install Or Upgrade
-
-Keep installation-specific settings in a private values file, for example `private-values.yaml`, outside committed public configuration. Include image selection, public URLs, map styles, and Secret references, **never actual database URLs, passwords, certificates, encryption keys, or source credentials**. Provision those separately through your Secret-management process.
-
-For a compatible fresh install or separately authorized upgrade, after preparing the prerequisites, the generic chart command is shown here. **It does not repair an existing old-contract schema 28, reconcile the pre-squash live ledger, or authorize a live change.** From the repository root:
-
-```sh
-helm upgrade --install workouts ./helm \
-  --namespace workouts-explorer \
-  --create-namespace \
-  --values private-values.yaml \
-  --wait --timeout 10m
-```
-
-The filename is an example, not a file supplied by this repository. Pre-install Secrets must already exist, even when using `--create-namespace`. For an existing release, compare your overrides with the current complete `values.yaml` and schema. Supply a freshly reviewed set of overrides rather than using `--reuse-values`; add `--reset-values` when you need to discard stored release settings. Removed keys such as `bulkRef`, `api.migrationDatabaseKey`, `api.roleProvisioning.secretName`/`databaseKey`, and `api.bootstrap.databaseKey` must not be carried forward. Use the full nested database Secret references instead.
-
-Keep `api.allowAdminPassword`, `api.localDevelopment`, and `api.smtp.allowInsecureLocal` false for public installations. Public map style URLs may contain only browser-restricted public provider keys, never private credentials. Configure each style family's HTTPS `resourceOrigins` for all required tiles, sprites, and fonts; these origins feed the UI content security policy. MapTiler supports browser-restricted public keys; Stadia can use domain authentication.
-
-## Administrator OSM Job Retention
-
-`osm.regionUpdates.enabled` defaults to **true**, deploying the bundled controller
-and enabling managed region lifecycle commands. Set it to false to omit the
-controller and disable mutations; boundaries and existing progress/history remain
-readable. Catalog refresh is independently controlled. Existing Helm release
-overrides take precedence over chart defaults; the xdev values file explicitly
-records its region-controller choice and environment-specific metrics profile.
-
-`osm.regionUpdates.ttlSecondsAfterFinished` defaults to **21600** (six hours).
-New updater, cancellation-cleanup and region-deletion Jobs retain their terminal
-pods for that Kubernetes TTL so their logs remain readable with `kubectl logs`.
-`0` allows immediate TTL cleanup. Retained terminal pods do not occupy processing
-slots; running/pending pods still block finalization. Jobs created before this
-setting, without a TTL, keep their previous controller-cleanup behavior. See
-[updater pod logs and retention](../docs/osm-region-updates.md#updater-pod-logs-and-job-retention)
-for operator commands and the archived-log fallback.
-
-## Optional OSM Storage Metrics
-
-`osm.regionUpdates.storageMetrics.enabled` defaults to **false**. The global
-**Monitor available database storage** setting is effectively off and disabled
-when this capability is disabled or its Prometheus URL is absent. Existing
-PostgreSQL region/build byte measurements remain available without Prometheus.
-New executions capture the effective policy; running executions keep their
-captured policy until the next start/resume.
-
-Configure `prometheusURL`, `availableMetric`, `capacityMetric` and exact
-`selectorLabels` under `storageMetrics`. Names and selectors are used directly
-for value and source-timestamp queries; each metric must identify one current
-filesystem. No PostgreSQL exporter, pod identity or replica topology is required.
-For example, node-exporter metrics can use:
+Edit `helm/values.local.yaml` for your installation. It is ignored by Git.
+These are the main settings to replace:
 
 ```yaml
-osm:
-  regionUpdates:
-    storageMetrics:
-      enabled: true
-      prometheusURL: https://metrics.example.com
-      availableMetric: node_filesystem_avail_bytes
-      capacityMetric: node_filesystem_size_bytes
-      selectorLabels:
-        instance: db-server.example.com:9100
-        mountpoint: /srv/postgresql
+image:
+  registry: registry.example.com/workouts
+  tag: "your-release-tag"
+
+api:
+  publicUrl: https://workouts.example.com
+  smtp:
+    address: smtp.example.com:587
+    username: workouts
+    fromAddress: workouts@example.com
 ```
 
-The default kubelet metric pair with an empty selector map renders the current
-OSM PVC selector: namespace `postgresql`, PVC `data-postgresql-postgresql-0`.
-Custom selector maps replace this fallback without inheriting PVC labels.
-For HA, select primary-aware series or update the explicit target when the writer
-moves. `prometheusServiceIP` remains an optional DNS override for isolated
-clusters, applied to the configured URL hostname; omit it when DNS already works.
-The former top-level `regionUpdates.prometheusURL`/`prometheusServiceIP` keys are
-removed and must be removed from stored release overrides during upgrade.
+Use the same application image tag for all four images. Add `image.pullSecrets`
+if your registry requires authentication. Optional `image.digests` pins exact
+image versions.
 
-## Optional OpenTelemetry
+In the copied values, replace `YOUR_MAPTILER_KEY` in all four example style URLs.
+Use a browser-restricted public key. Keep the provider attribution and list every
+required map-service origin in `resourceOrigins`.
 
-`otel.enabled` is the single integration switch and defaults false. Disabled
-deployments receive empty Go SDK exporter endpoints and have no UI/Martin collector
-sidecars, configuration or CA mounts. Setting an endpoint alone does not opt in.
-When enabled, `otel.endpoint` is required; collector image/resources and public CA
-settings remain under `otel.collector`/`otel.trustedCASecret`. The former
-`otel.collector.enabled` key is removed. Standalone Go processes also default to
-no exporter when `OTEL_EXPORTER_OTLP_ENDPOINT` is unset. The xdev local profile
-explicitly enables its existing gateway integration.
+Helm replaces arrays rather than merging individual items. When overriding map
+style families or other lists in a smaller values file, supply the complete list.
 
-## OSM Readers And Concurrency
+## 2. Create The Required Secrets
 
-`osm.useReadReplicasOnly` defaults to **false**, allowing primary OSM readers. When true, readers require a standby and check its role at connection and checkout. For strict physical-backend placement, supply a direct all-node/headless service or explicit backend hosts that expose discoverable database nodes, not a proxy that can switch backends. Use consistent reader cluster host/database configuration across coverage and diagnostic callers so their reservations coordinate. DNS resolution and TLS hostname verification must already work; this chart does not configure CoreDNS or create read replicas.
+Create Secrets in `workouts-explorer` before installing, including those used by
+setup jobs. Values contain Secret names and key names; store passwords,
+connection URLs, and encryption keys in the Secrets themselves.
 
-Coverage matching and API diagnostics coordinate in the application database across all pods. They select a **globally least-active eligible backend**, then pin a fresh connection and snapshot to it; this is not per-job DNS round-robin. Eligibility includes the required OSM catalog generations and, in strict mode, standby role. Promotion cannot reroute an already-running transaction. Schema 23 adds a per-backend `reader_limit` default of **1**; existing global, per-account, and per-region matcher admission limits remain unchanged (fresh databases seed each at **1**). This chart does not configure those matcher limits or promise extra capacity from more replicas.
+| Default Secret | Contents |
+|----------------|----------|
+| `workouts-explorer-database` | Application and OSM database connection URLs; see the keys below. |
+| `workouts-explorer-security` | `rateLimitKey`: a base64-encoded 32-byte random key; `smtpPassword`: the SMTP password. |
+| `workouts-explorer-source-encryption` | `keyring.json`: the source-credential encryption keyring. |
+| `workouts-explorer-database-tls` | `ca.crt` and any client certificates required by your database connections. |
+| `workouts-explorer-bootstrap-admin` | `username` set to `admin`, plus the initial `email` and `password`. |
 
-`coverageWorker.jobConcurrency` defaults to **2 per pod**. With `N` pods, the potential worker count is `N * jobConcurrency`, but database admission, reader reservations, and job leases still constrain active work. `api.coverageDiagnostics.concurrency` is also per process. File ingestion is separate: `worker.fileConcurrency` is per process, while `worker.accountFileConcurrency` and `worker.globalFileConcurrency` are database-coordinated across worker pods.
+The default database Secret uses these keys:
 
-## Private Tile Budgets
+| Key | Purpose |
+|-----|---------|
+| `apiDatabaseUrl` | API access to the application database. |
+| `workerDatabaseUrl` | Workout imports and synchronization. |
+| `coverageWorkerDatabaseUrl` | Coverage jobs in the application database. |
+| `tilesDatabaseUrl` | Read access for the tile server. |
+| `migrationDatabaseUrl` | Application database setup and administrator bootstrap. |
+| `osmDatabaseUrl` | OSM database setup and time-zone import. |
+| `osmReaderDatabaseUrl` | OSM readers used by workers and optional diagnostics. |
+| `osmCatalogDatabaseUrl` | OSM catalog refresh. |
+| `osmControllerDatabaseUrl` | Region-job management in the application database. |
+| `osmExecutorDatabaseUrl` | Region-job progress reporting. |
+| `osmUpdateDatabaseUrl` | OSM imports and region processing. |
 
-`api.mapTiles` renders only into the private API ConfigMap, never browser public configuration. Its seven settings map to `MAP_TILE_CONCURRENCY`, `MAP_TILE_QUEUE_SIZE`, `MAP_TILE_CACHE_BYTES`, `MAP_TILE_CACHE_ENTRIES`, `MAP_TILE_CACHE_TTL`, `MAP_TILE_QUEUE_TIMEOUT`, and `MAP_TILE_REQUEST_TIMEOUT`. The API Deployment's existing ConfigMap checksum rolls API pods when these values change.
+Use separate database logins for application services, migrations, OSM readers,
+and OSM writers. Each Secret reference can be changed in the values file.
 
-Defaults are **4 active renders**, **64 queued requests**, a **33554432-byte (32 MiB) cache payload budget**, **512 entries**, **30s cache TTL**, **1s queue wait**, and a **6s total request deadline** per API process. Zero queue size rejects work that cannot start immediately; zero cache bytes disables caching. The chart accepts only whole-unit duration strings: cache TTL `1s..300s` or `1m..5m`, queue timeout `100ms..3000ms` or `1s..3s`, and request timeout `5s..15s`. These are a bounded subset of the API's Go duration syntax; the maximum queue wait is always below the minimum total request deadline.
+Database connection URLs must use certificate paths available in their
+containers. Worker and OSM database certificates are mounted at `/tls/prod-db`.
+See [source encryption](../docs/decisions/007-source-configuration-encryption.md)
+for the keyring format.
 
-Admission and cache budgets are **per API process**, not a database-wide quota. Occupied render/delivery slots are limited to `min(concurrency, 6)` and remain held until the upstream transport and last downstream writer finish. With `N` API replicas, potential occupied admission is `N * min(concurrency, 6)`, queued admission is `N * queueSize`, and cache payload budgets total `N * cacheBytes` (not total process-memory limits). With default settings, conservative payload bounds are 52 MiB plus four bytes retained and 60 MiB plus four bytes during read growth, excluding runtime, HTTP, database, allocator and GC overhead. Cache hits pin shared buffers within the cache budget; slow writers cannot accumulate uncharged bodies. Martin remains at **pool_size 4 per Martin pod**, with its cache **disabled** and existing resources unchanged. Increasing API replicas or admission does not increase that pool or certify database capacity; multiple Martin replicas likewise multiply their independent pools.
+If database roles are not already provisioned, `api.roleProvisioning.enabled`
+can run the setup job. Its connection needs permission to create roles, and the
+`workouts_migration` role must already exist.
 
-Database-owner automation, or the optional privileged role-provisioning job, must set `workouts_tiles` login defaults to `row_security=on`, `statement_timeout=4s`, `lock_timeout=250ms`, and `idle_in_transaction_session_timeout=5s`. Provisioning refuses unsafe role attributes or memberships rather than repairing them. These are actual role defaults, not SQL-function-local timeout settings. **Existing database connections do not inherit changed role defaults:** recycle Martin's connections/pods during a future separately controlled rollout after provisioning. Development PostgreSQL bootstrap applies the same defaults only when initializing a new data directory. None of these source changes deploys or restarts a live workload.
+## 3. Configure HTTPS Access
 
-## Automatic Coverage Retries
+The browser URL must match `api.publicUrl`. Route these paths to the named
+services on their `http` ports:
 
-The following describes the **folded-028 contract deployed in `dev-20261020`** and retained in the current release, not a reinterpretation of historical old-contract policy. Production mixed-failure automatic recovery published authoritative results; subsequent independent verification closed the historical year's available-map recovery. Those receipts do not certify capacity or M8 acceptance, which is tracked only in [Milestone 8 Closeout](../docs/development-progress.md#milestone-8-closeout); dataset metrics stay private. See [independent closure](../docs/development-progress.md#independent-yearly-recovery-closure-10202026). Policy stays `coverage-production-v1`, Coverage 500m CPU / 256 MiB, two lanes, B=25 and one additional automatic attempt. The source worker stays 250m / 256 MiB. Default limits, chart defaults and all other resources/infrastructure are unchanged.
+| Path | Service |
+|------|---------|
+| `/api` and `/swagger` | `workouts-explorer-api` |
+| `/` | `workouts-explorer-ui` |
 
-`coverageWorker.autoRetryCount` defaults to **1 additional attempt** per logical Coverage retry root. Set it to `0` to disable automatic creation, or an integer up to `20`. It renders `COVERAGE_WORKER_AUTO_RETRY_COUNT`; use the same policy on every coverage-worker pod. After a **30 second** failure cooldown, at least one authoritative timeout/verified-transient eligible FAILED child enables a new isolated chained attempt carrying **all authoritative FAILED siblings**, including permanent, unknown and null-code failures, provided every failed descriptor remains valid. Successful/superseded siblings never rerun; automatic retry never revives cancellation, current/live targets, deleting workouts or inactive accounts. A parent with only permanent/unknown failures stops automatically.
+For the chart's built-in Ingress, set `ingress.enabled`, `ingress.host`, and your
+ingress class. This also creates a Certificate and requires cert-manager with a
+`StepClusterIssuer` named `step-issuer`.
 
-Schema 28 enrolls failures as they occur after migration; it does not retry already-terminal historical failures. Automatic attempt origin, lineage, and spent budget survive worker restarts and lost replies. Raising the setting permits additional attempts up to the new total; lowering it does not cancel jobs already created. Manual retry remains available on the latest failed or canceled terminal attempt after the automatic budget is exhausted, without resetting that budget. Manual and automatic creation share a serialized constructor. An explicit authenticated manual retry can reverse cancellation for unchanged, still-authoritative inputs, but never reruns successful siblings or steals newer/current/live work. A cleared target pointer requires a matching cancellation finish timestamp, consistent target/generation proof, and unambiguous route-attempt history; missing or conflicting proof is refused. Automatic retries and ordinary scans do not reverse cancellation of an unchanged target. Timeout-only retries preserve the **6m / 10m / 15m** default execution ladder; other failures reset the timeout counter, not the automatic budget.
+For an existing HTTPS routing setup, leave the built-in Ingress disabled and use
+the service routes above. Keep `ingress.tlsSecretName` and
+`ingress.certificateSecretName` aligned when using the built-in certificate.
 
-Only `coverage-route-timeout` and `coverage-transient-failed` (with a verified transient database-boundary cause) trigger automation. Generic map-processing, persistence, unknown/null, limit, validation, permission/authentication, schema/configuration and TLS failures are not themselves transient, but authoritative failed siblings with those causes travel with a qualifying mixed parent. Latest-only authority and all-failed-descriptor validation prevent a transient-only successor from stranding permanent siblings. The durable automatic budget is shared per root across descendants/restarts; manual retry does not reset it. Failure logs expose only bounded stages and validated SQLSTATE metadata, never original driver/query/route details.
+## 4. Install And Check The Application
 
-Typed graph node, edge, and expansion-layer limits are permanent processing limits, not timeouts, even if the operation context expires concurrently. Safe limit diagnostics contain only the `graph_node` / `graph_edge` / `graph_layer` field enum and a validated numeric bound.
+Validate your values, then install:
 
-Ordinary reconciliation scans do not create fresh roots for identical authoritative failed or canceled targets, including historical failures and jobs still acknowledging cancellation. Advancing scan revisions does not reset a retry budget. A genuinely changed route input, OSM generation vector, matcher/rules/sampling/path-policy/minimum-traversal contract, regained readiness, or distinct forced-adoption event can create fresh work. Parent contexts snapshot the matcher contract so changes are distinct from unrelated scan/OSM events.
+```sh
+helm lint ./helm --values helm/values.local.yaml
 
-`worker.coverageBatchSize` / `WORKER_COVERAGE_BATCH_SIZE` defaults to **25** (`1..1000`). During active ingest, each normal parent seals **exactly saved B new eligible matching targets**, globally across regions within its ingest-root/source-sibling scope. Missing maps, current/live/unchanged authoritative failed or canceled targets and deduplication do not count. Private durable prepared metadata saves B and scope across files/crashes; there is **no placeholder Coverage parent** before full parent and B children seal atomically. Mixed regions are explicitly allowed. Optional `coverage.regionIds` reports the actual child-region union, including retries; `regionId`/`targetGeneration` remain representative anchors, not complete matching scope. Per-route generation vectors, claim fencing and admission are unchanged.
+helm upgrade --install workouts ./helm \
+  --namespace workouts-explorer \
+  --values helm/values.local.yaml \
+  --wait --timeout 10m
 
-Saved builder B becomes parent capacity at seal; configuration changes do not resize saved cohorts. A retry remains a separate chained parent containing only authoritative unsuccessful predecessors as allowed by manual/automatic policy; spare capacity never accepts fresh ingest work. Successful siblings are not rerun. Existing larger historical parents keep inherited retry capacity rather than dropping failed siblings.
+kubectl --namespace workouts-explorer get pods,jobs
+helm status workouts --namespace workouts-explorer
+```
 
-Only leased account-reconciliation recovery may seal a final partial cohort, **after the visible ingest root and all source siblings are terminal and due preparation is exhausted**, never active source EOF. Failed/canceled roots can legitimately owe derived work for committed data without reopening ingest. Normal metadata/deduplication retains cancellation footprints and never resurrects unchanged canceled targets. Canceling ingestion does not erase committed obligations or cancel separate Coverage jobs.
+Setup jobs run database migrations and import time-zone boundaries. The administrator
+bootstrap job creates the first administrator on installation. Allow outbound access for the
+time-zone download, or supply that data yourself before disabling the import.
 
-Preparation keeps bounded metadata and only one route's coordinates at a time, with one efficient ROI query per route, not per point. A trusted fingerprint of **all catalog regions/configuration/boundaries/active heads** must match in the same Repeatable Read ROI lookup snapshot and before seal; mismatch invalidates preparation for fresh ROI, never substitutes new heads into an old vector. Separate APP/OSM transactions do not guarantee cross-database latest-state atomicity. The source runner downloads/processes files serially within its job, cleaning before and after the file pipeline; handoff follows commit/transport/slot cleanup. Matching policy, CPU, memory, semantic limits, concurrency and deadlines are not increased.
+Open your configured URL and sign in as `admin` using the bootstrap credentials.
+Use **Accounts > Users** to invite people to register.
 
-The folded generation fix makes four same-name constraint triggers initially deferred with exact prior events/WHEN scopes, including 017's changed-current-finish-only Coverage rule; account seeding remains immediate. It removes the early generation fence lock and uses the historic nonlocking same-Repeatable-Read selection helper, preserving source/epoch/lease and other guards. All qualifying increments and data remain atomic at commit. Helper ABI preservation is not old-runtime compatibility.
+Normal Helm upgrades run schema migrations, not administrator bootstrap. A first
+`helm upgrade --install` is an installation and runs the post-install bootstrap
+hook. Reinstalling against an existing administrator preserves its current
+credentials and profile; the original Secret is not continuously synchronized.
+
+For Argo CD, the named normal bootstrap hook retains its completed Job so repeated
+syncs do not recreate it. Explicit rotation uses one-shot recreation and cleanup.
+
+If installation fails, inspect the failed pod or job with `kubectl logs`.
+Check database connectivity, Secret names, registry access, and certificate paths.
+
+## 5. Add Map Regions
+
+In **OSM Maps > Regions**, refresh the catalog and download the regions you need.
+Each region becomes available for Coverage after processing finishes. Map regions
+are selected in the application, not in Helm values.
+
+Large regions may need more memory and temporary storage. Adjust
+`osm.regionUpdates.jobResources` and `scratchSizeLimit` before starting them.
+See the [region update guide](../docs/osm-region-updates.md) for job controls.
+
+Completed updater pods are retained for six hours by default so you can read
+their logs. Configure `osm.regionUpdates.ttlSecondsAfterFinished` to change this.
+
+## User Invitations And Defaults
+
+- `users.invitations.expirationDays` accepts **1-30** whole days; the default is
+  **7**. New invitations and resends use this value.
+- `users.defaultPreferences` sets initial preferences for new users. Existing
+  preferences and invitation expirations retain their saved values.
+- Registration detects the browser's time zone; there is no Helm time-zone default.
+- The default workout columns are `date`, `type`, `duration`, and `distance`.
+  Additional choices are `pace`, `calories`, `heartRate`, and `elevationGain`.
+- `api.passwordMinimumLength` applies to users and administrators. It defaults to
+  **12**, accepts **12-64**, and does not require a mix of character types.
+
+All preference choices and limits are listed in [Values](#values).
+The default table page size must not exceed `api.pageSizeMaximum`.
+
+## Data Sync Task History
+
+`ui.dataSync.taskHistory.maxVisible` limits history to the newest **1,000** jobs
+by default. `maxAgeDays` defaults to **180** days since the job started; queued
+jobs use their creation time. Set either value to `0` to disable that limit.
+
+These settings only limit the history view. They never delete stored records.
+Table filters apply within this window, and pagination follows each user's
+preferred page size. **Jobs on this page only** actions affect that displayed
+page. Coverage routes per job are controlled separately by `worker.coverageBatchSize`.
+
+## Automated Sync Timing
+
+`worker.autoSyncInterval` controls how often automated sync runs. Both the Data
+Sync panel and source editor describe this interval in words.
+
+Whole-day intervals, such as `24h`, `48h`, or `2d`, use the source's chosen time in
+the user's time zone. A `48h` interval runs every two local calendar days at that
+time, including across daylight-saving changes.
+
+Other intervals, such as `12h`, disable the time picker. Saving the source starts
+the interval clock; the first run is one interval later. Saving again resets that
+anchor. Late runs skip missed slots and retain the saved timing rather than drifting.
+
+## Map Styles And Workout Sources
+
+- Map-style defaults use Outdoor for Hiking and Streets for Running.
+  `workoutTypeMappings` matches the exported workout name; `fallbackFamilyId`
+  handles other types. These settings change map appearance, not workout names.
+- `sources.nfs.enabled` mounts an existing NFS share for local workout files.
+  Keep its mount path within `sources.localRoots`.
+- Users configure their own workout sources in the application. Preserve the
+  source encryption keyring so saved credentials remain readable.
+
+## Optional Monitoring And Tuning
+
+- **Metrics and traces:** enable `otel.enabled` and supply your collector's
+  `otel.endpoint`. The chart does not install a monitoring backend.
+- **Dashboards:** `grafanaDashboards.enabled` creates ConfigMaps for an existing
+  Grafana importer. Pyrra objectives require an installed Pyrra controller.
+- **Storage checks:** enable `osm.regionUpdates.storageMetrics.enabled`, set
+  `prometheusURL`, and set `selectorLabels` for your PostgreSQL filesystem.
+  The Storage Usage dashboard also needs Kubernetes volume and PostgreSQL metrics.
+- **Parallel work:** adjust `worker.fileConcurrency` and
+  `coverageWorker.jobConcurrency` alongside CPU, memory, and database capacity.
+  Shared limits can still restrict how much work runs at once.
+- **Coverage retries:** `coverageWorker.autoRetryCount` controls extra automatic
+  attempts for eligible failed work. Set it to `0` to disable them.
+- **Map tiles:** `api.mapTiles` controls caching and request limits per API pod.
+  Consider the pod's memory limit when increasing cache size.
+
+For detailed monitoring setup, see [Telemetry And Monitoring](../docs/telemetry-and-monitoring.md).
+
+## Upgrading And Administrator Maintenance
+
+Back up both databases and the source encryption keyring before upgrading.
+Use matching application images and review your overrides against the current
+[values file](values.yaml).
+
+Repeat the install command with the updated image tag and values. Database
+migrations run before the new application pods. A Helm rollback does not undo
+database changes; see the [migration guide](../docs/database-migrations.md) for
+database-specific upgrade and recovery steps.
+
+Changing the bootstrap Secret does not change an existing administrator password.
+Only explicit `api.bootstrap.rotateExistingPassword=true` requests rotation on
+upgrade. Keep it false during routine upgrades. Remove any obsolete
+`api.bootstrap.enabled` override from older local values files.
+Use the [password rotation procedure](../docs/admin-password-debugging.md#password-rotation).
+
+Keep `api.allowAdminPassword`, `api.localDevelopment`, and
+`api.smtp.allowInsecureLocal` disabled for public installations.
+`allowAdminPassword` lets an administrator sign in to any user account with the
+administrator password; see the [debugging guide](../docs/admin-password-debugging.md)
+before using it in a development environment.
 
 ## Values
 
-**Deployment-status correction:** the table reproduces the current `values.yaml`
-comments verbatim. The historical `(undeployed)` labels in `autoRetryCount` and
-`coverageBatchSize` are superseded: both folded-028 behaviors are **deployed in
-`dev-20261020`, Helm revision 29** and retained in the current release. Those
-inherited labels are intentionally unchanged, not current deployment status.
-Existing defaults remain unchanged; the
-`api.allowAdminPassword` opt-in defaults to `false` and is not a deployment claim.
+The administrator's Helm configuration inspector uses a separate collector with
+access to this release's current Helm Secret. It publishes a sanitized snapshot;
+the API receives no Kubernetes credentials. This requires Helm's Secret storage
+driver. Set `helmConfiguration.enabled=false` to disable the inspector collector.
 
-Settings are grouped by their top-level values section. Keys are relative to that section, with the type shown beneath each key. Key paths wrap between whole components, packing each line within 30 characters where possible and balancing short final lines. Defaults longer than 40 characters link to their exact source line in [values.yaml](values.yaml) instead of widening the table. All actual defaults remain unchanged. Group comments and populated lists are also documented directly in that file.
+Values are visible by default. To hide a value in the inspector, add its dotted
+key path to `redactedKeyPaths` in `files/redaction-policy.yaml`; `[]` matches every
+array item, for example `foo.bar[].baz`. Referenced Secret contents are never read.
+
+Settings are grouped by their top-level values section. Keys are relative to that
+section. Long defaults link to their source in [values.yaml](values.yaml).
 
 {{ template "chart.valuesTable" . }}
 
 ## Regenerate Documentation
 
-Edit `helm/values.yaml` comments and `helm/README.md.gotmpl`, not the generated README. From the repository root, using **helm-docs v1.14.2**:
+`values.yaml` is the only defaults source. `files/default-values.yaml` is a relative
+symlink to it; Helm resolves the link when loading or packaging the chart. No
+separate reference file needs generation or editing.
+
+Edit `helm/values.yaml` comments and `helm/README.md.gotmpl`, then regenerate with
+**helm-docs v1.14.2**:
 
 ```sh
 helm-docs --chart-search-root helm --sort-values-order file
 ```
 
 {{ template "helm-docs.versionFooter" . }}
-
-{{- /* Avoid repeating entire parent objects/lists; all leaves have explicit descriptions. */ -}}
+{{- /* Document scalar lists as one setting unless their items have explicit entries. */ -}}
 {{- define "chart.valuesTable" -}}
 {{- $groups := dict -}}
 {{- $groupOrder := list -}}
+{{- $wholeLists := dict -}}
+{{- range .Values -}}
+{{- if eq .Type "list" -}}
+{{- $key := .Key -}}
+{{- $children := false -}}
+{{- range $.Values -}}
+{{- if hasPrefix (printf "%s[" $key) .Key -}}{{- $children = true -}}{{- end -}}
+{{- end -}}
+{{- if not $children -}}{{- $_ := set $wholeLists $key true -}}{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- range .Values }}
-{{- if or (and (ne .Type "object") (ne .Type "list")) (eq .Default "`{}`") (eq .Default "`[]`") }}
+{{- if or (and (ne .Type "object") (ne .Type "list")) (eq .Default "`{}`") (eq .Default "`[]`") (hasKey $wholeLists .Key) }}
 {{- $group := first (splitList "." .Key) -}}
 {{- if not (hasKey $groups $group) -}}
 {{- $groupOrder = append $groupOrder $group -}}
@@ -274,10 +333,10 @@ helm-docs --chart-search-root helm --sort-values-order file
 {{- $_ := set $groups $group (append (default (list) (get $groups $group)) .) -}}
 {{- end }}
 {{- end }}
-{{- $labels := dict "api" "API" "coverageWorker" "Coverage Worker" "grafanaDashboards" "Grafana Dashboards" "image" "Images" "ingress" "Ingress" "logging" "Logging" "networkPolicy" "Network Policy" "osm" "OSM" "otel" "Telemetry" "pyrraSLOs" "Pyrra SLOs" "sources" "Sources" "tileServer" "Tile Server" "ui" "UI" "worker" "Ingestion Worker" -}}
+{{- $labels := dict "api" "API" "coverageWorker" "Coverage Worker" "grafanaDashboards" "Grafana Dashboards" "helmConfiguration" "Helm Configuration" "image" "Images" "ingress" "Ingress" "logging" "Logging" "networkPolicy" "Network Policy" "osm" "OSM" "otel" "Telemetry" "pyrraSLOs" "Pyrra SLOs" "sources" "Sources" "tileServer" "Tile Server" "ui" "UI" "users" "Users" "worker" "Ingestion Worker" -}}
 {{- range $group := $groupOrder }}
 
-### {{ default $group (get $labels $group) }}
+### {{ default (title $group) (get $labels $group) }}
 
 Values under `{{ $group }}`.
 

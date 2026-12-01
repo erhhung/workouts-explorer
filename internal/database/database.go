@@ -80,10 +80,15 @@ const runtimeBaseReadinessSQL = `
 		       WHERE a.attrelid='app.preferences'::regclass AND a.attname='date_format' AND a.atttypid='text'::regtype AND a.attnotnull AND NOT a.attisdropped
 		       AND pg_get_expr(d.adbin,d.adrelid)='''mm/dd/yyyy''::text')
 		   AND EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.preferences'::regclass AND conname='preferences_date_format_check' AND contype='c' AND convalidated)
+		   AND EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.invitation_tokens'::regclass AND conname='invitation_tokens_expiration_days_check' AND contype='c' AND convalidated)
+		   AND has_column_privilege('workouts_api','app.invitation_tokens','expires_at','INSERT')
 		   AND (current_user='workouts_coverage_worker' OR has_table_privilege(current_user, 'app.jobs', 'SELECT'))
 		   AND (current_user='workouts_coverage_worker' OR has_table_privilege(current_user, 'app.jobs', 'INSERT'))
 		   AND to_regclass('app.sources') IS NOT NULL
 		   AND to_regclass('app.source_sync_schedules') IS NOT NULL
+		   AND EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='app.source_sync_schedules'::regclass
+		       AND attname='anchor_at' AND atttypid='timestamptz'::regtype AND attnotnull AND NOT attisdropped)
+		   AND to_regprocedure('app.next_source_sync_run(text,text,timestamptz,timestamptz,interval)') IS NOT NULL
 		   AND to_regprocedure('app.read_owned_source_sync_time(uuid)') IS NOT NULL
 		   AND to_regprocedure('app.set_owned_source_sync_time(uuid,text)') IS NOT NULL
 		   AND EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='app.sources'::regclass
@@ -1862,7 +1867,7 @@ const runtimeCanonicalCoverageDisplayReadinessSQL = `
 			WHERE (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgfoid=to_regprocedure(expected.signature))<>expected.callbacks)
 	)`
 
-const runtimeFullReadinessSQL = `SELECT (` + runtimeReadinessSQL + `) AND (` + runtimeDeferredReadinessSQL + `) AND (` + runtimeCohortReadinessSQL + `) AND (` + runtimeCoverageDisplayReadinessSQL + `) AND (` + runtimeCanonicalCoverageDisplayReadinessSQL + `) AND (` + runtimeIngestPhaseReadinessSQL + `) AND (` + runtimeTileReadinessSQL + `) AND (` + runtimeTileLODReadinessSQL + `) AND (` + runtimeCoverageMetadataReadinessSQL + `) AND (` + runtimeSourceCheckReadinessSQL + `) AND (` + runtimeAccountDeletionReadinessSQL + `) AND (` + runtimeOSMCatalogReadinessSQL + `) AND (` + runtimeRouteGapReadinessSQL + `)`
+const runtimeFullReadinessSQL = `SELECT (` + runtimeReadinessSQL + `) AND (` + runtimeDeferredReadinessSQL + `) AND (` + runtimeCohortReadinessSQL + `) AND (` + runtimeCoverageDisplayReadinessSQL + `) AND (` + runtimeCanonicalCoverageDisplayReadinessSQL + `) AND (` + runtimeIngestPhaseReadinessSQL + `) AND (` + runtimeTileReadinessSQL + `) AND (` + runtimeTileLODReadinessSQL + `) AND (` + runtimeCoverageMetadataReadinessSQL + `) AND (` + runtimeSourceCheckReadinessSQL + `) AND (` + runtimeAccountDeletionReadinessSQL + `) AND (` + runtimeOSMCatalogReadinessSQL + `) AND (` + runtimeRouteGapReadinessSQL + `) AND (` + runtimeTaskHistoryReadinessSQL + `)`
 
 func Ready(ctx context.Context, pool *pgxpool.Pool) bool {
 	var ready bool

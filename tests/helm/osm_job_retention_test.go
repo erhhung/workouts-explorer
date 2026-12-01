@@ -20,7 +20,7 @@ func TestOSMJobRetention(t *testing.T) {
 		if ttl != 21600 {
 			args = append(args, "--set", "osm.regionUpdates.ttlSecondsAfterFinished="+strconv.Itoa(ttl))
 		}
-		raw, err := exec.Command("helm", args...).CombinedOutput()
+		raw, err := helmOutput(exec.Command("helm", args...))
 		if err != nil {
 			t.Fatalf("render: %v\n%s", err, raw)
 		}

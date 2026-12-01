@@ -66,6 +66,32 @@ async function newSource() {
   await user.click(screen.getByRole("button", { name: "Add a source" }));
   return user;
 }
+
+test.each([
+  [43200, "twice a day", false],
+  [86400, "once a day", true],
+  [172800, "every 2 days", true],
+])(
+  "uses interval %d in the source label and local-time picker",
+  async (seconds, label, localTime) => {
+    setup([{ ...existing, autoSyncTime: "07:15" }], (path) =>
+      path === "/api/data-sync"
+        ? json({ schedule: { cadenceSeconds: seconds }, sources: [], notifications: [] })
+        : undefined,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Actions for Existing iCloud" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit source" }));
+    const toggle = await screen.findByRole("checkbox", {
+      name: `Enable automated sync (${label})`,
+    });
+    const hour = screen.getByRole("combobox", { name: "Hours" });
+    expect(hour).toBeDisabled();
+    await user.click(toggle);
+    if (localTime) expect(hour).toBeEnabled();
+    else expect(hour).toBeDisabled();
+  },
+);
 async function credentials() {
   for (const [label, value] of [
     ["Path", "Health/Exports"],
@@ -451,7 +477,7 @@ test.each(["health-auto-export-local", "health-auto-export-icloud"] as const)(
   },
 );
 
-test("edit loads its disabled flag, labels daily source timing, and PATCH can enable sync", async () => {
+test("edit loads its disabled flag, labels the configured interval, and PATCH can enable sync", async () => {
   let source = existing;
   const { fetch } = setup([existing], (path, init) => {
     if (path === "/api/data-sync")
@@ -471,7 +497,7 @@ test("edit loads its disabled flag, labels daily source timing, and PATCH can en
   await user.click(await screen.findByRole("button", { name: "Actions for Existing iCloud" }));
   await user.click(screen.getByRole("menuitem", { name: "Edit source" }));
   const checkbox = await screen.findByRole("checkbox", {
-    name: "Enable automated sync (once a day)",
+    name: "Enable automated sync (twice a day)",
   });
   expect(checkbox).not.toBeChecked();
   await user.click(checkbox);

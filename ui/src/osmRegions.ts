@@ -234,28 +234,48 @@ export function regionDatabaseTotalBytes(region: OSMRegion) {
     ? null
     : (region.databaseBytes ?? 0) + (build ?? 0);
 }
-export const regionDate = (value: string | null, long = false) =>
+export const regionDate = (
+  value: string | null,
+  long = false,
+  display?: { timezone: string; dateFormat?: import("./date").DateFormat },
+) =>
   value
-    ? formatEnglishDate(new Date(value), {
-        month: long ? "long" : "short",
-        day: "numeric",
-        year: "numeric",
-      })
+    ? formatEnglishDate(
+        new Date(value),
+        {
+          month: long ? "long" : "short",
+          day: "numeric",
+          year: "numeric",
+          timeZone: display?.timezone,
+        },
+        display?.dateFormat,
+      )
     : "n/a";
-export const regionExactTime = (value: string | null) =>
+export const regionExactTime = (
+  value: string | null,
+  display?: {
+    timezone: string;
+    clockFormat: "12h" | "24h";
+    dateFormat?: import("./date").DateFormat;
+  },
+) =>
   value
-    ? `${regionDate(value, true)}, ${dateTimeFormatter("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true, timeZoneName: "short" }).format(new Date(value))}`
+    ? `${regionDate(value, true, display)}, ${dateTimeFormatter("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit", hour12: display ? display.clockFormat === "12h" : true, timeZone: display?.timezone, timeZoneName: "short" }).format(new Date(value))}`
     : undefined;
-export function regionValue(region: OSMRegion, field: RegionSort | "generation") {
+export function regionValue(
+  region: OSMRegion,
+  field: RegionSort | "generation",
+  display?: { timezone: string; dateFormat?: import("./date").DateFormat },
+) {
   switch (field) {
     case "workoutCount":
       return numberFormatter("en-US").format(region.workoutCount ?? 0);
     case "name":
       return region.name;
     case "pbfModifiedAt":
-      return regionDate(region.pbfModifiedAt);
+      return regionDate(region.pbfModifiedAt, false, display);
     case "downloadedAt":
-      return regionDate(region.downloadedAt);
+      return regionDate(region.downloadedAt, false, display);
     case "pbfBytes":
       return osmBytes(region.pbfBytes);
     case "databaseBytes":

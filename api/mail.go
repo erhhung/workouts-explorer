@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"net/mail"
 	"net/smtp"
 	"net/textproto"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/erhhung/workouts-explorer/internal/config"
+	"github.com/google/uuid"
 )
 
 type mailSender interface {
@@ -82,6 +84,15 @@ func (s *smtpSender) Send(ctx context.Context, recipient, subject, body string) 
 	}
 	message := "From: " + s.config.FromAddress + "\r\nTo: " + recipient + "\r\nSubject: " + subject +
 		"\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" + body
+	if id, ok := ctx.Value(notificationMessageID{}).(uuid.UUID); ok {
+		domain := "workouts-explorer.invalid"
+		if from, err := mail.ParseAddress(s.config.FromAddress); err == nil {
+			if _, value, found := strings.Cut(from.Address, "@"); found {
+				domain = value
+			}
+		}
+		message = "Message-ID: <" + id.String() + "@" + domain + ">\r\n" + message
+	}
 	if _, err := writer.Write([]byte(message)); err != nil {
 		return err
 	}

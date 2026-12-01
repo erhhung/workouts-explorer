@@ -225,10 +225,10 @@ function convertedElevation(metricValue: ExactMetric, units: Preferences["units"
   return { value, unit };
 }
 
-function resolveZone(workoutZone: string | null, offset: number | null, instant: Date) {
+function resolveZone(workoutZone: string | null, instant: Date) {
   if (workoutZone) {
     const zoneOffset = zoneOffsetAt(workoutZone, instant);
-    if (zoneOffset != null && (offset == null || zoneOffset === offset)) return workoutZone;
+    if (zoneOffset != null) return workoutZone;
   }
   return null;
 }
@@ -266,14 +266,17 @@ function localInstant(
     hour12: preferences.clockFormat === "12h",
   };
   if (!Number.isNaN(instant.getTime())) {
-    const timeZone = resolveZone(workoutZone, offset, instant);
+    const timeZone = resolveZone(workoutZone, instant);
     if (timeZone) {
       const resolvedOffset = zoneOffsetAt(timeZone, instant)!;
       return {
         dateTime: formatEnglishDate(instant, { ...options, timeZone }, preferences.dateFormat),
         weekday: dateTimeFormatter("en-US", { weekday: "short", timeZone }).format(instant),
         zoneLabel: zoneAbbreviation(timeZone, instant),
-        zoneTitle: `${offsetLabel(resolvedOffset)} recorded`,
+        zoneTitle:
+          offset == null || resolvedOffset === offset
+            ? `${offsetLabel(resolvedOffset)} recorded`
+            : `${timeZone} | ${offsetLabel(resolvedOffset)} at workout | ${offsetLabel(offset)} recorded`,
         unavailable: false,
       };
     }
@@ -337,7 +340,7 @@ function compactWorkoutTime(
 ) {
   const instant = new Date(value);
   if (Number.isNaN(instant.getTime())) return "time unavailable";
-  const resolvedZone = resolveZone(workoutZone, offset, instant);
+  const resolvedZone = resolveZone(workoutZone, instant);
   const display =
     resolvedZone || offset == null ? instant : new Date(instant.getTime() + offset * 60_000);
   const parts = dateTimeFormatter("en-US", {
@@ -1850,9 +1853,11 @@ export function Summary({
     applyFilters({ ...filters, [column]: filter });
   }
   const summary = summaryQuery.data;
-  const acceptedWorkouts = useRef<{ scope: string; data: WorkoutList } | undefined>(undefined);
+  const acceptedWorkouts = useRef<
+    { scope: string; filterParams: string; data: WorkoutList } | undefined
+  >(undefined);
   if (workoutsQuery.isSuccess && !workoutsQuery.isPlaceholderData)
-    acceptedWorkouts.current = { scope: filterScope, data: workoutsQuery.data };
+    acceptedWorkouts.current = { scope: filterScope, filterParams, data: workoutsQuery.data };
   const workouts =
     workoutsQuery.data ??
     (workoutsQuery.isError && acceptedWorkouts.current?.scope === filterScope
@@ -1931,6 +1936,12 @@ export function Summary({
     setTimeout(() => provenanceReturnFocus.current?.focus());
   }, [provenanceQuery.error, provenanceWorkout]);
   const displayedWorkouts = pageNeedsCorrection ? undefined : workouts;
+  const filteredWorkoutCount =
+    filtersEnabled &&
+    acceptedWorkouts.current?.scope === filterScope &&
+    acceptedWorkouts.current.filterParams === filterParams
+      ? acceptedWorkouts.current.data.pagination.totalItems
+      : undefined;
   const unfilteredTotal =
     displayedWorkouts?.filterOptions?.totalItems ??
     Math.max(summary?.totals.count ?? 0, displayedWorkouts?.pagination.totalItems ?? 0);
@@ -2539,10 +2550,12 @@ export function Summary({
             )}
             onPage={changeWorkoutPage}
           >
-            <span>
-              {displayedWorkouts.pagination.totalItems}{" "}
-              {displayedWorkouts.pagination.totalItems === 1 ? "session" : "sessions"}
-            </span>
+            {filteredWorkoutCount !== undefined && (
+              <span className="workout-filtered-count">
+                <strong>{filteredWorkoutCount}</strong> filtered{" "}
+                {filteredWorkoutCount === 1 ? "workout" : "workouts"}
+              </span>
+            )}
           </PageNavigation>
         )}
       </section>

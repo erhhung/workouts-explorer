@@ -5,8 +5,10 @@ import (
 	"container/heap"
 	"context"
 	"fmt"
+	"net"
 	"sort"
 
+	"github.com/erhhung/workouts-explorer/internal/osm"
 	"github.com/google/uuid"
 )
 
@@ -39,8 +41,12 @@ type osmExpansionEdge struct {
 }
 
 func expandOSMGraph(ctx context.Context, topology osmTopology, segments map[uuid.UUID]physicalSegment, policy pathPolicy, options OSMEvaluationOptions, maxDistance float64, stats *OSMEvaluationStats) error {
+	policy = policy.withDecodedTags()
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if len(segments) > options.MaxGraphEdges {
+		return &OSMEvaluationLimitError{Field: "graph edge", Limit: options.MaxGraphEdges}
 	}
 	var checks uint
 	g := compiledGraph{ctx: ctx}
@@ -98,8 +104,8 @@ func expandOSMGraph(ctx context.Context, topology osmTopology, segments map[uuid
 		if len(unfetched) == 0 {
 			break
 		}
-		// Each node is fetched at most once. The node budget therefore also
-		// bounds database calls, without a hop limit sensitive to road splitting.
+		// Each node's complete adjacency is loaded once. Overflow-only batch
+		// splitting adds at most one failed call per split, bounded by node count.
 		frontier := make([]uuid.UUID, 0, len(unfetched))
 		for node := range unfetched {
 			frontier = append(frontier, node)
@@ -110,39 +116,24 @@ func expandOSMGraph(ctx context.Context, topology osmTopology, segments map[uuid
 				return err
 			}
 			end := min(len(frontier), start+256)
-			remaining := options.MaxGraphEdges - len(segments)
-			if remaining < 1 {
-				return &OSMEvaluationLimitError{Field: "graph edge", Limit: options.MaxGraphEdges}
-			}
-			batch := make(map[uuid.UUID]struct{}, end-start)
 			for _, node := range frontier[start:end] {
-				batch[node] = struct{}{}
 				adjacency[node] = nil
 			}
-			edges, err := topology.IncidentEdges(ctx, frontier[start:end], remaining)
-			if err != nil {
-				return err
-			}
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			for _, edge := range edges {
+			err := visitOSMIncidentEdges(ctx, topology, frontier[start:end], func(edge osm.MatcherIncidentEdge) error {
 				if g.canceled(&checks) {
 					return ctx.Err()
-				}
-				if _, requested := batch[edge.RequestedNodeID]; !requested {
-					return fmt.Errorf("OSM incident edge returned an unrequested graph node")
 				}
 				segment := physicalFromEdge(edge)
 				segment.policy = policy
 				if policy.sharedAccessPolicy() {
-					segment.tags, err = options.residentialTags(segment.tags, segment.generation)
+					tags, err := options.residentialTags(segment.tags, segment.generation)
 					if err != nil {
 						return err
 					}
+					segment.tags = tags
 				}
 				if !policy.transitionEligible(segment.highway, segment.tags) {
-					continue
+					return nil
 				}
 				other := segment.startNode
 				if other == edge.RequestedNodeID {
@@ -154,16 +145,20 @@ func expandOSMGraph(ctx context.Context, topology osmTopology, segments map[uuid
 					return fmt.Errorf("OSM incident edge has an invalid length")
 				}
 				segment.transitionOnly = !policy.eligible(segment.highway, segment.tags)
-				tags := decodeTags(segment.tags)
+				tags := policy.decodedTags(segment.tags)
 				segment.continuityConnector = segment.transitionOnly && pedestrianContinuityConnector(segment.highway, tags)
 				segment.drivewayConnector = segment.transitionOnly && pedestrianDriveway(segment.highway, tags)
 				segment.accessoryConnector = segment.transitionOnly && pedestrianAccessoryConnector(segment.highway, tags)
 				segment.parkingAisleConnector = segment.transitionOnly && pedestrianParkingAisle(segment.highway, tags)
-				segments[segment.id] = segment
-				if len(segments) > options.MaxGraphEdges {
+				if _, known := segments[segment.id]; !known && len(segments) >= options.MaxGraphEdges {
 					return &OSMEvaluationLimitError{Field: "graph edge", Limit: options.MaxGraphEdges}
 				}
+				segments[segment.id] = segment
 				adjacency[edge.RequestedNodeID] = append(adjacency[edge.RequestedNodeID], osmExpansionEdge{other, segment.length})
+				return nil
+			})
+			if err != nil {
+				return err
 			}
 			for _, node := range frontier[start:end] {
 				heap.Push(queue, osmExpansionNode{node, bestDistance[node]})
@@ -174,4 +169,69 @@ func expandOSMGraph(ctx context.Context, topology osmTopology, segments map[uuid
 	}
 	stats.GraphNodeCount, stats.GraphEdgeCount = len(bestDistance), len(segments)
 	return ctx.Err()
+}
+
+// Incident rows include both endpoints and already-loaded edges. Split overflowing
+// replies instead of treating those rows as newly admitted physical graph edges.
+func visitOSMIncidentEdges(ctx context.Context, topology osmTopology, nodes []uuid.UUID, visit func(osm.MatcherIncidentEdge) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	rows, err := topology.IncidentEdges(ctx, nodes, osm.MaxMatcherIncidentEdges)
+	if stopped := ctx.Err(); stopped != nil {
+		return stopped
+	}
+	if err == nil && len(rows) > osm.MaxMatcherIncidentEdges {
+		return fmt.Errorf("OSM incident reply exceeded its declared row bound")
+	}
+	if err != nil {
+		if len(nodes) <= 1 || !splittableIncidentOverflow(err) {
+			return err
+		}
+		rows = nil
+		middle := len(nodes) / 2
+		if err = visitOSMIncidentEdges(ctx, topology, nodes[:middle], visit); err != nil {
+			return err
+		}
+		return visitOSMIncidentEdges(ctx, topology, nodes[middle:], visit)
+	}
+	requested := make(map[uuid.UUID]bool, len(nodes))
+	for _, node := range nodes {
+		requested[node] = true
+	}
+	for _, row := range rows {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !requested[row.RequestedNodeID] {
+			return fmt.Errorf("OSM incident edge returned an unrequested graph node")
+		}
+		if err := visit(row); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func splittableIncidentOverflow(err error) bool {
+	for depth := 0; err != nil && depth < 256; depth++ {
+		if _, ok := err.(net.Error); ok {
+			return false
+		}
+		if _, ok := err.(interface{ Unwrap() []error }); ok {
+			return false
+		}
+		if overflow, ok := err.(*osm.MatcherOverflowError); ok {
+			return overflow != nil && overflow.Operation == "incident edges" && overflow.Limit == osm.MaxMatcherIncidentEdges
+		}
+		if err == context.Canceled || err == context.DeadlineExceeded {
+			return false
+		}
+		wrapped, ok := err.(interface{ Unwrap() error })
+		if !ok {
+			return false
+		}
+		err = wrapped.Unwrap()
+	}
+	return false
 }

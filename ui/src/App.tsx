@@ -1,6 +1,14 @@
-import * as Dialog from "./Dialog";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { PublicFrame } from "./PublicFrame";
+import { EmailPasswordReset, PasswordResetForm, RecoveryRequest } from "./RecoveryViews";
+import {
+  ownerResetReturnTo,
+  recoveredResetPage,
+  rememberResetPage,
+} from "./passwordResetNavigation";
+import { AccountMenu, AboutDialog, Mark } from "./AccountMenu";
+import { PreferencesDialog, browserTimeZone } from "./PreferencesDialog";
+import { ErrorSummary, focusSummary, TextField } from "./FormFields";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { rangeForWorkoutNavigation, type MapWorkoutTarget } from "./routeNavigation";
 import {
   lazy,
@@ -8,7 +16,6 @@ import {
   type FormEvent,
   type ReactNode,
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -32,13 +39,12 @@ import { ContentBackground } from "./ContentBackground";
 import { useKeyboardShortcut } from "./keyboardShortcuts";
 import { RetainedTab } from "./RetainedTab";
 import { StatsPage, DEFAULT_STATS_STATE, type StatsMapTarget } from "./StatsPage";
-import { PreferenceSelect } from "./PreferenceSelect";
 import { DataSourcesDialog } from "./DataSourcesDialog";
 import { AdminRoot } from "./AdminApp";
 import { initialRange, Summary, type AcceptedWorkoutDeletion } from "./Summary";
 import { applyTheme } from "./theme";
 import { DateFormatProvider } from "./DateFormat";
-import { DEFAULT_DATE_FORMAT, DATE_FORMATS } from "./date";
+import { DEFAULT_DATE_FORMAT } from "./date";
 import type {
   CoverageEntityTarget,
   MapBaseMapState,
@@ -65,97 +71,6 @@ const LOADING_CONFIG: PublicConfig = {
   pageSizeMaximum: 100,
   features: { coverageMatcherDiagnostics: false },
 };
-const PAGE_SIZE_CHOICES = [25, 50, 75, 100];
-const WORKOUT_COLUMN_CHOICES = [
-  ["date", "Date"],
-  ["type", "Type"],
-  ["duration", "Duration"],
-  ["distance", "Distance"],
-  ["pace", "Pace"],
-  ["calories", "Calories"],
-  ["heartRate", "Heart rate"],
-  ["elevationGain", "Elevation gain"],
-] as const;
-const FALLBACK_TIME_ZONES = [
-  "Pacific/Honolulu",
-  "America/Anchorage",
-  "America/Los_Angeles",
-  "America/Denver",
-  "America/Chicago",
-  "America/New_York",
-  "America/Halifax",
-  "America/Sao_Paulo",
-  "Atlantic/Azores",
-  "Europe/London",
-  "Europe/Paris",
-  "Europe/Athens",
-  "Africa/Nairobi",
-  "Asia/Dubai",
-  "Asia/Karachi",
-  "Asia/Kolkata",
-  "Asia/Dhaka",
-  "Asia/Bangkok",
-  "Asia/Shanghai",
-  "Asia/Tokyo",
-  "Australia/Sydney",
-  "Pacific/Auckland",
-];
-
-interface TimeZoneOption {
-  value: string;
-  label: string;
-  offsetMinutes: number;
-}
-
-function createTimeZoneOption(timeZone: string): TimeZoneOption {
-  let offset = "GMT";
-  try {
-    offset =
-      new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
-        .formatToParts(new Date())
-        .find((part) => part.type === "timeZoneName")?.value ?? "GMT";
-  } catch {
-    /* The form validator reports unsupported stored zones. */
-  }
-  const match = /^GMT([+-])(\d{1,2})(?::?(\d{2}))?$/.exec(offset);
-  const direction = match?.[1] === "-" ? -1 : 1;
-  const hours = Number(match?.[2] ?? 0);
-  const minutes = Number(match?.[3] ?? 0);
-  const offsetMinutes = direction * (hours * 60 + minutes);
-  const sign = offsetMinutes < 0 ? "-" : "+";
-  const absolute = Math.abs(offsetMinutes);
-  return {
-    value: timeZone,
-    label: `${timeZone} (UTC ${sign}${Math.floor(absolute / 60)}:${String(absolute % 60).padStart(2, "0")})`,
-    offsetMinutes,
-  };
-}
-
-function sortedTimeZoneOptions(current: string) {
-  const supportedValuesOf = (
-    Intl as typeof Intl & { supportedValuesOf?: (key: "timeZone") => string[] }
-  ).supportedValuesOf;
-  const zones = supportedValuesOf ? supportedValuesOf("timeZone") : FALLBACK_TIME_ZONES;
-  const unique = new Set(zones);
-  unique.add(current);
-  return [...unique]
-    .map(createTimeZoneOption)
-    .sort(
-      (left, right) =>
-        left.offsetMinutes - right.offsetMinutes || left.value.localeCompare(right.value),
-    );
-}
-
-function browserTimeZone() {
-  try {
-    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-    new Intl.DateTimeFormat("en", { timeZone: timezone }).format();
-    return timezone;
-  } catch {
-    return "UTC";
-  }
-}
-
 function preferenceInitialization(preferences: Preferences) {
   return {
     theme: preferences.theme,
@@ -164,7 +79,7 @@ function preferenceInitialization(preferences: Preferences) {
     firstWeekday: preferences.firstWeekday,
     clockFormat: preferences.clockFormat,
     dateFormat: preferences.dateFormat ?? DEFAULT_DATE_FORMAT,
-    workoutColumns: preferences.workoutColumns,
+    workoutColumns: preferences.workoutColumns ?? [],
     pageSize: preferences.pageSize,
     coverageDiagnosticsEnabled: false,
   };
@@ -200,6 +115,16 @@ function navigate(to: string, replace = false) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+async function acceptResetSession(client: QueryClient, session: Session, target: string) {
+  await client.cancelQueries({ predicate: (query) => query.queryKey[0] !== "public-config" });
+  client.removeQueries({
+    predicate: (query) => !["public-config", "session"].includes(String(query.queryKey[0])),
+  });
+  client.setQueryData(["session"], session.identity.role === "user" ? session : null);
+  rememberResetPage(session, target);
+  navigate(target, true);
+}
+
 function AppLink({
   to,
   children,
@@ -229,137 +154,8 @@ function AppLink({
   );
 }
 
-function Mark({ compact = false }: { compact?: boolean }) {
-  return (
-    <div className={compact ? "mark mark--compact" : "mark"} aria-hidden="true">
-      <span />
-      <span />
-      <span />
-    </div>
-  );
-}
-
-function PublicFrame({
-  eyebrow,
-  title,
-  intro,
-  children,
-}: {
-  eyebrow: string;
-  title: string;
-  intro: string;
-  children: ReactNode;
-}) {
-  return (
-    <main className="public-layout">
-      <section className="public-story" aria-label="Workouts Explorer">
-        <div className="contours" aria-hidden="true" />
-        <div className="public-brand">
-          <Mark />{" "}
-          <span>
-            Workouts
-            <br />
-            Explorer
-          </span>
-        </div>
-        <div className="story-copy">
-          <p className="kicker">A lifetime, in motion</p>
-          <p>
-            Trace every familiar road, hard-earned summit, and route still waiting beyond the next
-            turn.
-          </p>
-        </div>
-      </section>
-      <section className="auth-panel">
-        <div className="mobile-brand">
-          <Mark compact />
-          <strong>Workouts Explorer</strong>
-        </div>
-        <div className="auth-card">
-          <p className="eyebrow">{eyebrow}</p>
-          <h1>{title}</h1>
-          <p className="lede">{intro}</p>
-          {children}
-        </div>
-        <p className="auth-foot">Private by design. Your routes remain yours.</p>
-      </section>
-    </main>
-  );
-}
-
-function ErrorSummary({
-  message,
-  summaryRef,
-}: {
-  message?: string;
-  summaryRef: React.RefObject<HTMLDivElement | null>;
-}) {
-  if (!message) return null;
-  return (
-    <div className="error-summary" role="alert" tabIndex={-1} ref={summaryRef}>
-      <strong>Well, this is a dead end... 🙁</strong>
-      <span>{message}</span>
-    </div>
-  );
-}
-
-function focusSummary(summaryRef: React.RefObject<HTMLDivElement | null>) {
-  setTimeout(() => summaryRef.current?.focus());
-}
-
-function TextField({
-  label,
-  name,
-  id = name,
-  type = "text",
-  placeholder,
-  autoComplete,
-  error,
-  defaultValue,
-  readOnly,
-  minLength,
-  maxLength,
-}: {
-  label: string;
-  name: string;
-  type?: string;
-  placeholder?: string;
-  autoComplete?: string;
-  error?: string;
-  id?: string;
-  defaultValue?: string;
-  readOnly?: boolean;
-  minLength?: number;
-  maxLength?: number;
-}) {
-  const errorId = error ? `${id}-error` : undefined;
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <input
-        id={id}
-        name={name}
-        type={type}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        defaultValue={defaultValue}
-        readOnly={readOnly}
-        minLength={minLength}
-        maxLength={maxLength}
-        aria-invalid={Boolean(error)}
-        aria-describedby={errorId}
-        required={!readOnly}
-      />
-      {error && (
-        <span className="field-error" id={errorId}>
-          {error}
-        </span>
-      )}
-    </div>
-  );
-}
-
 function Login({ returnTo = "/" }: { returnTo?: string }) {
+  const passwordReset = new URLSearchParams(window.location.search).get("passwordReset") === "1";
   const queryClient = useQueryClient();
   const summaryRef = useRef<HTMLDivElement>(null);
   const mutation = useMutation({
@@ -393,23 +189,30 @@ function Login({ returnTo = "/" }: { returnTo?: string }) {
   }
   return (
     <PublicFrame
+      className="password-reset-page login-page"
       eyebrow="Welcome back"
-      title="Find your way home."
-      intro="Sign in to return to your personal atlas of movement."
+      title="Find your way home"
+      intro={
+        passwordReset
+          ? "Your password has been reset. Sign in with your new password."
+          : "Sign in to return to your personal atlas of movement."
+      }
     >
       <form className="stack" onSubmit={submit} noValidate>
-        <TextField
-          label="Username"
-          name="username"
-          placeholder="Username or E-mail"
-          autoComplete="username"
-        />
-        <TextField
-          label="Password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-        />
+        <div className="password-reset-fields">
+          <TextField
+            label="Username"
+            name="username"
+            placeholder="Username or E-mail"
+            autoComplete="username"
+          />
+          <TextField
+            label="Password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+          />
+        </div>
         <ErrorSummary
           message={
             mutation.isError
@@ -423,11 +226,12 @@ function Login({ returnTo = "/" }: { returnTo?: string }) {
           summaryRef={summaryRef}
         />
         <div className="form-options">
-          <AppLink to="/forgot-password">Forgot password?</AppLink>
+          <AppLink to="/forgot-password" className="text-action-link">
+            Forgot password
+          </AppLink>
         </div>
         <button className="primary" disabled={mutation.isPending}>
           {mutation.isPending ? "Signing in..." : "Sign in"}
-          <span aria-hidden="true">&rarr;</span>
         </button>
       </form>
     </PublicFrame>
@@ -435,60 +239,7 @@ function Login({ returnTo = "/" }: { returnTo?: string }) {
 }
 
 function ForgotPassword() {
-  const [sent, setSent] = useState(false);
-  const summaryRef = useRef<HTMLDivElement>(null);
-  const mutation = useMutation({
-    mutationFn: (username: string) =>
-      api<void>("/api/password-reset-requests", {
-        method: "POST",
-        body: JSON.stringify({ username }),
-      }),
-    onSuccess: () => setSent(true),
-    onError: () => focusSummary(summaryRef),
-  });
-  return (
-    <PublicFrame
-      eyebrow="Account recovery"
-      title={sent ? "Check your inbox." : "Let's retrace your steps."}
-      intro={
-        sent
-          ? "Your recovery request has been accepted."
-          : "Enter your username or email. We'll send instructions if an account matches."
-      }
-    >
-      {sent ? (
-        <div className="success-state" role="status">
-          <span aria-hidden="true">&#10003;</span>
-          <p>If an account matches those details, a reset link is on its way.</p>
-          <AppLink to="/login" className="primary link-button">
-            Return to sign in
-          </AppLink>
-        </div>
-      ) : (
-        <form
-          className="stack"
-          onSubmit={(event) => {
-            event.preventDefault();
-            mutation.mutate(String(new FormData(event.currentTarget).get("username")));
-          }}
-          noValidate
-        >
-          <ErrorSummary
-            message={mutation.isError ? SAFE_ERRORS.recovery : undefined}
-            summaryRef={summaryRef}
-          />
-          <TextField label="Username or E-mail" name="username" autoComplete="username" />
-          <button className="primary" disabled={mutation.isPending}>
-            {mutation.isPending ? "Sending..." : "Send reset link"}
-            <span aria-hidden="true">&rarr;</span>
-          </button>
-          <AppLink to="/login" className="quiet-link">
-            Back to sign in
-          </AppLink>
-        </form>
-      )}
-    </PublicFrame>
-  );
+  return <RecoveryRequest onSignIn={() => navigate("/login")} />;
 }
 
 function tokenFromPath(path: string, kind: "invitation" | "reset") {
@@ -557,6 +308,7 @@ function Registration({
       fullName: values.fullName,
       password: values.password,
       passwordConfirmation: values.passwordConfirmation,
+      timezone: browserTimeZone(),
     });
   }
   return (
@@ -647,430 +399,20 @@ function Registration({
 function ResetPassword({
   path,
   passwordMinimumLength,
+  onComplete,
 }: {
   path: string;
   passwordMinimumLength: number;
+  onComplete: (session: Session, previous: Session[]) => void;
 }) {
   const token = tokenFromPath(path, "reset");
-  const summaryRef = useRef<HTMLDivElement>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [complete, setComplete] = useState(false);
-  const mutation = useMutation({
-    mutationFn: (body: Record<string, string>) =>
-      api<void>("/api/password-resets", { method: "POST", body: JSON.stringify(body) }),
-    onSuccess: () => setComplete(true),
-    onError: () => focusSummary(summaryRef),
-  });
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
-    const next: Record<string, string> = {};
-    if (!token) next.password = "This reset link is invalid.";
-    else if (values.password.length < passwordMinimumLength)
-      next.password = `Use at least ${passwordMinimumLength} characters.`;
-    if (values.password !== values.passwordConfirmation)
-      next.passwordConfirmation = "Passwords must match.";
-    setErrors(next);
-    if (Object.keys(next).length) {
-      focusSummary(summaryRef);
-      return;
-    }
-    mutation.mutate({
-      token,
-      password: values.password,
-      passwordConfirmation: values.passwordConfirmation,
-    });
-  }
   return (
-    <PublicFrame
-      eyebrow="Secure your account"
-      title={complete ? "Your password is reset." : "Choose a new trail key."}
-      intro={
-        complete
-          ? "All earlier sessions have been signed out for your protection."
-          : "Create a long, memorable password you don't use elsewhere."
-      }
-    >
-      {complete ? (
-        <AppLink to="/login" className="primary link-button">
-          Sign in again
-        </AppLink>
-      ) : (
-        <form className="stack" onSubmit={submit} noValidate>
-          <ErrorSummary
-            message={
-              mutation.isError
-                ? SAFE_ERRORS.recovery
-                : Object.keys(errors).length
-                  ? "Review the highlighted fields."
-                  : undefined
-            }
-            summaryRef={summaryRef}
-          />
-          <TextField
-            label="New password"
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            minLength={passwordMinimumLength}
-            maxLength={512}
-            error={errors.password}
-          />
-          <TextField
-            label="Confirm new password"
-            name="passwordConfirmation"
-            type="password"
-            autoComplete="new-password"
-            minLength={passwordMinimumLength}
-            maxLength={512}
-            error={errors.passwordConfirmation}
-          />
-          <p className="field-hint">Use {passwordMinimumLength}-128 characters.</p>
-          <button className="primary" disabled={mutation.isPending}>
-            {mutation.isPending ? "Resetting..." : "Reset password"}
-            <span aria-hidden="true">&rarr;</span>
-          </button>
-        </form>
-      )}
-    </PublicFrame>
-  );
-}
-
-function Modal({
-  open,
-  onOpenChange,
-  returnFocus,
-  title,
-  description,
-  children,
-  className = "",
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  returnFocus: React.RefObject<HTMLButtonElement | null>;
-  title: string;
-  description: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content
-          className={`dialog-content ${className}`}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            returnFocus.current?.focus();
-          }}
-        >
-          <div className="dialog-heading">
-            <div>
-              <Dialog.Title>{title}</Dialog.Title>
-              <Dialog.Description>{description}</Dialog.Description>
-            </div>
-            <Dialog.Close className="icon-button" aria-label={`Close ${title}`}>
-              &times;
-            </Dialog.Close>
-          </div>
-          {children}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-}
-
-function PreferencesDialog({
-  open,
-  onOpenChange,
-  onCloseFocus,
-  profile,
-  preferences,
-  csrfToken,
-  pageSizeMaximum,
-  onSaved,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onCloseFocus: () => void;
-  profile: Profile;
-  preferences: Preferences;
-  csrfToken: string;
-  pageSizeMaximum: number;
-  onSaved: (profile: Profile, preferences: Preferences) => void;
-}) {
-  const summaryRef = useRef<HTMLDivElement>(null);
-  const id = useId();
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const initialTimeZone = preferences.initialized ? preferences.timezone : browserTimeZone();
-  const timeZoneOptions = useMemo(
-    () => (open ? sortedTimeZoneOptions(initialTimeZone) : []),
-    [open, initialTimeZone],
-  );
-  const pageSizeChoices = PAGE_SIZE_CHOICES.filter((choice) => choice <= pageSizeMaximum);
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    const formData = new FormData(event.currentTarget);
-    const values = Object.fromEntries(formData) as Record<string, string>;
-    try {
-      new Intl.DateTimeFormat("en", { timeZone: values.timezone }).format();
-    } catch {
-      setError("Enter a valid time zone, such as America/Denver.");
-      focusSummary(summaryRef);
-      return;
-    }
-    const pageSize = Number(values.pageSize);
-    if (!pageSizeChoices.includes(pageSize)) {
-      setError("Choose one of the available page sizes.");
-      focusSummary(summaryRef);
-      return;
-    }
-    const selectedColumns = new Set(formData.getAll("workoutColumns").map(String));
-    const customDateRangeLimit = Number(values.customDateRangeLimit);
-    if (![1, 2, 3, 4, 5].includes(customDateRangeLimit)) {
-      setError("Choose how many date ranges to remember (1-5).");
-      focusSummary(summaryRef);
-      return;
-    }
-    const workoutColumns = WORKOUT_COLUMN_CHOICES.map(([value]) => value).filter((value) =>
-      selectedColumns.has(value),
-    );
-    const nextProfile = { ...profile, fullName: values.fullName.trim() };
-    const preferencePatch = {
-      theme: values.theme as Preferences["theme"],
-      units: values.units as Preferences["units"],
-      timezone: values.timezone,
-      firstWeekday: values.firstWeekday as Preferences["firstWeekday"],
-      clockFormat: values.clockFormat as Preferences["clockFormat"],
-      dateFormat: values.dateFormat as Preferences["dateFormat"],
-      workoutColumns,
-      pageSize,
-      customDateRangeLimit,
-      coverageDiagnosticsEnabled: formData.has("coverageDiagnosticsEnabled"),
-    };
-    setSaving(true);
-    try {
-      const savedProfile = await api<Profile>(
-        "/api/me",
-        { method: "PATCH", body: JSON.stringify({ fullName: nextProfile.fullName }) },
-        csrfToken,
-      );
-      const savedPreferences = await api<Preferences>(
-        "/api/me/preferences",
-        { method: "PATCH", body: JSON.stringify(preferencePatch) },
-        csrfToken,
-      );
-      applyTheme(savedPreferences.theme);
-      onSaved(savedProfile, savedPreferences);
-      onOpenChange(false);
-    } catch {
-      setError(SAFE_ERRORS.preferences);
-      focusSummary(summaryRef);
-    } finally {
-      setSaving(false);
-    }
-  }
-  return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content
-          className="dialog-content compact-dialog preferences-dialog"
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            onCloseFocus();
-          }}
-        >
-          <header className="dialog-heading preferences-header">
-            <Dialog.Title>Preferences</Dialog.Title>
-            <Dialog.Close className="icon-button" aria-label="Close Preferences">
-              &times;
-            </Dialog.Close>
-          </header>
-          <form onSubmit={submit} className="preferences-form" noValidate>
-            <div className="preferences-body">
-              <ErrorSummary message={error} summaryRef={summaryRef} />
-              <fieldset>
-                <legend>Profile</legend>
-                <div className="settings-grid">
-                  <TextField
-                    label="Username"
-                    name="readonly-username"
-                    id={`${id}-username`}
-                    defaultValue={profile.username}
-                    readOnly
-                  />
-                  <TextField
-                    label="E-mail"
-                    name="readonly-email"
-                    id={`${id}-email`}
-                    defaultValue={profile.email}
-                    readOnly
-                  />
-                  <TextField
-                    label="Full name"
-                    name="fullName"
-                    id={`${id}-full-name`}
-                    defaultValue={profile.fullName}
-                    autoComplete="name"
-                  />
-                </div>
-              </fieldset>
-              <fieldset>
-                <legend>Display</legend>
-                <div className="settings-grid">
-                  <SelectField
-                    label="Theme"
-                    name="theme"
-                    id={`${id}-theme`}
-                    value={preferences.theme}
-                    options={["dark", "light"]}
-                  />
-                  <SelectField
-                    label="Units"
-                    name="units"
-                    id={`${id}-units`}
-                    value={preferences.units}
-                    options={["imperial", "metric"]}
-                  />
-                  <PreferenceSelect
-                    label="Time zone"
-                    id={`${id}-timezone`}
-                    name="timezone"
-                    defaultValue={initialTimeZone}
-                    options={timeZoneOptions}
-                  />
-                  <SelectField
-                    label="Clock format"
-                    name="clockFormat"
-                    id={`${id}-clock`}
-                    value={preferences.clockFormat}
-                    options={["12h", "24h"]}
-                  />
-                  <PreferenceSelect
-                    label="Date format"
-                    id={`${id}-date-format`}
-                    name="dateFormat"
-                    defaultValue={preferences.dateFormat ?? DEFAULT_DATE_FORMAT}
-                    options={DATE_FORMATS.map((value) => ({ value, label: value }))}
-                  />
-                  <SelectField
-                    label="First weekday"
-                    name="firstWeekday"
-                    id={`${id}-weekday`}
-                    value={preferences.firstWeekday}
-                    options={["monday", "sunday"]}
-                  />
-                  <PreferenceSelect
-                    label="Custom date ranges"
-                    id={`${id}-custom-date-ranges`}
-                    name="customDateRangeLimit"
-                    defaultValue={String(preferences.customDateRangeLimit)}
-                    options={[1, 2, 3, 4, 5].map((choice) => ({
-                      value: String(choice),
-                      label: String(choice),
-                    }))}
-                  />
-                  <PreferenceSelect
-                    label="Table rows per page"
-                    id={`${id}-page-size`}
-                    name="pageSize"
-                    defaultValue={String(preferences.pageSize)}
-                    options={pageSizeChoices.map((choice) => ({
-                      value: String(choice),
-                      label: String(choice),
-                    }))}
-                  />
-                  <div className="field field--wide">
-                    <span className="field-label" id={`${id}-columns`}>
-                      Workout columns
-                    </span>
-                    <div className="checkbox-list" role="group" aria-labelledby={`${id}-columns`}>
-                      {WORKOUT_COLUMN_CHOICES.map(([value, label]) => (
-                        <label className="checkbox-option" key={value}>
-                          <input
-                            type="checkbox"
-                            name="workoutColumns"
-                            value={value}
-                            defaultChecked={preferences.workoutColumns.includes(value)}
-                          />
-                          <span>{label}</span>
-                        </label>
-                      ))}
-                    </div>
-                    <span className="field-hint">
-                      Choose the columns to show in the Workout Log table (they will always appear
-                      in this order).
-                    </span>
-                  </div>
-                </div>
-              </fieldset>
-              <fieldset>
-                <legend>Diagnostics</legend>
-                <div className="settings-grid diagnostics-settings">
-                  <div className="field">
-                    <label className="checkbox-option">
-                      <input
-                        type="checkbox"
-                        name="coverageDiagnosticsEnabled"
-                        defaultChecked={preferences.coverageDiagnosticsEnabled}
-                      />
-                      <span>Enable coverage diagnostics</span>
-                    </label>
-                  </div>
-                  <span className="field-hint field--wide">
-                    Show the matcher review tool for the focused route instead of aggregate
-                    coverage.
-                  </span>
-                </div>
-              </fieldset>
-            </div>
-            <footer className="dialog-actions">
-              <Dialog.Close type="button" className="secondary preferences-action">
-                Cancel
-              </Dialog.Close>
-              <button className="primary preferences-action" disabled={saving}>
-                {saving ? "Saving..." : "Save"}
-              </button>
-            </footer>
-          </form>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-}
-
-function SelectField({
-  label,
-  name,
-  id,
-  value,
-  options,
-}: {
-  label: string;
-  name: string;
-  id: string;
-  value: string;
-  options: string[];
-}) {
-  return (
-    <PreferenceSelect
-      label={label}
-      id={id}
-      name={name}
-      defaultValue={value}
-      options={options.map((option) => ({
-        value: option,
-        label:
-          option === "12h"
-            ? "12-hour"
-            : option === "24h"
-              ? "24-hour"
-              : option[0].toUpperCase() + option.slice(1),
-      }))}
+    <EmailPasswordReset
+      key={token}
+      token={token}
+      minimum={passwordMinimumLength}
+      onComplete={onComplete}
+      onSignIn={() => navigate("/login")}
     />
   );
 }
@@ -1086,10 +428,25 @@ function Shell({
 }) {
   const queryClient = useQueryClient();
   const shell = useRef<HTMLDivElement>(null);
+  const mounted = useRef(true);
+  const resetting = path.split("?")[0] === "/account/reset-password";
+  const workspacePath = useRef(resetting ? "/" : path);
+  if (!resetting) workspacePath.current = path;
+  const returnTo = ownerResetReturnTo(
+    new URLSearchParams(path.split("?")[1] ?? "").get("returnTo") ?? "/",
+  );
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!resetting) rememberResetPage(session, path);
+  }, [session.id, path, resetting]);
   const [contentFocusRequest, setContentFocusRequest] = useState(0);
   const [data, setData] = useState<{ profile: Profile; preferences: Preferences }>();
   const [loadError, setLoadError] = useState(false);
-  const [avatarFailed, setAvatarFailed] = useState(false);
   const [visitRange, setVisitRange] = useState<DateRangePreference>();
   const [workoutSort, setWorkoutSort] = useState<WorkoutSort>(DEFAULT_WORKOUT_SORT);
   const [summaryPage, setSummaryPage] = useState(1);
@@ -1201,7 +558,7 @@ function Shell({
     },
     onError: () => setMenuError("Sign out failed. Your session is still active."),
   });
-  const pathname = path.split("?")[0];
+  const pathname = workspacePath.current.split("?")[0];
   const jobMatch = /^\/data-sync\/jobs\/([0-9A-Fa-f]{32})$/.exec(pathname);
   const canonicalJobId = jobMatch ? jobMatch[1].toUpperCase() : undefined;
   const dataSyncRoute = pathname === "/data-sync" || Boolean(jobMatch);
@@ -1216,7 +573,7 @@ function Shell({
     setContentFocusRequest((value) => value + 1);
   }
   useKeyboardShortcut("tab", shell, (shortcut) => {
-    if (shortcut.kind !== "tab" || !data) return false;
+    if (shortcut.kind !== "tab" || !data || resetting) return false;
     if (path === shortcut.path) prepareTabNavigation(shortcut.path);
     else
       shell.current
@@ -1332,13 +689,6 @@ function Shell({
         : current,
     );
   };
-  const initials =
-    data.profile.fullName
-      .split(/\s+/)
-      .map((part) => part[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase() || data.profile.username.slice(0, 2).toUpperCase();
   const switchTheme = async () => {
     const previous = data.preferences.theme;
     const theme = previous === "dark" ? "light" : "dark";
@@ -1366,21 +716,23 @@ function Shell({
       setMenuError("Theme change wasn't saved.");
     }
   };
-  const avatar = (
-    <span className="avatar">
-      {!avatarFailed && (
-        <img
-          src={`/api/me/avatar?v=2&identity=${encodeURIComponent(session.identity.id)}`}
-          alt=""
-          onError={() => setAvatarFailed(true)}
-        />
-      )}
-      <span>{initials}</span>
-    </span>
-  );
   return (
     <DateFormatProvider value={data.preferences.dateFormat}>
-      <div className="shell" ref={shell}>
+      {resetting && (
+        <PasswordResetForm
+          session={session}
+          username={session.identity.username}
+          minimum={config.passwordMinimumLength}
+          endpoint="/api/me/password"
+          backLabel="Back to explorer"
+          onBack={() => navigate(returnTo)}
+          isCurrent={() =>
+            mounted.current && queryClient.getQueryData<Session>(["session"])?.id === session.id
+          }
+          onComplete={(replacement) => void acceptResetSession(queryClient, replacement, returnTo)}
+        />
+      )}
+      <div className="shell" ref={shell} hidden={resetting} inert={resetting}>
         <header className="app-header">
           <AppLink to="/" className="wordmark">
             <Mark compact />
@@ -1418,47 +770,21 @@ function Shell({
               Data Sync
             </AppLink>
           </nav>
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger
-              ref={avatarTriggerRef}
-              className="avatar-trigger"
-              aria-label={`Open account menu for ${data.profile.fullName}`}
-            >
-              {avatar}
-              <span className="avatar-name">{data.profile.fullName}</span>
-              <span className="menu-chevron" aria-hidden="true">
-                v
-              </span>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content className="menu-content" align="end" sideOffset={10}>
-                <DropdownMenu.Label className="account-menu-label">
-                  @{data.profile.username}
-                </DropdownMenu.Label>
-                <DropdownMenu.Separator />
-                <DropdownMenu.Item onSelect={() => setDialog("preferences")}>
-                  Preferences
-                </DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={() => setDialog("sources")}>
-                  Data Sources
-                </DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={() => void switchTheme()}>
-                  Switch to {data.preferences.theme === "dark" ? "light" : "dark"} theme
-                </DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={() => setDialog("about")}>
-                  About Workouts Explorer
-                </DropdownMenu.Item>
-                <DropdownMenu.Separator />
-                <DropdownMenu.Item
-                  className="danger-item"
-                  disabled={signout.isPending}
-                  onSelect={() => signout.mutate()}
-                >
-                  {signout.isPending ? "Signing out..." : "Sign out"}
-                </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
+          <AccountMenu
+            profile={data.profile}
+            theme={data.preferences.theme}
+            triggerRef={avatarTriggerRef}
+            onPreferences={() => setDialog("preferences")}
+            onDataSources={() => setDialog("sources")}
+            onResetPassword={() => {
+              setDialog(null);
+              navigate(`/account/reset-password?returnTo=${encodeURIComponent(path)}`);
+            }}
+            onSwitchTheme={() => void switchTheme()}
+            onAbout={() => setDialog("about")}
+            onSignout={() => signout.mutate()}
+            signingOut={signout.isPending}
+          />
         </header>
         {menuError && (
           <div className="shell-alert dismissible-notice" role="alert">
@@ -1501,23 +827,14 @@ function Shell({
             onCloseFocus={() => setContentFocusRequest((value) => value + 1)}
           />
         )}
-        <Modal
+        <AboutDialog
+          preferences={data.preferences}
           open={dialog === "about"}
           onOpenChange={(open) => setDialog(open ? "about" : null)}
           returnFocus={avatarTriggerRef}
-          title="About Workouts Explorer"
-          description="A private atlas for a lifetime of movement."
-        >
-          <div className="about-copy">
-            <Mark />
-            <p>
-              Workouts Explorer turns your personal activity history into routes you can revisit,
-              compare, and understand without giving up ownership of the journey.
-            </p>
-            <p className="version">Milestone 6 &middot; Raw Route Map</p>
-          </div>
-        </Modal>
-        <RetainedTab id="/data-sync" active={dataSyncRoute}>
+        />
+
+        <RetainedTab id="/data-sync" active={!resetting && dataSyncRoute}>
           <DataSync
             csrfToken={session.csrfToken}
             preferences={data.preferences}
@@ -1527,7 +844,7 @@ function Shell({
             onShowWorkoutOnMap={showWorkoutOnMap}
           />
         </RetainedTab>
-        <RetainedTab id="/stats" active={statsRoute}>
+        <RetainedTab id="/stats" active={!resetting && statsRoute}>
           <StatsPage
             accountKey={session.id}
             preferences={data.preferences}
@@ -1542,7 +859,7 @@ function Shell({
             onShowOnMap={showStatsOnMap}
           />
         </RetainedTab>
-        <RetainedTab id="/map" active={mapRoute}>
+        <RetainedTab id="/map" active={!resetting && mapRoute}>
           <Suspense
             fallback={
               <main
@@ -1605,7 +922,7 @@ function Shell({
             />
           </Suspense>
         </RetainedTab>
-        <RetainedTab id="/" active={activeTab === "/"}>
+        <RetainedTab id="/" active={!resetting && activeTab === "/"}>
           <Summary
             preferences={data.preferences}
             csrfToken={session.csrfToken}
@@ -1883,7 +1200,19 @@ function ExplorerApp() {
   ) {
     if (path.startsWith("/forgot-password")) return <ForgotPassword />;
     if (path.startsWith("/reset-password") || path.startsWith("/password-resets/"))
-      return <ResetPassword path={path} passwordMinimumLength={config.passwordMinimumLength} />;
+      return (
+        <ResetPassword
+          path={path}
+          passwordMinimumLength={config.passwordMinimumLength}
+          onComplete={(replacement, previous) =>
+            void acceptResetSession(
+              queryClient,
+              replacement,
+              recoveredResetPage(replacement, previous),
+            )
+          }
+        />
+      );
     if (path.startsWith("/register") || path.startsWith("/invitations/"))
       return <Registration path={path} passwordMinimumLength={config.passwordMinimumLength} />;
     return <Login returnTo={protectedReturnPath(path)} />;

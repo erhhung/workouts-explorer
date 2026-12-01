@@ -115,6 +115,9 @@ jq -e --arg release "$release" --arg ns "$namespace" \
 
 "${h[@]}" get values "$release" --all -o json > "$work/values.json" 2> "$work/error" ||
   die 'Cannot read installed values'
+jq 'del(.api.bootstrap.enabled)' "$work/values.json" > "$work/current-values.json" 2> "$work/error" ||
+  die 'Cannot normalize legacy installed values'
+mv "$work/current-values.json" "$work/values.json"
 
 minimum=$(
   jq -er '
@@ -138,7 +141,6 @@ image=$(
 render() {
   "${h[@]}" template "$release" "$chart" --values "$work/values.json" \
     --show-only templates/bootstrap-job.yaml \
-    --set api.bootstrap.enabled=true \
     --set api.bootstrap.rotateExistingPassword=true \
     --set "api.passwordMinimumLength=$minimum" \
     > "$work/render.yaml" 2> "$work/error" ||

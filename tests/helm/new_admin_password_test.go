@@ -21,86 +21,85 @@ func TestHelmAdminPasswordConfiguration(t *testing.T) {
 		t.Skip("helm is required")
 	}
 	for _, setting := range []string{"default", "false", "true"} {
-		for _, bootstrap := range []bool{false, true} {
-			for _, local := range []bool{false, true} {
-				t.Run(fmt.Sprintf("%s/bootstrap=%t/local=%t", setting, bootstrap, local), func(t *testing.T) {
-					const adminSecret = "fixture-bootstrap-credentials"
-					minimum := "12"
-					args := []string{"template", "admin-password-test", chartDir,
-						"--set", "api.bootstrap.enabled=" + strconv.FormatBool(bootstrap),
-						"--set", "api.localDevelopment=" + strconv.FormatBool(local),
-						"--set-string", "api.bootstrap.secretName=" + adminSecret}
-					if setting != "default" {
-						minimum = "16"
-						args = append(args, "--set", "api.allowAdminPassword="+setting,
-							"--set", "api.passwordMinimumLength="+minimum)
+		for _, local := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/local=%t", setting, local), func(t *testing.T) {
+				const adminSecret = "fixture-bootstrap-credentials"
+				minimum := "12"
+				args := []string{"template", "admin-password-test", chartDir,
+					"--set", "api.localDevelopment=" + strconv.FormatBool(local),
+					"--set-string", "api.bootstrap.secretName=" + adminSecret}
+				if setting != "default" {
+					minimum = "16"
+					args = append(args, "--set", "api.allowAdminPassword="+setting,
+						"--set", "api.passwordMinimumLength="+minimum)
+				}
+				output, err := helmOutput(exec.Command("helm", args...))
+				if err != nil {
+					t.Fatalf("render: %v\n%s", err, output)
+				}
+				want := "false"
+				if setting == "true" {
+					want = "true"
+				}
+				seenConfig, seenAPI, seenBootstrap := false, false, false
+				decoder := yaml.NewDecoder(bytes.NewReader(output))
+				for {
+					var document yaml.Node
+					if err := decoder.Decode(&document); err == io.EOF {
+						break
+					} else if err != nil {
+						t.Fatal(err)
 					}
-					output, err := exec.Command("helm", args...).CombinedOutput()
-					if err != nil {
-						t.Fatalf("render: %v\n%s", err, output)
+					var item workload
+					if err := document.Decode(&item); err != nil {
+						t.Fatal(err)
 					}
-					want := "false"
-					if setting == "true" {
-						want = "true"
-					}
-					seenConfig, seenAPI, seenBootstrap := false, false, false
-					decoder := yaml.NewDecoder(bytes.NewReader(output))
-					for {
-						var document yaml.Node
-						if err := decoder.Decode(&document); err == io.EOF {
-							break
-						} else if err != nil {
+					if item.Kind == "ConfigMap" && item.Metadata.Name == "workouts-explorer-api" {
+						seenConfig = true
+						if item.Data["ALLOW_ADMIN_PASSWORD"] != want || item.Data["PASSWORD_MINIMUM_LENGTH"] != minimum {
+							t.Errorf("unexpected API password configuration: %v", item.Data)
+						}
+						var config struct{ Data yaml.Node }
+						if err := document.Decode(&config); err != nil {
 							t.Fatal(err)
 						}
-						var item workload
-						if err := document.Decode(&item); err != nil {
+						for i := 0; i < len(config.Data.Content); i += 2 {
+							if config.Data.Content[i].Value != "ALLOW_ADMIN_PASSWORD" {
+								continue
+							}
+							value := config.Data.Content[i+1]
+							if value.Tag != "!!str" || value.Style != yaml.DoubleQuotedStyle {
+								t.Errorf("ALLOW_ADMIN_PASSWORD must be a double-quoted string: %+v", value)
+							}
+							if i < 2 || config.Data.Content[i-2].Value != "PASSWORD_MINIMUM_LENGTH" {
+								t.Error("ALLOW_ADMIN_PASSWORD must immediately follow PASSWORD_MINIMUM_LENGTH")
+							}
+						}
+					}
+					if item.Kind == "Job" && item.Spec.Template.Metadata.Labels["app.kubernetes.io/component"] == "bootstrap-admin" {
+						seenBootstrap = true
+					}
+					if item.Kind == "Deployment" && item.Metadata.Name == "workouts-explorer-api" {
+						seenAPI = true
+						// Inspect the whole pod, including envFrom, init containers and projected volumes.
+						raw, err := yaml.Marshal(&document)
+						if err != nil {
 							t.Fatal(err)
 						}
-						if item.Kind == "ConfigMap" && item.Metadata.Name == "workouts-explorer-api" {
-							seenConfig = true
-							if item.Data["ALLOW_ADMIN_PASSWORD"] != want || item.Data["PASSWORD_MINIMUM_LENGTH"] != minimum {
-								t.Errorf("unexpected API password configuration: %v", item.Data)
-							}
-							var config struct{ Data yaml.Node }
-							if err := document.Decode(&config); err != nil {
-								t.Fatal(err)
-							}
-							for i := 0; i < len(config.Data.Content); i += 2 {
-								if config.Data.Content[i].Value != "ALLOW_ADMIN_PASSWORD" {
-									continue
-								}
-								value := config.Data.Content[i+1]
-								if value.Tag != "!!str" || value.Style != yaml.DoubleQuotedStyle {
-									t.Errorf("ALLOW_ADMIN_PASSWORD must be a double-quoted string: %+v", value)
-								}
-								if i < 2 || config.Data.Content[i-2].Value != "PASSWORD_MINIMUM_LENGTH" {
-									t.Error("ALLOW_ADMIN_PASSWORD must immediately follow PASSWORD_MINIMUM_LENGTH")
-								}
-							}
-						}
-						if item.Kind == "Job" && item.Spec.Template.Metadata.Labels["app.kubernetes.io/component"] == "bootstrap-admin" {
-							seenBootstrap = true
-						}
-						if item.Kind == "Deployment" && item.Metadata.Name == "workouts-explorer-api" {
-							seenAPI = true
-							// Inspect the whole pod, including envFrom, init containers and projected volumes.
-							raw, err := yaml.Marshal(&document)
-							if err != nil {
-								t.Fatal(err)
-							}
-							if bytes.Contains(raw, []byte(adminSecret)) || bytes.Contains(raw, []byte("BOOTSTRAP_")) {
-								t.Error("runtime API must not reference bootstrap credentials")
-							}
+						if bytes.Contains(raw, []byte(adminSecret)) || bytes.Contains(raw, []byte("BOOTSTRAP_")) {
+							t.Error("runtime API must not reference bootstrap credentials")
 						}
 					}
-					if !seenConfig || !seenAPI || seenBootstrap != bootstrap {
-						t.Errorf("unexpected resources: config=%t api=%t bootstrap=%t", seenConfig, seenAPI, seenBootstrap)
-					}
-				})
-			}
+				}
+				if !seenConfig || !seenAPI || !seenBootstrap {
+					t.Errorf("unexpected resources: config=%t api=%t bootstrap=%t", seenConfig, seenAPI, seenBootstrap)
+				}
+			})
 		}
 	}
 	for _, tc := range []struct{ flag, setting, field string }{
+		{"--set", "api.bootstrap.enabled=true", "enabled"},
+		{"--set", "api.bootstrap.enabled=false", "enabled"},
 		{"--set-string", "api.allowAdminPassword=true", "allowAdminPassword"},
 		{"--set-string", "api.allowAdminPassword=false", "allowAdminPassword"},
 		{"--set", "api.allowAdminPassword=1", "allowAdminPassword"},

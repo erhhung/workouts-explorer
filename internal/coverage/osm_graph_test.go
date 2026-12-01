@@ -151,9 +151,9 @@ func TestOSMExpansionRetainsNodeAndIncidentReplyBounds(t *testing.T) {
 				t.Fatalf("node bound changed: %v", err)
 			}
 		} else {
-			var overflow *osm.MatcherOverflowError
-			if !errors.As(err, &overflow) || overflow.Limit != 15 {
-				t.Fatalf("remaining incident-response bound changed: %v", err)
+			var limit *OSMEvaluationLimitError
+			if !errors.As(err, &limit) || limit.Field != "graph edge" || limit.Limit != 16 || len(segments) > 16 {
+				t.Fatalf("unique graph-edge bound changed: %v", err)
 			}
 		}
 	}

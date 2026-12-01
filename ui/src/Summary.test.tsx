@@ -272,6 +272,7 @@ describe("Summary", () => {
     renderSummary();
     const user = userEvent.setup();
     const nav = await screen.findByRole("navigation", { name: "Workout pages" });
+    expect(nav.querySelector(".workout-filtered-count")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Distance" }));
     await waitFor(() => expect(requests.at(-1)?.searchParams.get("sort")).toBe("distance:desc"));
     await user.click(within(nav).getByRole("button", { name: "Next" }));
@@ -291,11 +292,14 @@ describe("Summary", () => {
     ]);
     expect(table.querySelector("tbody tr")).toBe(row);
     expect(row).toHaveTextContent("All running");
+    expect(nav.querySelector(".workout-filtered-count")).toBeNull();
     expect(table.querySelector("tbody")).toHaveAttribute("inert");
     expect(table.closest(".dialog-table-frame")).toHaveStyle({ "--dialog-table-rows": "25" });
     held = false;
     release(json(response(requests.at(-1)!)));
     await waitFor(() => expect(row).toHaveTextContent("Filtered running"));
+    expect(nav.querySelector(".workout-filtered-count")).toHaveTextContent("1 filtered workout");
+    expect(nav.querySelector(".workout-filtered-count strong")).toHaveTextContent("1");
     expect(table.querySelector("tbody tr")).toBe(row);
     fireEvent.keyDown(screen.getByRole("button", { name: "Type" }), { key: " " });
     await user.click(screen.getByRole("checkbox", { name: "Walking" }));
@@ -312,6 +316,7 @@ describe("Summary", () => {
     await waitFor(() => expect(requests.at(-1)?.searchParams.has("filters")).toBe(false));
     expect(requests.at(-1)?.searchParams.get("sort")).toBe("distance:desc");
     expect(screen.getByRole("button", { name: "Clear all filters" })).toBeDisabled();
+    expect(nav.querySelector(".workout-filtered-count")).toBeNull();
   });
 
   test("retains headers and the unfiltered table capacity after a no-match filter", async () => {
@@ -345,7 +350,7 @@ describe("Summary", () => {
     expect(table.querySelectorAll("thead tr")).toHaveLength(1);
     expect(table.closest(".dialog-table-frame")).toHaveStyle({ "--dialog-table-rows": "25" });
     expect(screen.getByRole("navigation", { name: "Workout pages" })).toHaveTextContent(
-      "0 sessions",
+      "0 filtered workouts",
     );
     await user.click(screen.getByRole("button", { name: "Clear all filters" }));
     await waitFor(() => expect(table.querySelectorAll("tbody tr")).toHaveLength(1));
@@ -585,7 +590,7 @@ describe("Summary", () => {
     vi.useRealTimers();
   });
 
-  test("describes workout totals as sessions with sensible singular wording", async () => {
+  test("omits redundant unfiltered workout counts from the pager", async () => {
     let singular = false;
     vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
       if (String(input).startsWith("/api/summary?")) return Promise.resolve(json(summary));
@@ -601,12 +606,17 @@ describe("Summary", () => {
       );
     });
     const view = renderSummary();
-    expect(await screen.findByText("26 sessions")).toBeInTheDocument();
+    const nav = await screen.findByRole("navigation", { name: "Workout pages" });
+    expect(nav.querySelector(".workout-filtered-count")).toBeNull();
+    expect(nav).not.toHaveTextContent("sessions");
     expect(screen.getByRole("button", { name: "Clear all filters" })).toBeDisabled();
     expect(document.querySelector(".workout-log-actions")).not.toHaveTextContent("sessions");
     singular = true;
     view.rerenderPreferences({ dateRange: "thisMonth" });
-    expect(await screen.findByText("1 session")).toBeInTheDocument();
+    await screen.findByText("Page 1 of 1");
+    const updatedNav = screen.getByRole("navigation", { name: "Workout pages" });
+    expect(updatedNav.querySelector(".workout-filtered-count")).toBeNull();
+    expect(updatedNav).not.toHaveTextContent("session");
   });
 
   test("rounds duration displays to the nearest whole minute", () => {
@@ -707,7 +717,7 @@ describe("Summary", () => {
     expect(date).not.toHaveTextContent("AM");
   });
 
-  test("never infers a preference zone and rejects a workout IANA zone whose offset mismatches", async () => {
+  test("never infers a preference zone but trusts resolved IANA zones over conflicting export offsets", async () => {
     const offsetOnly = { ...workout, id: "11111111111111111111111111111111", timezone: null };
     const invalidZone = {
       ...workout,
@@ -749,10 +759,39 @@ describe("Summary", () => {
     expect(rows[1].querySelector(".tooltip-trigger")?.textContent).toBe("UTC-7");
 
     const mismatchBadge = rows[2].querySelector<HTMLElement>(".timezone-badge .tooltip-trigger")!;
-    expect(mismatchBadge).toHaveTextContent("UTC-6");
+    expect(mismatchBadge).toHaveTextContent("PDT");
     expect(mismatchBadge).not.toHaveAttribute("title");
-    expect(rows[2]).toHaveTextContent("7:30 AM");
-    expect(rows[2]).not.toHaveTextContent("PDT");
+    expect(rows[2]).toHaveTextContent("6:30 AM");
+    expect(
+      document.getElementById(mismatchBadge.getAttribute("aria-describedby")!),
+    ).toHaveTextContent("America/Los_Angeles | UTC-7:00 at workout | UTC-6:00 recorded");
+  });
+
+  test("GPS-resolved New York dates and duration times stay local despite Pacific export offsets", async () => {
+    const walk = {
+      ...workout,
+      id: "7".repeat(32),
+      startedAt: "2024-05-12T14:40:09Z",
+      endedAt: "2024-05-12T15:40:09Z",
+      timezone: "America/New_York",
+      originalStartOffsetMinutes: -420,
+      originalEndOffsetMinutes: -420,
+      localStartDate: "2024-05-12",
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+      String(input).startsWith("/api/summary?")
+        ? Promise.resolve(json(summary))
+        : Promise.resolve(json(workoutPage(1, [walk]))),
+    );
+    renderSummary();
+    const row = within(await screen.findByRole("table")).getAllByRole("row")[1];
+    expect(row).toHaveTextContent("May 12, 2024, 10:40 AMEDT");
+    expect(row).not.toHaveTextContent("PDT");
+    const tooltip = row.querySelector(".timezone-badge .tooltip-trigger")!;
+    expect(document.getElementById(tooltip.getAttribute("aria-describedby")!)).toHaveTextContent(
+      "America/New_York | UTC-4:00 at workout | UTC-7:00 recorded",
+    );
+    expect(within(row).getByLabelText(/Duration/)).toHaveAccessibleName(/10:40a - 11:40a/);
   });
 
   test("derives DST and half-hour zone badges at each workout instant", async () => {
@@ -1831,7 +1870,7 @@ describe("Summary", () => {
       (trigger) => document.getElementById(trigger.getAttribute("aria-describedby")!)?.textContent,
     );
     expect(tooltips).toEqual([
-      "9:01:23 | 7:36a - 7:47p (12:11:29)",
+      "9:01:23 | 8:36a - 8:47p (12:11:29)",
       "17.09 km",
       "19'05\"/mi fastest | 55'20\"/mi slowest",
       "2,317 kcal total | 1,656 kcal active",

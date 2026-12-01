@@ -2,6 +2,7 @@ import * as Dialog from "./Dialog";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { useAdminPreferences } from "./AdminPreferences";
 import { DialogTableViewport } from "./DialogTableViewport";
 import { useOSMProgressFollow } from "./osmProgressFollow";
 import { dateTimeFormatter } from "./formatters";
@@ -65,9 +66,9 @@ export function OSMTaskIcon({ state }: { state: string }) {
     </span>
   );
 }
-const timestamp = (value: string | null) =>
+const timestamp = (value: string | null, display: ReturnType<typeof useAdminPreferences>) =>
   value
-    ? `${formatEnglishDate(new Date(value), { year: "numeric", month: "numeric", day: "numeric" })} ${dateTimeFormatter("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true }).format(new Date(value))}`
+    ? `${formatEnglishDate(new Date(value), { year: "numeric", month: "numeric", day: "numeric", timeZone: display.timezone }, display.dateFormat)} ${dateTimeFormatter("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit", hour12: display.clockFormat === "12h", timeZone: display.timezone }).format(new Date(value))}`
     : undefined;
 function Time({
   value,
@@ -78,8 +79,9 @@ function Time({
   elapsed?: number | null;
   finished?: boolean;
 }) {
+  const display = useAdminPreferences();
   if (!value) return <span className="workout-table-na">n/a</span>;
-  const time = <time dateTime={value}>{timestamp(value)}</time>;
+  const time = <time dateTime={value}>{timestamp(value, display)}</time>;
   const duration = elapsedTotal(elapsed);
   if (!finished) return time;
   return (
@@ -169,17 +171,19 @@ export function OSMRegionProgressDialog({
   const job = query.data,
     stopped = job && ["failed", "canceled", "paused"].includes(job.state);
   const region = job ? regions.find((region) => region.id === job.regionId) : undefined;
+  // Job and region queries can observe promotion in either order.
   const storageBytes =
     job?.buildId != null && region
-      ? job.promoted
-        ? region.buildId === job.buildId
-          ? (region.databaseBytes ?? region.processedDatabaseBytes)
-          : null
-        : region.buildDatabaseId === job.buildId && region.buildDatabaseMeasuredAt
+      ? region.buildId === job.buildId
+        ? (region.databaseBytes ?? region.processedDatabaseBytes)
+        : (!job.promoted || region.update?.id === job.id) &&
+            region.buildDatabaseId === job.buildId &&
+            region.buildDatabaseMeasuredAt
           ? (region.buildDatabaseBytes ?? null)
           : null
       : null;
-  const storageComplete = job?.state === "succeeded" && job.promoted;
+  const storageComplete =
+    job?.state === "succeeded" && job.promoted && region?.buildId === job.buildId;
   const stepCount = job?.steps?.length;
   const currentOrder =
     job?.state === "succeeded"

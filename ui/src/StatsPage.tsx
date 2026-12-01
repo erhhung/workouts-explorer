@@ -36,6 +36,7 @@ import { formatDateOnly, formatEnglishDate, type DateFormat } from "./date";
 import { useDateFormat } from "./DateFormat";
 import { ConsistencyReport } from "./ConsistencyReport";
 import { DEFAULT_CONSISTENCY_STATE, type ConsistencyViewState } from "./consistency";
+import { useTableRowDividers } from "./useTableRowDividers";
 import {
   captureContentScroll,
   restoreContentScroll,
@@ -219,6 +220,7 @@ function PageSpacer({
 function usePagingScroll(value: unknown, pending: boolean, current: boolean) {
   const tabActive = useTabActive();
   const ref = useRef<HTMLDivElement>(null);
+  useTableRowDividers(ref);
   const position = useRef<(ContentScrollPosition & { top: number; left: number }) | undefined>(
     undefined,
   );

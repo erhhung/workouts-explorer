@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"container/list"
 	"context"
+	"errors"
 	"math"
 
 	"github.com/erhhung/workouts-explorer/internal/osm"
@@ -69,17 +70,26 @@ func keyForObservation(point osm.MatcherObservation, limit int) observationKey {
 	return observationKey{math.Float64bits(point.Longitude), math.Float64bits(point.Latitude), math.Float64bits(point.RadiusMeters), limit}
 }
 
-// A cache belongs to one immutable, pinned route snapshot. Only complete successful
-// lookups are retained; every partial miss delegates the unchanged original request.
+type candidateMemo struct {
+	rows     []osm.MatcherCandidate
+	overflow bool
+}
+
+type candidateGroupReader interface {
+	CandidateGroups(context.Context, []osm.MatcherObservation, int) ([]osm.MatcherCandidateGroup, error)
+}
+
+// A cache belongs to one immutable, pinned route snapshot. Group-aware readers
+// retain only complete per-point rows or explicit max+1 overflow outcomes.
 type cachedSnapshot struct {
 	Snapshot
-	observations boundedMemo[observationKey, []osm.MatcherCandidate]
+	observations boundedMemo[observationKey, candidateMemo]
 	nodes        boundedMemo[uuid.UUID, []osm.MatcherIncidentEdge]
 }
 
 func newCachedSnapshot(snapshot Snapshot) *cachedSnapshot {
 	return &cachedSnapshot{Snapshot: snapshot,
-		observations: boundedMemo[observationKey, []osm.MatcherCandidate]{limit: snapshotCacheBytes, slots: 512},
+		observations: boundedMemo[observationKey, candidateMemo]{limit: snapshotCacheBytes, slots: 512},
 		nodes:        boundedMemo[uuid.UUID, []osm.MatcherIncidentEdge]{limit: snapshotCacheBytes, slots: 4096}}
 }
 
@@ -122,11 +132,15 @@ func (snapshot *cachedSnapshot) Candidates(ctx context.Context, points []osm.Mat
 	if len(points) == 0 || len(points) > 256 || limit < 1 || limit > 256 {
 		return snapshot.Snapshot.Candidates(ctx, points, limit)
 	}
+	if reader, ok := snapshot.Snapshot.(candidateGroupReader); ok {
+		return snapshot.groupedCandidates(ctx, reader, points, limit)
+	}
 	complete := true
 	groups := make([][]osm.MatcherCandidate, len(points))
 	for i, point := range points {
 		var found bool
-		groups[i], found = snapshot.observations.get(keyForObservation(point, limit))
+		cached, ok := snapshot.observations.get(keyForObservation(point, limit))
+		groups[i], found = cached.rows, ok
 		complete = complete && found
 	}
 	if complete {
@@ -169,9 +183,78 @@ func (snapshot *cachedSnapshot) Candidates(ctx context.Context, points []osm.Mat
 		for j, row := range group {
 			copy[j] = cloneCandidate(row)
 		}
-		snapshot.observations.put(keyForObservation(points[i], limit), copy, charge)
+		snapshot.observations.put(keyForObservation(points[i], limit), candidateMemo{rows: copy}, charge)
 	}
 	return rows, nil
+}
+
+func (snapshot *cachedSnapshot) groupedCandidates(ctx context.Context, reader candidateGroupReader, points []osm.MatcherObservation, limit int) ([]osm.MatcherCandidate, error) {
+	if err := osm.ValidateMatcherCandidateRequest(points, limit); err != nil {
+		return nil, err
+	}
+	groups := make([]candidateMemo, len(points))
+	var missing []osm.MatcherObservation
+	var indexes []int
+	for i, point := range points {
+		var found bool
+		groups[i], found = snapshot.observations.get(keyForObservation(point, limit))
+		if found && groups[i].overflow {
+			return nil, &osm.MatcherOverflowError{Operation: "candidates", Limit: limit, ObservationIndex: &i}
+		}
+		if !found {
+			missing = append(missing, point)
+			indexes = append(indexes, i)
+		}
+	}
+	if len(missing) > 0 {
+		loaded, err := reader.CandidateGroups(ctx, missing, limit)
+		if err != nil {
+			return nil, err
+		}
+		if len(loaded) != len(missing) {
+			return nil, errors.New("OSM candidate groups returned an invalid observation count")
+		}
+		// Validate all groups before retaining any: later malformed data or a read
+		// failure must never be hidden behind an earlier density overflow.
+		for i, group := range loaded {
+			if len(group.Candidates) > limit || group.Overflow && len(group.Candidates) != 0 {
+				return nil, errors.New("OSM candidate group returned an incomplete or oversized result")
+			}
+			for _, row := range group.Candidates {
+				if row.ObservationIndex != i {
+					return nil, errors.New("OSM candidate group returned an invalid observation index")
+				}
+			}
+		}
+		for i, group := range loaded {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			charge := snapshotCacheEntryBytes
+			copy := candidateMemo{overflow: group.Overflow, rows: make([]osm.MatcherCandidate, len(group.Candidates))}
+			for j, row := range group.Candidates {
+				charge += rowCharge(row.RegionID, row.Highway, row.BroadClass, row.Tags, row.Name, row.NormalizedName)
+				copy.rows[j] = cloneCandidate(row)
+			}
+			groups[indexes[i]] = copy
+			snapshot.observations.put(keyForObservation(missing[i], limit), copy, charge)
+		}
+	}
+	var result []osm.MatcherCandidate
+	for index, group := range groups {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if group.overflow {
+			return nil, &osm.MatcherOverflowError{Operation: "candidates", Limit: limit, ObservationIndex: &index}
+		}
+		for _, row := range group.rows {
+			row = cloneCandidate(row)
+			row.ObservationIndex = index
+			result = append(result, row)
+		}
+	}
+	return result, nil
 }
 
 func (snapshot *cachedSnapshot) IncidentEdges(ctx context.Context, nodes []uuid.UUID, limit int) ([]osm.MatcherIncidentEdge, error) {
@@ -188,55 +271,63 @@ func (snapshot *cachedSnapshot) IncidentEdges(ctx context.Context, nodes []uuid.
 		}
 		requested[node] = i
 	}
-	complete := true
 	groups := make([][]osm.MatcherIncidentEdge, len(nodes))
-	count := 0
+	var missing []uuid.UUID
 	for i, node := range nodes {
 		var found bool
 		groups[i], found = snapshot.nodes.get(node)
-		complete = complete && found
-		count += len(groups[i])
+		if !found {
+			missing = append(missing, node)
+		}
 	}
-	if complete && count <= limit {
-		var result []osm.MatcherIncidentEdge
-		for _, group := range groups {
+	if len(missing) > 0 {
+		rows, err := snapshot.Snapshot.IncidentEdges(ctx, missing, limit)
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) > limit {
+			return nil, errors.New("OSM incident reply exceeded its row bound")
+		}
+		unseen := make(map[uuid.UUID]bool, len(missing))
+		for _, node := range missing {
+			unseen[node] = true
+		}
+		for _, row := range rows {
+			if !unseen[row.RequestedNodeID] {
+				return nil, errors.New("OSM incident reply returned an unrequested node")
+			}
+			index := requested[row.RequestedNodeID]
+			groups[index] = append(groups[index], row)
+		}
+		for _, node := range missing {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			for _, row := range group {
-				result = append(result, cloneEdge(row))
+			group := groups[requested[node]]
+			charge := snapshotCacheEntryBytes
+			copy := make([]osm.MatcherIncidentEdge, len(group))
+			for i, row := range group {
+				charge += rowCharge(row.RegionID, row.Highway, row.BroadClass, row.Tags, row.Name, row.NormalizedName)
+				copy[i] = cloneEdge(row)
 			}
+			snapshot.nodes.put(node, copy, charge)
 		}
-		return result, nil
 	}
-	rows, err := snapshot.Snapshot.IncidentEdges(ctx, nodes, limit)
-	if err != nil {
-		return nil, err
+	count := 0
+	for _, group := range groups {
+		count += len(group)
 	}
-	groups = make([][]osm.MatcherIncidentEdge, len(nodes))
-	for _, row := range rows {
-		i, valid := requested[row.RequestedNodeID]
-		if !valid {
-			return rows, nil
-		}
-		groups[i] = append(groups[i], row)
+	if count > limit {
+		return nil, &osm.MatcherOverflowError{Operation: "incident edges", Limit: limit}
 	}
-	for i, group := range groups {
+	var result []osm.MatcherIncidentEdge
+	for _, group := range groups {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		charge := snapshotCacheEntryBytes
 		for _, row := range group {
-			charge += rowCharge(row.RegionID, row.Highway, row.BroadClass, row.Tags, row.Name, row.NormalizedName)
+			result = append(result, cloneEdge(row))
 		}
-		if charge > snapshot.nodes.limit {
-			continue
-		}
-		copy := make([]osm.MatcherIncidentEdge, len(group))
-		for j, row := range group {
-			copy[j] = cloneEdge(row)
-		}
-		snapshot.nodes.put(nodes[i], copy, charge)
 	}
-	return rows, nil
+	return result, nil
 }

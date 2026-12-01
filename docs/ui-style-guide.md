@@ -31,6 +31,7 @@ feature requirements and accepted exceptions remain in their original documents.
 | Map path opacity and provider/private overlay stacking | [mapPresentation](../ui/src/mapPresentation.ts) and the [layer contract](functional-spec.md#map-layer-stack-and-opacity) |
 | Report sidebar, grouped table replacement and table-to-Map navigation | [StatsPage](../ui/src/StatsPage.tsx) |
 | Administrator tab/category hierarchy | Reuse [StatsPage](../ui/src/StatsPage.tsx) left navigation and shared shell/workspace behavior; feature contracts live in the [admin UI specification](admin-ui-spec.md) |
+| Editable application settings pages | [AdminApplicationSettings](../ui/src/AdminApplicationSettings.tsx): shared section caption, Preferences-width/padding/category headings, intrinsically aligned checkbox frames and delayed multiline help |
 | Timeline bar charts, outlier scales and report disclosures | [ConsistencyReport](../ui/src/ConsistencyReport.tsx), [chart helpers](../ui/src/consistency.ts) and the [Consistency contract](functional-spec.md#consistency-report) |
 | Session-owned tab retention, visibility and scroll ownership | [RetainedTab](../ui/src/RetainedTab.tsx) and the [workspace contract](functional-spec.md#feature-retain-tab-workspaces) |
 | Shared first/last, single-step and multi-page navigation | [PageNavigation](../ui/src/PageNavigation.tsx) |
@@ -40,6 +41,7 @@ feature requirements and accepted exceptions remain in their original documents.
 | Transactional long-press column filters, checkbox columns and numeric comparisons | [WorkoutColumnFilter](../ui/src/WorkoutColumnFilter.tsx), [filter scales](../ui/src/workoutFilters.ts), [Map type selection](../ui/src/WorkoutTypeSelection.tsx) and the [column-filter contract](functional-spec.md#feature-filter-workout-log-columns) |
 | Shared period selection and custom-range editing | [DateRangePicker](../ui/src/DateRangePicker.tsx), [CustomDateRangeDialog](../ui/src/CustomDateRangeDialog.tsx), [RecentDateRanges](../ui/src/RecentDateRanges.tsx) |
 | Styled selection controls and menus | [PreferenceSelect](../ui/src/PreferenceSelect.tsx) and existing action/filter menus |
+| Identity avatar, profile dropdown and About | [AccountMenu](../ui/src/AccountMenu.tsx), shared by owner and administrator; feather only the avatar perimeter and keep its keyboard focus on the trigger |
 | Owner source configuration | [DataSourcesDialog](../ui/src/DataSourcesDialog.tsx): Preferences frame, admin Users table/menus, typed fields and delayed input help |
 | Delayed help and truncated table values | [Tooltip](../ui/src/Tooltip.tsx), [CoverageTableCell](../ui/src/CoverageTableCell.tsx) |
 | Independently fitted aggregate value lines | [FittedAggregateValue](../ui/src/FittedAggregateValue.tsx), used for every Range totals value and both paired counts |
@@ -193,6 +195,10 @@ block of markup/CSS. Keep product state separate from headless widget internals.
 
 ## Tooltips And Overflow
 
+- Checkbox-label help must not stay open merely because a pointer click focused
+  the checkbox. Use keyboard-only focus activation for that help: pointer leave
+  dismisses mouse-triggered help without blurring the control, while keyboard
+  focus retains its accessible description and Escape dismissal.
 - **Never use native HTML tooltips.** Use the application's styled tooltip
   component and its shared hover delay; do not add a duplicate `title` tooltip.
   Preserve explicit feature-specific hover/lookup timing where specified rather
@@ -236,6 +242,12 @@ block of markup/CSS. Keep product state separate from headless widget internals.
   dialogs; feature styles set dimensions/columns rather than duplicating that
   chrome. Keep the stationary outline outside the scrolling paint layer so opaque
   headers and rows cannot erase it.
+- Keep the final visible data-row divider when reserved empty space follows it.
+  Use `useTableRowDividers` for native table scroll frames; never infer the painted
+  edge from the last DOM child, because retained hidden rows change that identity.
+  Only blend the final visible row's divider/corners into the frame outline when
+  the content actually fills the frame. Preserve the one-pixel border width so
+  measurement rows, full pages and filtered/partial pages use consistent heights.
 - Begin with an existing semantic table, scoped headers, accessible sort state
   and the standard sort indicators. Use documented initial directions, stable
   tie-breaks and the established handling of unavailable values.

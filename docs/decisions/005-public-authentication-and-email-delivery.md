@@ -130,7 +130,9 @@ Invitation and password-reset tokens are independent random 32-byte values
 SHA-256 verifier because these are uniformly random high-entropy secrets. Token
 comparison is constant time after indexed verifier lookup.
 
-- An invitation expires exactly 7 days after issuance.
+- An invitation expires after the configured `users.invitations.expirationDays`
+  whole 24-hour days (default 7, allowed 1 through 30). Existing tokens retain their
+  recorded expiry when configuration changes.
 - A password reset expires exactly 30 minutes after issuance.
 - Issuance and expiry are stored as `timestamptz` instants based on the database
   transaction time; expiry is exclusive (`now() < expires_at`).
@@ -145,7 +147,7 @@ comparison is constant time after indexed verifier lookup.
   than the email link for which they were created.
 
 Persist token purpose, issuance, expiry, use, revocation, replacement, and
-sanitized delivery state. Token lifetime and entropy are fixed domain rules, not
+sanitized delivery state. Reset lifetime and token entropy remain fixed domain rules, not
 operator policy.
 
 ### PostgreSQL-backed throttling
@@ -242,7 +244,7 @@ attempts and marks work `unknown` where possible. Startup marks stale `pending`
 attempts `unknown`. Both `failed` and `unknown` are retryable invitation states.
 
 Administrative resend locks the invitation, rejects accepted or revoked
-invitations, revokes the prior token, creates a new seven-day token in `pending`
+invitations, revokes the prior token, creates a new token using the current configured validity in `pending`
 state, and commits before SMTP. Thus an old link fails as soon as resend commits,
 including when delivery of the replacement fails. Concurrent resend, acceptance,
 and revocation serialize on the invitation and only one state transition wins.

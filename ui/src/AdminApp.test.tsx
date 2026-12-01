@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 import { App } from "./App";
+import { helmConfigurationFixture } from "./helmConfiguration.testFixtures";
 import { AdminUsers, validInvitationEmail } from "./AdminUsers";
 import { ADMIN_SESSION_EXPIRED_EVENT, SESSION_EXPIRED_EVENT, api } from "./api";
 
@@ -47,6 +48,15 @@ const users = {
   ],
   pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
 };
+const applicationSettings = {
+  notifyOnUserRegistration: false,
+  notifyOnOSMCompletion: false,
+  monitorDatabaseStorage: true,
+  storageMetricsConfigured: true,
+  revision: 1,
+  osmProcessingRevision: 1,
+  updatedAt: "2026-11-28T00:00:00Z",
+};
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -64,7 +74,43 @@ function setup(
     if (overridden) return Promise.resolve(overridden);
     if (target === "/api/config") return Promise.resolve(json(config));
     if (target === "/api/admin/session") return Promise.resolve(json(admin));
+    if (target === "/api/admin/me")
+      return Promise.resolve(
+        json({
+          id: admin.identity.id,
+          username: "admin",
+          email: "admin@example.test",
+          fullName: admin.identity.fullName,
+          avatarUrl: "/api/admin/me/avatar",
+        }),
+      );
+    if (target === "/api/admin/me/preferences")
+      return Promise.resolve(
+        json({
+          theme: "dark",
+          units: "imperial",
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+          clockFormat: "12h",
+          dateFormat: "mm/dd/yyyy",
+          pageSize: 25,
+          initialized: true,
+        }),
+      );
+    if (target.startsWith("/api/admin/me/avatar"))
+      return Promise.resolve(new Response(null, { status: 204 }));
     if (target === "/api/admin/directory") return Promise.resolve(json(users));
+    if (target === "/api/admin/application-settings")
+      return Promise.resolve(json(applicationSettings));
+    if (target === "/api/admin/osm/processing-settings")
+      return Promise.resolve(
+        json({
+          monitorDatabaseStorage: false,
+          storageMetricsConfigured: false,
+          revision: 1,
+          updatedAt: "2026-11-28T00:00:00Z",
+        }),
+      );
+    if (target === "/api/admin/helm-config") return Promise.resolve(json(helmConfigurationFixture));
     if (target === "/api/admin/config")
       return Promise.resolve(
         json({
@@ -90,6 +136,368 @@ function setup(
 }
 
 describe("administrator workspace", () => {
+  test("Reset password replaces the session and returns to its originating admin page without email", async () => {
+    const user = userEvent.setup();
+    let attempts = 0;
+    const replacement = { ...admin, id: "C".repeat(32), csrfToken: "replacement-admin-csrf" };
+    const { requests, client } = setup("/admin/operations/announcements", (path, init) => {
+      if (path === "/api/admin/session" && attempts >= 2) return json(replacement);
+      if (path === "/api/admin/me/password" && init?.method === "POST") {
+        attempts++;
+        return attempts === 1 ? json({ title: "Unavailable" }, 503) : json(replacement);
+      }
+    });
+    await user.click(
+      await screen.findByRole("button", { name: "Open account menu for Administrator" }),
+    );
+    expect(screen.getAllByRole("menuitem")[1]).toHaveTextContent("Reset password");
+    await user.click(screen.getByRole("menuitem", { name: "Reset password" }));
+    await screen.findByRole("heading", { name: "Reset password" });
+    expect(screen.getByText("Enter a new password for user @admin.")).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/admin/reset-password");
+    expect(screen.queryByRole("button", { name: "Administrator access" })).not.toBeInTheDocument();
+    expect(screen.getAllByLabelText(/password/i, { selector: "input" })).toHaveLength(2);
+    const first = screen.getByLabelText("New password"),
+      confirm = screen.getByLabelText("Confirm password");
+    await user.type(first, "new synthetic administrator password");
+    await user.type(confirm, "mismatch");
+    await user.click(screen.getByRole("button", { name: "Reset password" }));
+    expect(attempts).toBe(0);
+    await user.clear(confirm);
+    await user.type(confirm, "new synthetic administrator password");
+    await user.click(screen.getByRole("button", { name: "Reset password" }));
+    await screen.findByText("Your password could not be reset. Review the fields and try again.");
+    expect(first).toHaveValue("new synthetic administrator password");
+    await user.click(screen.getByRole("button", { name: "Reset password" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/admin/operations/announcements"));
+    await user.click(
+      await screen.findByRole("button", { name: "Open account menu for Administrator" }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Switch to light theme" }));
+    await waitFor(() =>
+      expect(
+        requests.mock.calls.some(
+          ([path, init]) =>
+            path === "/api/admin/me/preferences" &&
+            init?.method === "PATCH" &&
+            new Headers(init.headers).get("X-CSRF-Token") === "replacement-admin-csrf",
+        ),
+      ).toBe(true),
+    );
+    const posts = requests.mock.calls.filter(([path]) => path === "/api/admin/me/password");
+    expect(posts).toHaveLength(2);
+    expect(JSON.parse(String(posts[1][1]?.body))).toEqual({
+      password: "new synthetic administrator password",
+      passwordConfirmation: "new synthetic administrator password",
+    });
+    expect(new Headers(posts[1][1]?.headers).get("X-CSRF-Token")).toBe("admin-csrf");
+    expect(
+      requests.mock.calls.some(([path]) => String(path).startsWith("/api/password-reset")),
+    ).toBe(false);
+  });
+  test("retired Administrator access links open Reset password instead of a settings menu", async () => {
+    setup("/admin/settings/access");
+    await screen.findByRole("heading", { name: "Reset password" });
+    expect(window.location.pathname).toBe("/admin/reset-password");
+  });
+  test("Storage usage retains both disclosure choices across menu pages and top-level tabs", async () => {
+    const user = userEvent.setup();
+    const GiB = 2 ** 30;
+    setup("/admin/osm/storage", (path) => {
+      if (path === "/api/admin/osm/storage-usage")
+        return json({
+          configured: true,
+          checkedAt: "2026-11-27T00:00:00Z",
+          databases: ["osm"],
+          nodes: [0, 1].map((index) => ({
+            pod: `postgres-${index}`,
+            namespace: "postgresql",
+            role: index === 0 ? "primary" : "replica",
+            pvcs: [`data-${index}`],
+            capacityBytes: 50 * GiB,
+            usedBytes: 20 * GiB,
+            availableBytes: 30 * GiB,
+            applicationBytes: 10 * GiB,
+            sampledAt: "2026-11-27T00:00:00Z",
+          })),
+        });
+      if (path === "/api/admin/osm/regions")
+        return json({ regions: [], providers: [], updatesEnabled: false });
+    });
+    const primary = await screen.findByRole("button", { name: "Read/write primary: postgres-0" });
+    const replica = screen.getByRole("button", { name: "Read-only replica: postgres-1" });
+    expect(primary).toHaveAttribute("aria-expanded", "true");
+    expect(replica).toHaveAttribute("aria-expanded", "false");
+    await user.click(primary);
+    await user.click(replica);
+    const sections = screen.getByRole("navigation", { name: "OSM Maps sections" });
+    await user.click(within(sections).getByRole("button", { name: "Regions" }));
+    await user.click(within(sections).getByRole("button", { name: "Storage usage" }));
+    expect(screen.getByRole("button", { name: "Read/write primary: postgres-0" })).toBe(primary);
+    expect(primary).toHaveAttribute("aria-expanded", "false");
+    expect(replica).toHaveAttribute("aria-expanded", "true");
+    await user.click(screen.getByRole("button", { name: "Open account menu for Administrator" }));
+    await user.click(screen.getByRole("menuitem", { name: "Reset password" }));
+    await screen.findByRole("heading", { name: "Reset password" });
+    await user.click(screen.getByRole("button", { name: "Back to console" }));
+    expect(window.location.pathname).toBe("/admin/osm/storage");
+    expect(screen.getByRole("button", { name: "Read/write primary: postgres-0" })).toBe(primary);
+    expect(primary).toHaveAttribute("aria-expanded", "false");
+    expect(replica).toHaveAttribute("aria-expanded", "true");
+    const tabs = screen.getByRole("navigation", { name: "Administration" });
+    await user.click(within(tabs).getByRole("link", { name: "Operations" }));
+    await user.click(within(tabs).getByRole("link", { name: "OSM Maps" }));
+    expect(primary).toHaveAttribute("aria-expanded", "false");
+    expect(replica).toHaveAttribute("aria-expanded", "true");
+  });
+  test("first settings load announces pending state without adding a footer-shifting content row", async () => {
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    setup("/admin/operations/announcements", (path) =>
+      path === "/api/admin/application-settings" ? pending : undefined,
+    );
+    const user = userEvent.setup();
+    const tabs = await screen.findByRole("navigation", { name: "Administration" });
+    await user.click(within(tabs).getByRole("link", { name: "Settings" }));
+    const loading = await screen.findByText("Loading application settings...");
+    expect(loading).toHaveClass("visually-hidden");
+    expect(loading.closest("form")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await act(async () => release(json(applicationSettings)));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("checkbox", { name: "Monitor available database storage" }),
+      ).toBeEnabled(),
+    );
+    expect(screen.queryByText("Loading application settings...")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" }).closest("form")).toHaveAttribute(
+      "aria-busy",
+      "false",
+    );
+  });
+  test("checkbox label mouse focus does not pin help, while keyboard focus still exposes it", async () => {
+    const previous = document.documentElement.dataset.inputModality;
+    try {
+      document.documentElement.dataset.inputModality = "pointer";
+      setup("/admin/settings/application");
+      const user = userEvent.setup();
+      const checkbox = await screen.findByRole("checkbox", {
+        name: "Notify on new account registration",
+      });
+      await waitFor(() => expect(checkbox).toBeEnabled());
+      const label = checkbox.closest("label")!,
+        bubble = document.getElementById(checkbox.getAttribute("aria-describedby")!)!;
+      const bounds = {
+        x: 100,
+        y: 100,
+        left: 100,
+        top: 100,
+        right: 400,
+        bottom: 144,
+        width: 300,
+        height: 44,
+        toJSON() {},
+      };
+      vi.spyOn(label, "getBoundingClientRect").mockReturnValue(bounds);
+      vi.spyOn(bubble, "getBoundingClientRect").mockReturnValue({
+        ...bounds,
+        width: 280,
+        height: 50,
+        right: 380,
+        bottom: 150,
+      });
+      await user.hover(label);
+      expect(bubble).toHaveClass("is-open");
+      await user.click(label);
+      expect(checkbox).toBeChecked();
+      expect(checkbox).toHaveFocus();
+      await user.unhover(label);
+      expect(checkbox).toHaveFocus();
+      expect(bubble).not.toHaveClass("is-open");
+      const monitor = screen.getByRole("checkbox", { name: "Monitor available database storage" });
+      const monitorLabel = monitor.closest("label")!,
+        monitorBubble = document.getElementById(monitor.getAttribute("aria-describedby")!)!;
+      vi.spyOn(monitorLabel, "getBoundingClientRect").mockReturnValue(bounds);
+      vi.spyOn(monitorBubble, "getBoundingClientRect").mockReturnValue({
+        ...bounds,
+        width: 280,
+        height: 100,
+        right: 380,
+        bottom: 200,
+      });
+      document.documentElement.dataset.inputModality = "keyboard";
+      await user.tab();
+      expect(monitor).toHaveFocus();
+      expect(monitorBubble).toHaveClass("is-open");
+      fireEvent.pointerLeave(monitorLabel);
+      expect(monitorBubble).toHaveClass("is-open");
+      await user.keyboard(" ");
+      expect(monitorBubble).toHaveClass("is-open");
+      await user.keyboard("{Escape}");
+      expect(monitorBubble).not.toHaveClass("is-open");
+    } finally {
+      if (previous === undefined) delete document.documentElement.dataset.inputModality;
+      else document.documentElement.dataset.inputModality = previous;
+    }
+  });
+  test("Application settings uses category headings, exact tooltip lines and disabled notification defaults", async () => {
+    const user = userEvent.setup();
+    const { requests } = setup("/admin/settings/application");
+    const registration = await screen.findByRole("checkbox", {
+      name: "Notify on new account registration",
+    });
+    const completion = screen.getByRole("checkbox", {
+      name: "Notify on job completion or failure",
+    });
+    const storage = screen.getByRole("checkbox", { name: "Monitor available database storage" });
+    await waitFor(() => expect(storage).toBeEnabled());
+    expect(registration).not.toBeChecked();
+    expect(completion).not.toBeChecked();
+    expect(storage).toBeChecked();
+    expect(screen.queryByRole("heading", { name: "Administration" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { name: "Settings", level: 2 })).toHaveLength(2);
+    expect(screen.getByRole("heading", { name: "Accounts", level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "OSM processing", level: 3 })).toBeInTheDocument();
+    expect(registration).toHaveAccessibleDescription(
+      "Notify the administrator by e-mail when an\ninvited user completes account registration",
+    );
+    expect(completion).toHaveAccessibleDescription(
+      "Notify the administrator by e-mail when\na region processing job succeeds or fails",
+    );
+    expect(storage).toHaveAccessibleDescription(
+      "Ensure adequate database storage space before starting each\nprocessing batch—disable to skip overhead related to storage\nprobes, waiting for updated metrics, and database vacuuming.\nThis setting will be applied once when a job starts or resumes",
+    );
+    expect(
+      within(screen.getByRole("navigation", { name: "Settings sections" })).getByRole("button", {
+        name: "Application settings",
+      }),
+    ).toHaveAttribute("aria-current", "page");
+    await user.click(registration);
+    await user.click(completion);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(
+        requests.mock.calls.some(
+          ([path, init]) => path === "/api/admin/application-settings" && init?.method === "PATCH",
+        ),
+      ).toBe(true),
+    );
+  });
+  test("shares the profile menu and saves only the administrator preference subset", async () => {
+    const user = userEvent.setup();
+    let profile = {
+      id: admin.identity.id,
+      username: "admin",
+      email: "bootstrap@example.test",
+      fullName: "Administrator",
+      avatarUrl: "/api/admin/me/avatar",
+    };
+    let preferences = {
+      theme: "dark",
+      units: "imperial",
+      timezone: "UTC",
+      clockFormat: "12h",
+      dateFormat: "mm/dd/yyyy",
+      pageSize: 25,
+      initialized: true,
+    };
+    const { requests } = setup("/admin/operations/announcements", (path, init) => {
+      if (path === "/api/admin/me") {
+        if (init?.method === "PATCH") profile = { ...profile, ...JSON.parse(String(init.body)) };
+        return json(profile);
+      }
+      if (path === "/api/admin/me/preferences") {
+        if (init?.method === "PATCH")
+          preferences = { ...preferences, ...JSON.parse(String(init.body)) };
+        return json(preferences);
+      }
+    });
+    await user.click(
+      await screen.findByRole("button", { name: "Open account menu for Administrator" }),
+    );
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Preferences",
+      "Reset password",
+      "Switch to light theme",
+      "About Workouts Explorer",
+      "Sign out",
+    ]);
+    expect(screen.queryByRole("menuitem", { name: "Data Sources" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "Preferences" }));
+    const dialog = screen.getByRole("dialog", { name: "Preferences" });
+    expect(dialog).toHaveClass("preferences-dialog--administrator");
+    expect(within(dialog).getByLabelText("Username")).toHaveValue("admin");
+    expect(within(dialog).getByLabelText("Username")).toHaveAttribute("readonly");
+    expect(within(dialog).getByLabelText("E-mail")).toHaveValue("bootstrap@example.test");
+    expect(within(dialog).getByLabelText("E-mail")).toHaveAttribute("readonly");
+    for (const name of ["First weekday", "Custom date ranges", "Workout columns", "Diagnostics"])
+      expect(within(dialog).queryByText(name)).not.toBeInTheDocument();
+    await user.clear(within(dialog).getByLabelText("Full name"));
+    await user.type(within(dialog).getByLabelText("Full name"), "Riley Admin");
+    for (const [label, value] of [
+      ["Units", "Metric"],
+      ["Clock format", "24-hour"],
+      ["Date format", "yyyy/mm/dd"],
+      ["Table rows per page", "50"],
+    ]) {
+      await user.click(within(dialog).getByRole("combobox", { name: label }));
+      await user.click(screen.getByRole("option", { name: value }));
+    }
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: "Open account menu for Riley Admin" });
+    const patch = requests.mock.calls.find(
+      ([path, init]) => path === "/api/admin/me/preferences" && init?.method === "PATCH",
+    )!;
+    expect(JSON.parse(String(patch[1]?.body))).toEqual({
+      theme: "dark",
+      units: "metric",
+      timezone: "UTC",
+      clockFormat: "24h",
+      dateFormat: "yyyy/mm/dd",
+      pageSize: 50,
+    });
+    expect(new Headers(patch[1]?.headers).get("X-CSRF-Token")).toBe("admin-csrf");
+    expect(
+      requests.mock.calls.every(
+        ([path]) => path === "/api/config" || String(path).startsWith("/api/admin/"),
+      ),
+    ).toBe(true);
+  });
+
+  test("theme shortcut persists the administrator setting and uses it in Preferences", async () => {
+    const user = userEvent.setup();
+    let theme = "dark";
+    const { requests } = setup("/admin/operations/announcements", (path, init) => {
+      if (path === "/api/admin/me/preferences") {
+        if (init?.method === "PATCH") theme = JSON.parse(String(init.body)).theme;
+        return json({
+          theme,
+          units: "imperial",
+          timezone: "UTC",
+          clockFormat: "12h",
+          dateFormat: "mm/dd/yyyy",
+          pageSize: 25,
+          initialized: true,
+        });
+      }
+    });
+    await user.click(
+      await screen.findByRole("button", { name: "Open account menu for Administrator" }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Switch to light theme" }));
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("light"));
+    const patch = requests.mock.calls.find(
+      ([path, init]) => path === "/api/admin/me/preferences" && init?.method === "PATCH",
+    )!;
+    expect(JSON.parse(String(patch[1]?.body))).toEqual({ theme: "light" });
+    await user.click(screen.getByRole("button", { name: "Open account menu for Administrator" }));
+    await user.click(screen.getByRole("menuitem", { name: "Preferences" }));
+    expect(screen.getByRole("combobox", { name: "Theme" })).toHaveTextContent("Light");
+  });
+
   test.each([["history", "Update history"]])(
     "uses the shared future-release page for OSM %s",
     async (section, label) => {
@@ -124,8 +532,9 @@ describe("administrator workspace", () => {
 
   test("unconfigured storage metrics keep monitoring unchecked and disabled", async () => {
     setup("/admin/settings/osm-processing", (path) =>
-      path === "/api/admin/osm/processing-settings"
+      path === "/api/admin/application-settings"
         ? json({
+            ...applicationSettings,
             monitorDatabaseStorage: false,
             storageMetricsConfigured: false,
             revision: 1,
@@ -136,7 +545,6 @@ describe("administrator workspace", () => {
     const checkbox = await screen.findByRole("checkbox", {
       name: "Monitor available database storage",
     });
-    await screen.findByText("Storage metrics are disabled or not configured in Helm.");
     expect(checkbox).toBeDisabled();
     expect(checkbox).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
@@ -144,13 +552,21 @@ describe("administrator workspace", () => {
 
   test("OSM processing stores the monitoring default and retains it across tabs", async () => {
     const user = userEvent.setup();
-    let settings = { monitorDatabaseStorage: true, revision: 1, updatedAt: "2026-11-21T00:00:00Z" };
+    let settings = {
+      ...applicationSettings,
+      monitorDatabaseStorage: true,
+      revision: 1,
+      updatedAt: "2026-11-21T00:00:00Z",
+    };
     const { requests } = setup("/admin/settings/osm-processing", (path, init) => {
-      if (path !== "/api/admin/osm/processing-settings") return;
+      if (path !== "/api/admin/application-settings") return;
       if (init?.method === "PATCH") {
         expect(new Headers(init.headers).get("X-CSRF-Token")).toBe(admin.csrfToken);
         expect(JSON.parse(String(init.body))).toEqual({
           monitorDatabaseStorage: false,
+          notifyOnUserRegistration: false,
+          notifyOnOSMCompletion: false,
+          osmProcessingRevision: 1,
           revision: 1,
         });
         settings = { ...settings, monitorDatabaseStorage: false, revision: 2 };
@@ -166,12 +582,13 @@ describe("administrator workspace", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     await user.click(checkbox);
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("OSM processing settings saved.");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeDisabled());
+    expect(screen.queryByText("Application settings saved.")).not.toBeInTheDocument();
     expect(checkbox).not.toBeChecked();
     const nav = screen.getByRole("navigation", { name: "Administration" });
     await user.click(within(nav).getByRole("link", { name: "Accounts" }));
     await user.click(within(nav).getByRole("link", { name: "Settings" }));
-    expect(screen.getByRole("heading", { level: 1, name: "OSM Processing" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 2, name: "Settings" })).toHaveLength(2);
     expect(
       screen.getByRole("checkbox", { name: "Monitor available database storage" }),
     ).not.toBeChecked();
@@ -182,7 +599,7 @@ describe("administrator workspace", () => {
     let revision = 1,
       attempts = 0;
     setup("/admin/settings/osm-processing", (path, init) => {
-      if (path !== "/api/admin/osm/processing-settings") return;
+      if (path !== "/api/admin/application-settings") return;
       if (init?.method === "PATCH") {
         attempts++;
         if (attempts === 1) {
@@ -191,15 +608,24 @@ describe("administrator workspace", () => {
         }
         expect(JSON.parse(String(init.body))).toEqual({
           monitorDatabaseStorage: false,
+          notifyOnUserRegistration: false,
+          notifyOnOSMCompletion: false,
+          osmProcessingRevision: 1,
           revision: 2,
         });
         return json({
+          ...applicationSettings,
           monitorDatabaseStorage: false,
           revision: 3,
           updatedAt: "2026-11-21T00:00:00Z",
         });
       }
-      return json({ monitorDatabaseStorage: true, revision, updatedAt: "2026-11-21T00:00:00Z" });
+      return json({
+        ...applicationSettings,
+        monitorDatabaseStorage: true,
+        revision,
+        updatedAt: "2026-11-21T00:00:00Z",
+      });
     });
     const checkbox = await screen.findByRole("checkbox", {
       name: "Monitor available database storage",
@@ -207,18 +633,31 @@ describe("administrator workspace", () => {
     await waitFor(() => expect(checkbox).toBeEnabled());
     await user.click(checkbox);
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("Settings changed elsewhere. Review the latest value and save again.");
+    await screen.findByText("Settings changed elsewhere. Review the latest values and save again.");
     expect(checkbox).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("OSM processing settings saved.");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeDisabled());
+    expect(screen.queryByText("Application settings saved.")).not.toBeInTheDocument();
   });
   test("OSM settings failed saves preserve the draft and allow retry", async () => {
     const user = userEvent.setup();
+    let attempts = 0;
     setup("/admin/settings/osm-processing", (path, init) =>
-      path === "/api/admin/osm/processing-settings"
+      path === "/api/admin/application-settings"
         ? init?.method === "PATCH"
-          ? json({ title: "Unavailable" }, 503)
-          : json({ monitorDatabaseStorage: true, revision: 1, updatedAt: "2026-11-21T00:00:00Z" })
+          ? ++attempts === 1
+            ? json({ title: "Unavailable" }, 503)
+            : json({
+                ...applicationSettings,
+                monitorDatabaseStorage: false,
+                osmProcessingRevision: 2,
+              })
+          : json({
+              ...applicationSettings,
+              monitorDatabaseStorage: true,
+              revision: 1,
+              updatedAt: "2026-11-21T00:00:00Z",
+            })
         : undefined,
     );
     const checkbox = await screen.findByRole("checkbox", {
@@ -227,9 +666,13 @@ describe("administrator workspace", () => {
     await waitFor(() => expect(checkbox).toBeEnabled());
     await user.click(checkbox);
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("Could not save OSM processing settings. Try again.");
+    await screen.findByText("Could not save application settings. Try again.");
     expect(checkbox).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeDisabled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("Application settings saved.")).not.toBeInTheDocument();
   });
   test("isolates private queries and retains left-nav selection across tabs", async () => {
     const user = userEvent.setup();
@@ -250,20 +693,60 @@ describe("administrator workspace", () => {
         .map((link) => link.textContent),
     ).toEqual(["Accounts", "OSM Maps", "Operations", "Settings"]);
     await user.click(within(nav).getByRole("link", { name: "Settings" }));
-    await user.click(screen.getByRole("button", { name: "Effective configuration" }));
-    expect(await screen.findByText("Outdoor, Streets")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Helm configuration" }));
+    expect(
+      await screen.findByRole("treegrid", { name: "Overridden Helm values" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     await user.click(within(nav).getByRole("link", { name: "Accounts" }));
     expect(await screen.findByRole("cell", { name: "trailrunner" })).toBeInTheDocument();
     await user.click(within(nav).getByRole("link", { name: "Settings" }));
     expect(
-      screen.getByRole("heading", { level: 1, name: "Effective configuration" }),
+      screen.getByRole("heading", { level: 1, name: "Applied Chart Values" }),
     ).toBeInTheDocument();
     expect(
       requests.mock.calls.every(
         ([url]) => String(url) === "/api/config" || String(url).startsWith("/api/admin/"),
       ),
     ).toBe(true);
+  });
+
+  test.each(["", "overview", "tasks", "incidents", "audit", "recovery"])(
+    "Operations only offers Announcements and canonicalizes the retired %s route",
+    async (section) => {
+      const { requests } = setup(`/admin/operations${section ? `/${section}` : ""}`);
+      const nav = await screen.findByRole("navigation", { name: "Operations sections" });
+      expect(
+        within(nav)
+          .getAllByRole("button")
+          .map((button) => button.textContent),
+      ).toEqual(["Announcements"]);
+      expect(within(nav).getByRole("button", { name: "Announcements" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await waitFor(() => expect(window.location.pathname).toBe("/admin/operations/announcements"));
+      expect(screen.getByRole("region", { name: "Announcements" })).toBeInTheDocument();
+      expect(
+        requests.mock.calls.every(
+          ([path]) => String(path) === "/api/config" || String(path).startsWith("/api/admin/"),
+        ),
+      ).toBe(true);
+    },
+  );
+
+  test("Operations defaults to Announcements and retains it across top-level tabs", async () => {
+    const user = userEvent.setup();
+    setup();
+    const nav = await screen.findByRole("navigation", { name: "Administration" });
+    const operations = within(nav).getByRole("link", { name: "Operations" });
+    expect(operations).toHaveAttribute("href", "/admin/operations/announcements");
+    await user.click(operations);
+    expect(screen.getByRole("region", { name: "Announcements" })).toBeInTheDocument();
+    await user.click(within(nav).getByRole("link", { name: "Settings" }));
+    await user.click(within(nav).getByRole("link", { name: "Operations" }));
+    expect(window.location.pathname).toBe("/admin/operations/announcements");
+    expect(screen.getByRole("region", { name: "Announcements" })).toBeInTheDocument();
   });
 
   test("shared login routes authenticated admin away from an owner return path", async () => {
@@ -360,8 +843,9 @@ describe("administrator workspace", () => {
       return undefined;
     });
     await screen.findByRole("cell", { name: "trailrunner" });
-    await user.click(screen.getByRole("button", { name: "Sign out" }));
-    expect(await screen.findByRole("heading", { name: "Find your way home." })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open account menu for Administrator" }));
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Find your way home" })).toBeInTheDocument();
     expect(
       requests.mock.calls.some(
         ([url, init]) => url === "/api/session" && init?.method === "DELETE",
@@ -379,7 +863,7 @@ describe("administrator workspace", () => {
     expect(screen.getByRole("navigation", { name: "Administration" })).toBeInTheDocument();
     expired = true;
     act(() => window.dispatchEvent(new Event(ADMIN_SESSION_EXPIRED_EVENT)));
-    expect(await screen.findByRole("heading", { name: "Find your way home." })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Find your way home" })).toBeInTheDocument();
     expect(screen.queryByText("avery@example.test")).not.toBeInTheDocument();
   });
 
@@ -909,11 +1393,11 @@ describe("administrator workspace", () => {
         : undefined,
     );
     await screen.findByRole("cell", { name: "trailrunner" });
-    const button = screen.getByRole("button", { name: "Sign out" });
-    await user.click(button);
-    await user.click(button);
-    expect(button).toHaveTextContent(/^Sign out$/);
-    expect(button).not.toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Open account menu for Administrator" }));
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    await user.click(screen.getByRole("button", { name: "Open account menu for Administrator" }));
+    const button = screen.getByRole("menuitem", { name: "Signing out..." });
+    expect(button).toHaveAttribute("data-disabled");
     expect(
       requests.mock.calls.filter(
         ([url, init]) => url === "/api/admin/session" && init?.method === "DELETE",
@@ -1035,6 +1519,81 @@ describe("administrator workspace", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(requests.mock.calls.some(([path]) => String(path).includes("/usage?"))).toBe(false);
   });
+
+  test.each(["invited", "expired"])(
+    "%s status describes the latest invitation send and refreshes after resend",
+    async (state) => {
+      const user = userEvent.setup();
+      const id = "E".repeat(32);
+      let sentAt = new Date(2026, 10, 27, 9, 10).toISOString();
+      const { requests } = setup("/admin/accounts/users", (path) => {
+        if (path === "/api/admin/directory")
+          return json({
+            items: [
+              ...users.items,
+              {
+                id,
+                kind: "invitation",
+                username: null,
+                fullName: null,
+                email: "invited@example.test",
+                registeredAt: null,
+                activeSessionExpiresAt: null,
+                state,
+                invitationSentAt: sentAt,
+              },
+            ],
+          });
+        if (path === `/api/admin/invitations/${id}/resend`) {
+          sentAt = new Date(2026, 10, 28, 13, 42).toISOString();
+          return json({ id, email: "invited@example.test" });
+        }
+        return undefined;
+      });
+      const status = await screen.findByText(state === "invited" ? "Invited" : "Expired", {
+        selector: ".admin-user-status",
+      });
+      expect(status).toHaveClass("tooltip-trigger");
+      expect(status).toHaveAttribute("tabindex", "0");
+      expect(status).not.toHaveAttribute("title");
+      expect(status).toHaveAccessibleDescription("Invitation sent on Nov 27, 2026 at 9:10 AM");
+      await user.click(screen.getByRole("button", { name: "Actions for invited@example.test" }));
+      await user.click(screen.getByRole("menuitem", { name: "Resend invitation" }));
+      await waitFor(() =>
+        expect(status).toHaveAccessibleDescription("Invitation sent on Nov 28, 2026 at 1:42 PM"),
+      );
+      expect(requests.mock.calls.some(([path]) => String(path).includes("/usage?"))).toBe(false);
+      expect(screen.getByText("Active", { selector: ".admin-user-status" })).not.toHaveAttribute(
+        "aria-describedby",
+      );
+    },
+  );
+
+  test.each([null, "not-a-timestamp"])(
+    "does not invent an invitation send time for %s",
+    async (invitationSentAt) => {
+      setup("/admin", (path) =>
+        path === "/api/admin/directory"
+          ? json({
+              items: [
+                {
+                  ...users.items[0],
+                  kind: "invitation",
+                  username: null,
+                  fullName: null,
+                  registeredAt: null,
+                  state: "invited",
+                  invitationSentAt,
+                },
+              ],
+            })
+          : undefined,
+      );
+      const status = await screen.findByText("Invited", { selector: ".admin-user-status" });
+      expect(status).not.toHaveAttribute("aria-describedby");
+      expect(status).not.toHaveClass("tooltip-trigger");
+    },
+  );
 
   test("resends and revokes invitations without danger styling, and permits reinviting", async () => {
     const user = userEvent.setup();
