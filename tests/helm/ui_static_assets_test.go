@@ -55,6 +55,16 @@ func TestHelmAndImageStaticAssetRouting(t *testing.T) {
 			if strings.Contains(assets[1], "add_header") || strings.Contains(build[1], "add_header") {
 				t.Fatal("static routes must inherit server CSP headers")
 			}
+			for _, required := range []string{
+				`map "$uri:$status" $workouts_asset_cache_control`,
+				`default "";`,
+				`~^/assets/.*:(200|206|304)$ "public, max-age=31536000, immutable";`,
+				`add_header Cache-Control $workouts_asset_cache_control;`,
+			} {
+				if !strings.Contains(config, required) {
+					t.Errorf("successful fingerprinted assets lack cache policy %s", required)
+				}
+			}
 		})
 	}
 }

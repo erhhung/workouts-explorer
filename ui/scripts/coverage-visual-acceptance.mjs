@@ -317,9 +317,7 @@ async function overflow(page) {
         rect.x >= -1 && rect.right <= innerWidth + 1 && rect.width > 0 && rect.height > 0,
       dialogInViewport:
         !d || (d.x >= -1 && d.right <= innerWidth + 1 && d.y >= -1 && d.bottom <= innerHeight + 1),
-      scrollContainers: [
-        ...document.querySelectorAll(".data-table-scroll,.map-filter-options"),
-      ]
+      scrollContainers: [...document.querySelectorAll(".data-table-scroll,.map-filter-options")]
         .filter((el) => el.getBoundingClientRect().width > 0)
         .map((el) => ({
           className: el.className,

@@ -64,12 +64,18 @@ metadata:
     {{- include "workouts.labels" . | nindent 4 }}
 data:
   default.conf: |
+    map "$uri:$status" $workouts_asset_cache_control {
+        default "";
+        ~^/assets/.*:(200|206|304)$ "public, max-age=31536000, immutable";
+    }
+
     server {
         listen 8080;
         server_name _;
         root /usr/share/nginx/html;
         index index.html;
 
+        add_header Cache-Control $workouts_asset_cache_control;
         add_header Content-Security-Policy "default-src 'none'; script-src 'self' 'sha256-b/Mj2y/nO8JVgfcZBrtey+zfRTYCU35oNGyRFE7HvQM='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:{{ range keys $origins | sortAlpha }} {{ . }}{{ end }}; connect-src 'self'{{ range keys $origins | sortAlpha }} {{ . }}{{ end }}; worker-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'" always;
 
         location / {

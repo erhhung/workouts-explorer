@@ -1,9 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readApplicationStyles } from "./ui-source.mjs";
 
-const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8").replace(
-  /\s+/g,
-  " ",
-);
+const styles = readApplicationStyles().replace(/\s+/g, " ");
 const checks = [
   ["dark focus token", styles.includes("--focus: #8f744d")],
   ["light focus token", styles.includes("--focus: #6f7f77")],
@@ -100,7 +97,9 @@ const checks = [
   [
     "tracked history headers",
     /\.sync-history-table th\s*\{[^}]+height: 2\.75rem/.test(styles) &&
-      /\.sync-history-table th,\s*\.history-action-menu-label\s*\{[^}]+font-size: 0\.68rem[^}]+font-weight: 720[^}]+letter-spacing: 0\.06em[^}]+text-transform: uppercase/.test(styles),
+      /\.sync-history-table th,\s*\.history-action-menu-label\s*\{[^}]+font-size: 0\.68rem[^}]+font-weight: 720[^}]+letter-spacing: 0\.06em[^}]+text-transform: uppercase/.test(
+        styles,
+      ),
   ],
   [
     "compact orange filter trigger",

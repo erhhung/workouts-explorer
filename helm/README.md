@@ -391,12 +391,12 @@ Values under `api`.
 | `coverageDiagnostics`.<br>`deadEndEndpointAllowanceMeters`<br>_(int)_ | Endpoint allowance for dead ends used by coverage diagnostics, in meters. | `3` |
 | `smtp.address`<br>_(string)_ | SMTP server address as host:port; replace the example placeholder. | `"smtp.example.invalid:587"` |
 | `smtp.username`<br>_(string)_ | SMTP authentication username; the password is never a values field. | `"workouts-explorer"` |
-| `smtp.fromAddress`<br>_(string)_ | Sender email address for application mail; replace the example placeholder. | `"workouts@example.invalid"` |
+| `smtp.fromAddress`<br>_(string)_ | Sender e-mail address for application mail; replace the example placeholder. | `"workouts@example.invalid"` |
 | `smtp.allowInsecureLocal`<br>_(bool)_ | Allow insecure local SMTP without the password mount; do not enable for public installations. | `false` |
 | `bootstrap`.<br>`rotateExistingPassword`<br>_(bool)_ | Explicitly run administrator password rotation, including on upgrade. Leave false for routine installs/upgrades; normal bootstrap only creates a missing administrator. | `false` |
-| `bootstrap.secretName`<br>_(string)_ | Existing Secret containing the bootstrap administrator's username, email, and password. | `"workouts-explorer-bootstrap-admin"` |
+| `bootstrap.secretName`<br>_(string)_ | Existing Secret containing the bootstrap administrator's username, e-mail, and password. | `"workouts-explorer-bootstrap-admin"` |
 | `bootstrap.usernameKey`<br>_(string)_ | Bootstrap account Secret key containing the username. | `"username"` |
-| `bootstrap.emailKey`<br>_(string)_ | Bootstrap account Secret key containing the email address. | `"email"` |
+| `bootstrap.emailKey`<br>_(string)_ | Bootstrap account Secret key containing the e-mail address. | `"email"` |
 | `bootstrap.passwordKey`<br>_(string)_ | Bootstrap account Secret key containing the password, supplied to the job through a private file. | `"password"` |
 | `bootstrap.databaseSecret.name`<br>_(string)_ | Name of the bootstrap database Secret; independent of the bootstrap account Secret. | `"workouts-explorer-database"` |
 | `bootstrap.databaseSecret.key`<br>_(string)_ | Secret key containing the bootstrap database connection URL. | `"migrationDatabaseUrl"` |

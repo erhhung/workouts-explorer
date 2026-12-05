@@ -14,10 +14,12 @@
     "check:map-css": "node scripts/check-map-css.mjs",
     "check:table-patterns": "node scripts/check-table-patterns.mjs",
     "check:swagger-session": "node --test ../api/swagger-session.test.mjs",
+    "check:role-loading": "node scripts/check-role-loading.mjs",
     "test:coverage-visual": "node scripts/coverage-visual-acceptance.mjs",
+    "test:role-loading": "node scripts/role-loading-acceptance.mjs",
     "check:favicon": "node scripts/generate-favicon.mjs --check",
     "generate:favicon": "node scripts/generate-favicon.mjs",
-    "test": "npm run check:csp && npm run check:favicon && npm run check:data-sync-css && npm run check:dialog-css && npm run check:map-css && npm run check:table-patterns && npm run check:swagger-session && vitest run",
+    "test": "npm run check:csp && npm run check:favicon && npm run check:data-sync-css && npm run check:dialog-css && npm run check:map-css && npm run check:table-patterns && npm run check:swagger-session && npm run check:role-loading && vitest run",
     "typecheck": "tsc --noEmit --pretty false -p tsconfig.app.json && tsc --noEmit --pretty false -p tsconfig.node.json"
   },
   "dependencies": {

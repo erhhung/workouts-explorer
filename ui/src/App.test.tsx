@@ -5,9 +5,10 @@ import maplibregl from "maplibre-gl";
 import { type ReactNode } from "react";
 import { describe, expect, test, vi } from "vitest";
 import indexHtml from "../index.html?raw";
-import { App, protectedReturnPath } from "./App";
-import { SESSION_EXPIRED_EVENT, api, type JobDetail } from "./api";
-import { applyTheme } from "./theme";
+import { App } from "./App";
+import { SESSION_EXPIRED_EVENT, api, type JobDetail } from "./common/api";
+import { protectedReturnPath } from "./common/navigation";
+import { applyTheme } from "./common/theme";
 
 const session = {
   id: "11111111111111111111111111111111",
@@ -289,7 +290,9 @@ describe("public authentication", () => {
     await user.type(await screen.findByLabelText("Username"), "avery@example.test");
     await user.type(screen.getByLabelText("Password"), "correct horse battery");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByRole("button", { name: "Select date range" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Select date range" }, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(location.pathname).toBe("/");
     expect(posted).toEqual({ username: "avery@example.test", password: "correct horse battery" });
   });

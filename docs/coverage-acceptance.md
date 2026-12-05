@@ -373,8 +373,8 @@ and [scale tests](../api/migrations/tests/dense_tile_scale_integration_test.go) 
 closed loops, components/gaps/dots, identity/security and bounded cold-plan inputs.
 Migration/readiness and browser checks have their own recorded scopes; no skipped
 opt-in case is a pass, and an extracted producer query is not full endpoint p95.
-The [scheduler](../ui/src/privateTiles.ts), [scheduler tests](../ui/src/privateTiles.test.ts)
-and [MapPage integration](../ui/src/MapPage.tsx) define browser behavior.
+The [scheduler](../ui/src/user/map/privateTiles.ts), [scheduler tests](../ui/src/user/map/privateTiles.test.ts)
+and [MapPage integration](../ui/src/user/map/MapPage.tsx) define browser behavior.
 
 Future actual-account runs require **explicit user authorization**, separate from
 these fixture opt-ins. Keep account, date range, route count/location/IDs, complete

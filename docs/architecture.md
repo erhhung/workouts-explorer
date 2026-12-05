@@ -128,6 +128,11 @@ Browser    --> public base-map tiles
 - Uses the [UI style guide](ui-style-guide.md) for cross-cutting composition and
   interaction conventions, reusing established product components and semantic styles.
 - Loads public runtime presentation settings from `/api/config`.
+- Separates shared authentication/components from ordinary-user and administrator
+  source trees and resource entry points. Authenticated role shells and unvisited
+  workspaces load asynchronously, preserving session-owned retained views. The
+  [role-refactoring plan and measurements](ui-role-refactoring.md) describe the
+  dependency, CSS, caching and regression boundaries.
 - Authenticates through the API and keeps bearer tokens out of persistent browser storage.
 - Uses the HTTP-only session cookie and session-bound CSRF token for browser mutations.
 - Resolves user interactions into explicit API requests.
@@ -669,7 +674,7 @@ verification boundaries are in [current status](development-progress.md#current-
 #### Click-Highlight Follow-Up
 
 The following behavior is already deployed and retained by source migration 030.
-The implementation is in [MapPage](../ui/src/MapPage.tsx) and
+The implementation is in [MapPage](../ui/src/user/map/MapPage.tsx) and
 [the map API](../api/maps.go). Earlier source and browser receipts retain their
 checkpoint scope; [Milestone 8 closeout](development-progress.md#milestone-8-closeout)
 owns the current browser and acceptance outcome.
@@ -2317,8 +2322,8 @@ concrete rolling-image fallback support, not database rollback or version dispat
   counts, canonical metadata and exact detail/focus geometry remain unchanged.
   `coverage_mvt` sets function-local **`work_mem=32MB`**: not a global setting or
   total-query memory bound; multiple operations and four concurrent slots multiply use.
-- [PrivateTiles](../ui/src/privateTiles.ts), its [tests](../ui/src/privateTiles.test.ts)
-  and [MapPage integration](../ui/src/MapPage.tsx) use public MapLibre `addProtocol`
+- [PrivateTiles](../ui/src/user/map/privateTiles.ts), its [tests](../ui/src/user/map/privateTiles.test.ts)
+  and [MapPage integration](../ui/src/user/map/MapPage.tsx) use public MapLibre `addProtocol`
   main/worker handling, with same-origin allowlisted URLs and cookie credentials,
   never tokens or opaque private MapLibre internals. Per map: **4 active fetches,
   128 jobs, 64 waiters/job**, separate transferable `ArrayBuffer` ownership per

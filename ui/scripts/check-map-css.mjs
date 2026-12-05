@@ -1,9 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readApplicationStyles } from "./ui-source.mjs";
 
-const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8").replace(
-  /\s+/g,
-  " ",
-);
+const css = readApplicationStyles().replace(/\s+/g, " ");
 const mapHost = /\.map-stage\s*>\s*\.map-canvas\.maplibregl-map\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
 
 if (

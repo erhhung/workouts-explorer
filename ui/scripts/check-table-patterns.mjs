@@ -22,12 +22,12 @@ for (const file of files) {
     );
 }
 for (const file of [
-  "DataTable.tsx",
-  "SearchField.tsx",
-  "TableViewport.tsx",
-  "TableCellValue.tsx",
-  "TableActionMenuContent.tsx",
-  "tableLayout.ts",
+  "common/components/DataTable.tsx",
+  "common/components/SearchField.tsx",
+  "common/components/TableViewport.tsx",
+  "common/components/TableCellValue.tsx",
+  "common/components/TableActionMenuContent.tsx",
+  "common/tableLayout.ts",
 ]) {
   if (!files.includes(path.join(root, file))) throw Error(`Missing shared table primitive ${file}`);
 }

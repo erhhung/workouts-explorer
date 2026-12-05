@@ -40,6 +40,30 @@ export default defineConfig({
     },
     react(),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        onlyExplicitManualChunks: true,
+        manualChunks(id) {
+          const file = id.replace(/\\/g, "/");
+          if (
+            file.includes("/node_modules/@radix-ui/") ||
+            /\/src\/common\/components\/(?:AccountMenu|PreferencesDialog|Dialog|PreferenceSelect|DateFormat)\.tsx$/.test(
+              file,
+            )
+          )
+            return "workspace-ui";
+          if (
+            /\/src\/common\/components\/(?:DataTable|PageNavigation|TableViewport|TableCellValue|TextAction|TableActionMenuContent|SearchField|CheckboxPicker)\.tsx$/.test(
+              file,
+            ) ||
+            /\/src\/common\/(?:tableLayout|tableMessages|useTableRowDividers)\.ts$/.test(file)
+          )
+            return "table-ui";
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       "/api": "http://localhost:8080",

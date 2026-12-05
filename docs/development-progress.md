@@ -29,7 +29,7 @@ reinterpreted here. Documentation dates use `America/Los_Angeles` and M/D/YYYY.
 | Chart semantics | Helm 194 adds a separate limited OSM controller and approved updater template, default dispatch concurrency 1; existing credentials/configuration and Martin preserved |
 | Legacy route repair | Authorized repair and failed-only retries complete; all affected routes have current durable matches, with no failed/queued repair work remaining |
 | Reader policy | Strict replica-only enforcement is active; the chart default remains false |
-| Release | Helm 395, dev-20261201; one generic pre-layout loading message for both roles and a Shift-click header shortcut to session-aware Swagger; Active users retain visible session-revocation action with session-based disabled state; in-place polling expiry colors, shared table-menu placement and refined announcement dialogs; uniform disabled split-button corners and required-input source-save gates with optional iCloud root paths; context-menu action tooltips removed; Workouts Explorer sender display name and updated SMTP sender mailbox; recipient full names in shared mail To headers with bare SMTP envelopes; stable Post/Send labels with disabled busy-cursor actions; announcement action visibility follows Delivery while status controls disabled state; Rescind enabled only for Posted unexpired banners; immutable announcement Delivery, editable unsent e-mail drafts and Sent on first successful recipient; flat theme backing beneath the banner gradient and 10%-brighter pink divider; simple CSS rendering with scale-correction machinery removed; shared caption-to-table spacing for Users; larger centered dismiss highlight and shared circled-icon strokes; shared circled-X session dismissal; Announcements matches Users' shared width and destructive menu styling; compact Announcements table, shared row/status metrics, full-name audience help/search and validation-gated save actions; refined announcement picker, delayed audience validation, conditional errors and balanced split actions; consistent table empty-state wording and orange select chevrons with compact time variants; total-aware pager digit reservation scoped to Regions Show all mode; restored horizontal table centering and symmetric pager gaps; neutral shared table components/styles and matching Announcements caption/action/paging geometry; administrator Banner/E-mail announcements; Manual source subtext pipe separator; raster-aligned SVG zoom controls, stale boundary-module recovery and consistent dropdown/calendar geometry; complete manual-range submit gating and preferred calendar weekday; shared right-aligned calendar and unfocused-date tab shortcuts; smaller resumable attribution batches; balanced Summary date-range spacing and consistent Data sync panel gaps; generation-scoped cancellation cleanup, Waiting for queued cancellation, readable bounded OSM Job names; partial per-pod Storage Usage; centered Workout routes loading/empty states; confirmed uniform notification outline fix; optimized importer-v4 storage/filtering/session settings; seven Deployments healthy; OSM 11/10, application 33/32 |
+| Release | Helm 399, dev-20261201; generic loading text remains fixed at the viewport midpoint through header/banner insertion; role-owned UI source/CSS and authenticated lazy resource boundaries with parallel session-scoped initialization, retained lazy workspaces and immutable successful assets; one generic pre-layout loading message for both roles and a Shift-click header shortcut to session-aware Swagger; Active users retain visible session-revocation action with session-based disabled state; in-place polling expiry colors, shared table-menu placement and refined announcement dialogs; uniform disabled split-button corners and required-input source-save gates with optional iCloud root paths; context-menu action tooltips removed; Workouts Explorer sender display name and updated SMTP sender mailbox; recipient full names in shared mail To headers with bare SMTP envelopes; stable Post/Send labels with disabled busy-cursor actions; announcement action visibility follows Delivery while status controls disabled state; Rescind enabled only for Posted unexpired banners; immutable announcement Delivery, editable unsent e-mail drafts and Sent on first successful recipient; flat theme backing beneath the banner gradient and 10%-brighter pink divider; simple CSS rendering with scale-correction machinery removed; shared caption-to-table spacing for Users; larger centered dismiss highlight and shared circled-icon strokes; shared circled-X session dismissal; Announcements matches Users' shared width and destructive menu styling; compact Announcements table, shared row/status metrics, full-name audience help/search and validation-gated save actions; refined announcement picker, delayed audience validation, conditional errors and balanced split actions; consistent table empty-state wording and orange select chevrons with compact time variants; total-aware pager digit reservation scoped to Regions Show all mode; restored horizontal table centering and symmetric pager gaps; neutral shared table components/styles and matching Announcements caption/action/paging geometry; administrator Banner/E-mail announcements; Manual source subtext pipe separator; raster-aligned SVG zoom controls, stale boundary-module recovery and consistent dropdown/calendar geometry; complete manual-range submit gating and preferred calendar weekday; shared right-aligned calendar and unfocused-date tab shortcuts; smaller resumable attribution batches; balanced Summary date-range spacing and consistent Data sync panel gaps; generation-scoped cancellation cleanup, Waiting for queued cancellation, readable bounded OSM Job names; partial per-pod Storage Usage; centered Workout routes loading/empty states; confirmed uniform notification outline fix; optimized importer-v4 storage/filtering/session settings; seven Deployments healthy; OSM 11/10, application 33/32 |
 | Coverage parking-repair recovery | v83 deployed; two complete private replays succeeded with 222 prepared segments and no recovery-excluded GPS points; requested production retry is still queued, successful-v82 reuse and redundant policy-only queue cleanup remain open |
 | Ingest-phase progress | Deployed behavior retained in source 029; actual worker phases and durable Events, source-aware detail and faster Running polling; see [follow-up](#ingest-phase-progress-follow-up-029) |
 | Click-highlight follow-up | Deployed behavior retained in source 030; full-group geometry, cancellation/cache guards and camera/tile-ready highlighting active; earlier test counts retain their original scope |
@@ -46,6 +46,100 @@ complete. Explicit user approval and the final qualified live browser pass close
 the milestone; no further owner decision is needed. Expired iCloud access was
 recovered through the API before historical ingest. Host `rclone.conf` was not
 read.
+
+Helm 399 anchors "Loading application components..." at the viewport's exact
+horizontal/vertical midpoint throughout bootstrap, metadata loading and lazy
+workspace rendering. `ApplicationLoadingMessage` portals the noninteractive
+message to the body so clipped/transformed content containers cannot reposition
+it. Branding sits absolutely above the centered text and cannot shift its anchor.
+Header, sidebar and announcement insertion or height changes no longer move it.
+Contextual feature loading keeps its existing local presentation. Inactive
+retained tabs suppress their viewport portal; readiness removes it, and existing
+keyboard focus handoff and modal-focus protection are retained.
+
+Verification passes 186 focused App/AdminApp/lazy-workspace tests, 25 Swagger
+interceptor tests, typecheck/build, formatting and CSP/CSS/table/role-resource
+guards. Eight local and eight published light/dark, 1440px/390px scenarios sample
+animation frames through configuration, sign-in, metadata, header, single and
+multiline notices, pending-tab hide/reveal and viewport resize. Every sampled
+generic text center stays within 0.1px of the current viewport midpoint, with
+only one visible message, no hidden-workspace portal leakage, no readiness
+leftovers and no page errors. Domain requests and notices are synthetic; no
+production announcements or account settings are changed by the checks.
+
+The audited UI image is
+`sha256:99f82717a90fced21546afb2a5404024e868a1482ae08f8052543ac8fa81e489`
+under `dev-20261201`. All 36 non-hook resources/effective values match, seven
+Deployments are healthy and Harbor's current tags match deployed references.
+Other image pins and compatibility overrides remain intact. Receipts are under
+`/tmp/opencode/loading-position/`.
+
+Helm 398 completes the role-resource UI refactoring from committed checkpoint
+`d1519460`. The [planning, profiling and regression document](ui-role-refactoring.md)
+records motivation, the original byte experiment, timed baseline, file ownership,
+bundle/CSS/caching boundaries, test matrix and final measurements. Source/tests
+now live under `common`, `user` and `admin`, with a thin root bootstrap and three
+top-level stylesheets. Shared modules do not import role implementations, and
+ordinary/admin source never imports the other role. Existing references, mocks,
+documentation links and recursive CSS/component guards follow the moved files;
+no compatibility-path aliases remain.
+
+Authentication admits a dynamic role entry; public/unauthenticated admin entry
+loads neither role's application resources. Initial selected-view code starts
+alongside its authenticated shell. Profile/preferences initialization also runs
+in parallel with code: owner metadata is session/principal-keyed and abortable,
+administrator metadata retains its independent QueryClient and existing keys.
+Saved theme/default initialization is applied before layout. Workspace queries
+still wait for component mount. Owner tabs/admin sections remain lazy inside their
+retained workspaces, with focus handoff, modal-focus protection and explicit
+chunk-error recovery. Shared deferred controls/table primitives have cohesive
+workspace-ui/table-ui chunks. MapLibre JS/CSS stays a first-map dependency.
+
+Final decoded initial resources are approximately 276 KB JS/62 KB CSS for public
+authentication, 519 KB/123 KB for Summary and 450 KB/85 KB for Accounts, versus
+749 KB/213 KB originally. Original stylesheet declarations/selectors were audited;
+image comparison caught and corrected shared table-hover and generic keyboard/
+disabled-state rules misclassified by simple class ownership, state typography
+precedence and a late MapLibre group shadow. Of 53 comparable image pairs, 49
+match within a four-level per-channel tolerance; the others contain dynamic
+timestamp regions or two-pixel rasterization variation.
+
+All 1,499 UI tests (1,496 existing plus three lazy-workspace cases), 25 Swagger
+interceptor tests, typecheck/build, formatting, CSP/favicon and CSS/naming/role
+graph guards pass. An import-excluded AST comparison preserves 128 unchanged
+implementation/test bodies. Local before/after browser coverage includes source
+validation, session revocation, announcement polling/busy/delete behavior, 36
+table-menu placements, calendar/range interaction and real map controls in both
+themes and narrow/normal/wide/short layouts. Published checks pass ten role/data-
+initialization/recovery scenarios, 16 staged startup flows, eight Swagger new-tab/
+cookie/CSRF/bearer scenarios, and four real-map plus four session-action scenarios.
+Domain calls use synthetic interception without production settings, outbound
+mail, ingest or private-GPS mutations.
+
+Published cold median selected-view readiness under 4x CPU slowdown, 40ms latency
+and 10Mbit/s improves from 4.601s to 1.304s for login, 3.685s to 3.384s for Summary,
+and 4.799s to 2.783s for Accounts. Cold FCP medians improve from 3.924/2.660/2.816s
+to 1.060/1.184/1.052s respectively. Three-sample warm readiness is mixed:
+1.884/2.519/1.671s before versus 0.997/2.598/2.027s after. Warm authenticated latency
+is not claimed improved; ranges, methodology, deferred first-use costs and
+uncontrolled-host/sample-size limitations are retained in the refactoring doc.
+Intermediate timing passes exposed the shell/data/page waterfall that motivated
+parallel initialization instead of declaring speed from byte reductions alone.
+
+Both standalone and mounted Nginx configurations validate. Successful assets
+alone receive public max-age=31536000/immutable; published HTML/build metadata
+remain no-cache without ETags, missing assets are real uncached 404s, and CSP is
+preserved. Helm tests and lint/render checks pass. Regeneration reconciles three
+pre-existing installer README description spellings with canonical comments;
+setting values are unchanged.
+
+The final audited UI image is
+`sha256:77b400f5f8f165ba938c51fbf1cb14b2c38be1e496dc526d0d3f93a0c896d243`
+under `dev-20261201`. All 36 non-hook resources/effective values match, seven
+Deployments are healthy and Harbor's current tags match deployed references.
+API/worker/OSM image pins and the separate undeployed processing-admission feature
+are preserved; no schema/migration adoption is involved. Receipts and profiling
+artifacts are under `/tmp/opencode/ui-role-refactor/`.
 
 Helm 395 unifies all five pre-layout startup states behind
 `ApplicationLoadingState`: public configuration/session checks and each role's
@@ -7394,7 +7488,7 @@ and [release requirements](implementation-plan.md#canonical-display-identity-030
 
 ## Click-Highlight Follow-Up
 
-Latest [MapPage source](../ui/src/MapPage.tsx) closes Road Coverage and focuses the
+Latest [MapPage source](../ui/src/user/map/MapPage.tsx) closes Road Coverage and focuses the
 mounted canvas immediately on entity-click intent. Uncached detail shows transient
 loading/**Cancel** feedback in a bottom map banner, visible on desktop and mobile
 at **z-index 7**, below tooltips at **8**. Errors and the **30-second** request
@@ -7542,7 +7636,7 @@ synthetic source-verification results, not owner-data measurements or capacity
 acceptance; deployment is established separately by the accepted rollout receipts.
 
 Relevant source checks are
-[MapPage tests](../ui/src/MapPage.test.tsx),
+[MapPage tests](../ui/src/user/map/MapPage.test.tsx),
 [map CSS guard](../ui/scripts/check-map-css.mjs),
 [stats contract tests](../api/migrations/tests/coverage_entity_stats_test.go),
 [stats database integration tests](../api/migrations/tests/coverage_entity_stats_integration_test.go),

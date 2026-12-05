@@ -26,37 +26,41 @@ feature requirements and accepted exceptions remain in their original documents.
 
 | Need | Prior art to inspect and reuse |
 |---|---|
-| Standard table, caption, footer, empty feedback and table-dialog chrome | [DataTable primitives](../ui/src/DataTable.tsx), [SearchField](../ui/src/SearchField.tsx) and [TextAction](../ui/src/TextAction.tsx); combine with the shared viewport and paging components |
-| Section headings, aggregates, workout tables, row menus and provenance | [Summary](../ui/src/Summary.tsx) |
-| Dense searchable dialogs, clickable identity/date cells, focus and fit | Road Coverage in [MapPage](../ui/src/MapPage.tsx) |
-| Map path opacity and provider/private overlay stacking | [mapPresentation](../ui/src/mapPresentation.ts) and the [layer contract](functional-spec.md#map-layer-stack-and-opacity) |
-| Report sidebar, grouped table replacement and table-to-Map navigation | [StatsPage](../ui/src/StatsPage.tsx) |
-| Administrator tab/category hierarchy | Reuse [StatsPage](../ui/src/StatsPage.tsx) left navigation and shared shell/workspace behavior; feature contracts live in the [admin UI specification](admin-ui-spec.md) |
-| Editable application settings pages | [AdminApplicationSettings](../ui/src/AdminApplicationSettings.tsx): shared section caption, Preferences-width/padding/category headings, intrinsically aligned checkbox frames and delayed multiline help |
-| Timeline bar charts, outlier scales and report disclosures | [ConsistencyReport](../ui/src/ConsistencyReport.tsx), [chart helpers](../ui/src/consistency.ts) and the [Consistency contract](functional-spec.md#consistency-report) |
-| Session-owned tab retention, visibility and scroll ownership | [RetainedTab](../ui/src/RetainedTab.tsx) and the [workspace contract](functional-spec.md#feature-retain-tab-workspaces) |
-| Shared first/last, single-step and multi-page navigation | [PageNavigation](../ui/src/PageNavigation.tsx) |
-| Guarded invisible keyboard accelerators and table ownership | [keyboardShortcuts](../ui/src/keyboardShortcuts.ts) and the [shortcut contract](functional-spec.md#feature-keyboard-shortcuts) |
-| Consistent tab content backgrounds and clipped decorative atmosphere | [ContentBackground](../ui/src/ContentBackground.tsx) and the shared content-background rule in the [product stylesheet](../ui/src/styles.css) |
-| Task filters, disclosures, progress and notifications | [DataSync](../ui/src/DataSync.tsx) |
-| Circled information, attention and dismiss glyphs | [CircledIcon](../ui/src/CircledIcon.tsx): share circle geometry and stroke settings rather than redrawing near-matching variants |
-| Transactional long-press column filters, checkbox columns and numeric comparisons | [WorkoutColumnFilter](../ui/src/WorkoutColumnFilter.tsx), [filter scales](../ui/src/workoutFilters.ts), [Map type selection](../ui/src/WorkoutTypeSelection.tsx) and the [column-filter contract](functional-spec.md#feature-filter-workout-log-columns) |
-| Shared period selection and custom-range editing | [DateRangePicker](../ui/src/DateRangePicker.tsx), [CustomDateRangeDialog](../ui/src/CustomDateRangeDialog.tsx), [RecentDateRanges](../ui/src/RecentDateRanges.tsx) |
-| Date entry and right-aligned calendar selection | [DateInput](../ui/src/DateInput.tsx) and [DateCalendar](../ui/src/DateCalendar.tsx): retain one field Tab stop, preference-ordered typing, ISO form values and constraints; anchor the themed popup to the full field's right edge with viewport collision handling |
-| Styled selection controls and menus | [PreferenceSelect](../ui/src/PreferenceSelect.tsx) and existing action/filter menus |
-| Transactional checkbox popups | [CheckboxPicker](../ui/src/CheckboxPicker.tsx) heading/actions and shared `checkbox-picker` styles; preserve each feature's selection and anchoring contracts |
-| Identity avatar, profile dropdown and About | [AccountMenu](../ui/src/AccountMenu.tsx), shared by owner and administrator; feather only the avatar perimeter and keep its keyboard focus on the trigger |
-| Owner source configuration | [DataSourcesDialog](../ui/src/DataSourcesDialog.tsx): Preferences frame, admin Users table/menus, typed fields and delayed input help |
-| Delayed help and truncated table values | [Tooltip](../ui/src/Tooltip.tsx), [TableCellValue](../ui/src/TableCellValue.tsx) |
-| Independently fitted aggregate value lines | [FittedAggregateValue](../ui/src/FittedAggregateValue.tsx), used for every Range totals value and both paired counts |
-| Frozen table viewport and centered empty/loading feedback | [TableViewport](../ui/src/TableViewport.tsx) |
-| Table row context menus | [TableActionMenuContent](../ui/src/TableActionMenuContent.tsx): reuse shared anchoring, offsets, collision padding and side-aware positioning rather than page-specific placement |
-| Date display, shared typography, spacing, states and themes | [Date helpers](../ui/src/date.ts), [shared Intl formatters](../ui/src/formatters.ts), [Summary formatters](../ui/src/Summary.tsx), [product stylesheet](../ui/src/styles.css) |
+| Standard table, caption, footer, empty feedback and table-dialog chrome | [DataTable primitives](../ui/src/common/components/DataTable.tsx), [SearchField](../ui/src/common/components/SearchField.tsx) and [TextAction](../ui/src/common/components/TextAction.tsx); combine with the shared viewport and paging components |
+| Section headings, aggregates, workout tables, row menus and provenance | [Summary](../ui/src/user/summary/Summary.tsx) |
+| Dense searchable dialogs, clickable identity/date cells, focus and fit | Road Coverage in [MapPage](../ui/src/user/map/MapPage.tsx) |
+| Map path opacity and provider/private overlay stacking | [mapPresentation](../ui/src/user/map/mapPresentation.ts) and the [layer contract](functional-spec.md#map-layer-stack-and-opacity) |
+| Report sidebar, grouped table replacement and table-to-Map navigation | [StatsPage](../ui/src/user/stats/StatsPage.tsx) |
+| Administrator tab/category hierarchy | Reuse [StatsPage](../ui/src/user/stats/StatsPage.tsx) left navigation and shared shell/workspace behavior; feature contracts live in the [admin UI specification](admin-ui-spec.md) |
+| Editable application settings pages | [AdminApplicationSettings](../ui/src/admin/settings/AdminApplicationSettings.tsx): shared section caption, Preferences-width/padding/category headings, intrinsically aligned checkbox frames and delayed multiline help |
+| Timeline bar charts, outlier scales and report disclosures | [ConsistencyReport](../ui/src/user/stats/ConsistencyReport.tsx), [chart helpers](../ui/src/user/stats/consistency.ts) and the [Consistency contract](functional-spec.md#consistency-report) |
+| Session-owned tab retention, visibility and scroll ownership | [RetainedTab](../ui/src/common/components/RetainedTab.tsx) and the [workspace contract](functional-spec.md#feature-retain-tab-workspaces) |
+| Shared first/last, single-step and multi-page navigation | [PageNavigation](../ui/src/common/components/PageNavigation.tsx) |
+| Guarded invisible keyboard accelerators and table ownership | [keyboardShortcuts](../ui/src/common/keyboardShortcuts.ts) and the [shortcut contract](functional-spec.md#feature-keyboard-shortcuts) |
+| Consistent tab content backgrounds and clipped decorative atmosphere | [ContentBackground](../ui/src/common/components/ContentBackground.tsx) and the shared content-background rule in the [product stylesheet](../ui/src/common/styles.css) |
+| Task filters, disclosures, progress and notifications | [DataSync](../ui/src/user/data-sync/DataSync.tsx) |
+| Circled information, attention and dismiss glyphs | [CircledIcon](../ui/src/common/components/CircledIcon.tsx): share circle geometry and stroke settings rather than redrawing near-matching variants |
+| Transactional long-press column filters, checkbox columns and numeric comparisons | [WorkoutColumnFilter](../ui/src/user/summary/WorkoutColumnFilter.tsx), [filter scales](../ui/src/user/summary/workoutFilters.ts), [Map type selection](../ui/src/user/components/WorkoutTypeSelection.tsx) and the [column-filter contract](functional-spec.md#feature-filter-workout-log-columns) |
+| Shared period selection and custom-range editing | [DateRangePicker](../ui/src/user/components/DateRangePicker.tsx), [CustomDateRangeDialog](../ui/src/user/components/CustomDateRangeDialog.tsx), [RecentDateRanges](../ui/src/user/components/RecentDateRanges.tsx) |
+| Date entry and right-aligned calendar selection | [DateInput](../ui/src/common/components/DateInput.tsx) and [DateCalendar](../ui/src/common/components/DateCalendar.tsx): retain one field Tab stop, preference-ordered typing, ISO form values and constraints; anchor the themed popup to the full field's right edge with viewport collision handling |
+| Styled selection controls and menus | [PreferenceSelect](../ui/src/common/components/PreferenceSelect.tsx) and existing action/filter menus |
+| Transactional checkbox popups | [CheckboxPicker](../ui/src/common/components/CheckboxPicker.tsx) heading/actions and shared `checkbox-picker` styles; preserve each feature's selection and anchoring contracts |
+| Identity avatar, profile dropdown and About | [AccountMenu](../ui/src/common/components/AccountMenu.tsx), shared by owner and administrator; feather only the avatar perimeter and keep its keyboard focus on the trigger |
+| Owner source configuration | [DataSourcesDialog](../ui/src/user/sources/DataSourcesDialog.tsx): Preferences frame, admin Users table/menus, typed fields and delayed input help |
+| Delayed help and truncated table values | [Tooltip](../ui/src/common/components/Tooltip.tsx), [TableCellValue](../ui/src/common/components/TableCellValue.tsx) |
+| Independently fitted aggregate value lines | [FittedAggregateValue](../ui/src/common/components/FittedAggregateValue.tsx), used for every Range totals value and both paired counts |
+| Frozen table viewport and centered empty/loading feedback | [TableViewport](../ui/src/common/components/TableViewport.tsx) |
+| Table row context menus | [TableActionMenuContent](../ui/src/common/components/TableActionMenuContent.tsx): reuse shared anchoring, offsets, collision padding and side-aware positioning rather than page-specific placement |
+| Date display, shared typography, spacing, states and themes | [Date helpers](../ui/src/common/date.ts), [shared Intl formatters](../ui/src/common/formatters.ts), [Summary formatters](../ui/src/user/summary/Summary.tsx), [product stylesheet](../ui/src/common/styles.css) |
 
 Reuse the composition, not just its appearance. Focus return, loading behavior,
 keyboard controls, scrolling and state retention are part of the component.
 Prefer a small shared component or semantic rule over copying a substantial
 block of markup/CSS. Keep product state separate from headless widget internals.
+Shared code/styles live under `ui/src/common/`; role-specific compositions live
+under `ui/src/user/` or `ui/src/admin/`. Common code must not import role views,
+and each role must work without the other role's stylesheet. Follow the
+[role-resource boundaries](ui-role-refactoring.md) when adding imports or styles.
 Shared calendars use the saved First day of week preference for weekday order,
 grid alignment and week-boundary keyboard navigation.
 
@@ -247,6 +251,10 @@ grid alignment and week-boundary keyboard navigation.
   before revealing the workspace; do not expose each startup phase as a different
   loading message. Feature-level loading and actionable failures keep their
   contextual feedback.
+- Keep the generic loading message at the exact horizontal/vertical viewport
+  midpoint across bootstrap and workspace loading. Header and announcement
+  insertion must not move it; optional branding sits above the centered text.
+  Use the shared viewport message, and suppress it for inactive retained tabs.
 - Centered table, chart and section state messages share `content-state-message`
   and `--table-message-font-size` (1.1rem), matching Regions. This applies to
   loading, empty, unavailable/error and other primary text in that same reserved
