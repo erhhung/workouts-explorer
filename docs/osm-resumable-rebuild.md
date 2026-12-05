@@ -53,18 +53,26 @@ new generation.
   without imposing a fixed per-batch wait. Cancellation interrupts polling. A
   persistent low reading remains low for the next unit's normal starting-space
   check, and a recorded block still requires an explicit operator unblock.
-- One database-wide advisory lock makes the updater the sole owner of build and
-  resumability resources. After acquiring it, startup terminates stale
+- One database-wide advisory lock serializes processing and promotion. After
+  acquiring it, startup terminates stale
   `workouts-osm-update` backends from older Jobs and verifies that their
   table/row/advisory locks were released. A live modern updater or a conflicting
   lock owned by another application fails startup; unrelated services are never
   terminated.
-- Batch sizing targets 10-15 minutes on the production reference cluster and
+- Stopped-candidate cancellation cleanup uses its own generation-specific fence
+  and bounded admission lane. It may remove an unpromoted candidate independently
+  of another region's processing, after the original pods have stopped.
+- Batch sizing targets 10-15 minutes under the deployment's normal load and
   uses keyset cursors, not offsets. A unit must not be deliberately sized to run
   longer than 15 minutes without an internal checkpoint.
-- Recovery may lose only the current uncommitted unit, so a restart, reconnect,
-  cancellation, or failure loses no more than 15 minutes of completed database
-  work under the reference load.
+- Attribution scan batches use a tighter target of **under 10 minutes**. Parks
+  and sliver discovery use 250,000 segment UUIDs; education uses 200,000 for more
+  headroom on dense areas. The lightweight sliver-application phase retains its
+  500,000-sliver cap. These are execution-size targets, not wall-clock timeouts;
+  geometry complexity and storage contention still affect individual durations.
+- Recovery preserves every committed batch. A restart, reconnect, cancellation,
+  or failure may replay only the current uncommitted unit; shorter batch limits
+  reduce that potential replay work.
 - A pod restart, PostgreSQL reconnect, operator cancellation, or stage failure
   resumes after the last committed cursor without rebuilding prior phases.
 - Completed phases are never rerun unless their input/version/checksum fence
@@ -79,8 +87,7 @@ new generation.
   operator authorization.
 - Before every resumable unit starts, the updater checks free space on the
   PostgreSQL primary filesystem. The unit may start only when free space is at
-  least 10% of the PVC's usable capacity. A 30 GiB PVC therefore requires at
-  least 3 GiB free at unit start.
+  least 10% of the PVC's measured usable capacity.
 - Insufficient starting space is an operator-blocked condition, not a transient
   stage failure. The updater aborts before executing unit SQL, records the
   measured free/capacity bytes and threshold, returns a bounded operator-visible
@@ -184,10 +191,25 @@ limits and recovery details belong in the surrounding specifications.
 | 22 | `clip-apply` | Repeated, 18,000 source UUIDs | Insert the newly split sections and remove the originals without leaving duplicates or gaps. |
 | 23 | `clip-residual` | Repeated, 10,000 segment UUIDs | Correct sections that were assigned to an area even though they lie outside it. |
 | 24 | `clip-finalize` | Once | Update the road and path groups to include the new pieces and remove temporary work data. |
-| 25 | `attribute-parks-tags` | Repeated, 750,000 segment UUIDs | Mark sections within parks and keep their park names and details. |
-| 26 | `attribute-education` | Repeated, 750,000 segment UUIDs | Mark sections within school and university grounds and keep the relevant area details. |
-| 27 | `attribute-slivers/discover` | Repeated, 500,000 segment UUIDs | Find very short sections whose area assignments disagree with their matching neighbors. These can result from small differences in map boundaries. |
+| 25 | `attribute-parks-tags` | Repeated, 250,000 segment UUIDs | Mark sections within parks and keep their park names and details. |
+| 26 | `attribute-education` | Repeated, 200,000 segment UUIDs | Mark sections within school and university grounds and keep the relevant area details. |
+| 27 | `attribute-slivers/discover` | Repeated, 250,000 segment UUIDs | Find very short sections whose area assignments disagree with their matching neighbors. These can result from small differences in map boundaries. |
 | 28 | `attribute-slivers/apply` | Repeated, 500,000 sliver UUIDs | Correct inconsistent area assignments on very short sections when their matching neighbors agree. |
+
+Attribution sizes are execution policy. The runner renders only the known limit
+and count-denominator literals into a private file in the updater's scratch
+directory. The canonical SQL templates keep their existing checksums, so this
+size-only tuning does not invalidate completed predecessor stages or change
+importer/derivation versions. Geometry rules, identity construction and output
+queries are unchanged.
+
+On a resumed attribution phase, the updater preserves the last committed UUID,
+processed rows and durable checkpoint count. If its limit changes, it preserves
+the next batch index and recalculates the remaining batches plus the final empty
+invocation from the actual work table. This also handles an old cursor that is not
+aligned to the new size. No completed data is replayed or skipped, and progress
+does not run past its reported total. An already-running Job keeps its loaded
+image's limits; new limits apply to new Jobs and checkpointed resumes.
 
 ### Identity graph construction
 
@@ -258,53 +280,48 @@ repeated phase, use the keyset cursor and `batch_count`. Propagation is the one
 non-linear section because convergence can require multiple compress/hook
 iterations before assignment.
 
-## Production Batch Sizing
+## Batch Sizing Guidance
 
-build ID 52 provides the reference timings for the 30 GiB two-replica
-PostgreSQL cluster. Initial batch sizes are deliberately conservative and must be
-tuned toward 10-15 minutes. Reduce a batch before production whenever an observed
-run exceeds 15 minutes; a naturally bounded phase that completes in less than 10
-minutes does not need artificial delay or enlargement:
+Use the batch inventory as the default execution limits, then compare complete,
+data-bearing batch durations under the deployment's normal load. Tune attribution
+scan phases toward under 10 minutes and other repeated phases toward their stated
+10-15 minute target. Reduce limits when batches exceed those targets. Naturally
+short setup, index, terminal and application phases do not need artificial delay
+or enlargement.
 
-| Operation | Build-52 observation (not promoted) | Initial resumable unit |
-| --- | --- | --- |
-| Compact derivation | build ID 55 node batches took 19-35m at 400,000 ways; first 400,000-way segment batch exhausted over 7 GiB of temporary space | 150,000 ways for node counts; 100,000 ways for segments; one index per unit |
-| Clip candidate discovery | 4,455,314 segments in 3h35m | 200,000 segment UUIDs |
-| Clip replacement construction | 42,048 candidates in 59m | 7,500 candidate UUIDs |
-| Clip replacement insertion | NorCal generation 17 (build ID 60) processed 35,000 rows in 21m45s and the remaining 7,079 rows in 5m25s | 18,000 replacement UUIDs |
-| Outside-locality correction | NorCal generation 17 (build ID 60) processed its first 100,000 segments in 1h46m58s | 10,000 segment UUIDs |
-| Park attribution | 103,454 updates in 54m after full spatial scan | 750,000 source segment UUIDs |
-| Education attribution | 109,492 updates in 37m after full spatial scan | 750,000 source segment UUIDs |
-| Connected edge orientation | each orientation completed in 2-5m | one orientation plus 500,000 source segments if needed |
-| Connected start/end edge orientation | NorCal generation 16 (build ID 56) whole-table orientation took 38m and left 4% free | 500,000 left-segment UUIDs; omit symmetric duplicate end/start orientation |
-| Named-road proximity | 1,551,186 named roads and 719,056 edges in 21m | 500,000 left-segment UUIDs |
-| Branch filtering/setup | approximately 4m | one durable phase |
-| Branch filtering/component setup | NorCal generation 17 (build ID 60) filter batches at 250,000 rows took at most 3m42s; 500,000-row left/right population batches took at most 2m35s | 750,000 edge-filter rows; 2,000,000 left/right population rows; drop branch/proximity tables before propagation |
-| Component propagation | NorCal generation 17 (build ID 60) 400,000-root hook batches had a 20m median and 51m34s maximum; 1,000,000-row compression scans ranged from 1s to 12m57s | 100,000 hook roots; 1,000,000 compression rows; 500,000 assignment rows; vacuum only when the in-batch PVC low-water sample is below 15% free |
-| Final component assignment | 3,798,669 rows in 12m | one durable phase |
-| Segment rewrite | NorCal generation 16 (build ID 56) reached 9% free after 2.25m of 4.5m replacement rows | 250,000 segment UUIDs using indexed nested probes; drop completed edge graph and component parent index before rewrite; retain canonical ways through promotion |
-| Validation | NorCal generation 16 (build ID 56) monolithic validation took 1h34m48s | separate ways/segments/park/education units; 50,000 logical paths and 100,000 locality residual segments per batch; always rerun all groups before promotion |
+Choose limits per phase rather than by row count alone. Spatial containment and
+geometry differences can cost more than indexed keyset scans, and component-hook
+updates can cost more than compression scans. Use the recorded duration and
+filesystem low-water measurements together; adding updater-pod scratch does not
+increase PostgreSQL's temporary-file budget.
+
+Propagation may vacuum between committed batches only when the observed in-batch
+filesystem free-space low-water mark is below 15%. Segment rewrite uses indexed
+probes and drops the completed edge graph and component-parent index before
+building the replacement table. Canonical ways remain available through promotion,
+and all validation groups rerun before the candidate becomes active.
+
+Deployment-specific measurements and historical sizing decisions belong in
+[Development Progress](development-progress.md), not this execution contract.
 
 After the final start/end identity orientation, the pipeline drops candidate-only
 indexes and import intermediates whose last consumers have completed. This
 includes old path/way lookup indexes, raw park/education import tables, the
 start-node identity index, and the pre-identity logical-path aggregate. Canonical
 indexes and logical-path aggregates are rebuilt by rewrite and partition
-preparation. NorCal generation 16 (build ID 56) required this cleanup manually because it reached the
-stage using the earlier whole-orientation implementation; future generations run
-the same cleanup as a normal checkpointed identity-edge transition.
+preparation. This cleanup is part of the normal checkpointed identity-edge
+transition.
 
 Batch controllers record `cursor`, `rows_processed`, `batch_count`, and
 `checkpointed_at` in `osm_catalog.generation_stages`. The cursor is advanced in
 the same commit as output rows. A retry repeats at most the uncommitted batch.
-Batch size is a maximum, not a target minimum; spatially expensive batches may be
-reduced automatically based on the previous batch duration.
+Batch size is a maximum, not a target minimum. Duration measurements inform sizing
+policy; there is no requirement to fill or prolong a naturally short batch.
 
-The generation-52 `base/pgsql_tmp` failure occurred on the PostgreSQL primary
-PVC, not in the updater pod's scratch volume. Updater scratch requires room for
-the source and filtered PBF plus tool overhead; server-side batching controls
-PostgreSQL temporary storage. PVC expansion remains prohibited without explicit
-operator authorization.
+PostgreSQL `base/pgsql_tmp` uses the primary's filesystem, separately from the
+updater pod's scratch volume. Updater scratch requires room for the source and
+filtered PBF plus tool overhead; server-side batching controls PostgreSQL temporary
+storage. PVC expansion requires explicit operator authorization.
 
 ## Failure Semantics
 
@@ -320,8 +337,9 @@ managed discard is authorized only by the authenticated admin request. See
   non-resumable; cleanup marks the generation failed and drops its schema.
 - After the osm2pgsql checkpoint, failure keeps the generation in `building`,
   records the failed phase/batch, and retains the schema.
-- `osm-update resume --build <build-id>` is the only way to continue retained
-  work. `OSM_RESUME_GENERATION_ID` remains an environment default for the flag.
+- Continue retained work through the managed Resume action or
+  `osm-update resume --build <build-id>`. `OSM_RESUME_GENERATION_ID` remains an
+  environment default for the CLI flag.
   A new generation cannot be reserved while a resumable build exists for the
   region.
 - Explicit abort marks the generation failed and drops its build schema;
@@ -343,13 +361,13 @@ Ordinary PostgreSQL SQL cannot provide filesystem free blocks. Functions such as
 object/file sizes, not statvfs capacity and availability. The updater must not be
 granted Kubernetes `pods/exec` merely to run `df` in a PostgreSQL container.
 
-The production provider uses the existing monitoring stack:
+The configured metrics provider uses the deployment's monitoring stack:
 
 1. Verify the database connection is writable with `pg_is_in_recovery()=false`
    and capture `inet_server_addr()` as the authoritative primary backend.
 2. Resolve that backend to the PostgreSQL pod/PVC using read-only Kubernetes
    discovery metadata or the `pg_replication_is_replica` Prometheus series. The
-   production claim name is derived from `data-{{POD}}`.
+   claim must follow the configured selector and current primary mapping.
 3. Query Prometheus for `kubelet_volume_stats_available_bytes` and
    `kubelet_volume_stats_capacity_bytes` for that PVC.
 4. Require exactly one current sample for each metric, reject negative or
@@ -396,9 +414,9 @@ Set the Kubernetes context, published updater image, and target catalog region
 explicitly before invoking the operator CLI:
 
 ```sh
-export KUBE_CONTEXT=xdev
-export OSM_UPDATE_IMAGE=harbor.fourteeners.local/library/workouts-osm:dev-20260925
-export OSM_REGION_ID=geofabrik:norcal
+export KUBE_CONTEXT=my-cluster
+export OSM_UPDATE_IMAGE='registry.example.com/workouts-osm:stable@sha256:<digest>'
+export OSM_REGION_ID=geofabrik:us/new-york
 make osm-update
 ```
 
@@ -406,11 +424,10 @@ All three variables are required. The script prints their effective values
 before contacting Kubernetes so the operator can verify the target cluster,
 image, and region. It exits before creating a Job when any value is absent.
 
-Today, human operators should use this CLI rather than constructing container
-commands. The accepted [M10 admin UI](admin-ui-spec.md#osm-maps) will make routine
-post-installation operations available through OSM Maps while retaining the CLI
-for operator recovery. It reuses this lifecycle rather than introducing a second
-importer. The CLI probes state through a temporary Kubernetes Job, displays the
+Use [OSM Maps](osm-region-updates.md) for routine managed operations and this CLI
+for operator recovery rather than constructing container commands. Both reuse the
+same lifecycle and importer. The CLI probes state through a temporary Kubernetes
+Job, displays the
 current stage and block reason, and launches the selected follow-up Job with the
 correct generation and audit fields. After storage remediation, choose
 `unblock`, provide a note, then choose `resume`; these remain separate so
@@ -431,12 +448,11 @@ and failed historical Jobs and prevents updater Jobs from accumulating or
 running concurrently. Temporary probe/action Jobs are already deleted after
 their output is captured.
 
-The planned [internal OSM job controller](admin-ui-spec.md#dedicated-osm-job-controller)
-must use durable task/Job reconciliation and delete only its own executions; the
+The [managed OSM job controller](osm-region-updates.md)
+uses durable task/Job reconciliation and deletes only its own executions; the
 CLI's broad historical updater-Job cleanup is not its cleanup algorithm. Both
 paths must honor the same catalog ownership and database-wide lock so an operator
-cannot unknowingly race a controller execution. Controller and Kubernetes RBAC/
-template changes are M10 implementation work, not present behavior claimed here.
+cannot unknowingly race a controller execution.
 
 ## Automatic Region Preparation
 

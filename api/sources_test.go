@@ -107,6 +107,8 @@ func TestICloudRequestsThroughActualRouter(t *testing.T) {
 		want               int
 	}{
 		{http.MethodPost, "/api/sources", create, http.StatusUnauthorized},
+		{http.MethodPost, "/api/sources", strings.Replace(create, `"path":"Auto Export/Example"`, `"path":""`, 1), http.StatusUnauthorized},
+		{http.MethodPost, "/api/sources", strings.Replace(create, `"path":"Auto Export/Example",`, ``, 1), http.StatusUnauthorized},
 		{http.MethodPost, "/api/sources", create + " {}", http.StatusBadRequest},
 		{http.MethodPost, "/api/sources", strings.Replace(create, `"trustToken":"trust-canary"`, `"trustToken":null`, 1), http.StatusBadRequest},
 		{http.MethodPost, "/api/sources", strings.Replace(create, `"trustToken":"trust-canary"`, `"trustToken":""`, 1), http.StatusBadRequest},

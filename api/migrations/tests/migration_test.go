@@ -103,7 +103,7 @@ func TestStatusAndDisplayMigrationCheckpoints(t *testing.T) {
 		functions int
 	}{
 		{"029_ingest_status_reporting.sql", 29, 35},
-		{"030_coverage_display.sql", 30, 33},
+		{"030_coverage_display.sql", 30, 42},
 	} {
 		t.Run(checkpoint.file, func(t *testing.T) {
 			raw, err := migrations.Files.ReadFile(checkpoint.file)

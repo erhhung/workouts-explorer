@@ -136,6 +136,42 @@ function setup(
 }
 
 describe("administrator workspace", () => {
+  test.each([
+    ["accounts", "users", "users"],
+    ["operations", "announcements", "announcements"],
+    ["settings", "application", "configuration"],
+    ["osm", "regions", "storage"],
+  ])("Shift-arrow cycles the %s side menu without changing tabs", async (tab, first, second) => {
+    setup(`/admin/${tab}/${first}`, (path) =>
+      path === "/api/admin/osm/regions"
+        ? json({
+            refreshEnabled: false,
+            updatesEnabled: true,
+            providers: [],
+            regions: [],
+            refresh: null,
+          })
+        : undefined,
+    );
+    const names: Record<string, string> = {
+      accounts: "Accounts",
+      operations: "Operations",
+      settings: "Settings",
+      osm: "OSM Maps",
+    };
+    await screen.findByRole("navigation", { name: `${names[tab]} sections` });
+    fireEvent.keyDown(document, { key: "ArrowDown", shiftKey: true });
+    await waitFor(() => expect(location.pathname).toBe(`/admin/${tab}/${second}`));
+    fireEvent.keyDown(document, { key: "ArrowUp", shiftKey: true });
+    await waitFor(() => expect(location.pathname).toBe(`/admin/${tab}/${first}`));
+    if (tab === "osm") {
+      fireEvent.keyDown(document, { key: "ArrowUp", shiftKey: true });
+      await waitFor(() => expect(location.pathname).toBe("/admin/osm/history"));
+      fireEvent.keyDown(document, { key: "ArrowDown", shiftKey: true });
+      await waitFor(() => expect(location.pathname).toBe("/admin/osm/regions"));
+    }
+  });
+
   test("Reset password replaces the session and returns to its originating admin page without email", async () => {
     const user = userEvent.setup();
     let attempts = 0;
@@ -1077,7 +1113,7 @@ describe("administrator workspace", () => {
     await waitFor(() =>
       expect(screen.queryByRole("cell", { name: "trailrunner" })).not.toBeInTheDocument(),
     );
-    expect(screen.getByText("No users yet.")).toBeInTheDocument();
+    expect(screen.getByText("No users to display.")).toBeInTheDocument();
   });
 
   test("deletion failures keep the selected account and inactive late acknowledgements do not reopen dialogs", async () => {
@@ -1258,21 +1294,33 @@ describe("administrator workspace", () => {
     ["active", "2025-01-01T00:00:00Z"],
     ["disabled", "2099-01-01T00:00:00Z"],
     ["deleting", "2099-01-01T00:00:00Z"],
-  ])("hides Revoke sessions for %s with expiry %s", async (state, activeSessionExpiresAt) => {
-    const user = userEvent.setup();
-    const { requests } = setup("/admin", (path) =>
-      path === "/api/admin/directory"
-        ? json({ items: [{ ...users.items[0], state, activeSessionExpiresAt }] })
-        : undefined,
-    );
-    await user.click(await screen.findByRole("button", { name: "Actions for trailrunner" }));
-    await waitFor(() =>
-      expect(requests.mock.calls.filter(([path]) => path === "/api/admin/directory")).toHaveLength(
-        2,
-      ),
-    );
-    expect(screen.queryByRole("menuitem", { name: "Revoke sessions" })).not.toBeInTheDocument();
-  });
+  ])(
+    "shows disabled Revoke sessions only for active users with no valid sessions: %s / %s",
+    async (state, activeSessionExpiresAt) => {
+      const user = userEvent.setup();
+      const { requests } = setup("/admin", (path) =>
+        path === "/api/admin/directory"
+          ? json({ items: [{ ...users.items[0], state, activeSessionExpiresAt }] })
+          : undefined,
+      );
+      await user.click(await screen.findByRole("button", { name: "Actions for trailrunner" }));
+      await waitFor(() =>
+        expect(
+          requests.mock.calls.filter(([path]) => path === "/api/admin/directory"),
+        ).toHaveLength(2),
+      );
+      const revoke = screen.queryByRole("menuitem", { name: "Revoke sessions" });
+      if (state === "active") {
+        expect(revoke).toHaveAttribute("data-disabled");
+        await user.click(revoke!);
+        expect(
+          requests.mock.calls.some(
+          ([path, init]) => String(path).endsWith("/sessions") && init?.method === "DELETE",
+          ),
+        ).toBe(false);
+      } else expect(revoke).not.toBeInTheDocument();
+    },
+  );
 
   test("refreshes session availability on menu open and revokes with administrator CSRF", async () => {
     const user = userEvent.setup();
@@ -1294,6 +1342,7 @@ describe("administrator workspace", () => {
     activeSessionExpiresAt = new Date(Date.now() + 3600000).toISOString();
     await user.click(trigger);
     const revoke = await screen.findByRole("menuitem", { name: "Revoke sessions" });
+    await waitFor(() => expect(revoke).not.toHaveAttribute("data-disabled"));
     expect(revoke).not.toHaveClass("danger-item");
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "View usage",
@@ -1313,10 +1362,12 @@ describe("administrator workspace", () => {
     expect(screen.getByText("Active", { selector: ".admin-user-status" })).toBeInTheDocument();
     await user.click(trigger);
     await screen.findByRole("menuitem", { name: "View usage" });
-    expect(screen.queryByRole("menuitem", { name: "Revoke sessions" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Revoke sessions" })).toHaveAttribute(
+      "data-disabled",
+    );
   });
 
-  test("hides sessions revoked elsewhere when the menu refreshes", async () => {
+  test("keeps Revoke sessions visible and disabled while refresh finds sessions revoked elsewhere", async () => {
     const user = userEvent.setup();
     let expires: string | null = "2099-01-01T00:00:00Z";
     let release!: (response: Response) => void;
@@ -1332,14 +1383,16 @@ describe("administrator workspace", () => {
     const trigger = await screen.findByRole("button", { name: "Actions for trailrunner" });
     expires = null;
     await user.click(trigger);
-    expect(screen.queryByRole("menuitem", { name: "Revoke sessions" })).not.toBeInTheDocument();
+    const revoke = screen.getByRole("menuitem", { name: "Revoke sessions" });
+    expect(revoke).toHaveAttribute("data-disabled");
     await act(async () =>
       release(json({ items: [{ ...users.items[0], activeSessionExpiresAt: expires }] })),
     );
-    expect(screen.queryByRole("menuitem", { name: "Revoke sessions" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Revoke sessions" })).toBe(revoke);
+    expect(revoke).toHaveAttribute("data-disabled");
   });
 
-  test("removes Revoke sessions when the last session expires with the menu open", async () => {
+  test("disables Revoke sessions in place when the last session expires with the menu open", async () => {
     const user = userEvent.setup();
     let expires: string | null = null;
     setup("/admin", (path) =>
@@ -1350,12 +1403,10 @@ describe("administrator workspace", () => {
     const trigger = await screen.findByRole("button", { name: "Actions for trailrunner" });
     expires = new Date(Date.now() + 1000).toISOString();
     await user.click(trigger);
-    expect(await screen.findByRole("menuitem", { name: "Revoke sessions" })).toBeInTheDocument();
-    await waitFor(
-      () =>
-        expect(screen.queryByRole("menuitem", { name: "Revoke sessions" })).not.toBeInTheDocument(),
-      { timeout: 2500 },
-    );
+    const revoke = await screen.findByRole("menuitem", { name: "Revoke sessions" });
+    await waitFor(() => expect(revoke).not.toHaveAttribute("data-disabled"));
+    await waitFor(() => expect(revoke).toHaveAttribute("data-disabled"), { timeout: 2500 });
+    expect(screen.getByRole("menuitem", { name: "Revoke sessions" })).toBe(revoke);
     expect(screen.getByRole("menuitem", { name: "View usage" })).toBeInTheDocument();
   });
 
@@ -1372,7 +1423,9 @@ describe("administrator workspace", () => {
     });
     const trigger = await screen.findByRole("button", { name: "Actions for trailrunner" });
     await user.click(trigger);
-    await user.click(await screen.findByRole("menuitem", { name: "Revoke sessions" }));
+    const revoke = await screen.findByRole("menuitem", { name: "Revoke sessions" });
+    await waitFor(() => expect(revoke).not.toHaveAttribute("data-disabled"));
+    await user.click(revoke);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "User sessions could not be revoked",
     );
@@ -1454,6 +1507,8 @@ describe("administrator workspace", () => {
     ).toHaveAttribute("role", "separator");
     await user.click(screen.getByRole("menuitem", { name: "View usage" }));
     const dialog = await screen.findByRole("dialog", { name: "Usage by Avery Stone" });
+    expect(within(dialog).getByText("Last sign-in")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Last login")).not.toBeInTheDocument();
     expect(await within(dialog).findByText("245 (145 routes)")).toBeInTheDocument();
     expect(within(dialog).getByText("Oct 18, 2026")).toBeInTheDocument();
     expect(within(dialog).getByText(/Oct 20, 2026, 1:25 PM/)).toBeInTheDocument();

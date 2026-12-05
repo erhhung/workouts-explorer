@@ -5,8 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -183,6 +186,102 @@ func TestICloudSourceLifecycleIntegration(t *testing.T) {
 	assertICloudRedacted(t, logs.Bytes())
 	if bytes.Contains(logs.Bytes(), []byte("rotated-cookie-canary")) {
 		t.Fatal("logs leaked rotated credentials")
+	}
+}
+
+func TestICloudRootAndRequiredSourceInputsIntegration(t *testing.T) {
+	databaseURL, migrationURL := os.Getenv("API_DATABASE_URL"), os.Getenv("MIGRATION_DATABASE_URL")
+	if databaseURL == "" || migrationURL == "" {
+		t.Skip("source fixture required")
+	}
+	ctx := context.Background()
+	db, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	owner, err := pgxpool.New(ctx, migrationURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Close()
+	server := integrationServer(t, db, &recordingSender{})
+	handler, err := NewHandlerContext(ctx, server.config, db, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	principal, account := insertSourceTestUser(t, owner)
+	token := insertTestSession(t, db, principal, "bearer", "")
+	counts := func() (int, int) {
+		tx := integrationAccountTransaction(t, owner, account)
+		defer tx.Rollback(ctx)
+		var sources, jobs int
+		if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM app.sources WHERE account_id=$1),(SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='source_connection_check')`, account).Scan(&sources, &jobs); err != nil {
+			t.Fatal(err)
+		}
+		return sources, jobs
+	}
+	call := func(method, url string, body any, want int) *httptest.ResponseRecorder {
+		encoded, _ := json.Marshal(body)
+		request := callEndpoint(method, url, string(encoded), token, "")
+		handler.ServeHTTP(request.recorder, request.request)
+		if request.recorder.Code != want {
+			t.Fatal(method, url, request.recorder.Code, request.recorder.Body.String())
+		}
+		assertICloudRedacted(t, request.recorder.Body.Bytes())
+		return request.recorder
+	}
+	original := testICloudConfig()
+	original.Path = ""
+	encoded, _ := json.Marshal(original)
+	var fields map[string]any
+	_ = json.Unmarshal(encoded, &fields)
+	for _, name := range []string{"appleId", "password", "cookies", "trustToken"} {
+		for _, blank := range []bool{false, true} {
+			candidate := map[string]any{}
+			for key, value := range fields {
+				candidate[key] = value
+			}
+			if blank {
+				candidate[name] = ""
+			} else {
+				delete(candidate, name)
+			}
+			call("POST", "/api/sources", map[string]any{"displayName": "Incomplete source", "type": sourceconfig.ICloudType, "autoSyncEnabled": false, "config": candidate}, 400)
+		}
+	}
+	for _, path := range []string{"", "   "} {
+		call("POST", "/api/sources", map[string]any{"displayName": "Incomplete local", "type": sourceconfig.LocalType, "autoSyncEnabled": false, "config": map[string]any{"version": 1, "path": path}}, 400)
+	}
+	if sources, jobs := counts(); sources != 0 || jobs != 0 {
+		t.Fatal("incomplete fields created connection work", sources, jobs)
+	}
+	for index, omit := range []bool{false, true} {
+		candidate := map[string]any{}
+		for key, value := range fields {
+			candidate[key] = value
+		}
+		if omit {
+			delete(candidate, "path")
+		}
+		created := call("POST", "/api/sources", map[string]any{"displayName": fmt.Sprintf("Root source %d", index), "type": sourceconfig.ICloudType, "autoSyncEnabled": false, "config": candidate}, 201)
+		var source generated.Source
+		if err := json.Unmarshal(created.Body.Bytes(), &source); err != nil {
+			t.Fatal(err)
+		}
+		validateRecordedResponse(t, "POST", "/api/sources", created)
+		if source.Config.Path != "" {
+			t.Fatal("root was not reflected in the public config")
+		}
+		sourceID, _ := parseCompactUUID(source.Id)
+		assertCurrentICloudConfig(t, server, account, sourceID, original)
+		call("PATCH", "/api/sources/"+source.Id+"?checkConnection=true", map[string]any{"config": map[string]any{"path": "Exports"}}, 200)
+		folder := original
+		folder.Path = "Exports"
+		assertCurrentICloudConfig(t, server, account, sourceID, folder)
+		response := call("PATCH", "/api/sources/"+source.Id+"?checkConnection=true", map[string]any{"config": map[string]any{"path": ""}}, 200)
+		validateRecordedResponse(t, "PATCH", "/api/sources/"+source.Id+"?checkConnection=true", response)
+		assertCurrentICloudConfig(t, server, account, sourceID, original)
 	}
 }
 

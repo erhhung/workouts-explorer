@@ -203,7 +203,13 @@ func (p CommandPipeline) Run(ctx context.Context, stage string, generation Gener
 			filters = append(filters, "w/building", "r/building", "w/landuse=residential", "r/landuse=residential",
 				"n/addr:housenumber", "n/entrance")
 		}
-		args := append([]string{"tags-filter", "--overwrite", "--output", filtered, source}, filters...)
+		args := []string{"tags-filter", "--overwrite", "--output", filtered}
+		if generation.importerVersion() >= 4 {
+			// Referenced geometry stays complete; only tags on objects that none
+			// of the import callbacks can emit are removed before decoding/COPY.
+			args = append(args, "--remove-tags")
+		}
+		args = append(append(args, source), filters...)
 		_, err := p.output(ctx, nil, "osmium", args...)
 		return nil, err
 	case "check-refs":
@@ -214,8 +220,11 @@ func (p CommandPipeline) Run(ctx context.Context, stage string, generation Gener
 	case "osm2pgsql":
 		style := "import.lua"
 		if generation.importerVersion() >= 4 {
-			style = "import-residential.lua"
+			// Storage tuning does not change the v4 extraction fence: retained
+			// checkpoints contain the same rows and use explicit downstream indexes.
+			style = "import-residential-storage.lua"
 			environment = append(environment, "OSM_IMPORT_ROOT="+p.Root)
+			environment = residentialImportEnvironment(environment)
 		}
 		_, err := p.output(ctx, environment, "osm2pgsql", "--database", databaseName, "--create", "--slim", "--drop", "--output=flex", "--style", filepath.Join(p.Root, style), "--schema", generation.SchemaName, "--middle-schema", generation.SchemaName, filtered)
 		return nil, err
@@ -228,7 +237,16 @@ func (p CommandPipeline) Run(ctx context.Context, stage string, generation Gener
 		if stage == "validate" {
 			args = append(args, "--tuples-only", "--no-align")
 		}
-		args = append(args, "--file", filepath.Join(p.Root, "batches", pipelineSQLFile(stage, generation)))
+		file := filepath.Join(p.Root, "batches", pipelineSQLFile(stage, generation))
+		if attributionBatchStage(stage) {
+			var remove func()
+			file, remove, err = p.attributionBatchFile(stage, generation.BatchSize, filtered)
+			if err != nil {
+				return nil, err
+			}
+			defer remove()
+		}
+		args = append(args, "--file", file)
 		if atomicSQLStages[stage] {
 			checkpoint := fmt.Sprintf(`SELECT osm_catalog.complete_generation_stage(%d,'%s',checkpoint.batch_count,
 				checkpoint.cursor||'{"done":true}'::jsonb,checkpoint.rows_processed)
@@ -240,6 +258,23 @@ func (p CommandPipeline) Run(ctx context.Context, stage string, generation Gener
 	default:
 		return nil, fmt.Errorf("unknown OSM stage %q", stage)
 	}
+}
+
+func residentialImportEnvironment(environment []string) []string {
+	// Match the bounded writer-stage settings. Explicit connection options come
+	// last so operator-selected memory/timeout settings retain their precedence.
+	const defaults = "-c work_mem=64MB -c maintenance_work_mem=256MB"
+	for index, value := range environment {
+		if options, ok := strings.CutPrefix(value, "PGOPTIONS="); ok {
+			environment[index] = "PGOPTIONS=" + defaults + " " + options
+			return environment
+		}
+	}
+	options := defaults
+	if inherited := os.Getenv("PGOPTIONS"); inherited != "" {
+		options += " " + inherited
+	}
+	return append(environment, "PGOPTIONS="+options)
 }
 
 func (p CommandPipeline) runPostgresStage(ctx context.Context, stage string, batchSize int, environment, args []string) ([]byte, error) {

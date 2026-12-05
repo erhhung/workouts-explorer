@@ -40,6 +40,7 @@ export type RegionUpdate = {
     | "deleting"
     | "succeeded";
   phase: "Downloading" | "Processing";
+  queued?: boolean;
   operation: "download" | "reprocess" | "delete";
   monitorDatabaseStorage?: boolean;
   storagePolicyRevision?: number;
@@ -66,19 +67,21 @@ export const updateActive = (update: RegionUpdate | undefined) =>
     ),
   );
 export const updateStatus = (update: RegionUpdate): RegionStatus | undefined =>
-  (
-    ({
-      waiting: "Waiting",
-      downloading: "Downloading",
-      processing: "Processing",
-      pausing: "Pausing",
-      canceling: "Canceling",
-      paused: "Paused",
-      canceled: "Canceled",
-      failed: "Failed",
-      deleting: "Deleting",
-    }) as Record<string, RegionStatus>
-  )[update.state];
+  update.queued
+    ? "Waiting"
+    : (
+        {
+          waiting: "Waiting",
+          downloading: "Downloading",
+          processing: "Processing",
+          pausing: "Pausing",
+          canceling: "Canceling",
+          paused: "Paused",
+          canceled: "Canceled",
+          failed: "Failed",
+          deleting: "Deleting",
+        } as Record<string, RegionStatus>
+      )[update.state];
 export type OSMRegion = {
   id: string;
   provider: string;
@@ -174,7 +177,7 @@ export const baseRegionStatus = (region: OSMRegion): RegionStatus =>
       ? "Stale"
       : "Ready";
 export const regionStatus = (region: OSMRegion): RegionStatus =>
-  region.status ?? baseRegionStatus(region);
+  region.update?.queued ? "Waiting" : (region.status ?? baseRegionStatus(region));
 export function elapsedTotal(seconds: number | null | undefined) {
   if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return undefined;
   if (seconds < 10) return `${seconds.toFixed(2)}s total`;

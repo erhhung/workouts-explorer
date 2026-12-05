@@ -28,7 +28,7 @@ function Fixture({
       style={{ paddingTop: padding, paddingBottom: padding }}
     >
       <table
-        className="workout-table"
+        className="data-table"
         style={{ height }}
         ref={(node) => {
           if (node)

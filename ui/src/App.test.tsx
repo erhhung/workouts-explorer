@@ -6,7 +6,7 @@ import { type ReactNode } from "react";
 import { describe, expect, test, vi } from "vitest";
 import indexHtml from "../index.html?raw";
 import { App, protectedReturnPath } from "./App";
-import { SESSION_EXPIRED_EVENT, api } from "./api";
+import { SESSION_EXPIRED_EVENT, api, type JobDetail } from "./api";
 import { applyTheme } from "./theme";
 
 const session = {
@@ -173,7 +173,11 @@ function routeFetch(
 }
 
 function authenticatedFetch(
-  handler?: (path: string, method: string, init?: RequestInit) => Response | Promise<Response>,
+  handler?: (
+    path: string,
+    method: string,
+    init?: RequestInit,
+  ) => Response | Promise<Response> | undefined,
 ) {
   return routeFetch((path, method, init) => {
     if (handler) {
@@ -1426,7 +1430,7 @@ describe("authenticated shell", () => {
       await act(async () => {
         window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
       });
-      await screen.findByText("Restoring your route preferences...");
+      await screen.findByText("Loading application components...");
       expect(screen.queryByRole("button", { name: /Open account menu/ })).not.toBeInTheDocument();
       expect(screen.queryByRole("checkbox", { name: /Show Running/ })).not.toBeInTheDocument();
       expect(client.getQueryData(["private-sentinel"])).toBeUndefined();
@@ -1997,7 +2001,7 @@ describe("authenticated shell", () => {
       return undefined as never;
     });
     renderApp("/");
-    expect(await screen.findByText("Opening your explorer...")).toBeInTheDocument();
+    expect(await screen.findByText("Loading application components...")).toBeInTheDocument();
     resolveSession(json(session));
     expect(await screen.findByRole("button", { name: "Select date range" })).toBeInTheDocument();
     expect(document.documentElement).toHaveAttribute("data-theme", "light");
@@ -2780,6 +2784,45 @@ describe("authenticated shell", () => {
     expect(location.pathname).toBe("/");
   });
 
+  test("provides the saved first weekday to shared calendar fields", async () => {
+    authenticatedFetch((path) =>
+      path === "/api/me/preferences" ? json({ ...preferences, firstWeekday: "sunday" }) : undefined,
+    );
+    renderApp("/data-sync");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("radio", { name: /Specific date range/ }));
+    await user.click(
+      within(
+        screen.getByLabelText("Start date").closest(".date-input-control") as HTMLElement,
+      ).getByRole("button", { name: "Show calendar picker" }),
+    );
+    expect(within(screen.getByRole("grid")).getAllByRole("columnheader")[0]).toHaveAccessibleName(
+      "Sunday",
+    );
+  });
+
+  test("keeps Data sync tab shortcuts available after showing unfocused date fields", async () => {
+    authenticatedFetch();
+    renderApp("/data-sync");
+    const user = userEvent.setup();
+    const radio = await screen.findByRole("radio", { name: /Specific date range/ });
+    await user.click(radio);
+    expect(screen.getByLabelText("Start date")).toBeVisible();
+    expect(radio).toHaveFocus();
+    fireEvent.keyDown(radio, { key: "1" });
+    await waitFor(() => expect(location.pathname).toBe("/"));
+    await waitFor(() => expect(document.querySelector(".summary-page")).toHaveFocus());
+    fireEvent.keyDown(document.activeElement!, { key: "4" });
+    await waitFor(() => expect(location.pathname).toBe("/data-sync"));
+    const field = screen.getByLabelText("Start date");
+    await user.click(field);
+    fireEvent.keyDown(field, { key: "1" });
+    expect(location.pathname).toBe("/data-sync");
+    await user.click(radio);
+    fireEvent.keyDown(radio, { key: "1" });
+    await waitFor(() => expect(location.pathname).toBe("/"));
+  });
+
   test("preserves the Summary workout page across tabs and resets it for a new date range", async () => {
     const enumerateZones = vi.spyOn(Intl, "supportedValuesOf");
     authenticatedFetch((path, method) => {
@@ -2936,6 +2979,103 @@ describe("authenticated shell", () => {
         `/api/jobs/${checkId}`,
         ...(fallback === "none" ? [] : [`/api/jobs/${runId}`]),
       ]);
+    },
+  );
+
+  test.each(["data_sync", "coverage_update", "workout_deletion"] as const)(
+    "remembers the viewed %s run across tabs but resets paging, disclosures and scroll",
+    async (operation) => {
+      const initial = "D".repeat(32),
+        viewed = "E".repeat(32),
+        replacement = "F".repeat(32);
+      const run = (id: string, type: JobDetail["operation"]): JobDetail => ({
+        id,
+        operation: type,
+        trigger: type === "data_sync" ? "manual" : "system",
+        status: "succeeded",
+        attempt: 0,
+        progress: {
+          current: 0,
+          total: 0,
+          filesDiscovered: 0,
+          filesSkipped: 0,
+          filesSucceeded: 0,
+          filesFailed: 0,
+          workoutsCreated: 0,
+          workoutsUpdated: 0,
+          workoutsUnchanged: 0,
+          workoutsRejected: 0,
+        },
+        children: [],
+        retriedByJobIds: [],
+        cancelRequested: false,
+        createdAt: "2026-08-06T12:00:00Z",
+        updatedAt: "2026-08-06T12:00:00Z",
+      });
+      const selected = run(viewed, operation);
+      let defaultId = initial;
+      const paths: string[] = [];
+      authenticatedFetch((path) => {
+        paths.push(path);
+        if (path === "/api/data-sync") return json({ ...dataSync, defaultJobId: defaultId });
+        if (path === `/api/jobs/${initial}`) return json(run(initial, "data_sync"));
+        if (path === `/api/jobs/${viewed}`) return json(selected);
+        if (path === `/api/jobs/${replacement}`) return json(run(replacement, "coverage_update"));
+        if (path.startsWith("/api/jobs?")) {
+          const page = Number(new URL(path, "https://test").searchParams.get("page"));
+          return json({
+            items: [selected],
+            pagination: { page, pageSize: 25, totalItems: 26, totalPages: 2 },
+          });
+        }
+        if (/\/api\/jobs\/[^/]+\/(events|logs)\?/.test(path))
+          return json({
+            items: [],
+            pagination: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 },
+          });
+        return undefined as never;
+      });
+      const view = renderApp("/data-sync");
+      await screen.findByText("Job DDDDDDDD");
+      const activity = screen.getByRole("region", { name: "Recent activity" });
+      await userEvent.click(await within(activity).findByRole("row", { name: /View detail for/ }));
+      await screen.findByText("Job EEEEEEEE");
+      const detail = screen.getByRole("region", { name: "Selected run" });
+      const events = within(detail).queryByRole("button", { name: "Events" });
+      const logs = within(detail).queryByRole("button", { name: "Logs" });
+      for (const disclosure of [events, logs]) {
+        if (!disclosure) continue;
+        await userEvent.click(disclosure);
+        expect(disclosure).toHaveAttribute("aria-expanded", "true");
+      }
+      await userEvent.click(within(activity).getByRole("button", { name: "Next" }));
+      await within(activity).findByText("Page 2 of 2", { selector: ".pagination span" });
+      const workspace = document.querySelector<HTMLElement>('[data-app-tab="/data-sync"]')!;
+      workspace.scrollTop = 640;
+      fireEvent.scroll(workspace);
+      await userEvent.click(screen.getByRole("link", { name: "Summary" }));
+      defaultId = replacement;
+      const summary = document.querySelector<HTMLElement>('[data-app-tab="/"]')!;
+      summary.scrollTop = 240;
+      fireEvent.scroll(summary);
+      const returning = paths.length;
+      await userEvent.click(screen.getByRole("link", { name: "Data Sync" }));
+      await waitFor(() => expect(detail).toBeVisible());
+      expect(detail).toHaveTextContent("Job EEEEEEEE");
+      expect(workspace.scrollTop).toBe(0);
+      for (const disclosure of [events, logs]) {
+        if (disclosure) expect(disclosure).toHaveAttribute("aria-expanded", "false");
+      }
+      expect(
+        within(activity).getByText("Page 1 of 2", { selector: ".pagination span" }),
+      ).toBeVisible();
+      expect(paths.slice(returning).some((path) => path.includes("/api/jobs?page=2"))).toBe(false);
+      expect(paths).not.toContain(`/api/jobs/${replacement}`);
+      await userEvent.click(screen.getByRole("link", { name: "Summary" }));
+      expect(summary.scrollTop).toBe(240);
+      view.unmount();
+      renderApp("/data-sync");
+      expect(await screen.findByText("Job FFFFFFFF")).toBeVisible();
     },
   );
 

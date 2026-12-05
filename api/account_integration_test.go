@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/mail"
 	"os"
 	"regexp"
 	"strings"
@@ -23,15 +24,17 @@ import (
 )
 
 type recordingSender struct {
-	mu       sync.Mutex
-	messages []string
-	err      error
+	mu         sync.Mutex
+	messages   []string
+	recipients []mail.Address
+	err        error
 }
 
-func (s *recordingSender) Send(_ context.Context, _, _, body string) error {
+func (s *recordingSender) Send(_ context.Context, recipient mail.Address, _ string, body string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.messages = append(s.messages, body)
+	s.recipients = append(s.recipients, recipient)
 	return s.err
 }
 
@@ -54,6 +57,11 @@ func (s *recordingSender) snapshot() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.messages...)
+}
+func (s *recordingSender) recipientSnapshot() []mail.Address {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]mail.Address(nil), s.recipients...)
 }
 
 func TestAccountLifecycleIntegration(t *testing.T) {
@@ -119,6 +127,9 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 		t.Fatalf("invitation: %d %s", response.recorder.Code, response.recorder.Body.String())
 	}
 	invitationToken := messageToken(t, sender.last())
+	if recipient := sender.recipientSnapshot()[0]; recipient.Address != email || recipient.Name != "" {
+		t.Fatal("invitation without a known name must retain the bare recipient address", recipient)
+	}
 
 	registrationBody := `{"token":"` + invitationToken + `","username":"owner` + suffix + `","fullName":"Owner Name","password":"registration password","passwordConfirmation":"registration password"}`
 	registrations := make([]endpointCall, 2)
@@ -224,6 +235,13 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 	server.UpdateMyPreferences(diagnosticsSet.recorder, diagnosticsSet.request, generated.UpdateMyPreferencesParams{})
 	if diagnosticsSet.recorder.Code != http.StatusOK || !getPreferences(t, server, userToken).CoverageDiagnosticsEnabled {
 		t.Fatalf("coverage diagnostics preference was not persisted: %s", diagnosticsSet.recorder.Body.String())
+	}
+	for _, choice := range []string{"true", "false"} {
+		update := callEndpoint(http.MethodPatch, "/api/me/preferences", `{"preferEnglishMapLabels":`+choice+`}`, userToken, "")
+		server.UpdateMyPreferences(update.recorder, update.request, generated.UpdateMyPreferencesParams{})
+		if update.recorder.Code != http.StatusOK || getPreferences(t, server, userToken).PreferEnglishMapLabels != (choice == "true") {
+			t.Fatal("map label preference did not round-trip", update.recorder.Body.String())
+		}
 	}
 	secondInitialize := callEndpoint(http.MethodPatch, "/api/me/preferences?initializeOnly=true", `{"timezone":"America/Los_Angeles"}`, userToken, "")
 	server.UpdateMyPreferences(secondInitialize.recorder, secondInitialize.request, generated.UpdateMyPreferencesParams{InitializeOnly: &initializeOnly})
@@ -456,6 +474,15 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 	messages := sender.snapshot()
 	if len(messages) < beforeMissing+2 {
 		t.Fatal("concurrent recovery delivery did not complete")
+	}
+	var recoveryName string
+	if err := adminDB.QueryRow(context.Background(), `SELECT full_name FROM app.authentication_principals WHERE canonical_email=$1`, email).Scan(&recoveryName); err != nil {
+		t.Fatal(err)
+	}
+	for _, recipient := range sender.recipientSnapshot()[beforeMissing : beforeMissing+2] {
+		if recipient.Address != email || recipient.Name != recoveryName {
+			t.Fatal("recovery recipient profile name missing", recipient, recoveryName)
+		}
 	}
 	resetToken := ""
 	for _, message := range messages[beforeMissing:] {

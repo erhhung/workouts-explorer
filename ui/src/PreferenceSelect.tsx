@@ -46,7 +46,10 @@ export function PreferenceSelect({
           className="preference-select-trigger"
         >
           <Select.Value />
-          <Select.Icon className="preference-select-icon" aria-hidden="true">
+          <Select.Icon
+            className={`preference-select-icon${compact ? " preference-select-icon--compact" : ""}`}
+            aria-hidden="true"
+          >
             v
           </Select.Icon>
         </Select.Trigger>

@@ -9,6 +9,7 @@ import type {
   WorkoutType,
 } from "./api";
 import { Tooltip } from "./Tooltip";
+import { CheckboxPickerHeading, CheckboxPickerActions } from "./CheckboxPicker";
 import { LONG_PRESS_DELAY } from "./interaction";
 import { useTabActive } from "./RetainedTab";
 import {
@@ -268,7 +269,7 @@ export function WorkoutColumnFilter({
         <Popover.Content
           id={`${id}-panel`}
           aria-labelledby={`${id}-heading`}
-          className={`menu-content workout-types-menu workout-column-menu${selection ? "" : " workout-numeric-menu"}`}
+          className={`menu-content checkbox-picker workout-column-menu${selection ? "" : " workout-numeric-menu"}`}
           align="start"
           side="bottom"
           sideOffset={4}
@@ -286,7 +287,7 @@ export function WorkoutColumnFilter({
               trigger.current?.focus({ preventScroll: true });
           }}
         >
-          <div className="workout-types-heading workout-column-filter-heading">
+          <CheckboxPickerHeading className="workout-column-filter-heading">
             <span id={`${id}-heading`}>{title}</span>
             <Tooltip
               content={
@@ -315,13 +316,13 @@ export function WorkoutColumnFilter({
                 {selection ? (allChecked ? "None" : "All") : numeric.enabled ? "Disable" : "Enable"}
               </button>
             </Tooltip>
-          </div>
+          </CheckboxPickerHeading>
           {selection ? (
-            <div className="workout-types-options workout-filter-columns">
+            <div className="checkbox-picker-options workout-filter-columns">
               {checkboxColumns(options).map((items, index) => (
                 <div className="workout-filter-checkbox-column" key={index}>
                   {items.map((item) => (
-                    <label className="workout-type-option" key={item.id}>
+                    <label className="checkbox-picker-option" key={item.id}>
                       <input
                         type="checkbox"
                         checked={checked.includes(item.id)}
@@ -335,7 +336,7 @@ export function WorkoutColumnFilter({
                         }}
                       />
                       <span>{item.displayName}</span>
-                      <span className="workout-type-checkmark" aria-hidden="true">
+                      <span className="checkbox-picker-checkmark" aria-hidden="true">
                         {checked.includes(item.id) && <>&#10003;</>}
                       </span>
                     </label>
@@ -388,7 +389,7 @@ export function WorkoutColumnFilter({
               </div>
             )
           )}
-          <div className="workout-types-actions">
+          <CheckboxPickerActions>
             <button type="button" className="secondary" onClick={() => onOpenChange(false)}>
               Cancel
             </button>
@@ -408,7 +409,7 @@ export function WorkoutColumnFilter({
             >
               Apply
             </button>
-          </div>
+          </CheckboxPickerActions>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

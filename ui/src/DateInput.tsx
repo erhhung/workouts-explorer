@@ -1,7 +1,9 @@
+import * as Popover from "@radix-ui/react-popover";
 import {
   forwardRef,
   useImperativeHandle,
   useLayoutEffect,
+  useId,
   useRef,
   useState,
   type InputHTMLAttributes,
@@ -9,15 +11,23 @@ import {
 import { Tooltip } from "./Tooltip";
 import { useDateFormat } from "./DateFormat";
 import { formatDateEntry, parseDateEntry } from "./date";
+import { DateCalendar, type DateCalendarHandle } from "./DateCalendar";
+import { FIELD_POPUP_OFFSET } from "./popupGeometry";
 
 export const DateInput = forwardRef<
   HTMLInputElement,
   Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & {
     onValidityChange?: (valid: boolean) => void;
+    calendarMatchField?: boolean;
   }
->(function DateInput({ onValidityChange, ...props }, forwardedRef) {
+>(function DateInput({ onValidityChange, calendarMatchField, ...props }, forwardedRef) {
   const input = useRef<HTMLInputElement>(null);
   const canonical = useRef<HTMLInputElement>(null);
+  const calendar = useRef<DateCalendarHandle>(null);
+  const calendarHadFocus = useRef(false);
+  const calendarId = useId();
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [activeDateId, setActiveDateId] = useState<string>();
   const order = useDateFormat();
   const [text, setText] = useState(() =>
     formatDateEntry(String(props.value ?? props.defaultValue ?? ""), order),
@@ -25,6 +35,9 @@ export const DateInput = forwardRef<
   const [invalid, setInvalid] = useState(false);
   useImperativeHandle(forwardedRef, () => input.current!);
   const unavailable = Boolean(props.disabled || props.readOnly);
+  useLayoutEffect(() => {
+    if (unavailable) setCalendarOpen(false);
+  }, [unavailable]);
   useLayoutEffect(() => {
     if (!canonical.current) return;
     if (props.value !== undefined) canonical.current.value = String(props.value);
@@ -43,12 +56,13 @@ export const DateInput = forwardRef<
     order,
     props.min,
     props.max,
+    props.step,
     props.required,
     props.disabled,
     props.readOnly,
     onValidityChange,
   ]);
-  function acceptPicker() {
+  function acceptCanonicalValue() {
     if (!canonical.current) return;
     const value = formatDateEntry(canonical.current.value, order);
     // Range completion runs during focus transfer, before React flushes state.
@@ -56,116 +70,194 @@ export const DateInput = forwardRef<
     setText(value);
     setInvalid(!canonical.current.validity.valid);
   }
-  function showPicker() {
+  function openCalendar() {
     const field = input.current;
     if (!field || unavailable || field.matches(":disabled")) return;
+    calendarHadFocus.current = false;
     field.focus({ preventScroll: true });
-    // Browsers without showPicker retain ordinary native date entry/focus.
-    try {
-      canonical.current?.showPicker?.();
-    } catch {
-      /* Native picker availability varies by host/browser. */
-    }
+    setCalendarOpen(true);
+  }
+  function chooseDate(value: string) {
+    const field = input.current,
+      native = canonical.current;
+    if (!field || !native || unavailable || field.matches(":disabled")) return;
+    // Use the backing input's native setter so React observes one canonical change.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(native, value);
+    native.dispatchEvent(new Event("input", { bubbles: true }));
+    native.dispatchEvent(new Event("change", { bubbles: true }));
+    acceptCanonicalValue();
+    setCalendarOpen(false);
+    field.focus({ preventScroll: true });
   }
   return (
-    <span className="date-input-control">
-      <input
-        {...props}
-        type="text"
-        name={undefined}
-        defaultValue={undefined}
-        value={text}
-        inputMode="numeric"
-        placeholder={order}
-        autoComplete="off"
-        data-date-entry=""
-        data-date-order={order}
-        aria-invalid={props["aria-invalid"] ?? (invalid || undefined)}
-        ref={input}
-        onFocus={(event) => {
-          event.currentTarget.select();
-          props.onFocus?.(event);
-        }}
-        onChange={(event) => {
-          const value = event.currentTarget.value;
-          setText(value);
-          const iso = parseDateEntry(value, order);
-          if (canonical.current) canonical.current.value = iso;
-          setInvalid((Boolean(value.trim()) && !iso) || !canonical.current?.validity.valid);
-          props.onChange?.(event);
-        }}
-        onBlur={(event) => {
-          const iso = parseDateEntry(event.currentTarget.value, order);
-          if (canonical.current) canonical.current.value = iso;
-          setInvalid(
-            (Boolean(event.currentTarget.value.trim()) && !iso) ||
-              !canonical.current?.validity.valid,
-          );
-          if (iso) setText(formatDateEntry(iso, order));
-          props.onBlur?.(event);
-        }}
-        onKeyDown={(event) => {
-          props.onKeyDown?.(event);
-          if (
-            !event.defaultPrevented &&
-            event.altKey &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            event.key === "ArrowDown"
-          ) {
-            event.preventDefault();
-            showPicker();
-          }
-        }}
-      />
-      <input
-        type="date"
-        className="date-input-native"
-        ref={canonical}
-        data-date-canonical=""
-        name={props.name}
-        id={props.id ? `${props.id}-native` : undefined}
-        defaultValue={props.defaultValue}
-        value={props.value}
-        min={props.min}
-        max={props.max}
-        required={props.required}
-        disabled={props.disabled}
-        readOnly={props.readOnly}
-        tabIndex={-1}
-        aria-hidden="true"
-        onInput={acceptPicker}
-        onChange={(event) => {
-          acceptPicker();
-          props.onChange?.(event);
-          input.current?.focus({ preventScroll: true });
-        }}
-      />
-      <Tooltip
-        content="Show calendar picker"
-        bubbleAriaLive="off"
-        className="date-input-calendar"
-        focusable={false}
-        keyboardFocusOnly
-        dismissOnPointerDown
-        enabled={!unavailable}
-      >
-        <button
-          type="button"
-          className="date-input-calendar-trigger"
-          aria-label="Show calendar picker"
-          tabIndex={-1}
-          aria-controls={props.id}
-          disabled={unavailable}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={showPicker}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="4" y="5" width="16" height="16" rx="2" />
-            <path d="M8 3v4m8-4v4M4 10h16m-11 4h2m2 0h2m-6 3h2" />
-          </svg>
-        </button>
-      </Tooltip>
-    </span>
+    <Popover.Root
+      open={calendarOpen && !unavailable}
+      onOpenChange={(open) => {
+        if (open) openCalendar();
+        else setCalendarOpen(false);
+      }}
+    >
+      <Popover.Anchor asChild>
+        <span className="date-input-control">
+          <input
+            {...props}
+            type="text"
+            name={undefined}
+            defaultValue={undefined}
+            value={text}
+            inputMode="numeric"
+            placeholder={order}
+            autoComplete="off"
+            role="combobox"
+            aria-haspopup="grid"
+            aria-expanded={calendarOpen && !unavailable}
+            aria-controls={calendarOpen && !unavailable ? calendarId : undefined}
+            aria-activedescendant={calendarOpen && !unavailable ? activeDateId : undefined}
+            aria-describedby={
+              [
+                props["aria-describedby"],
+                calendarOpen && !unavailable ? `${calendarId}-help` : undefined,
+              ]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
+            data-date-entry=""
+            data-date-order={order}
+            data-unfocused-shortcuts=""
+            aria-invalid={props["aria-invalid"] ?? (invalid || undefined)}
+            ref={input}
+            onFocus={(event) => {
+              event.currentTarget.select();
+              props.onFocus?.(event);
+            }}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              setText(value);
+              const iso = parseDateEntry(value, order);
+              if (canonical.current) canonical.current.value = iso;
+              setInvalid((Boolean(value.trim()) && !iso) || !canonical.current?.validity.valid);
+              props.onChange?.(event);
+            }}
+            onBlur={(event) => {
+              const iso = parseDateEntry(event.currentTarget.value, order);
+              if (canonical.current) canonical.current.value = iso;
+              setInvalid(
+                (Boolean(event.currentTarget.value.trim()) && !iso) ||
+                  !canonical.current?.validity.valid,
+              );
+              if (iso) setText(formatDateEntry(iso, order));
+              props.onBlur?.(event);
+            }}
+            onKeyDown={(event) => {
+              props.onKeyDown?.(event);
+              if (calendarOpen) {
+                calendar.current?.handleKeyDown(event);
+              }
+              if (
+                !event.defaultPrevented &&
+                event.altKey &&
+                !event.ctrlKey &&
+                !event.metaKey &&
+                event.key === "ArrowDown"
+              ) {
+                event.preventDefault();
+                openCalendar();
+              }
+            }}
+          />
+          <input
+            type="date"
+            className="date-input-native"
+            ref={canonical}
+            data-date-canonical=""
+            name={props.name}
+            id={props.id ? `${props.id}-native` : undefined}
+            defaultValue={props.defaultValue}
+            value={props.value}
+            min={props.min}
+            max={props.max}
+            step={props.step}
+            required={props.required}
+            disabled={props.disabled}
+            readOnly={props.readOnly}
+            tabIndex={-1}
+            aria-hidden="true"
+            onInput={acceptCanonicalValue}
+            onChange={(event) => {
+              acceptCanonicalValue();
+              props.onChange?.(event);
+              input.current?.focus({ preventScroll: true });
+            }}
+          />
+          <Tooltip
+            content="Show calendar picker"
+            bubbleAriaLive="off"
+            className="date-input-calendar"
+            focusable={false}
+            keyboardFocusOnly
+            dismissOnPointerDown
+            enabled={!unavailable}
+          >
+            <Popover.Trigger asChild>
+              <button
+                type="button"
+                className="date-input-calendar-trigger"
+                aria-label="Show calendar picker"
+                aria-haspopup="grid"
+                aria-controls={calendarId}
+                tabIndex={-1}
+                disabled={unavailable}
+                onMouseDown={(event) => event.preventDefault()}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="4" y="5" width="16" height="16" rx="2" />
+                  <path d="M8 3v4m8-4v4M4 10h16m-11 4h2m2 0h2m-6 3h2" />
+                </svg>
+              </button>
+            </Popover.Trigger>
+          </Tooltip>
+        </span>
+      </Popover.Anchor>
+      {calendarOpen && !unavailable && (
+        <Popover.Portal>
+          <Popover.Content
+            role="presentation"
+            className={`menu-content date-calendar-popover${calendarMatchField ? " date-calendar-popover--field" : ""}`}
+            data-date-calendar=""
+            side="bottom"
+            align="end"
+            sideOffset={FIELD_POPUP_OFFSET}
+            collisionPadding={12}
+            onOpenAutoFocus={(event) => event.preventDefault()}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (calendarHadFocus.current) input.current?.focus({ preventScroll: true });
+              calendarHadFocus.current = false;
+            }}
+            onFocusCapture={() => {
+              calendarHadFocus.current = true;
+            }}
+            onInteractOutside={() => {
+              calendarHadFocus.current = false;
+            }}
+            onMouseDown={(event) => event.preventDefault()}
+            onKeyDown={(event) => calendar.current?.handleKeyDown(event)}
+          >
+            <DateCalendar
+              ref={calendar}
+              id={calendarId}
+              value={parseDateEntry(text, order)}
+              min={props.min}
+              max={props.max}
+              step={props.step}
+              stepBase={String(props.value ?? props.defaultValue ?? "")}
+              onChoose={chooseDate}
+              onClose={() => setCalendarOpen(false)}
+              onActiveChange={setActiveDateId}
+            />
+          </Popover.Content>
+        </Popover.Portal>
+      )}
+    </Popover.Root>
   );
 });

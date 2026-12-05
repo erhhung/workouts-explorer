@@ -90,6 +90,7 @@ export function CustomDateRangeDialog({
                 <DateInput
                   id={`${id}-start`}
                   name="startDate"
+                  calendarMatchField
                   defaultValue={explicit?.[1]}
                   required
                   onValidityChange={setStartValid}
@@ -104,6 +105,7 @@ export function CustomDateRangeDialog({
                 <DateInput
                   id={`${id}-end`}
                   name="endDate"
+                  calendarMatchField
                   defaultValue={explicit?.[2]}
                   required
                   onValidityChange={setEndValid}

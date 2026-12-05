@@ -1867,7 +1867,7 @@ const runtimeCanonicalCoverageDisplayReadinessSQL = `
 			WHERE (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgfoid=to_regprocedure(expected.signature))<>expected.callbacks)
 	)`
 
-const runtimeFullReadinessSQL = `SELECT (` + runtimeReadinessSQL + `) AND (` + runtimeDeferredReadinessSQL + `) AND (` + runtimeCohortReadinessSQL + `) AND (` + runtimeCoverageDisplayReadinessSQL + `) AND (` + runtimeCanonicalCoverageDisplayReadinessSQL + `) AND (` + runtimeIngestPhaseReadinessSQL + `) AND (` + runtimeTileReadinessSQL + `) AND (` + runtimeTileLODReadinessSQL + `) AND (` + runtimeCoverageMetadataReadinessSQL + `) AND (` + runtimeSourceCheckReadinessSQL + `) AND (` + runtimeAccountDeletionReadinessSQL + `) AND (` + runtimeOSMCatalogReadinessSQL + `) AND (` + runtimeRouteGapReadinessSQL + `) AND (` + runtimeTaskHistoryReadinessSQL + `)`
+const runtimeFullReadinessSQL = `SELECT (` + runtimeReadinessSQL + `) AND (` + runtimeDeferredReadinessSQL + `) AND (` + runtimeCohortReadinessSQL + `) AND (` + runtimeCoverageDisplayReadinessSQL + `) AND (` + runtimeCanonicalCoverageDisplayReadinessSQL + `) AND (` + runtimeIngestPhaseReadinessSQL + `) AND (` + runtimeTileReadinessSQL + `) AND (` + runtimeTileLODReadinessSQL + `) AND (` + runtimeCoverageMetadataReadinessSQL + `) AND (` + runtimeSourceCheckReadinessSQL + `) AND (` + runtimeAccountDeletionReadinessSQL + `) AND (` + runtimeOSMCatalogReadinessSQL + `) AND (` + runtimeRouteGapReadinessSQL + `) AND (` + runtimeTaskHistoryReadinessSQL + `) AND (` + runtimeLanguageReadinessSQL + `) AND (` + runtimeAnnouncementsReadinessSQL + `)`
 
 func Ready(ctx context.Context, pool *pgxpool.Pool) bool {
 	var ready bool

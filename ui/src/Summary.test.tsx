@@ -277,7 +277,7 @@ describe("Summary", () => {
     await waitFor(() => expect(requests.at(-1)?.searchParams.get("sort")).toBe("distance:desc"));
     await user.click(within(nav).getByRole("button", { name: "Next" }));
     await waitFor(() => expect(nav).toHaveTextContent("Page 2 of 2"));
-    const table = document.querySelector(".workout-log-viewport .workout-table")!;
+    const table = document.querySelector(".workout-log-viewport .data-table")!;
     const row = table.querySelector("tbody tr");
     const count = requests.length;
     fireEvent.keyDown(screen.getByRole("button", { name: "Date" }), { key: "ArrowDown" });
@@ -294,7 +294,7 @@ describe("Summary", () => {
     expect(row).toHaveTextContent("All running");
     expect(nav.querySelector(".workout-filtered-count")).toBeNull();
     expect(table.querySelector("tbody")).toHaveAttribute("inert");
-    expect(table.closest(".dialog-table-frame")).toHaveStyle({ "--dialog-table-rows": "25" });
+    expect(table.closest(".table-viewport")).toHaveStyle({ "--table-viewport-rows": "25" });
     held = false;
     release(json(response(requests.at(-1)!)));
     await waitFor(() => expect(row).toHaveTextContent("Filtered running"));
@@ -339,16 +339,16 @@ describe("Summary", () => {
     });
     renderSummary();
     await screen.findByRole("navigation", { name: "Workout pages" });
-    const table = document.querySelector(".workout-log-viewport .workout-table")!;
+    const table = document.querySelector(".workout-log-viewport .data-table")!;
     fireEvent.keyDown(screen.getByRole("button", { name: "Date" }), { key: "ArrowDown" });
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "None" }));
     await user.click(screen.getByRole("button", { name: "Apply" }));
     expect(await screen.findByText("No workouts match these filters.")).toBeInTheDocument();
-    expect(document.querySelector(".workout-log-viewport .workout-table")).toBe(table);
+    expect(document.querySelector(".workout-log-viewport .data-table")).toBe(table);
     expect(table.querySelectorAll("tbody tr")).toHaveLength(0);
     expect(table.querySelectorAll("thead tr")).toHaveLength(1);
-    expect(table.closest(".dialog-table-frame")).toHaveStyle({ "--dialog-table-rows": "25" });
+    expect(table.closest(".table-viewport")).toHaveStyle({ "--table-viewport-rows": "25" });
     expect(screen.getByRole("navigation", { name: "Workout pages" })).toHaveTextContent(
       "0 filtered workouts",
     );
@@ -917,8 +917,8 @@ describe("Summary", () => {
     );
     const warning = screen.getByRole("status");
     const dismiss = within(warning).getByRole("button", { name: "Dismiss date range warning" });
-    expect(dismiss).toHaveTextContent("Dismiss");
-    expect(dismiss).toHaveClass("secondary");
+    expect(dismiss).toHaveTextContent("×");
+    expect(dismiss).toHaveClass("notice-dismiss");
     const requestCount = vi.mocked(fetch).mock.calls.length;
     dismiss.focus();
     await user.keyboard("{Enter}");
@@ -1367,37 +1367,46 @@ describe("Summary", () => {
     );
     renderSummary();
     const cards = await screen.findAllByRole("button", { name: /By workout type/ });
-    const user = userEvent.setup();
-    for (const [index, card] of cards.entries()) {
-      await user.hover(card);
-      expect(document.querySelector(".aggregate-mode-hint")).toBeNull();
-      await waitFor(
-        () => expect(document.querySelector(".aggregate-mode-hint")).toBeInTheDocument(),
-        { timeout: 1200 },
+    vi.useFakeTimers();
+    const pointer = (card: HTMLElement, type: string) => {
+      const event = new MouseEvent(type, { bubbles: true, relatedTarget: document.body });
+      Object.defineProperty(event, "pointerType", { value: "mouse" });
+      fireEvent(card, event);
+    };
+    try {
+      for (const [index, card] of cards.entries()) {
+        pointer(card, "pointerover");
+        expect(document.querySelector(".aggregate-mode-hint")).toBeNull();
+        act(() => vi.advanceTimersByTime(749));
+        expect(document.querySelector(".aggregate-mode-hint")).toBeNull();
+        act(() => vi.advanceTimersByTime(1));
+        fireEvent.pointerMove(card, { clientX: 300 + index, clientY: 400 + index });
+        const hint = document.querySelector<HTMLElement>(".aggregate-mode-hint")!;
+        expect(hint).toHaveTextContent("Click to view averages; press and hold shift");
+        expect(hint).toHaveTextContent("key to hover over averages by workout type");
+        expect(hint.querySelector("br")).not.toBeNull();
+        expect(hint.style.left).not.toBe("");
+        expect(hint.style.top).not.toBe("");
+        if (index === 0) {
+          act(() => vi.advanceTimersByTime(4999));
+          expect(hint).toBeInTheDocument();
+          act(() => vi.advanceTimersByTime(1));
+          expect(document.querySelector(".aggregate-mode-hint")).toBeNull();
+          expect(card).toHaveAttribute("aria-expanded", "true");
+        }
+        pointer(card, "pointerout");
+        expect(document.querySelector(".aggregate-mode-hint")).toBeNull();
+      }
+      fireEvent.click(cards[0]);
+      pointer(cards[3], "pointerover");
+      act(() => vi.advanceTimersByTime(750));
+      expect(document.querySelector(".aggregate-mode-hint")).toHaveTextContent(
+        "Click to view totals; press and hold shift",
       );
-      fireEvent.pointerMove(card, { clientX: 300 + index, clientY: 400 + index });
-      const hint = document.querySelector<HTMLElement>(".aggregate-mode-hint")!;
-      expect(hint).toHaveTextContent("Click to view averages; press and hold shift");
-      expect(hint).toHaveTextContent("key to hover over averages by workout type");
-      expect(hint.querySelector("br")).not.toBeNull();
-      expect(hint.style.left).not.toBe("");
-      expect(hint.style.top).not.toBe("");
-      if (index === 0)
-        await waitFor(() => expect(document.querySelector(".aggregate-mode-hint")).toBeNull(), {
-          timeout: 2500,
-        });
-      await user.unhover(card);
+      pointer(cards[3], "pointerout");
+    } finally {
+      vi.useRealTimers();
     }
-
-    fireEvent.click(cards[0]);
-    await user.hover(cards[3]);
-    await waitFor(
-      () =>
-        expect(document.querySelector(".aggregate-mode-hint")).toHaveTextContent(
-          "Click to view totals; press and hold shift",
-        ),
-      { timeout: 1200 },
-    );
   }, 10_000);
 
   test("toggles all cards between totals and correctly ordered per-workout averages", async () => {
@@ -1895,13 +1904,13 @@ describe("Summary", () => {
     renderSummary({ workoutColumns: ["duration", "calories", "heartRate", "elevationGain"] });
     const row = within(await screen.findByRole("table")).getAllByRole("row")[1];
     const durationLane = row.querySelector<HTMLElement>(
-      ".workout-cell--duration .workout-value-lane",
+      ".workout-cell--duration .table-value-lane",
     )!;
     const calorieLane = row.querySelector<HTMLElement>(
-      ".workout-cell--calories .workout-value-lane",
+      ".workout-cell--calories .table-value-lane",
     )!;
     const elevationLane = row.querySelector<HTMLElement>(
-      ".workout-cell--elevationGain .workout-value-lane",
+      ".workout-cell--elevationGain .table-value-lane",
     )!;
     expect(durationLane).toHaveAttribute("data-width-sample", "9h 01m");
     expect(durationLane).toHaveTextContent("39m");
@@ -1912,11 +1921,11 @@ describe("Summary", () => {
     const unavailable = row.querySelector<HTMLElement>(".workout-cell--heartRate")!;
     expect(unavailable).toHaveTextContent("n/a");
     expect(unavailable).not.toHaveTextContent("Unavailable");
-    expect(unavailable.querySelector(".workout-value-lane")).toHaveAttribute(
+    expect(unavailable.querySelector(".table-value-lane")).toHaveAttribute(
       "data-width-sample",
       "121 bpm",
     );
-    expect(unavailable.querySelector(".workout-table-na")).toHaveTextContent("n/a");
+    expect(unavailable.querySelector(".data-table-na")).toHaveTextContent("n/a");
   });
 
   test("uses canonical preference columns and sends one server sort while resetting the page", async () => {
@@ -2192,7 +2201,7 @@ describe("Summary", () => {
       "status",
     );
     expect(screen.getByRole("table")).toBeInTheDocument();
-    expect(screen.queryByText("No workouts in this range.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No workouts to display.")).not.toBeInTheDocument();
     resolveRange(json(workoutPage()));
     expect(await screen.findByRole("table")).toBeInTheDocument();
   });
@@ -2324,7 +2333,7 @@ describe("Summary", () => {
       name: "Actions for Running on 2026-08-05",
     });
     expect(triggers).toHaveLength(2);
-    expect(triggers[0].closest("td")).toHaveClass("workout-actions-cell");
+    expect(triggers[0].closest("td")).toHaveClass("data-table-actions-cell");
     expect(triggers[1].parentElement).toHaveClass("mobile-workout-summary");
     expect(
       triggers[1]
@@ -2765,8 +2774,8 @@ describe("Summary", () => {
       ];
       for (const [index, label] of order.entries()) {
         const dismiss = screen.getByRole("button", { name: label });
-        expect(dismiss).toHaveTextContent("Dismiss");
-        expect(dismiss).toHaveClass("secondary");
+        expect(dismiss).toHaveTextContent("×");
+        expect(dismiss).toHaveClass("notice-dismiss");
         expect(dismiss).toHaveAttribute("type", "button");
         await user.click(dismiss);
         for (const notice of notices) {
@@ -2966,7 +2975,7 @@ describe("Summary", () => {
     expect(document.querySelector(".aggregate-routed-count")).toHaveTextContent("2");
     expect(
       document.querySelectorAll(
-        '.workout-action-trigger[aria-label="Actions for Running on 2026-08-05"]',
+        '.data-table-action-trigger[aria-label="Actions for Running on 2026-08-05"]',
       ),
     ).toHaveLength(2);
   });
@@ -3069,7 +3078,7 @@ describe("Summary", () => {
       }),
     );
     await waitFor(() =>
-      expect(document.querySelectorAll(".workout-action-trigger")).toHaveLength(0),
+      expect(document.querySelectorAll(".data-table-action-trigger")).toHaveLength(0),
     );
     expect(document.querySelectorAll(".aggregate-card strong")[0]).toHaveTextContent("0");
     expect(document.querySelector(".aggregate-routed-count")).toHaveTextContent("0");
@@ -3115,7 +3124,7 @@ describe("Summary", () => {
     expect(alert).toHaveTextContent("Range totals are unavailable");
     expect(within(alert).getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(within(alert).queryByRole("button", { name: /Dismiss/ })).not.toBeInTheDocument();
-    expect(screen.getByText("No workouts in this range.")).toBeInTheDocument();
+    expect(screen.getByText("No workouts to display.")).toBeInTheDocument();
     expect(screen.queryByText("private detail")).not.toBeInTheDocument();
   });
 
@@ -3330,7 +3339,7 @@ describe("Summary", () => {
     await user.click(await screen.findByRole("button", { name: "Next" }));
     await screen.findByText("Page 2 of 3", { selector: ".pagination span" });
     await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.queryByText("No workouts in this range.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No workouts to display.")).not.toBeInTheDocument();
     expect(
       await screen.findByText("Page 2 of 2", { selector: ".pagination span" }),
     ).toBeInTheDocument();
@@ -3363,7 +3372,7 @@ describe("Summary", () => {
     renderSummary();
     await userEvent.click(await screen.findByRole("button", { name: "Next" }));
     await waitFor(() => expect(requestedPages).toEqual([1, 2, 1]));
-    expect(screen.queryByText("No workouts in this range.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No workouts to display.")).not.toBeInTheDocument();
     expect(
       await screen.findByText("Page 1 of 3", { selector: ".pagination span" }),
     ).toBeInTheDocument();

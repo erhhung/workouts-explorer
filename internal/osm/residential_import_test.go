@@ -35,6 +35,10 @@ func TestResidentialImporterKeepsLegacyStageInventoryAndFences(t *testing.T) {
 		if err != nil || after == before {
 			t.Fatalf("importer-v4 source contract not fenced for %s: %v", stage, err)
 		}
+		want := map[string]string{"tags-filter": "97459fc35b1f19e3453e60233b886050e60a0fc00ecf86da2e8162d953a8d040", "osm2pgsql": "c80c0f508290ec393a83770411073b5765d1399070c5d7c2e6aff112eb04f2b1"}[stage]
+		if after != want {
+			t.Errorf("physical import tuning changed the retained v4 extraction fence for %s", stage)
+		}
 	}
 	legacyFence, _ := pipeline.StageFenceForGeneration("identity-label-overrides", legacy)
 	currentFence, err := pipeline.StageFenceForGeneration("identity-label-overrides", current)
@@ -62,7 +66,10 @@ func TestResidentialImporterUsesGenerationSpecificFilterAndStyle(t *testing.T) {
 			}
 		}
 		joined := strings.Join(commands, "\n")
-		for _, fragment := range []string{"w/building", "r/building", "n/addr:housenumber", "w/landuse=residential", "import-residential.lua"} {
+		if strings.Contains(joined, "--remove-tags") != (version >= 4) {
+			t.Errorf("importer %d selected the wrong referenced-tag policy", version)
+		}
+		for _, fragment := range []string{"w/building", "r/building", "n/addr:housenumber", "w/landuse=residential", "import-residential-storage.lua"} {
 			if strings.Contains(joined, fragment) != (version >= 4) {
 				t.Errorf("importer %d has incorrect source selection for %s", version, fragment)
 			}
@@ -70,5 +77,42 @@ func TestResidentialImporterUsesGenerationSpecificFilterAndStyle(t *testing.T) {
 		if strings.Contains(joined, "identity-label-overrides-sequential-batched.sql") != (version >= 4) {
 			t.Errorf("importer %d selected the wrong identity-label SQL", version)
 		}
+	}
+}
+
+func TestResidentialImportMemoryDefaultsRetainOperatorOptions(t *testing.T) {
+	t.Setenv("PGOPTIONS", "")
+	for _, options := range []string{"", "-c work_mem=16MB -c statement_timeout=0 -c maintenance_work_mem=128MB"} {
+		var environment []string
+		pipeline := CommandPipeline{Root: "/app/osm", DatabaseURL: "postgresql://writer@fixture/osm", outputCommand: func(_ context.Context, env []string, _ string, _ ...string) (string, error) {
+			environment = env
+			return "", nil
+		}}
+		if options != "" {
+			pipeline.DatabaseURL += "?options=-c%20work_mem%3D16MB%20-c%20statement_timeout%3D0%20-c%20maintenance_work_mem%3D128MB"
+		}
+		if _, err := pipeline.Run(context.Background(), "osm2pgsql", Generation{ID: 1, SchemaName: "osm_build_1", ImporterVersion: 4}, "source.pbf", "filtered.pbf"); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, entry := range environment {
+			if strings.HasPrefix(entry, "PGOPTIONS=") {
+				found = true
+				if !strings.HasPrefix(entry, "PGOPTIONS=-c work_mem=64MB -c maintenance_work_mem=256MB") || options != "" && !strings.HasSuffix(entry, options) {
+					t.Fatalf("operator precedence lost: %s", entry)
+				}
+			}
+		}
+		if !found {
+			t.Fatal("missing bounded import defaults")
+		}
+	}
+}
+
+func TestResidentialImportMemoryDefaultsRetainInheritedOptions(t *testing.T) {
+	t.Setenv("PGOPTIONS", "-c work_mem=8MB -c lock_timeout=3000")
+	environment := residentialImportEnvironment([]string{"PGDATABASE=fixture"})
+	if got := environment[len(environment)-1]; got != "PGOPTIONS=-c work_mem=64MB -c maintenance_work_mem=256MB -c work_mem=8MB -c lock_timeout=3000" {
+		t.Fatalf("inherited options lost: %s", got)
 	}
 }

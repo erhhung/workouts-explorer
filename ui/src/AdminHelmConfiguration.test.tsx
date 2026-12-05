@@ -161,7 +161,7 @@ test("hovered row path clears on leave and redaction copy and categories use req
   expect(screen.queryByText("Sensitive values are redacted")).not.toBeInTheDocument();
   expect(screen.getByText("Show chart values")).toBeInTheDocument();
   expect(screen.getByRole("searchbox")).toHaveAttribute("placeholder", "Search key or value");
-  expect(screen.getByRole("searchbox").closest(".osm-regions-search")).toBeInTheDocument();
+  expect(screen.getByRole("searchbox").closest(".search-field")).toBeInTheDocument();
 });
 
 test("O and M switch views while respecting search entry, modifiers, composition and overlays", async () => {

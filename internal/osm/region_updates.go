@@ -49,6 +49,7 @@ type RegionUpdate struct {
 	ID                     string             `json:"id"`
 	RegionID               string             `json:"regionId"`
 	State                  string             `json:"state"`
+	Queued                 bool               `json:"queued"`
 	Phase                  string             `json:"phase"`
 	Operation              string             `json:"operation"`
 	MonitorDatabaseStorage bool               `json:"monitorDatabaseStorage"`
@@ -69,7 +70,7 @@ type RegionUpdate struct {
 	Steps                  []RegionUpdateStep `json:"steps,omitempty"`
 }
 
-const RegionUpdateJSON = `jsonb_build_object('id',upper(replace(id::text,'-','')),'regionId',region_id,'state',state,'phase',phase,
+const RegionUpdateJSON = `jsonb_build_object('id',upper(replace(id::text,'-','')),'regionId',region_id,'state',state,'queued',NOT slot_held AND state IN('waiting','canceling'),'phase',phase,
     'operation',operation,'monitorDatabaseStorage',monitor_database_storage,'storagePolicyRevision',storage_policy_revision,'buildId',generation_id,'resumable',resumable,'promoted',promoted,'currentOrder',current_order,
     'createdAt',created_at,'startedAt',started_at,'finishedAt',finished_at,'error',error_summary,'elapsedTotal',elapsed_total_ms/1000.0,
     'elapsedSince',CASE WHEN state IN('downloading','processing') AND EXISTS(
@@ -88,7 +89,7 @@ const RegionUpdateJSON = `jsonb_build_object('id',upper(replace(id::text,'-','')
             max(happened_at) FILTER(WHERE event_type IN('finish','executor.failed','executor.stopped')) AS finished
         FROM boundaries GROUP BY execution
     ) SELECT jsonb_build_object('executionElapsed',COALESCE(sum(GREATEST(extract(epoch FROM finished-started),0)) FILTER(WHERE finished IS NOT NULL AND started IS NOT NULL),0),
-        'executionSince',CASE WHEN state IN('waiting','downloading','processing','deleting','pausing','canceling') THEN
+        'executionSince',CASE WHEN slot_held AND state IN('waiting','downloading','processing','deleting','pausing','canceling') THEN
             (SELECT started FROM executions WHERE started IS NOT NULL AND finished IS NULL ORDER BY execution DESC LIMIT 1) END)
     FROM executions)`
 

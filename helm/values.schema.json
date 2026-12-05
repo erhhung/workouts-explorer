@@ -13,13 +13,14 @@
         "invitations": {"type": "object", "additionalProperties": false, "required": ["expirationDays"], "properties": {"expirationDays": {"type": "integer", "minimum": 1, "maximum": 30, "default": 7}}},
         "defaultPreferences": {
           "type": "object", "additionalProperties": false,
-          "required": ["theme", "units", "clockFormat", "dateFormat", "firstWeekday", "customDateRanges", "tableRowsPerPage", "workoutColumns"],
+          "required": ["theme", "units", "clockFormat", "dateFormat", "firstWeekday", "preferEnglishMapLabels", "customDateRanges", "tableRowsPerPage", "workoutColumns"],
           "properties": {
             "theme": {"enum": ["dark", "light"], "default": "dark"},
             "units": {"enum": ["imperial", "metric"], "default": "imperial"},
             "clockFormat": {"enum": ["12h", "24h"], "default": "12h"},
             "dateFormat": {"enum": ["mm/dd/yyyy", "dd/mm/yyyy", "yyyy/mm/dd"], "default": "mm/dd/yyyy"},
             "firstWeekday": {"enum": ["monday", "sunday"], "default": "monday"},
+            "preferEnglishMapLabels": {"type": "boolean", "default": false},
             "customDateRanges": {"type": "integer", "minimum": 1, "maximum": 5, "default": 5},
             "tableRowsPerPage": {"type": "integer", "enum": [25, 50, 75, 100], "default": 25},
             "workoutColumns": {"type": "array", "maxItems": 8, "uniqueItems": true, "items": {"enum": ["date", "type", "duration", "distance", "pace", "calories", "heartRate", "elevationGain"]}, "default": ["date", "type", "duration", "distance"]}

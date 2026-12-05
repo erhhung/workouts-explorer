@@ -1,7 +1,10 @@
+import { TableActionMenuContent } from "./TableActionMenuContent";
 import * as Popover from "@radix-ui/react-popover";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTabActive } from "./RetainedTab";
+import { NoticeDismissButton } from "./NoticeDismissButton";
+import { tableEmptyMessage } from "./tableMessages";
 import {
   captureContentScroll,
   currentContentScroll,
@@ -14,6 +17,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   Fragment,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -49,7 +53,12 @@ import { PageNavigation } from "./PageNavigation";
 import { ContentBackground } from "./ContentBackground";
 import { autoSyncIntervalLabel } from "./formatters";
 import { DateInput } from "./DateInput";
-import { formatEnglishDate, formatDateOnly, type DateFormat } from "./date";
+import {
+  formatEnglishDate,
+  formatDateOnly,
+  validISODate as validDate,
+  type DateFormat,
+} from "./date";
 
 const ACTIVE_STATUSES = new Set<JobStatus>(["queued", "running"]);
 function FailureSummary({ text }: { text: string }) {
@@ -153,16 +162,6 @@ const OPERATION_OPTIONS = [
   ["coverage_update", "Coverage update"],
   ["workout_deletion", "Workout deletion"],
 ] as const;
-
-function validDate(value: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return false;
-  return (
-    new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
-      .toISOString()
-      .slice(0, 10) === value
-  );
-}
 
 function dateTime(
   value: string | undefined,
@@ -639,7 +638,8 @@ function ArtifactDisclosure({
   jobStatus?: JobStatus;
   active?: boolean;
 }) {
-  const tabActive = useTabActive() && active;
+  const tabVisible = useTabActive();
+  const tabActive = tabVisible && active;
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
@@ -762,6 +762,12 @@ function ArtifactDisclosure({
     if (failuresOnly) setPage(1);
     setOpen(false);
   }
+
+  useLayoutEffect(() => {
+    if (tabVisible) return;
+    pendingScroll.current = undefined;
+    if (kind !== "files") close();
+  }, [tabVisible, kind]);
 
   useLayoutEffect(() => {
     if (
@@ -1039,7 +1045,7 @@ function JobHistoryActions({
       >
         <DropdownMenu.Trigger
           ref={trigger}
-          className="workout-action-trigger"
+          className="data-table-action-trigger"
           disabled={!enabled || busy}
           aria-busy={requested && !prepared}
           aria-label={`Actions for ${historyOperation(job)} ${job.id.slice(0, 8)} on ${job.startedAt ?? job.createdAt}`}
@@ -1047,11 +1053,9 @@ function JobHistoryActions({
           <span aria-hidden="true">...</span>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content
-            className="menu-content workout-action-menu history-action-menu"
-            align="end"
-            sideOffset={6}
-            collisionPadding={{ left: 1, top: 5, bottom: 5 }}
+          <TableActionMenuContent
+            className="history-action-menu"
+
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               if (trigger.current?.isConnected && enabled) {
@@ -1093,7 +1097,7 @@ function JobHistoryActions({
                 {action.policy.retryLabel}
               </DropdownMenu.Item>
             )}
-          </DropdownMenu.Content>
+          </TableActionMenuContent>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
     </span>
@@ -1244,7 +1248,7 @@ function JobHistoryBulkActions({
       >
         <DropdownMenu.Trigger
           ref={trigger}
-          className="workout-action-trigger"
+          className="data-table-action-trigger"
           disabled={!enabled || busy}
           aria-busy={requested && !prepared}
           aria-label="Task history actions"
@@ -1252,11 +1256,9 @@ function JobHistoryBulkActions({
           <span aria-hidden="true">...</span>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content
-            className="menu-content workout-action-menu history-action-menu"
-            align="end"
-            sideOffset={6}
-            collisionPadding={{ left: 1, top: 5, bottom: 5 }}
+          <TableActionMenuContent
+            className="history-action-menu"
+
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               if (trigger.current?.isConnected && enabled) {
@@ -1300,7 +1302,7 @@ function JobHistoryBulkActions({
                 </DropdownMenu.Item>
               </>
             )}
-          </DropdownMenu.Content>
+          </TableActionMenuContent>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
     </span>
@@ -1341,6 +1343,7 @@ function JobDetailCard({
   const retryReason =
     blockedRetryReason ?? (superseded ? "already_current" : retryEligibility?.reason);
   const alreadyCurrent = retryReason === "already_current";
+  const latestRetryJobId = retryReason === "not_latest" ? job.latestRetryJobId : undefined;
   const retryExplanationId = useId();
   const waitingAfterStart = coverage && job.status === "queued" && Boolean(job.startedAt);
   return (
@@ -1485,9 +1488,37 @@ function JobDetailCard({
           aria-label="Retry availability"
           id={retryExplanationId}
         >
-          <strong>{alreadyCurrent ? "No retry needed. " : "Retry unavailable. "}</strong>
-          {RETRY_EXPLANATIONS[retryReason as keyof typeof RETRY_EXPLANATIONS] ??
-            "Review the refreshed run details for retry availability."}
+          <strong>
+            {alreadyCurrent
+              ? "No retry needed. "
+              : retryReason === "not_latest"
+                ? "Retry unavailable"
+                : "Retry unavailable. "}
+          </strong>
+          {retryReason === "not_latest" ? (
+            <>
+              —a newer retry exists. Open the latest attempt in this chain
+              {latestRetryJobId ? (
+                <>
+                  :{" "}
+                  <a
+                    href={`/data-sync/jobs/${latestRetryJobId}`}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      onSelectJob(latestRetryJobId);
+                    }}
+                  >
+                    {latestRetryJobId.slice(0, 8).toUpperCase()}
+                  </a>
+                </>
+              ) : (
+                "."
+              )}
+            </>
+          ) : (
+            (RETRY_EXPLANATIONS[retryReason as keyof typeof RETRY_EXPLANATIONS] ??
+            "Review the refreshed run details for retry availability.")
+          )}
         </div>
       )}
       {retryEligibility && retryEligibility.currentCoverageJobIds.length > 0 && (
@@ -1749,9 +1780,7 @@ function NotificationBanner({
           </button>
         ) : null}
         {(notification.state === "unresolved" || notification.state === "remind") && (
-          <button type="button" className="secondary" disabled={pending} onClick={onDismiss}>
-            {pending ? "Dismissing..." : "Dismiss"}
-          </button>
+          <NoticeDismissButton pending={pending} onDismiss={onDismiss} />
         )}
       </div>
     </article>
@@ -1794,12 +1823,28 @@ export function DataSync({
   const [selectedSources, setSelectedSources] = useState<Set<string>>(new Set());
   const selectionInitialized = useRef(false);
   const [rangeMode, setRangeMode] = useState<"incremental" | "bounded">("incremental");
+  const manualForm = useRef<HTMLFormElement>(null);
+  const [datesValid, setDatesValid] = useState(false);
+  const validateManualDates = useCallback(() => {
+    const start = manualForm.current?.elements.namedItem("startDate");
+    const end = manualForm.current?.elements.namedItem("endDate");
+    setDatesValid(
+      start instanceof HTMLInputElement &&
+        end instanceof HTMLInputElement &&
+        validDate(start.value) &&
+        validDate(end.value) &&
+        start.validity.valid &&
+        end.validity.valid &&
+        start.value <= end.value,
+    );
+  }, []);
   const [reprocessAllFiles, setReprocessAllFiles] = useState(false);
   const [formError, setFormError] = useState("");
   const [formErrorArea, setFormErrorArea] = useState<"sources" | "dates" | "request" | null>(null);
   const formErrorRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLElement>(null);
   const [detailRequest, setDetailRequest] = useState<{ id: string } | undefined>();
+  const [rememberedJobId, setRememberedJobId] = useState<string>();
   const acceptedDetail = useRef<JobDetail | undefined>(undefined);
   const historyResultsRef = useRef<HTMLDivElement>(null);
   const pendingHistoryPageScroll = useRef<ContentScrollPosition | undefined>(undefined);
@@ -1831,7 +1876,11 @@ export function DataSync({
   }, [snapshot.data]);
 
   const effectiveJobId =
-    selectedJobId ?? snapshot.data?.activeJob?.id ?? snapshot.data?.latestJob?.id;
+    selectedJobId ??
+    rememberedJobId ??
+    snapshot.data?.defaultJobId ??
+    snapshot.data?.activeJob?.id ??
+    snapshot.data?.latestJob?.id;
   const detail = useQuery({
     queryKey: ["job", effectiveJobId],
     queryFn: ({ signal }) =>
@@ -1858,6 +1907,10 @@ export function DataSync({
   });
   if (detail.isSuccess && !detail.isFetching && detail.data?.id === effectiveJobId)
     acceptedDetail.current = detail.data;
+  useEffect(() => {
+    if (tabActive && detail.isSuccess && !detail.isFetching && detail.data?.id === effectiveJobId)
+      setRememberedJobId(effectiveJobId);
+  }, [tabActive, detail.isSuccess, detail.isFetching, detail.data?.id, effectiveJobId]);
   const detailUpdateCount =
     queryClient.getQueryState(["job", effectiveJobId])?.dataUpdateCount ?? 0;
   const previousDetailUpdate = useRef<{ jobId: string; count: number } | undefined>(undefined);
@@ -1941,8 +1994,11 @@ export function DataSync({
     return () => cancelAnimationFrame(frame);
   }, [tabActive, detailRequest, displayedDetail?.id, detailReadOnly, detail.isFetching]);
   useEffect(() => {
-    if (tabActive && selectedJobId && detailNotFound) navigate("/data-sync", true);
-  }, [tabActive, selectedJobId, detailNotFound, navigate]);
+    if (!tabActive || !detailNotFound) return;
+    setRememberedJobId((current) => (current === effectiveJobId ? undefined : current));
+    void queryClient.invalidateQueries({ queryKey: ["data-sync"] });
+    if (selectedJobId) navigate("/data-sync", true);
+  }, [tabActive, selectedJobId, effectiveJobId, detailNotFound, navigate, queryClient]);
   const snapshotJobSignature = `${snapshot.data?.activeJob?.id ?? ""}:${snapshot.data?.activeJob?.status ?? ""}:${snapshot.data?.activeJob?.updatedAt ?? ""}:${snapshot.data?.latestJob?.id ?? ""}:${snapshot.data?.latestJob?.status ?? ""}:${snapshot.data?.latestJob?.updatedAt ?? ""}`;
   const previousSnapshotJobs = useRef<string | null>(null);
   useEffect(() => {
@@ -1994,6 +2050,14 @@ export function DataSync({
     setHistoryResultsMinHeight(undefined);
     setHistoryPaging({ page: 1, pageSize: historyPageSize });
   }
+
+  useLayoutEffect(() => {
+    if (tabActive) return;
+    pendingHistoryPageScroll.current = undefined;
+    setHistoryResultsMinHeight(undefined);
+    setHistoryPaging({ page: 1, pageSize: historyPageSize });
+    setDetailRequest(undefined);
+  }, [tabActive, historyPageSize]);
 
   useLayoutEffect(() => {
     pendingHistoryPageScroll.current = undefined;
@@ -2431,11 +2495,7 @@ export function DataSync({
         aria-atomic="true"
       >
         {announcement && <span>{announcement}</span>}
-        {announcement && (
-          <button type="button" className="secondary" onClick={() => setAnnouncement("")}>
-            Dismiss
-          </button>
-        )}
+        {announcement && <NoticeDismissButton onDismiss={() => setAnnouncement("")} />}
       </div>
 
       {notifications.map((notification) => (
@@ -2458,9 +2518,7 @@ export function DataSync({
           role="alert"
         >
           <span>The notification could not be dismissed.</span>
-          <button type="button" className="secondary" onClick={() => dismiss.reset()}>
-            Dismiss
-          </button>
+          <NoticeDismissButton onDismiss={() => dismiss.reset()} />
         </div>
       )}
 
@@ -2488,7 +2546,7 @@ export function DataSync({
             />
           )}
           {snapshot.data && (
-            <form onSubmit={submit} noValidate aria-busy={ingest.isPending}>
+            <form ref={manualForm} onSubmit={submit} noValidate aria-busy={ingest.isPending}>
               {formError && (
                 <div
                   className="error-summary"
@@ -2532,9 +2590,9 @@ export function DataSync({
                       <span>
                         <strong>{source.displayName}</strong>
                         <small>
-                          {sourceType(source.type)} / {SOURCE_STATUS_LABELS[source.status]}
+                          {sourceType(source.type)} | {SOURCE_STATUS_LABELS[source.status]}
                           {source.status === "connected" && source.autoSyncEnabled
-                            ? ", automatic sync"
+                            ? ", Automated sync"
                             : ""}
                         </small>
                         {source.status === "connection-failed" && source.statusSummary && (
@@ -2560,7 +2618,7 @@ export function DataSync({
                     />{" "}
                     <span>
                       <strong>New data only</strong>
-                      <small>Import data not previously processed.</small>
+                      <small>Import data not previously processed</small>
                     </span>
                   </label>
                   <label>
@@ -2568,11 +2626,14 @@ export function DataSync({
                       type="radio"
                       name="mode"
                       checked={rangeMode === "bounded"}
-                      onChange={() => setRangeMode("bounded")}
+                      onChange={() => {
+                        setDatesValid(false);
+                        setRangeMode("bounded");
+                      }}
                     />{" "}
                     <span>
                       <strong>Specific date range</strong>
-                      <small>Import data in inclusive date range.</small>
+                      <small>Import data in inclusive date range</small>
                     </span>
                   </label>
                 </div>
@@ -2584,6 +2645,8 @@ export function DataSync({
                     <DateInput
                       id="sync-start-date"
                       name="startDate"
+                      required
+                      onValidityChange={validateManualDates}
                       aria-invalid={formErrorArea === "dates" || undefined}
                       aria-describedby={formErrorArea === "dates" ? formErrorId : undefined}
                       onBlur={completeDateRangeOnBlur}
@@ -2594,6 +2657,8 @@ export function DataSync({
                     <DateInput
                       id="sync-end-date"
                       name="endDate"
+                      required
+                      onValidityChange={validateManualDates}
                       aria-invalid={formErrorArea === "dates" || undefined}
                       aria-describedby={formErrorArea === "dates" ? formErrorId : undefined}
                     />
@@ -2625,7 +2690,11 @@ export function DataSync({
                   </label>
                 </Tooltip>
               )}
-              <button type="submit" className="primary" disabled={ingest.isPending}>
+              <button
+                type="submit"
+                className="primary"
+                disabled={ingest.isPending || (rangeMode === "bounded" && !datesValid)}
+              >
                 {ingest.isPending ? "Starting sync..." : "Start sync"}
               </button>
             </form>
@@ -2848,7 +2917,9 @@ export function DataSync({
           <QueryError copy="Task history is unavailable." retry={() => void jobs.refetch()} />
         )}
         {jobs.data?.items.length === 0 && (
-          <p className="sync-history-state content-state-message">No tasks match these filters.</p>
+          <p className="sync-history-state content-state-message">
+            {tableEmptyMessage("tasks", { filtered: Boolean(operationFilter || statusFilter) })}
+          </p>
         )}
         {jobs.data && jobs.data.items.length > 0 && (
           <div

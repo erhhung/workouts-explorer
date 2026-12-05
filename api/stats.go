@@ -77,6 +77,9 @@ func (s *Server) CreateStatsReportScope(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	result, err := readStatsReportScope(ctx, tx, *session.accountID, session.sessionID, id, generation)
+	if err == nil {
+		_, err = tx.Exec(ctx, `SELECT app.prepare_coverage_language_context($1,$2,$3,$4)`, *session.accountID, session.sessionID, id, generation)
+	}
 	if err != nil || tx.Commit(ctx) != nil {
 		writeStatsError(w, r, err)
 		return
@@ -208,7 +211,7 @@ func (s *Server) ListNewCoverageBuckets(w http.ResponseWriter, r *http.Request, 
 func queryNewCoverageBuckets(ctx context.Context, tx pgx.Tx, accountID, sessionID, id uuid.UUID, scope generated.StatsReportScope, group generated.StatsGrouping, page, size int, order string) (generated.NewCoverageBucketList, error) {
 	var body []byte
 	err := tx.QueryRow(ctx, `WITH events AS MATERIALIZED (
-		SELECT * FROM app.stats_new_coverage_events($1,$2,$3,$4)
+		SELECT * FROM app.stats_new_coverage_events_bilingual($1,$2,$3,$4)
 	), counts AS (
 		SELECT date_trunc($5,new_visit::timestamp)::date bucket_start,
 			count(*) FILTER (WHERE all_time_new) all_time,count(*) past_year FROM events GROUP BY 1
@@ -264,7 +267,7 @@ func (s *Server) ListNewCoverageVisits(w http.ResponseWriter, r *http.Request, r
 	id, valid := parseCompactUUID(string(reportScopeID))
 	group, groupValid := statsGrouping(params.GroupBy)
 	page, size, pageValid := s.statsPagination(params.Page, params.PageSize)
-	order, err := statsOrder(params.Sort, map[string]string{"name": "name", "place": "place", "newVisit": "new_visit", "previousVisit": "previous_visit"}, "newVisit", `name COLLATE "C",place COLLATE "C",entity_id`)
+	order, err := statsOrder(params.Sort, map[string]string{"name": "sort_name", "place": "sort_place", "newVisit": "new_visit", "previousVisit": "previous_visit"}, "newVisit", `sort_name COLLATE "C",sort_place COLLATE "C",entity_id`)
 	if !valid || params.Generation < 1 || !groupValid || !pageValid || err != nil ||
 		params.Metric != generated.AllTime && params.Metric != generated.PastYear || params.Search != nil && len([]rune(*params.Search)) > 256 {
 		writeProblem(w, r, http.StatusBadRequest, "Bad Request", "report identifier, grouping, metric, search, pagination or sort is invalid")
@@ -303,22 +306,25 @@ func queryNewCoverageVisits(ctx context.Context, tx pgx.Tx, accountID, sessionID
 	}
 	var body []byte
 	err := tx.QueryRow(ctx, `WITH events AS MATERIALIZED (
-		SELECT entity_id,entity_kind,name,new_visit,previous_visit,
-			COALESCE(locality_name,region_name,initcap(regexp_replace(regexp_replace(region_id,'^.*:',''),'[-_]+',' ','g'))) place
-		FROM app.stats_new_coverage_events($1,$2,$3,$4)
+		SELECT entity_id,entity_kind,name,new_visit,previous_visit,labels.english_name,labels.english_locality_name AS english_place,region_name,region_id,
+			COALESCE(display_locality_name,region_name,initcap(regexp_replace(regexp_replace(region_id,'^.*:',''),'[-_]+',' ','g'))) place,
+			`+coveragePreferredNameSQL+` AS sort_name,`+coveragePreferredPlaceSQL+` AS sort_place
+		FROM app.stats_new_coverage_events_bilingual($1,$2,$3,$4)
+		LEFT JOIN app.stats_coverage_labels($1,$2,$3,$4) labels USING(entity_id)
 		WHERE new_visit BETWEEN $5 AND $6 AND ($7='past_year' OR all_time_new)
 	), filtered AS MATERIALIZED (
 		SELECT * FROM events WHERE $8='' OR strpos(
-			normalize(casefold(normalize(name||' '||place,NFC) COLLATE pg_catalog.pg_c_utf8),NFC),
+			normalize(casefold(normalize(concat_ws(' ',name,place,COALESCE(english_name,name),COALESCE(english_place,place),region_name,region_id),NFC) COLLATE pg_catalog.pg_c_utf8),NFC),
 			normalize(casefold(normalize($8,NFC) COLLATE pg_catalog.pg_c_utf8),NFC))>0
 	)
 	SELECT jsonb_build_object('totalVisits',(SELECT count(*) FROM events),'totalFiltered',(SELECT count(*) FROM filtered),
 		'items',COALESCE((SELECT jsonb_agg(jsonb_build_object('entityId',replace(upper(entity_id::text),'-',''),
 			'entityKind',entity_kind,'name',name,'place',place,'newVisit',new_visit,'previousVisit',previous_visit,
+			'englishName',english_name,'englishPlace',english_place,
 			'newVisitWorkoutId',replace(upper(navigation.new_workout_id::text),'-',''),
 			'previousVisitWorkoutId',replace(upper(navigation.previous_workout_id::text),'-','')))
 			FROM (SELECT * FROM filtered ORDER BY `+order+` LIMIT $9 OFFSET $10) page
-			CROSS JOIN LATERAL app.stats_visit_workouts($1,$2,$3,$4,page.entity_id,page.new_visit,page.previous_visit) navigation),'[]'::jsonb))`,
+			CROSS JOIN LATERAL app.stats_visit_workouts_bilingual($1,$2,$3,$4,page.entity_id,page.new_visit,page.previous_visit) navigation),'[]'::jsonb))`,
 		accountID, sessionID, id, scope.DataGeneration, params.BucketStart.Time, statsBucketEnd(params.BucketStart.Time, group),
 		string(params.Metric), search, size, int64(page-1)*int64(size)).Scan(&body)
 	result := generated.NewCoverageVisitList{Scope: scope, GroupBy: group, BucketStart: params.BucketStart, Metric: params.Metric}

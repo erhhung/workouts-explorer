@@ -5,6 +5,22 @@ import (
 	"testing"
 )
 
+func TestEnglishMapLabelDefaultIsConfigurableAndTyped(t *testing.T) {
+	for _, choice := range []string{"true", "false"} {
+		t.Setenv("USERS_JSON", `{"defaultPreferences":{"preferEnglishMapLabels":`+choice+`}}`)
+		users, err := loadUsers(100)
+		if err != nil || users.DefaultPreferences.PreferEnglishMapLabels != (choice == "true") {
+			t.Fatalf("English label default=%v err=%v", users, err)
+		}
+	}
+	for _, invalid := range []string{`null`, `"true"`, `1`} {
+		t.Setenv("USERS_JSON", `{"defaultPreferences":{"preferEnglishMapLabels":`+invalid+`}}`)
+		if _, err := loadUsers(100); err == nil {
+			t.Fatal("untyped English label default accepted", invalid)
+		}
+	}
+}
+
 func TestUserSettingsDefaultsAndOverrides(t *testing.T) {
 	t.Setenv("API_DATABASE_URL", "postgresql://database.invalid/workouts")
 	setAccountLifecycleConfig(t)

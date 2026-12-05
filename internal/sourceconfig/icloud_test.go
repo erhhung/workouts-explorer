@@ -46,7 +46,7 @@ func TestICloudCanonicalizationAndDispatch(t *testing.T) {
 }
 
 func TestICloudRejectsUnsafeValues(t *testing.T) {
-	for _, invalid := range []string{"", ".", "..", "/absolute", "../escape", "a/../b", "a/./b", "a//b", "a/", "remote:folder", ":icloud:folder", `C:\exports`, `a\b`, "~/exports"} {
+	for _, invalid := range []string{".", "..", "/absolute", "../escape", "a/../b", "a/./b", "a//b", "a/", "remote:folder", ":icloud:folder", `C:\exports`, `a\b`, "~/exports"} {
 		config := syntheticICloud()
 		config.Path = invalid
 		if _, _, err := CanonicalizeICloud(config); err == nil {
@@ -105,7 +105,7 @@ func TestICloudClosedJSONAndPartialMerge(t *testing.T) {
 	}
 	for _, field := range []string{"version", "path", "appleId", "password", "cookies", "trustToken", "clientId"} {
 		for _, value := range []string{"null", `""`} {
-			if field == "clientId" && value == `""` {
+			if (field == "clientId" || field == "path") && value == `""` {
 				continue
 			}
 			if _, _, err := MergeICloud(config, []byte(`{"`+field+`":`+value+`}`)); err == nil {
@@ -134,6 +134,31 @@ func TestICloudClosedJSONAndPartialMerge(t *testing.T) {
 	merged, _, err = MergeICloud(config, []byte(`{"clientId":""}`))
 	if err != nil || merged.ClientID != "" {
 		t.Fatal("optional client identity could not be reset to native default")
+	}
+}
+
+func TestICloudDriveRootAndOmittedPath(t *testing.T) {
+	config := syntheticICloud()
+	config.Path = ""
+	_, encoded, err := CanonicalizeICloud(config)
+	if err != nil {
+		t.Fatal("root path rejected", err)
+	}
+	var object map[string]any
+	if err := json.Unmarshal(encoded, &object); err != nil {
+		t.Fatal(err)
+	}
+	delete(object, "path")
+	omitted, _ := json.Marshal(object)
+	for _, value := range [][]byte{encoded, omitted} {
+		decoded, canonical, err := DecodeICloud(value)
+		if err != nil || decoded != config || !bytes.Contains(canonical, []byte(`"path":""`)) {
+			t.Fatal("empty/omitted path did not canonicalize to Drive root", err)
+		}
+	}
+	root, _, err := MergeICloud(syntheticICloud(), []byte(`{"path":""}`))
+	if err != nil || root != config {
+		t.Fatal("clearing path did not select root while retaining credentials", err)
 	}
 }
 

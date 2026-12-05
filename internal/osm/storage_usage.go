@@ -15,23 +15,25 @@ import (
 )
 
 type StorageUsageNode struct {
-	Pod                    string    `json:"pod"`
-	Namespace              string    `json:"namespace"`
-	Role                   string    `json:"role"`
-	PVCs                   []string  `json:"pvcs"`
-	CapacityBytes          int64     `json:"capacityBytes"`
-	RequestedCapacityBytes *int64    `json:"requestedCapacityBytes"`
-	AvailableBytes         int64     `json:"availableBytes"`
-	UsedBytes              int64     `json:"usedBytes"`
-	ApplicationBytes       *int64    `json:"applicationBytes"`
-	SampledAt              time.Time `json:"sampledAt"`
-	Issue                  string    `json:"issue,omitempty"`
+	Pod                    string     `json:"pod"`
+	Namespace              string     `json:"namespace"`
+	Role                   string     `json:"role"`
+	PVCs                   []string   `json:"pvcs"`
+	CapacityBytes          *int64     `json:"capacityBytes"`
+	RequestedCapacityBytes *int64     `json:"requestedCapacityBytes"`
+	AvailableBytes         *int64     `json:"availableBytes"`
+	UsedBytes              *int64     `json:"usedBytes"`
+	ApplicationBytes       *int64     `json:"applicationBytes"`
+	SampledAt              *time.Time `json:"sampledAt"`
+	Issue                  string     `json:"issue,omitempty"`
+	VolumeIssue            string     `json:"volumeIssue,omitempty"`
 }
 type StorageUsage struct {
 	Configured bool               `json:"configured"`
 	CheckedAt  time.Time          `json:"checkedAt"`
 	Databases  []string           `json:"databases"`
 	Nodes      []StorageUsageNode `json:"nodes"`
+	Issue      string             `json:"issue,omitempty"`
 }
 
 // StorageUsageReader observes the cluster anchored by a configured PostgreSQL PVC.
@@ -63,11 +65,14 @@ func metricSelector(labels map[string]string) string {
 	return "{" + strings.Join(parts, ",") + "}"
 }
 func regexSelector(labels map[string]string, key string, values []string) string {
+	return appendRegexSelector(metricSelector(labels), key, values)
+}
+
+func appendRegexSelector(selector, key string, values []string) string {
 	parts := make([]string, 0, len(values))
 	for _, value := range values {
 		parts = append(parts, regexp.QuoteMeta(value))
 	}
-	selector := metricSelector(labels)
 	return strings.TrimSuffix(selector, "}") + "," + key + "=~" + strconv.Quote(strings.Join(parts, "|")) + "}"
 }
 
@@ -108,25 +113,41 @@ func (r *StorageUsageReader) read(ctx context.Context, now time.Time) (StorageUs
 	}
 	p := PrometheusStoragePreflight{HTTPClient: client, MaximumAge: DefaultMaximumAge, RetryDelays: []time.Duration{}}
 	get := func(metric, selector string) ([]prometheusSample, error) {
-		samples, err := p.queryWithTimestamps(ctx, base, metric+selector, "", now)
+		query := metric + selector
+		samples, err := p.query(ctx, base, query, now)
 		if err != nil {
 			return nil, err
 		}
-		if len(samples) > 1024 {
+		timestamps, err := p.query(ctx, base, "timestamp("+query+")", now)
+		if err != nil {
+			return nil, err
+		}
+		if len(samples) > 1024 || len(timestamps) > 1024 {
 			return nil, errors.New("too many storage metric samples")
 		}
-		for _, sample := range samples {
-			if sample.Value >= float64(math.MaxInt64) {
-				return nil, errors.New("storage metric exceeds supported size")
+		// Unlike processing admission, observation isolates bad series to their node.
+		sourceTimes := map[string][]time.Time{}
+		for _, sample := range timestamps {
+			identity := metricIdentity(sample.Metric)
+			var timestamp time.Time
+			if sample.Value >= 0 && sample.Value < float64(math.MaxInt64/int64(time.Second)) {
+				timestamp = time.Unix(0, int64(sample.Value*float64(time.Second))).UTC()
 			}
-			if sample.Metric["__name__"] != metric {
+			sourceTimes[identity] = append(sourceTimes[identity], timestamp)
+		}
+		for i := range samples {
+			if samples[i].Metric["__name__"] != metric {
 				return nil, errors.New("unexpected storage metric")
 			}
-			if err = p.validateSample(sample, now); err != nil {
-				return nil, err
+			samples[i].Timestamp = time.Time{}
+			if times := sourceTimes[metricIdentity(samples[i].Metric)]; len(times) == 1 {
+				samples[i].Timestamp = times[0]
 			}
 		}
 		return samples, nil
+	}
+	valid := func(sample prometheusSample) bool {
+		return sample.Value < float64(math.MaxInt64) && p.validateSample(sample, now) == nil
 	}
 	namespace := r.SelectorLabels["namespace"]
 	anchors, err := get("kube_pod_spec_volumes_persistentvolumeclaims_info", metricSelector(map[string]string{"namespace": namespace, "persistentvolumeclaim": r.SelectorLabels["persistentvolumeclaim"]}))
@@ -135,7 +156,7 @@ func (r *StorageUsageReader) read(ctx context.Context, now time.Time) (StorageUs
 	}
 	anchorPod := ""
 	for _, sample := range anchors {
-		if sample.Value != 1 || sample.Metric["namespace"] != namespace || sample.Metric["persistentvolumeclaim"] != r.SelectorLabels["persistentvolumeclaim"] || sample.Metric["pod"] == "" {
+		if !valid(sample) || sample.Value != 1 || sample.Metric["namespace"] != namespace || sample.Metric["persistentvolumeclaim"] != r.SelectorLabels["persistentvolumeclaim"] || sample.Metric["pod"] == "" {
 			return result, errors.New("invalid anchor PVC mapping")
 		}
 		if anchorPod != "" && anchorPod != sample.Metric["pod"] {
@@ -146,106 +167,126 @@ func (r *StorageUsageReader) read(ctx context.Context, now time.Time) (StorageUs
 	if anchorPod == "" {
 		return result, errors.New("PostgreSQL PVC mapping unavailable")
 	}
-	anchorRoles, err := get("pg_replication_is_replica", metricSelector(map[string]string{"namespace": namespace, "pod": anchorPod}))
+	// Kubernetes ownership identifies members even when the anchor's exporter is down.
+	owners, err := get("kube_pod_owner", metricSelector(map[string]string{"namespace": namespace, "pod": anchorPod, "owner_is_controller": "true"}))
 	if err != nil {
 		return result, err
 	}
-	if len(anchorRoles) != 1 || anchorRoles[0].Metric["service"] == "" || anchorRoles[0].Metric["namespace"] != namespace || anchorRoles[0].Metric["pod"] != anchorPod {
-		return result, errors.New("PostgreSQL exporter mapping unavailable or ambiguous")
+	if len(owners) != 1 || !valid(owners[0]) || owners[0].Value != 1 || owners[0].Metric["namespace"] != namespace || owners[0].Metric["pod"] != anchorPod || owners[0].Metric["owner_is_controller"] != "true" || owners[0].Metric["owner_name"] == "" || owners[0].Metric["owner_kind"] == "" {
+		return result, errors.New("PostgreSQL controller mapping unavailable or ambiguous")
 	}
-	scope := map[string]string{"namespace": namespace, "service": anchorRoles[0].Metric["service"]}
-	if job := anchorRoles[0].Metric["job"]; job != "" {
-		scope["job"] = job
-	}
-	roles, err := get("pg_replication_is_replica", metricSelector(scope))
+	owner := owners[0].Metric
+	members, err := get("kube_pod_owner", metricSelector(map[string]string{"namespace": namespace, "owner_name": owner["owner_name"], "owner_kind": owner["owner_kind"], "owner_is_controller": "true"}))
 	if err != nil {
 		return result, err
 	}
 	nodes := map[string]*StorageUsageNode{}
 	pods := []string{}
-	primary := 0
-	for _, sample := range roles {
+	for _, sample := range members {
 		pod := sample.Metric["pod"]
-		if pod == "" || sample.Metric["namespace"] != namespace || sample.Metric["service"] != scope["service"] || (scope["job"] != "" && sample.Metric["job"] != scope["job"]) || (sample.Value != 0 && sample.Value != 1) || nodes[pod] != nil {
-			return result, errors.New("invalid or ambiguous PostgreSQL roles")
+		if !valid(sample) || sample.Value != 1 || pod == "" || sample.Metric["namespace"] != namespace || sample.Metric["owner_name"] != owner["owner_name"] || sample.Metric["owner_kind"] != owner["owner_kind"] || sample.Metric["owner_is_controller"] != "true" || nodes[pod] != nil {
+			return result, errors.New("invalid or ambiguous PostgreSQL membership")
 		}
-		role := "replica"
-		if sample.Value == 0 {
-			role = "primary"
-			primary++
-		}
-		nodes[pod] = &StorageUsageNode{Pod: pod, Namespace: namespace, Role: role, PVCs: []string{}, SampledAt: sample.Timestamp}
+		nodes[pod] = &StorageUsageNode{Pod: pod, Namespace: namespace, Role: "unknown", PVCs: []string{}}
 		pods = append(pods, pod)
 	}
-	if primary != 1 || len(nodes) > 32 {
-		return result, errors.New("PostgreSQL primary is unavailable or ambiguous")
+	if len(nodes) == 0 || len(nodes) > 32 || nodes[anchorPod] == nil {
+		return result, errors.New("PostgreSQL membership unavailable or too large")
+	}
+	scope := regexSelector(map[string]string{"namespace": namespace}, "pod", pods)
+	roles, roleErr := get("pg_replication_is_replica", scope)
+	roleSamples := map[string][]prometheusSample{}
+	if roleErr == nil {
+		for _, sample := range roles {
+			if nodes[sample.Metric["pod"]] != nil {
+				roleSamples[sample.Metric["pod"]] = append(roleSamples[sample.Metric["pod"]], sample)
+			}
+		}
+	}
+	primary := 0
+	for pod, samples := range roleSamples {
+		if len(samples) != 1 || !valid(samples[0]) || samples[0].Metric["namespace"] != namespace || samples[0].Metric["service"] == "" || (samples[0].Value != 0 && samples[0].Value != 1) {
+			continue
+		}
+		nodes[pod].Role = "replica"
+		if samples[0].Value == 0 {
+			nodes[pod].Role = "primary"
+			primary++
+		}
+	}
+	if primary != 1 {
+		result.Issue = "The PostgreSQL primary role is unavailable or ambiguous. Available storage measurements are shown independently."
+		for _, node := range nodes {
+			if node.Role == "primary" {
+				node.Role = "unknown"
+			}
+		}
 	}
 	mappings, err := get("kube_pod_spec_volumes_persistentvolumeclaims_info", regexSelector(map[string]string{"namespace": namespace}, "pod", pods))
-	if err != nil {
-		return result, err
-	}
 	pvcOwner := map[string]string{}
+	if err != nil {
+		mappings = nil
+	}
+	ambiguousPVCs := map[string]bool{}
+	invalidMappings := map[string]bool{}
 	for _, sample := range mappings {
 		pod, pvc := sample.Metric["pod"], sample.Metric["persistentvolumeclaim"]
 		node := nodes[pod]
-		if node == nil || pvc == "" || sample.Value != 1 || sample.Metric["namespace"] != namespace {
-			return result, errors.New("invalid PostgreSQL volume mapping")
+		if node == nil {
+			continue
+		}
+		if !valid(sample) || pvc == "" || sample.Value != 1 || sample.Metric["namespace"] != namespace {
+			invalidMappings[pod] = true
+			continue
 		}
 		if owner, exists := pvcOwner[pvc]; exists {
 			if owner != pod {
-				return result, errors.New("shared PostgreSQL volume mapping is ambiguous")
+				ambiguousPVCs[pvc] = true
+				invalidMappings[pod], invalidMappings[owner] = true, true
+				node.PVCs = append(node.PVCs, pvc)
 			}
 			continue
 		}
 		pvcOwner[pvc] = pod
 		node.PVCs = append(node.PVCs, pvc)
-		if sample.Timestamp.Before(node.SampledAt) {
-			node.SampledAt = sample.Timestamp
-		}
 	}
 	pvcs := make([]string, 0, len(pvcOwner))
 	for pvc := range pvcOwner {
 		pvcs = append(pvcs, pvc)
 	}
-	if len(pvcs) == 0 {
-		return result, errors.New("PostgreSQL volumes are unavailable")
-	}
+	volumeMetrics := map[string]map[string]prometheusSample{}
 	for _, metric := range []string{"kubelet_volume_stats_capacity_bytes", "kubelet_volume_stats_available_bytes", "kubelet_volume_stats_used_bytes"} {
+		volumeMetrics[metric] = map[string]prometheusSample{}
+		if len(pvcs) == 0 {
+			continue
+		}
 		values, err := get(metric, regexSelector(map[string]string{"namespace": namespace}, "persistentvolumeclaim", pvcs))
 		if err != nil {
-			return result, err
+			continue
 		}
 		seen := map[string]bool{}
 		for _, sample := range values {
 			pvc := sample.Metric["persistentvolumeclaim"]
 			node := nodes[pvcOwner[pvc]]
-			if node == nil || seen[pvc] || sample.Metric["namespace"] != namespace {
-				return result, errors.New("invalid or ambiguous volume metrics")
+			if node == nil {
+				continue
+			}
+			if !valid(sample) || seen[pvc] || sample.Metric["namespace"] != namespace || ambiguousPVCs[pvc] {
+				delete(volumeMetrics[metric], pvc)
+				seen[pvc] = true
+				continue
 			}
 			seen[pvc] = true
-			value := int64(sample.Value)
-			if node.CapacityBytes > math.MaxInt64-value || node.AvailableBytes > math.MaxInt64-value || node.UsedBytes > math.MaxInt64-value {
-				return result, errors.New("combined storage size exceeds supported size")
-			}
-			switch metric {
-			case "kubelet_volume_stats_capacity_bytes":
-				node.CapacityBytes += value
-			case "kubelet_volume_stats_available_bytes":
-				node.AvailableBytes += value
-			default:
-				node.UsedBytes += value
-			}
-			if sample.Timestamp.Before(node.SampledAt) {
-				node.SampledAt = sample.Timestamp
-			}
-		}
-		if len(seen) != len(pvcs) {
-			return result, errors.New("volume metrics are missing")
+			volumeMetrics[metric][pvc] = sample
 		}
 	}
 	requestedPVCs := map[string]int64{}
 	invalidRequests := map[string]bool{}
-	requests, requestErr := get("kube_persistentvolumeclaim_resource_requests_storage_bytes", regexSelector(map[string]string{"namespace": namespace}, "persistentvolumeclaim", pvcs))
+	var requests []prometheusSample
+	var requestErr error
+	if len(pvcs) > 0 {
+		requests, requestErr = get("kube_persistentvolumeclaim_resource_requests_storage_bytes", regexSelector(map[string]string{"namespace": namespace}, "persistentvolumeclaim", pvcs))
+	}
 	if requestErr == nil {
 		for _, sample := range requests {
 			pvc := sample.Metric["persistentvolumeclaim"]
@@ -253,15 +294,16 @@ func (r *StorageUsageReader) read(ctx context.Context, now time.Time) (StorageUs
 				requestedPVCs = nil
 				break
 			}
-			if _, duplicate := requestedPVCs[pvc]; duplicate || sample.Value <= 0 {
+			if _, duplicate := requestedPVCs[pvc]; duplicate || !valid(sample) || sample.Value <= 0 || ambiguousPVCs[pvc] {
 				invalidRequests[pvc] = true
 			}
 			requestedPVCs[pvc] = int64(sample.Value)
 		}
 	}
-	sizes, err := get("pg_database_size_bytes", regexSelector(scope, "datname", r.Databases))
+	sizes, err := get("pg_database_size_bytes", appendRegexSelector(scope, "datname", r.Databases))
 	sizesAvailable := err == nil
 	databaseSizes := map[string]map[string]int64{}
+	invalidSizes := map[string]bool{}
 	if sizesAvailable {
 		for _, sample := range sizes {
 			pod, db := sample.Metric["pod"], sample.Metric["datname"]
@@ -270,27 +312,47 @@ func (r *StorageUsageReader) read(ctx context.Context, now time.Time) (StorageUs
 			for _, name := range r.Databases {
 				wanted = wanted || name == db
 			}
-			if node == nil || !wanted || sample.Metric["namespace"] != namespace || sample.Metric["service"] != scope["service"] {
-				return result, errors.New("invalid database size metric")
+			if node == nil {
+				continue
+			}
+			if !valid(sample) || !wanted || sample.Metric["namespace"] != namespace || sample.Metric["service"] == "" {
+				invalidSizes[pod] = true
+				continue
 			}
 			if databaseSizes[pod] == nil {
 				databaseSizes[pod] = map[string]int64{}
 			}
 			if _, duplicate := databaseSizes[pod][db]; duplicate {
-				return result, errors.New("ambiguous database size metric")
+				invalidSizes[pod] = true
 			}
 			databaseSizes[pod][db] = int64(sample.Value)
-			if sample.Timestamp.Before(node.SampledAt) {
-				node.SampledAt = sample.Timestamp
-			}
 		}
 	}
 	for _, node := range nodes {
-		if len(node.PVCs) == 0 || node.CapacityBytes <= 0 || node.AvailableBytes > node.CapacityBytes || node.UsedBytes > node.CapacityBytes {
-			return result, errors.New("invalid PostgreSQL volume usage")
+		completeVolume := len(node.PVCs) > 0 && !invalidMappings[node.Pod]
+		oldest := now
+		totals := map[string]int64{}
+		for metric, values := range volumeMetrics {
+			for _, pvc := range node.PVCs {
+				sample, found := values[pvc]
+				if !found || totals[metric] > math.MaxInt64-int64(sample.Value) {
+					completeVolume = false
+					continue
+				}
+				totals[metric] += int64(sample.Value)
+				if sample.Timestamp.Before(oldest) {
+					oldest = sample.Timestamp
+				}
+			}
+		}
+		capacity, available, used := totals["kubelet_volume_stats_capacity_bytes"], totals["kubelet_volume_stats_available_bytes"], totals["kubelet_volume_stats_used_bytes"]
+		if completeVolume && capacity > 0 && available <= capacity && used <= capacity {
+			node.CapacityBytes, node.AvailableBytes, node.UsedBytes, node.SampledAt = &capacity, &available, &used, &oldest
+		} else {
+			node.VolumeIssue = "Filesystem measurements are unavailable, stale or inconsistent."
 		}
 		var requestedTotal int64
-		completeRequest := true
+		completeRequest := len(node.PVCs) > 0 && !invalidMappings[node.Pod]
 		for _, pvc := range node.PVCs {
 			size, found := requestedPVCs[pvc]
 			if !found || invalidRequests[pvc] || requestedTotal > math.MaxInt64-size {
@@ -302,22 +364,24 @@ func (r *StorageUsageReader) read(ctx context.Context, now time.Time) (StorageUs
 		if completeRequest {
 			node.RequestedCapacityBytes = &requestedTotal
 		}
-		if sizesAvailable && len(databaseSizes[node.Pod]) == len(r.Databases) {
+		if sizesAvailable && !invalidSizes[node.Pod] && len(databaseSizes[node.Pod]) == len(r.Databases) {
 			var size int64
+			completeSize := true
 			for _, value := range databaseSizes[node.Pod] {
 				if size > math.MaxInt64-value {
-					return result, errors.New("combined database size exceeds supported size")
+					completeSize = false
+					break
 				}
 				size += value
 			}
-			if size <= node.UsedBytes {
+			if completeSize && (node.UsedBytes == nil || size <= *node.UsedBytes) {
 				node.ApplicationBytes = &size
-			} else {
+			} else if completeSize {
 				node.Issue = "Database and volume measurements are not yet consistent."
 			}
 		}
 		if node.ApplicationBytes == nil && node.Issue == "" {
-			node.Issue = "Per-database storage measurements are unavailable."
+			node.Issue = "Per-database storage metrics not available"
 		}
 		sort.Strings(node.PVCs)
 		result.Nodes = append(result.Nodes, *node)
@@ -325,7 +389,7 @@ func (r *StorageUsageReader) read(ctx context.Context, now time.Time) (StorageUs
 	sort.Slice(result.Nodes, func(i, j int) bool {
 		a, b := result.Nodes[i], result.Nodes[j]
 		if a.Role != b.Role {
-			return a.Role == "primary"
+			return map[string]int{"primary": 0, "replica": 1, "unknown": 2}[a.Role] < map[string]int{"primary": 0, "replica": 1, "unknown": 2}[b.Role]
 		}
 		return a.Pod < b.Pod
 	})

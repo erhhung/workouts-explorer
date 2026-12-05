@@ -48,11 +48,15 @@ export function OSMRegionBoundaryDialog({
   baseMaps,
   onClose,
   onReturnFocus,
+  onModuleFailure,
+  onReload,
 }: {
   region: OSMRegion | undefined;
   baseMaps: BaseMapsConfig;
   onClose: () => void;
   onReturnFocus: () => void;
+  onModuleFailure: (isCurrent: () => boolean) => Promise<boolean>;
+  onReload: () => void;
 }) {
   const parking = useRef<HTMLDivElement>(null),
     host = useRef<HTMLDivElement | null>(null),
@@ -67,10 +71,14 @@ export function OSMRegionBoundaryDialog({
     hostFrame = useRef<number | undefined>(undefined);
   const selected = useRef(region);
   selected.current = region;
+  const recoverModule = useRef(onModuleFailure);
+  recoverModule.current = onModuleFailure;
   const [theme, setTheme] = useState<"light" | "dark">(() =>
     document.documentElement.dataset.theme === "light" ? "light" : "dark",
   );
   const [mapError, setMapError] = useState(false),
+    [hostReady, setHostReady] = useState(false),
+    [moduleError, setModuleError] = useState(false),
     [displayed, setDisplayed] = useState<string>(),
     [loaded, setLoaded] = useState(false),
     [retry, setRetry] = useState(0);
@@ -146,6 +154,7 @@ export function OSMRegionBoundaryDialog({
   };
   const attachHost = useCallback((node: HTMLDivElement | null) => {
     host.current = node;
+    setHostReady(Boolean(node));
     hostObserver.current?.disconnect();
     hostObserver.current = null;
     if (hostFrame.current !== undefined) cancelAnimationFrame(hostFrame.current);
@@ -195,11 +204,15 @@ export function OSMRegionBoundaryDialog({
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
-    if (!region || !family || map.current || creating.current) return;
+    if (!region || !family || !hostReady || !host.current || map.current || creating.current)
+      return;
     creating.current = true;
+    setModuleError(false);
     const generation = lifetime.current;
+    let imported = false;
     void import("maplibre-gl")
       .then(({ default: library }) => {
+        imported = true;
         if (!alive.current || generation !== lifetime.current) return;
         const element = document.createElement("div");
         element.className = "osm-regions-boundary-map";
@@ -224,11 +237,22 @@ export function OSMRegionBoundaryDialog({
         });
         creating.current = false;
       })
-      .catch(() => {
+      .catch(async () => {
         creating.current = false;
-        if (alive.current) setMapError(true);
+        const regionId = selected.current?.id;
+        const isCurrent = () =>
+          alive.current &&
+          generation === lifetime.current &&
+          Boolean(regionId && selected.current?.id === regionId);
+        if (!isCurrent()) return;
+        if (!imported) {
+          if (await recoverModule.current(isCurrent)) return;
+          if (!isCurrent()) return;
+          setModuleError(true);
+        }
+        setMapError(true);
       });
-  }, [Boolean(region), family, retry]);
+  }, [Boolean(region), family, retry, hostReady]);
   useLayoutEffect(() => {
     if (!region) {
       map.current?.stop();
@@ -302,16 +326,22 @@ export function OSMRegionBoundaryDialog({
                   <p className="content-state-message">
                     {!family
                       ? "The Streets base map is not configured."
-                      : "Region boundaries could not be loaded."}
+                      : moduleError
+                        ? "The map viewer could not be loaded. Reload the page and try again."
+                        : "Region boundaries could not be loaded."}
                   </p>
                   {family && (
                     <button
                       className="secondary"
                       onClick={() =>
-                        boundary.isError ? void boundary.refetch() : setRetry((old) => old + 1)
+                        moduleError
+                          ? onReload()
+                          : boundary.isError
+                            ? void boundary.refetch()
+                            : setRetry((old) => old + 1)
                       }
                     >
-                      Retry
+                      {moduleError ? "Reload page" : "Retry"}
                     </button>
                   )}
                 </div>

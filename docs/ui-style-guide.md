@@ -26,6 +26,7 @@ feature requirements and accepted exceptions remain in their original documents.
 
 | Need | Prior art to inspect and reuse |
 |---|---|
+| Standard table, caption, footer, empty feedback and table-dialog chrome | [DataTable primitives](../ui/src/DataTable.tsx), [SearchField](../ui/src/SearchField.tsx) and [TextAction](../ui/src/TextAction.tsx); combine with the shared viewport and paging components |
 | Section headings, aggregates, workout tables, row menus and provenance | [Summary](../ui/src/Summary.tsx) |
 | Dense searchable dialogs, clickable identity/date cells, focus and fit | Road Coverage in [MapPage](../ui/src/MapPage.tsx) |
 | Map path opacity and provider/private overlay stacking | [mapPresentation](../ui/src/mapPresentation.ts) and the [layer contract](functional-spec.md#map-layer-stack-and-opacity) |
@@ -38,20 +39,49 @@ feature requirements and accepted exceptions remain in their original documents.
 | Guarded invisible keyboard accelerators and table ownership | [keyboardShortcuts](../ui/src/keyboardShortcuts.ts) and the [shortcut contract](functional-spec.md#feature-keyboard-shortcuts) |
 | Consistent tab content backgrounds and clipped decorative atmosphere | [ContentBackground](../ui/src/ContentBackground.tsx) and the shared content-background rule in the [product stylesheet](../ui/src/styles.css) |
 | Task filters, disclosures, progress and notifications | [DataSync](../ui/src/DataSync.tsx) |
+| Circled information, attention and dismiss glyphs | [CircledIcon](../ui/src/CircledIcon.tsx): share circle geometry and stroke settings rather than redrawing near-matching variants |
 | Transactional long-press column filters, checkbox columns and numeric comparisons | [WorkoutColumnFilter](../ui/src/WorkoutColumnFilter.tsx), [filter scales](../ui/src/workoutFilters.ts), [Map type selection](../ui/src/WorkoutTypeSelection.tsx) and the [column-filter contract](functional-spec.md#feature-filter-workout-log-columns) |
 | Shared period selection and custom-range editing | [DateRangePicker](../ui/src/DateRangePicker.tsx), [CustomDateRangeDialog](../ui/src/CustomDateRangeDialog.tsx), [RecentDateRanges](../ui/src/RecentDateRanges.tsx) |
+| Date entry and right-aligned calendar selection | [DateInput](../ui/src/DateInput.tsx) and [DateCalendar](../ui/src/DateCalendar.tsx): retain one field Tab stop, preference-ordered typing, ISO form values and constraints; anchor the themed popup to the full field's right edge with viewport collision handling |
 | Styled selection controls and menus | [PreferenceSelect](../ui/src/PreferenceSelect.tsx) and existing action/filter menus |
+| Transactional checkbox popups | [CheckboxPicker](../ui/src/CheckboxPicker.tsx) heading/actions and shared `checkbox-picker` styles; preserve each feature's selection and anchoring contracts |
 | Identity avatar, profile dropdown and About | [AccountMenu](../ui/src/AccountMenu.tsx), shared by owner and administrator; feather only the avatar perimeter and keep its keyboard focus on the trigger |
 | Owner source configuration | [DataSourcesDialog](../ui/src/DataSourcesDialog.tsx): Preferences frame, admin Users table/menus, typed fields and delayed input help |
-| Delayed help and truncated table values | [Tooltip](../ui/src/Tooltip.tsx), [CoverageTableCell](../ui/src/CoverageTableCell.tsx) |
+| Delayed help and truncated table values | [Tooltip](../ui/src/Tooltip.tsx), [TableCellValue](../ui/src/TableCellValue.tsx) |
 | Independently fitted aggregate value lines | [FittedAggregateValue](../ui/src/FittedAggregateValue.tsx), used for every Range totals value and both paired counts |
-| Frozen table viewport and centered empty/loading feedback | [DialogTableViewport](../ui/src/DialogTableViewport.tsx) |
+| Frozen table viewport and centered empty/loading feedback | [TableViewport](../ui/src/TableViewport.tsx) |
+| Table row context menus | [TableActionMenuContent](../ui/src/TableActionMenuContent.tsx): reuse shared anchoring, offsets, collision padding and side-aware positioning rather than page-specific placement |
 | Date display, shared typography, spacing, states and themes | [Date helpers](../ui/src/date.ts), [shared Intl formatters](../ui/src/formatters.ts), [Summary formatters](../ui/src/Summary.tsx), [product stylesheet](../ui/src/styles.css) |
 
 Reuse the composition, not just its appearance. Focus return, loading behavior,
 keyboard controls, scrolling and state retention are part of the component.
 Prefer a small shared component or semantic rule over copying a substantial
 block of markup/CSS. Keep product state separate from headless widget internals.
+Shared calendars use the saved First day of week preference for weekday order,
+grid alignment and week-boundary keyboard navigation.
+
+### Neutral Naming For Shared UI
+
+- Name widely shared components and their CSS by purpose, not by the first page
+  that used them: `DataTable`, `TableViewport`, `TableCaption`, `TableFooter`,
+  `SearchField` and `TableCellValue` describe reusable patterns.
+- Apply the same neutrality to classes, data attributes, layout variables,
+  color tokens, utilities and tests. A standard table footer must not carry a region-, workout-
+  or coverage-specific name on unrelated screens.
+- A color example does not establish shared ownership. Unrelated features use
+  their own domain-specific color tokens even when the values happen to match;
+  share a token only when it represents a genuinely shared semantic palette.
+- Reuse the shared component and composition instead of copying its markup and
+  borrowing a page-specific class. Avoid old-name compatibility aliases that keep
+  ownership confusing.
+- Add domain-specific names only for real customizations or behavior, such as a
+  Regions name-column width or a workout-specific filter. Keep the neutral base
+  and add the customization separately. Domain containers retain their business
+  names; extract their shared presentation under neutral names. Reusable layout
+  variants, such as `.table-footer--flush`, also stay neutral.
+- Before introducing another shared pattern, audit existing uses across the app
+  and migrate matching instances together, preserving their geometry, paging,
+  focus, loading, accessibility and responsive contracts.
 
 ## Theme, Typography And Visual Hierarchy
 
@@ -75,6 +105,11 @@ block of markup/CSS. Keep product state separate from headless widget internals.
   Preserve intentional sidebar/card surfaces, and keep decorative layers clipped,
   noninteractive and hidden from assistive technology. Verify consistency in both
   themes and at desktop/mobile sizes.
+- Align owner-tab content's initial top inset with the Map/Stats control sidebars:
+  Summary's Date range control and Data sync's first panels share that inset.
+  Keep that same gap below Summary's control and between Data sync's primary
+  panels, including selected-run, history and notification panels.
+  Mobile navigation and visible notices retain their normal space in the flow.
 - Check both themes for text, muted/unavailable values, surfaces, borders, hover,
   focus, selection, warnings, errors and disabled states. Preserve the pre-paint
   theme behavior; new content must not flash the opposite theme while loading.
@@ -83,6 +118,8 @@ block of markup/CSS. Keep product state separate from headless widget internals.
 - Draw small circular status marks and their circles in one SVG coordinate
   system, following the Coverage route badges. Avoid font glyphs or separately
   positioned CSS hands whose alignment depends on baseline or rasterization.
+  Map zoom controls draw their circle and marks together on one integer-sized SVG
+  grid, without font baselines or manual vertical offsets.
 - Keep metric/date alignment, numeric typography, precision and missing-value
   presentation consistent. Unavailable is not zero; use the established muted
   unavailable treatment, and do not fabricate a date or measurement.
@@ -114,9 +151,24 @@ block of markup/CSS. Keep product state separate from headless widget internals.
   semantics prevent activation. Disabled styled selects do not show hover-accent
   borders, including during a temporary busy state. Disabled danger actions use
   the shared unavailable color rather than their enabled danger treatment.
+- Composite buttons must not paint enabled accent color beneath disabled faces;
+  rounded corners use the disabled palette without colored edge fragments.
+- Distinguish irrelevant actions from unavailable actions. Hide menu actions that
+  do not apply to the current entity type; keep type-applicable actions visible
+  but disabled when status or an in-progress operation prevents them.
+- Context-menu actions have no tooltip help, including disabled actions. Do not
+  wrap them in shared tooltips or attach native title bubbles; use their labels
+  and normal enabled/disabled styling to convey availability.
+- Keep action labels stable while work is pending. Indicate busy state through
+  disabled controls, a busy cursor and accessible busy semantics rather than
+  replacing an action label with progress text.
 - Make the padded target clickable, not just a small number or a short label.
   Use a real button for an action and a real link for navigation, with an
   accessible name and a single intentional keyboard stop.
+- Links throughout the app use the standard link color without underlines,
+  including on hover. This also applies to link-styled actions such as View
+  detail, Hide detail and Select all. Preserve hand cursors, padded click targets
+  and visible keyboard focus; link semantics do not depend on an underline.
 - Table-cell actions reuse `.table-action-cell` and `.table-cell-link`: transfer
   cell padding to the full-width action, fill the content height and keep the
   entire padded region clickable with a hand cursor. Preserve each table's row
@@ -166,6 +218,10 @@ block of markup/CSS. Keep product state separate from headless widget internals.
   elsewhere in that workspace; focused editing and modal/menu ownership retain
   their normal guards. Keep this exception scoped rather than relaxing every
   displayed editor throughout the application.
+- Shared date fields also allow application shortcuts while unfocused. Focused
+  entry and an open date calendar own their keys; showing Specific date range
+  fields alone must not disable tab switching. Calendar day navigation has its
+  own active-date indicator without enabling application-wide focus rings.
 - Passive card previews have one intentional keyboard stop on the owning card.
   Preview-only hints must not insert focusable descendants into content that
   closes when the card blurs. Keep closed previews inert, and allow overflowing
@@ -185,6 +241,12 @@ block of markup/CSS. Keep product state separate from headless widget internals.
 
 ## Centered State Messages
 
+- Before either role's application layout is ready, use the shared
+  `ApplicationLoadingState` with "Loading application components..." throughout
+  session, configuration, profile and preference loading. Apply saved preferences
+  before revealing the workspace; do not expose each startup phase as a different
+  loading message. Feature-level loading and actionable failures keep their
+  contextual feedback.
 - Centered table, chart and section state messages share `content-state-message`
   and `--table-message-font-size` (1.1rem), matching Regions. This applies to
   loading, empty, unavailable/error and other primary text in that same reserved
@@ -210,7 +272,10 @@ block of markup/CSS. Keep product state separate from headless widget internals.
   pending help where established, and opening its menu must not reveal a delayed
   tooltip over that menu. Cancel pending reveals on dismissal or context changes.
 - Dismissible message frames share `dismissible-notice`: equal top/right/bottom
-  inset around the action, with enough vertical room for the existing button.
+  inset around the action, with natural height around the compact X rather than
+  retaining the larger text-button height. Text-labelled notice dismissal uses
+  `NoticeDismissButton`, sharing the existing map notice X size, hover and focus
+  treatment while keeping accessible labels and pending/disabled semantics.
   Reuse it for Summary, sync feedback/notifications, Stats and shell notices;
   map dismissal controls use the same inset without negative margins. Preserve
   expanded notification-detail behavior and theme-specific warning/error colors.
@@ -238,10 +303,21 @@ block of markup/CSS. Keep product state separate from headless widget internals.
 ## Tables, Sorting And Pagination
 
 - Shared table primitives own surfaces, sort states, outlines and sticky-header
-  painting. Reuse `DialogTableViewport`'s sticky-header mode for scrolling table
+  painting. Reuse `TableViewport`'s sticky-header mode for scrolling table
   dialogs; feature styles set dimensions/columns rather than duplicating that
   chrome. Keep the stationary outline outside the scrolling paint layer so opaque
   headers and rows cannot erase it.
+- Pair stationary outlines with an opaque backing surface. A translucent fill
+  must blend against its intended base, not neighboring content beneath it.
+  Verify adjacent paint layers as well as the outline itself, especially at
+  fractional device scales.
+- Width-limited table sections stay horizontally centered within their content
+  pane. Check wide desktop layouts where the width limit leaves visible space on
+  both sides, as well as narrow layouts where the section fills its container.
+- When a section caption is followed directly by a table without a search field,
+  use the shared caption-to-table gap so its top edge sits where the search field
+  would begin. Do not attach the table to the heading divider or reserve a blank
+  search-row height.
 - Keep the final visible data-row divider when reserved empty space follows it.
   Use `useTableRowDividers` for native table scroll frames; never infer the painted
   edge from the last DOM child, because retained hidden rows change that identity.
@@ -268,10 +344,21 @@ block of markup/CSS. Keep product state separate from headless widget internals.
   painted edges after entry animations settle, including high-DPI rendering.
 - Centered loading, empty and error copy uses the shared table-message typography,
   including messages in Road Coverage and New visits viewports. Do not introduce
-  per-dialog font overrides or resize the frozen table to accommodate status text.
+   per-dialog font overrides or resize the frozen table to accommodate status text.
+- Empty table wording uses the shared `tableEmptyMessage` helper: without a search
+  or explicit filter, use "No [items] to display." Only a nonblank search uses
+  "No [items] match this search." Active filters can use "match these filters."
+  Whitespace-only search is blank. Keep loading and failure states distinct.
 - Respect the rows-per-page preference and its configured maximum for report and
   dialog tables. Use the shared page controls, alignment, button widths and
   table-to-pagination spacing instead of a feature-specific extra gap.
+- Page captions reserve both number slots from the applicable total page count:
+  one digit for two pages, two for twelve, and so on. Current-page changes within
+  that result scope must not move the preceding buttons. A scope change, such as
+  toggling Show all regions, resizes the reservation to its new total; preserve
+  intentional unfiltered reservations within that scope during search. Keep
+  symmetric caption-side gaps at twice the inter-button gap, regardless of
+  whether the footer has a left-side control.
 - **Keep the current rows mounted during compatible paging, sorting and incremental search.**
   Fetch first, then replace cell values in place; do not erase/repopulate the body,
   flash loading rows or unnecessarily dim already displayed content. After an
@@ -363,6 +450,10 @@ block of markup/CSS. Keep product state separate from headless widget internals.
 - Escape and close/cancel controls dismiss as specified and restore focus to the
   invoking control or an appropriate surviving fallback. Closing a modal should
   reveal the existing underlying view, not recreate it or lose its state.
+- When a flow blocks dismissal while busy, use its complete operation state for
+  every dismissal path, including background delivery/status polling after the
+  initial request completes. Disabling only the request-phase Cancel/Discard
+  button must not leave another path that closes the busy editor.
 - Preferences returns focus to the active tab's content area on every close path,
   including Save, Cancel, close button, Escape and outside dismissal. Map uses its
   canvas as that content target, with the existing readiness handoff when needed.
@@ -384,7 +475,10 @@ block of markup/CSS. Keep product state separate from headless widget internals.
   labels/checkmarks. Disabled items, labels and separators must not imply clickability.
 - Reuse shared date pickers, styled selects, action menus and segmented choices.
   The same control should not acquire a different appearance or behavior on a
-  newly added tab.
+   newly added tab.
+- Enabled select indicators match the larger orange Date range/Base map chevron.
+  Only narrow hour/minute/AM-PM controls use the compact glyph, also orange. Keep
+  field heights, labels, opening geometry and keyboard behavior consistent.
 - Disabled dropdown indicators use the shared disabled color for native, ARIA
   and headless-widget disabled states; an inactive dropdown must not retain an
   accented chevron. Disabled numeric ranges mute both endpoint labels as well as

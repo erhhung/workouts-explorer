@@ -90,6 +90,7 @@ EXECUTE FUNCTION app.enforce_principal_role_consistency ();
 
 CREATE TABLE app.preferences (
     account_id uuid PRIMARY KEY REFERENCES app.accounts (id) ON DELETE CASCADE,
+    prefer_english_map_labels boolean NOT NULL DEFAULT false,
     theme text NOT NULL DEFAULT 'dark' CHECK (theme IN ('dark', 'light')),
     units text NOT NULL DEFAULT 'imperial' CHECK (units IN ('imperial', 'metric')),
     timezone text NOT NULL DEFAULT 'UTC',

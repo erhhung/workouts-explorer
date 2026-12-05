@@ -62,6 +62,7 @@ BEGIN
             education.name,
             education.normalized_name,
             education.education_kind,
+            education.tags,
             md5(format(
                 'workouts-explorer/osm-education/v1:%s:%s:%s',
                 current_setting('workouts_explorer.osm_region_id'),
@@ -91,6 +92,7 @@ BEGIN
         'workouts:education_id', selected.education_id::text,
         'workouts:education_kind', selected.education_kind,
         'workouts:education_name', selected.name,
+        'workouts:education_name_en', NULLIF(btrim(selected.tags->>'name:en'),''),
         'workouts:education_normalized_name', selected.normalized_name,
         'workouts:education_source_type', selected.source_type,
         'workouts:education_source_id', selected.source_id,

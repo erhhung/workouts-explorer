@@ -62,6 +62,7 @@ BEGIN
             park.name,
             park.normalized_name,
             park.park_kind,
+            park.tags,
             CASE
                 WHEN park.park_kind = 'state_park' THEN md5(format(
                     'workouts-explorer/osm-state-park/v1:%s:%s:%s',
@@ -94,7 +95,8 @@ BEGIN
                       SELECT 1
                       FROM localities AS locality
                       WHERE locality.relation_id = segment.locality_relation_id
-                        AND locality.admin_level = 8
+                         AND (locality.tags->>'workouts:locality_kind'='city' OR
+                          NOT locality.tags ? 'workouts:locality_kind' AND locality.admin_level=8)
                         AND NULLIF(btrim(locality.name), '') IS NOT NULL
                   )
               )
@@ -113,7 +115,8 @@ BEGIN
     SET tags = segment.tags || jsonb_build_object(
         'workouts:park_id', selected.park_id::text,
         'workouts:park_kind', selected.park_kind,
-        'workouts:park_name', selected.name,
+         'workouts:park_name', selected.name,
+         'workouts:park_name_en', NULLIF(btrim(selected.tags->>'name:en'),''),
         'workouts:park_normalized_name', selected.normalized_name,
         'workouts:park_source_type', selected.source_type,
         'workouts:park_source_id', selected.source_id,

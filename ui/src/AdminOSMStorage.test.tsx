@@ -215,15 +215,86 @@ describe("administrator OSM storage", () => {
         {
           ...snapshot.nodes[0],
           applicationBytes: null,
-          issue: "Per-database storage measurements are unavailable.",
+          issue: "Per-database storage metrics not available",
         },
       ],
     });
     expect(
-      await screen.findByText("Per-database storage measurements are unavailable."),
+      await screen.findByText("Per-database storage metrics not available"),
     ).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /36.4 GiB used/ })).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: /Workouts Explorer/ })).toBeNull();
+  });
+  test("shows healthy charts alongside an unavailable anchor and recovers without losing disclosure choices", async () => {
+    const down = {
+      ...snapshot.nodes[0],
+      role: "unknown" as const,
+      capacityBytes: null,
+      usedBytes: null,
+      availableBytes: null,
+      applicationBytes: null,
+      sampledAt: null,
+      volumeIssue: "Filesystem measurements are unavailable, stale or inconsistent.",
+      issue: "Per-database storage metrics not available",
+    };
+    const { client } = setup({
+      ...snapshot,
+      nodes: [{ ...snapshot.nodes[1], role: "primary" }, down],
+    });
+    expect(await screen.findByRole("img", { name: /35 GiB used of 50 GiB/ })).toBeInTheDocument();
+    const unavailable = screen.getByRole("button", {
+      name: /Role unavailable: postgresql-postgresql-0 — storage unavailable/,
+    });
+    const section = unavailable.closest("section")!;
+    expect(unavailable).toHaveAttribute("aria-expanded", "true");
+    expect(within(section).getByText(down.volumeIssue)).toBeInTheDocument();
+    expect(within(section).queryByRole("img")).toBeNull();
+    expect(section.textContent).not.toMatch(/0 GiB|NaN|Invalid Date/);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(unavailable);
+    act(() => {
+      client.setQueryData(["admin-osm-storage-usage"], snapshot);
+    });
+    const recovered = await screen.findByRole("button", {
+      name: "Read/write primary: postgresql-postgresql-0",
+    });
+    expect(recovered).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(recovered);
+    expect(screen.getByRole("img", { name: /36.4 GiB used of 50 GiB/ })).toBeInTheDocument();
+  });
+  test("shows measured storage even when no primary role can be established", async () => {
+    const issue =
+      "The PostgreSQL primary role is unavailable or ambiguous. Available storage measurements are shown independently.";
+    setup({
+      ...snapshot,
+      issue,
+      nodes: snapshot.nodes.map((node) => ({ ...node, role: "unknown" })),
+    });
+    expect(await screen.findByText(issue)).toHaveAttribute("role", "status");
+    expect(screen.getAllByRole("button", { name: /Role unavailable:/ })).toHaveLength(2);
+    expect(screen.getByRole("img", { name: /36.4 GiB used of 50 GiB/ })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /35 GiB used of 50 GiB/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Read\/write primary:/ })).toBeNull();
+  });
+  test("keeps a fresh database size without inventing a percentage when filesystem metrics are missing", async () => {
+    setup({
+      ...snapshot,
+      nodes: [
+        {
+          ...snapshot.nodes[0],
+          capacityBytes: null,
+          availableBytes: null,
+          usedBytes: null,
+          sampledAt: null,
+        },
+      ],
+    });
+    expect(
+      await screen.findByText(
+        "Database data and indexes: 20 GiB. Disk usage breakdown is unavailable.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("img")).toBeNull();
   });
   test("formats capacity without artificial decimals and uses whole GiB ticks", () => {
     expect(storageGiB(50 * GiB)).toBe("50 GiB");

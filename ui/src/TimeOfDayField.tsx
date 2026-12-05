@@ -17,12 +17,18 @@ export function TimeOfDayField({
   onChange,
   disabled,
   preferences,
+  label = "Time of day",
+  hideLabel = false,
+  description,
 }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
   disabled: boolean;
   preferences: Pick<Preferences, "clockFormat" | "timezone">;
+  label?: string;
+  hideLabel?: boolean;
+  description?: string;
 }) {
   const hour = Number(value.slice(0, 2)),
     minute = value.slice(3),
@@ -33,8 +39,13 @@ export function TimeOfDayField({
   });
   return (
     <div className="time-of-day-field" role="group" aria-labelledby={`${id}-label`}>
-      <span id={`${id}-label`}>Time of day</span>
-      <div className="time-of-day-controls" aria-description={`Daily in ${preferences.timezone}`}>
+      <span id={`${id}-label`} className={hideLabel ? "visually-hidden" : undefined}>
+        {label}
+      </span>
+      <div
+        className="time-of-day-controls"
+        aria-description={description ?? `Daily in ${preferences.timezone}`}
+      >
         <PreferenceSelect
           key={preferences.clockFormat}
           id={`${id}-hours`}

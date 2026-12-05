@@ -7,7 +7,7 @@ const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8").
 const mapHost = /\.map-stage\s*>\s*\.map-canvas\.maplibregl-map\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
 
 if (
-  !/\.coverage-cell-tooltip\.tooltip,\s*\.coverage-cell-tooltip > \.tooltip-trigger\s*\{[^}]*display:\s*block[^}]*width:\s*100%[^}]*min-width:\s*0[^}]*max-width:\s*100%/.test(
+  !/\.table-cell-help\.tooltip,\s*\.table-cell-help > \.tooltip-trigger\s*\{[^}]*display:\s*block[^}]*width:\s*100%[^}]*min-width:\s*0[^}]*max-width:\s*100%/.test(
     css,
   ) ||
   !/\.tooltip-content--single-line\s*\{[^}]*max-width:\s*none[^}]*white-space:\s*nowrap/.test(css)
@@ -17,13 +17,13 @@ if (
   );
 
 if (
-  !/\.coverage-cell-value\s*\{[^}]*display:\s*block[^}]*width:\s*100%[^}]*min-width:\s*0[^}]*max-width:\s*100%[^}]*overflow:\s*hidden[^}]*text-overflow:\s*ellipsis[^}]*white-space:\s*nowrap/.test(
+  !/\.table-cell-value\s*\{[^}]*display:\s*block[^}]*width:\s*100%[^}]*min-width:\s*0[^}]*max-width:\s*100%[^}]*overflow:\s*hidden[^}]*text-overflow:\s*ellipsis[^}]*white-space:\s*nowrap/.test(
     css,
   ) ||
   !/\.table-cell-link\s*\{[^}]*display:\s*block[^}]*width:\s*100%[^}]*min-width:\s*0[^}]*max-width:\s*100%[^}]*padding:\s*var\(--space-3\)/.test(
     css,
   ) ||
-  !/\.workout-table td\.table-action-cell\s*\{[^}]*padding:\s*0/.test(css)
+  !/\.data-table td\.table-action-cell\s*\{[^}]*padding:\s*0/.test(css)
 )
   throw new Error("Road Coverage values must truncate within the padded column content area");
 
@@ -237,10 +237,15 @@ if (
 )
   throw new Error("Road Coverage error dialog content and actions must share one horizontal inset");
 if (
-  !/\.map-route-toolbar\s*\{[^}]*grid-template-columns:\s*2\.3rem minmax\(0,\s*1fr\)[^}]*border:\s*1px solid transparent/.test(
+  !/\.map-route-toolbar,\s*\.map-route-list\s*\{[^}]*--map-route-toggle-width:\s*2\.3rem[^}]*--map-route-checkbox-size:\s*1rem/.test(
     css,
   ) ||
-  !/\.map-route-list li\s*\{[^}]*grid-template-columns:\s*2\.3rem minmax\(0,\s*1fr\)/.test(css)
+  !/\.map-route-toolbar\s*\{[^}]*grid-template-columns:\s*var\(--map-route-toggle-width\) minmax\(0,\s*1fr\)[^}]*border:\s*1px solid transparent/.test(
+    css,
+  ) ||
+  !/\.map-route-list li\s*\{[^}]*grid-template-columns:\s*var\(--map-route-toggle-width\) minmax\(0,\s*1fr\)/.test(
+    css,
+  )
 )
   throw new Error("Bulk and individual route checkboxes must share the same horizontal track");
 if (
@@ -277,13 +282,17 @@ if (
   throw new Error("Desktop header edge spacing must match its vertical spacing");
 if (/\.app-header\s*\{[^}]*padding-inline:\s*var\(--space-(?:8|12)\)/.test(css))
   throw new Error("Wide layouts must not override the header's equal edge spacing");
+const zoomSVG = /\.map-canvas \.maplibregl-ctrl-icon > svg\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
 if (
-  !/\.maplibregl-ctrl-zoom-out::before\s*\{[^}]*translateY\(-3px\)/.test(css) &&
-  !/\.maplibregl-ctrl-zoom-out::before\s*\{[^}]*\}/.test(
-    css.split("transform: translateY(-3px)")[1] ?? "",
-  )
+  !/\.maplibregl-ctrl-group \.maplibregl-ctrl-icon\s*\{[^}]*display:\s*grid[^}]*place-items:\s*center/.test(
+    css,
+  ) ||
+  !/display:\s*block/.test(zoomSVG) ||
+  !/stroke:\s*currentColor/.test(zoomSVG) ||
+  /(?:transform|font-size|font-weight):/.test(zoomSVG) ||
+  /\.maplibregl-ctrl-zoom-(?:in|out)::(?:before|after)/.test(css)
 )
-  throw new Error("Map zoom symbols must retain their optical vertical offset");
+  throw new Error("Map zoom symbols must be centered SVGs without font glyphs or manual offsets");
 if (!/\.mark\s*\{[^}]*contain:\s*paint[^}]*translateZ\(0\)/.test(css))
   throw new Error("Header mark must keep a stable compositor layer over the WebGL map");
 

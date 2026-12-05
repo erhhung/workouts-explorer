@@ -1,6 +1,7 @@
 package osm
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"regexp"
@@ -161,6 +162,15 @@ func TestDocumentedRepeatedBatchesPersistProgressMetadata(t *testing.T) {
 			sql = string(contents)
 			files[batch.file] = sql
 		}
+		stage, phase, _ := strings.Cut(name, "/")
+		if attributionBatchStage(stage) {
+			cursor, _ := json.Marshal(map[string]string{"phase": phase})
+			var renderErr error
+			sql, renderErr = attributionBatchSQL(stage, sql, repeatedBatchSize(stage, cursor))
+			if renderErr != nil {
+				t.Fatal(renderErr)
+			}
+		}
 		if !strings.Contains(sql, batch.marker) {
 			t.Errorf("%s maps to %s without phase marker %q", name, batch.file, batch.marker)
 		}
@@ -217,6 +227,24 @@ func TestRepeatedPhaseTransitionsResetProgress(t *testing.T) {
 		reset := "'batch_index',1,'batch_total',"
 		if count := strings.Count(compact, reset); count < test.minimumResets {
 			t.Errorf("%s has %d repeated-phase progress resets, want at least %d", test.file, count, test.minimumResets)
+		}
+	}
+}
+
+func TestResumableGuideIsDeploymentNeutral(t *testing.T) {
+	contents, err := os.ReadFile("../../docs/osm-resumable-rebuild.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pattern := range []string{
+		`(?i)\bbuild[- ](?:id[- ]*)?\d+\b`,
+		`(?i)\bgeneration[- ]\d+\b`,
+		`(?i)\b\d+(?:\.\d+)?\s*(?:GiB|TiB)\b`,
+		`(?i)\b(?:two|three)-replica\b`,
+		`fourteeners\.local|KUBE_CONTEXT=xdev|dev-\d{8}`,
+	} {
+		if match := regexp.MustCompile(pattern).Find(contents); match != nil {
+			t.Errorf("deployment-specific guide content: %s", match)
 		}
 	}
 }

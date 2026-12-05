@@ -172,7 +172,7 @@ test.each(["12h", "24h"] as const)(
 
 test("empty table, type ordering, defaults, limits and Cancel clear the editor", async () => {
   setup();
-  await screen.findByText("No data sources configured.");
+  await screen.findByText("No data sources to display.");
   expect(screen.getByRole("dialog", { name: "Data Sources" })).toBeInTheDocument();
   expect(screen.getAllByRole("columnheader").map((el) => el.textContent)).toEqual([
     "Name▲",
@@ -233,6 +233,119 @@ test("empty table, type ordering, defaults, limits and Cancel clear the editor",
   await newSource();
   expect(screen.getByLabelText("Path")).toHaveValue("");
   expect(screen.getByLabelText("Name")).toHaveValue("Health Auto Export iCloud Drive");
+});
+test("new iCloud requires each credential before Save or a connection request, but permits a root Path", async () => {
+  let submitted: Record<string, unknown> | undefined;
+  const { fetch } = setup([], (_path, init) => {
+    if (init?.method === "POST") {
+      submitted = JSON.parse(String(init.body));
+      return json({ ...existing, generation: 1, config: { version: 1, path: "" } }, 201);
+    }
+  });
+  const user = await newSource(),
+    save = screen.getByRole("button", { name: "Save" });
+  expect(save).toBeDisabled();
+  expect(screen.getByLabelText("Path", { exact: true })).not.toBeRequired();
+  const values = [
+    ["Apple ID", "synthetic@example.test"],
+    ["Password", "synthetic-obscured-password"],
+    ["Cookies", "synthetic-cookie"],
+    ["Trust token", "synthetic-trust-token"],
+  ] as const;
+  for (const [label, value] of values) {
+    expect(save).toBeDisabled();
+    fireEvent.submit(save.closest("form")!);
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
+  }
+  expect(save).toBeEnabled();
+  for (const [label, value] of values) {
+    fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value: "   " } });
+    expect(save).toBeDisabled();
+    fireEvent.submit(save.closest("form")!);
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
+  }
+  await user.click(save);
+  await waitFor(() =>
+    expect(screen.queryByRole("heading", { name: "New source" })).not.toBeInTheDocument(),
+  );
+  expect(submitted).toMatchObject({
+    type: "health-auto-export-icloud",
+    config: {
+      version: 1,
+      path: "",
+      appleId: "synthetic@example.test",
+      trustToken: "synthetic-trust-token",
+    },
+  });
+  expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
+});
+test.each([false, true])(
+  "Server Path is required before a connection request when editing=%s",
+  async (editing) => {
+    const local: Source = {
+      ...existing,
+      type: "health-auto-export-local" as const,
+      config: { version: 1, path: "/data/workouts" },
+    };
+    const { fetch } = setup(editing ? [local] : [], (_path, init) =>
+      init?.method === "POST" || init?.method === "PATCH"
+        ? json({ ...local, generation: editing ? 8 : 1 }, init.method === "POST" ? 201 : 200)
+        : undefined,
+    );
+    const user = userEvent.setup();
+    if (editing) {
+      await user.click(await screen.findByRole("button", { name: /Actions for Existing iCloud/ }));
+      await user.click(screen.getByRole("menuitem", { name: "Edit source" }));
+    } else {
+      await newSource();
+      await user.click(screen.getByRole("combobox", { name: "Type" }));
+      await user.click(screen.getByRole("option", { name: "Health Auto Export — Server Path" }));
+    }
+    const path = screen.getByLabelText("Path", { exact: true }),
+      save = screen.getByRole("button", { name: "Save" });
+    expect(path).toBeRequired();
+    for (const value of ["", "   "]) {
+      fireEvent.change(path, { target: { value } });
+      expect(save).toBeDisabled();
+      fireEvent.submit(save.closest("form")!);
+      expect(
+        fetch.mock.calls.filter(([, init]) => init?.method === "POST" || init?.method === "PATCH"),
+      ).toHaveLength(0);
+    }
+    fireEvent.change(path, { target: { value: "/data/workouts" } });
+    expect(save).toBeEnabled();
+    await user.click(save);
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.filter(([, init]) => init?.method === "POST" || init?.method === "PATCH"),
+      ).toHaveLength(1),
+    );
+  },
+);
+test("editing iCloud can select root with blank credentials retained and omitted from the request", async () => {
+  const { fetch } = setup([existing], (_path, init) =>
+    init?.method === "PATCH"
+      ? json({ ...existing, generation: 8, config: { version: 1, path: "" } })
+      : undefined,
+  );
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: /Actions for Existing iCloud/ }));
+  await user.click(screen.getByRole("menuitem", { name: "Edit source" }));
+  for (const label of ["Apple ID", "Password", "Cookies", "Trust token"]) {
+    const input = screen.getByLabelText(label, { exact: true });
+    expect(input).not.toBeRequired();
+    expect(input).toHaveValue("");
+  }
+  fireEvent.change(screen.getByLabelText("Path", { exact: true }), { target: { value: "" } });
+  expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("heading", { name: "Edit source" })).not.toBeInTheDocument(),
+  );
+  const [, request] = fetch.mock.calls.find(([, init]) => init?.method === "PATCH")!;
+  expect(JSON.parse(String(request?.body)).config).toEqual({ version: 1, path: "" });
 });
 
 test("create waits for connection success, sends owner CSRF and clears the editor", async () => {
@@ -414,7 +527,7 @@ test("deletion requires confirmation, retains failed rows and uses owner CSRF", 
   );
   fail = false;
   await user.click(within(dialog).getByRole("button", { name: "Delete" }));
-  await screen.findByText("No data sources configured.");
+  await screen.findByText("No data sources to display.");
   const [, init] = fetch.mock.calls.find(([, init]) => init?.method === "DELETE")!;
   expect(new Headers(init?.headers).get("X-CSRF-Token")).toBe(session.csrfToken);
 });

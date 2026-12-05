@@ -12,6 +12,8 @@ import { api } from "./api";
 import { useTabActive } from "./RetainedTab";
 import { dismissActivePortalTooltip, Tooltip } from "./Tooltip";
 import { useKeyboardShortcut } from "./keyboardShortcuts";
+import { SearchField } from "./SearchField";
+import { tableEmptyMessage } from "./tableMessages";
 
 export type HelmNode = {
   key: string;
@@ -246,7 +248,7 @@ export function AdminHelmConfiguration({ polling }: { polling: number }) {
         </fieldset>
         <button
           type="button"
-          className="workout-clear-filters consistency-toggle-all"
+          className="text-action-link consistency-toggle-all"
           disabled={!branches.length}
           onClick={() => changeExpansion(allOpen ? new Set() : new Set(branches))}
         >
@@ -281,30 +283,18 @@ export function AdminHelmConfiguration({ polling }: { polling: number }) {
                 </span>
               </div>
             </div>
-            <label className="osm-regions-search helm-search">
-              <span className="visually-hidden">Search key or value</span>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <circle cx="11" cy="11" r="7" />
-                <path d="m16 16 5 5" />
-              </svg>
-              <input
-                type="search"
-                data-unfocused-shortcuts
-                value={search}
-                placeholder="Search key or value"
-                onChange={(event) => {
-                  dismissActivePortalTooltip();
-                  setSearch(event.target.value);
-                  setSearchOpened({});
-                }}
-              />
-            </label>
+            <SearchField
+              label="Search key or value"
+              wrapperClassName="helm-search"
+              data-unfocused-shortcuts
+              value={search}
+              placeholder="Search key or value"
+              onChange={(event) => {
+                dismissActivePortalTooltip();
+                setSearch(event.target.value);
+                setSearchOpened({});
+              }}
+            />
           </div>
           <div className="helm-inspector-summary">
             <code className="helm-current-path" aria-label="Hovered key path">
@@ -497,9 +487,11 @@ export function AdminHelmConfiguration({ polling }: { polling: number }) {
               </div>
               {!visible.length && (
                 <p className="content-state-message content-state-message--centered">
-                  {search
-                    ? "No chart keys or values match your search."
-                    : "No override values were supplied for this release."}
+                  {search.trim()
+                    ? tableEmptyMessage("chart keys or values", { search })
+                    : tableEmptyMessage(
+                        view === "overridden" ? "override values" : "chart keys or values",
+                      )}
                 </p>
               )}
             </div>

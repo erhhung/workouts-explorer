@@ -1,3 +1,7 @@
+import { TableActionMenuContent } from "./TableActionMenuContent";
+import { DataTable, TableCaption, TableEmptyMessage } from "./DataTable";
+import { TextAction } from "./TextAction";
+import { tableEmptyMessage } from "./tableMessages";
 import * as Dialog from "./Dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,7 +24,7 @@ import {
   type SourceType,
 } from "./api";
 import { autoSyncIntervalLabel } from "./formatters";
-import { CoverageCellValue } from "./CoverageTableCell";
+import { TableCellValue } from "./TableCellValue";
 import { PreferenceSelect } from "./PreferenceSelect";
 import { dismissActivePortalTooltip, InfoTip } from "./Tooltip";
 import { TimeOfDayField } from "./TimeOfDayField";
@@ -105,18 +109,14 @@ function SourceActions({
     <DropdownMenu.Root open={open && enabled} onOpenChange={setOpen}>
       <DropdownMenu.Trigger
         ref={trigger}
-        className="workout-action-trigger"
+        className="data-table-action-trigger"
         aria-label={`Actions for ${source.displayName}`}
         disabled={!enabled}
       >
         <span aria-hidden="true">...</span>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          className="menu-content workout-action-menu dialog-menu-content"
-          align="end"
-          sideOffset={6}
-        >
+        <TableActionMenuContent className="dialog-menu-content">
           <DropdownMenu.Item onSelect={() => onEdit(source, trigger.current)}>
             Edit source
           </DropdownMenu.Item>
@@ -127,7 +127,7 @@ function SourceActions({
           >
             Delete source
           </DropdownMenu.Item>
-        </DropdownMenu.Content>
+        </TableActionMenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   );
@@ -285,8 +285,16 @@ export function DataSourcesDialog({
     });
     if (!value.displayName.trim() || [...value.displayName.trim()].length > 200)
       return invalid("displayName", "Enter a name containing 1–200 characters.");
-    if (!value.path || value.path.length > 250)
-      return invalid("path", "Enter a source path containing 1–250 characters.");
+    if (
+      value.path.length > 250 ||
+      (value.type === "health-auto-export-local" && !value.path.trim())
+    )
+      return invalid(
+        "path",
+        value.type === "health-auto-export-local"
+          ? "Enter a source path containing 1–250 characters."
+          : "Enter a path using no more than 250 characters, or leave it empty for the iCloud Drive root.",
+      );
     if (value.type === "health-auto-export-icloud") {
       for (const [field, label, limit] of [
         ["appleId", "Apple ID", 320],
@@ -294,7 +302,7 @@ export function DataSourcesDialog({
         ["cookies", "Cookies", 4000],
         ["trustToken", "Trust token", 250],
       ] as const) {
-        if ((!value.source && !value[field]) || value[field].length > limit)
+        if ((!value.source && !value[field].trim()) || value[field].length > limit)
           return invalid(field, `Enter ${label} using no more than ${limit} characters.`);
       }
     }
@@ -322,7 +330,7 @@ export function DataSourcesDialog({
       const config: Record<string, string | number> = { version: 1, path: draft.path };
       if (draft.type === "health-auto-export-icloud")
         for (const field of ["appleId", "password", "cookies", "trustToken"] as const)
-          if (draft[field]) config[field] = draft[field];
+          if (draft[field].trim()) config[field] = draft[field];
       const saved = await api<Source>(
         draft.source ? `/api/sources/${draft.source.id}?checkConnection=true` : "/api/sources",
         {
@@ -455,7 +463,8 @@ export function DataSourcesDialog({
       "data-lpignore": credential ? "true" : undefined,
       "data-bwignore": credential ? "true" : undefined,
       spellCheck: false,
-      required: !secret || !draft.source,
+      required:
+        name === "path" ? draft.type === "health-auto-export-local" : !secret || !draft.source,
       disabled: busy,
       placeholder: secret && draft.source ? RETAINED : undefined,
       "aria-describedby": help ? `${fieldId}-help` : undefined,
@@ -534,24 +543,17 @@ export function DataSourcesDialog({
           >
             <div className="preferences-body">
               <section aria-labelledby={`${id}-sources`}>
-                <div className="section-line">
-                  <h3 id={`${id}-sources`}>Sources</h3>
-                  <button
-                    ref={addRef}
-                    type="button"
-                    className="text-action workout-clear-filters"
-                    disabled={busy}
-                    onClick={() => edit()}
-                  >
+                <TableCaption title="Sources" level={3} id={`${id}-sources`}>
+                  <TextAction ref={addRef} disabled={busy} onClick={() => edit()}>
                     Add a source
-                  </button>
-                </div>
+                  </TextAction>
+                </TableCaption>
                 <div
                   ref={results}
-                  className="workout-table-wrap admin-users-wrap"
+                  className="data-table-scroll data-table-scroll--natural"
                   aria-busy={list.isFetching}
                 >
-                  <table ref={sourceTable} className="workout-table data-sources-table">
+                  <DataTable ref={sourceTable} className="data-sources-table">
                     <colgroup>
                       <col
                         style={{
@@ -569,7 +571,7 @@ export function DataSourcesDialog({
                         }}
                       />
                       <col />
-                      <col className="workout-actions-col" />
+                      <col className="data-table-actions-col" />
                     </colgroup>
                     <thead>
                       <tr>
@@ -610,10 +612,10 @@ export function DataSourcesDialog({
                       {items.map((source) => (
                         <tr key={source.id}>
                           <td>
-                            <CoverageCellValue text={source.displayName} />
+                            <TableCellValue text={source.displayName} />
                           </td>
                           <td>
-                            <CoverageCellValue
+                            <TableCellValue
                               text={
                                 TYPES.find((type) => type.value === source.type)?.label ??
                                 source.type
@@ -626,7 +628,7 @@ export function DataSourcesDialog({
                               {STATUS[source.status]}
                             </span>
                           </td>
-                          <td className="workout-actions-cell">
+                          <td className="data-table-actions-cell">
                             <SourceActions
                               source={source}
                               enabled={!busy && !list.isError}
@@ -641,19 +643,19 @@ export function DataSourcesDialog({
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </DataTable>
                   {!items.length && (
-                    <p className="admin-users-message" role="status">
+                    <TableEmptyMessage>
                       {list.isPending
                         ? "Loading sources..."
                         : list.isError
                           ? "Sources are unavailable."
-                          : "No data sources configured."}
-                    </p>
+                          : tableEmptyMessage("data sources")}
+                    </TableEmptyMessage>
                   )}
                 </div>
                 {list.isError && (
-                  <div className="summary-query-error" role="alert">
+                  <div className="query-error" role="alert">
                     <span>Sources could not be refreshed.</span>
                     <button type="button" className="secondary" onClick={() => void list.refetch()}>
                       Retry
@@ -703,7 +705,7 @@ export function DataSourcesDialog({
                       "Path",
                       250,
                       draft.type === "health-auto-export-icloud"
-                        ? "Path on iCloud Drive containing HealthAutoExport-YYYY-MM-DD.json files"
+                        ? "Path on iCloud Drive containing HealthAutoExport-YYYY-MM-DD.json files. Leave empty for the iCloud Drive root."
                         : "Path in ingest worker container containing\nHealthAutoExport-YYYY-MM-DD.json files",
                     )}
                     {draft.type === "health-auto-export-icloud" && (
@@ -792,7 +794,11 @@ export function DataSourcesDialog({
                 >
                   Cancel
                 </button>
-                <button className="primary preferences-action" disabled={busy} aria-busy={busy}>
+                <button
+                  className="primary preferences-action"
+                  disabled={busy || Boolean(validate(draft))}
+                  aria-busy={busy}
+                >
                   Save
                 </button>
               </footer>

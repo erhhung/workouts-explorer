@@ -110,7 +110,7 @@ func TestTileMigrationPreservesHistoricalSQL(t *testing.T) {
 		fmt.Fprintln(hash, file)
 		hash.Write(raw)
 	}
-	const expected = "504b2432bb1b887983c7cafe6ceccc28759e79bfe48127ac8a998a3ff8da16b5"
+	const expected = "2221ca450eff90b1572909060c46bafb985b6190be55a3b8df6a7e40f0266066"
 	if got := fmt.Sprintf("%x", hash.Sum(nil)); got != expected {
 		t.Fatalf("approved 001-030 (including lifecycle/source 002/003 and history visibility 029 folds) changed: sha256=%s", got)
 	}

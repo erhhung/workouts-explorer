@@ -138,6 +138,9 @@ func (s *Server) CreateMapSelection(w http.ResponseWriter, r *http.Request, para
 		return
 	}
 	response, err := readMapSelection(r.Context(), tx, accountID, selectionID, generation, expiresAt, resolved, focusedWorkoutID)
+	if err == nil {
+		_, err = tx.Exec(r.Context(), `SELECT app.prepare_coverage_language_context($1,$2,$3,$4)`, accountID, session.sessionID, selectionID, generation)
+	}
 	if err != nil {
 		writeMapUnavailable(w, r)
 		return
@@ -420,10 +423,10 @@ func (s *Server) ListMapSelectionCoveragePaths(w http.ResponseWriter, r *http.Re
 	orderBy := map[string]string{
 		"rangeCount:desc":    "range_workout_count DESC,entity_kind,entity_id",
 		"rangeCount:asc":     "range_workout_count,entity_kind,entity_id",
-		"name:asc":           "name ASC NULLS LAST,entity_kind,entity_id",
-		"name:desc":          "name DESC NULLS LAST,entity_kind,entity_id",
-		"cityOrRegion:asc":   "COALESCE(locality_name,region_name,region_id) ASC,entity_kind,entity_id",
-		"cityOrRegion:desc":  "COALESCE(locality_name,region_name,region_id) DESC,entity_kind,entity_id",
+		"name:asc":           coveragePreferredNameSQL + " ASC NULLS LAST,entity_kind,entity_id",
+		"name:desc":          coveragePreferredNameSQL + " DESC NULLS LAST,entity_kind,entity_id",
+		"cityOrRegion:asc":   coveragePreferredPlaceSQL + " ASC,entity_kind,entity_id",
+		"cityOrRegion:desc":  coveragePreferredPlaceSQL + " DESC,entity_kind,entity_id",
 		"rangeFirst:asc":     "range_first_date,entity_kind,entity_id",
 		"rangeFirst:desc":    "range_first_date DESC,entity_kind,entity_id",
 		"allTimeFirst:asc":   "all_time_first_date,entity_kind,entity_id",
@@ -481,15 +484,16 @@ func (s *Server) ListMapSelectionCoveragePaths(w http.ResponseWriter, r *http.Re
 	}
 	arguments := []any{*session.accountID, session.sessionID, id, params.Generation, search, pageSize, (page - 1) * pageSize}
 	var total int64
-	if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM app.map_selection_coverage_entities($1,$2,$3,$4,$5)`, arguments[:5]...).Scan(&total); err != nil {
+	if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM app.map_selection_coverage_entities_bilingual($1,$2,$3,$4,$5)`, arguments[:5]...).Scan(&total); err != nil {
 		writeMapUnavailable(w, r)
 		return
 	}
-	rows, err := tx.Query(r.Context(), `SELECT entity_id,entity_kind,broad_class,name,locality_name,region_id,region_name,
+	rows, err := tx.Query(r.Context(), `SELECT entity_id,entity_kind,broad_class,name,labels.display_locality_name,region_id,region_name,
 		range_workout_count,range_first_date,range_first_workout_id,range_latest_date,range_latest_workout_id,
 		all_time_workout_count,all_time_first_date,all_time_first_workout_id,all_time_latest_date,all_time_latest_workout_id,
-		minimum_longitude,minimum_latitude,maximum_longitude,maximum_latitude
-		FROM app.map_selection_coverage_entities($1,$2,$3,$4,$5) ORDER BY `+orderBy+` LIMIT $6 OFFSET $7`, arguments...)
+		minimum_longitude,minimum_latitude,maximum_longitude,maximum_latitude,labels.english_name,labels.english_locality_name
+		FROM app.map_selection_coverage_entities_bilingual($1,$2,$3,$4,$5)
+		LEFT JOIN app.map_selection_coverage_labels($1,$2,$3,$4) labels USING(entity_id) ORDER BY `+orderBy+` LIMIT $6 OFFSET $7`, arguments...)
 	if err != nil {
 		writeMapUnavailable(w, r)
 		return
@@ -511,13 +515,18 @@ func (s *Server) ListMapSelectionCoveragePaths(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, generated.RoadCoverageList{Items: items, Pagination: pagination(page, pageSize, total)})
 }
 
+const coverageEnglishPreferenceSQL = "COALESCE((SELECT prefer_english_map_labels FROM app.preferences WHERE account_id=$1),false)"
+const coveragePreferredNameSQL = "COALESCE(CASE WHEN " + coverageEnglishPreferenceSQL + " THEN english_name ELSE name END,name,english_name)"
+const coveragePreferredPlaceSQL = "COALESCE(CASE WHEN " + coverageEnglishPreferenceSQL + " THEN english_locality_name ELSE display_locality_name END,display_locality_name,english_locality_name,region_name,region_id)"
+
 func queryBulkRoadCoveragePaths(ctx context.Context, tx pgx.Tx, arguments []any, orderBy string) ([]byte, error) {
 	// The extra row detects overflow without a separate count/function evaluation.
-	rows, err := tx.Query(ctx, `SELECT entity_id,entity_kind,broad_class,name,locality_name,region_id,region_name,
+	rows, err := tx.Query(ctx, `SELECT entity_id,entity_kind,broad_class,name,labels.display_locality_name,region_id,region_name,
 		range_workout_count,range_first_date,range_first_workout_id,range_latest_date,range_latest_workout_id,
 		all_time_workout_count,all_time_first_date,all_time_first_workout_id,all_time_latest_date,all_time_latest_workout_id,
-		minimum_longitude,minimum_latitude,maximum_longitude,maximum_latitude
-		FROM app.map_selection_coverage_entities($1,$2,$3,$4,$5) ORDER BY `+orderBy+` LIMIT $6`,
+		minimum_longitude,minimum_latitude,maximum_longitude,maximum_latitude,labels.english_name,labels.english_locality_name
+		FROM app.map_selection_coverage_entities_bilingual($1,$2,$3,$4,$5)
+		LEFT JOIN app.map_selection_coverage_labels($1,$2,$3,$4) labels USING(entity_id) ORDER BY `+orderBy+` LIMIT $6`,
 		append(arguments, maximumBulkCoverageEntities+1)...)
 	if err != nil {
 		return nil, err
@@ -567,6 +576,7 @@ type roadCoverageRow struct {
 	entityID, rangeFirstWorkoutID, rangeLatestWorkoutID, allTimeFirstWorkoutID, allTimeLatestWorkoutID uuid.UUID
 	entityKind, broadClass, regionID                                                                   string
 	name, localityName, regionName                                                                     *string
+	englishName, englishLocalityName                                                                   *string
 	rangeCount, allTimeCount                                                                           int64
 	rangeFirst, rangeLatest, allTimeFirst, allTimeLatest                                               time.Time
 	bounds                                                                                             generated.RouteBounds
@@ -576,7 +586,7 @@ func (value *roadCoverageRow) scanDestinations() []any {
 	return []any{&value.entityID, &value.entityKind, &value.broadClass, &value.name, &value.localityName, &value.regionID, &value.regionName,
 		&value.rangeCount, &value.rangeFirst, &value.rangeFirstWorkoutID, &value.rangeLatest, &value.rangeLatestWorkoutID,
 		&value.allTimeCount, &value.allTimeFirst, &value.allTimeFirstWorkoutID, &value.allTimeLatest, &value.allTimeLatestWorkoutID,
-		&value.bounds.MinimumLongitude, &value.bounds.MinimumLatitude, &value.bounds.MaximumLongitude, &value.bounds.MaximumLatitude}
+		&value.bounds.MinimumLongitude, &value.bounds.MinimumLatitude, &value.bounds.MaximumLongitude, &value.bounds.MaximumLatitude, &value.englishName, &value.englishLocalityName}
 }
 
 func (value roadCoverageRow) entity() generated.RoadCoverageEntity {
@@ -593,6 +603,8 @@ func (value roadCoverageRow) entity() generated.RoadCoverageEntity {
 	setNullableString(&item.Name, value.name)
 	setNullableString(&item.LocalityName, value.localityName)
 	setNullableString(&item.RegionName, value.regionName)
+	item.EnglishName = value.englishName
+	item.EnglishLocalityName = value.englishLocalityName
 	return item
 }
 
@@ -638,11 +650,12 @@ func (s *Server) GetMapSelectionCoverageEntityStats(w http.ResponseWriter, r *ht
 
 func queryRoadCoverageEntityStats(ctx context.Context, tx pgx.Tx, accountID, sessionID, selectionID uuid.UUID, generation int64, entityKind string, entityID uuid.UUID) (generated.RoadCoverageEntity, error) {
 	var value roadCoverageRow
-	err := tx.QueryRow(ctx, `SELECT entity_id,entity_kind,broad_class,name,locality_name,region_id,region_name,
+	err := tx.QueryRow(ctx, `SELECT entity_id,entity_kind,broad_class,name,labels.display_locality_name,region_id,region_name,
 		range_workout_count,range_first_date,range_first_workout_id,range_latest_date,range_latest_workout_id,
 		all_time_workout_count,all_time_first_date,all_time_first_workout_id,all_time_latest_date,all_time_latest_workout_id,
-		minimum_longitude,minimum_latitude,maximum_longitude,maximum_latitude
-		FROM app.map_selection_coverage_entity_stats($1,$2,$3,$4,$5,$6)`,
+		minimum_longitude,minimum_latitude,maximum_longitude,maximum_latitude,labels.english_name,labels.english_locality_name
+		FROM app.map_selection_coverage_entity_stats($1,$2,$3,$4,$5,$6)
+		LEFT JOIN app.map_selection_coverage_labels($1,$2,$3,$4,$6) labels USING(entity_id)`,
 		accountID, sessionID, selectionID, generation, entityKind, entityID).Scan(value.scanDestinations()...)
 	if err != nil {
 		return generated.RoadCoverageEntity{}, err
@@ -679,7 +692,13 @@ func (s *Server) GetMapSelectionCoverageEntity(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, detail)
 }
 
-const coverageEntityDetailSQL = `SELECT * FROM app.map_selection_coverage_entity_detail($1,$2,$3,$4,$5,$6)`
+const coverageEntityDetailSQL = `SELECT entity_id,entity_kind,broad_class,name,labels.display_locality_name,region_id,region_name,
+ range_workout_count,range_first_date,range_first_workout_id,range_latest_date,range_latest_workout_id,
+ all_time_workout_count,all_time_first_date,all_time_first_workout_id,all_time_latest_date,all_time_latest_workout_id,
+ minimum_longitude,minimum_latitude,maximum_longitude,maximum_latitude,labels.english_name,labels.english_locality_name,
+ geometry,fit_minimum_longitude,fit_minimum_latitude,fit_maximum_longitude,fit_maximum_latitude
+ FROM app.map_selection_coverage_entity_detail($1,$2,$3,$4,$5,$6)
+ LEFT JOIN app.map_selection_coverage_labels($1,$2,$3,$4,$6) labels USING(entity_id)`
 
 func queryRoadCoverageEntityDetail(ctx context.Context, tx pgx.Tx, accountID, sessionID, selectionID uuid.UUID, generation int64, entityKind string, entityID uuid.UUID) (generated.RoadCoverageDetail, error) {
 	// This gated plan otherwise spends more time compiling JIT than executing.
@@ -696,6 +715,7 @@ func queryRoadCoverageEntityDetail(ctx context.Context, tx pgx.Tx, accountID, se
 	}
 	entity := value.entity()
 	detail := generated.RoadCoverageDetail{
+		EnglishName: entity.EnglishName, EnglishLocalityName: entity.EnglishLocalityName,
 		EntityId: entity.EntityId, EntityKind: generated.RoadCoverageDetailEntityKind(entity.EntityKind),
 		BroadClass: generated.RoadCoverageDetailBroadClass(entity.BroadClass), Name: entity.Name,
 		LocalityName: entity.LocalityName, RegionId: entity.RegionId, RegionName: entity.RegionName, RangeWorkoutCount: entity.RangeWorkoutCount,

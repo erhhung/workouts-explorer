@@ -590,7 +590,7 @@ func (p updatePipelineStub) Run(_ context.Context, stage string, _ Generation, _
 }
 
 func validUpdateReport() []byte {
-	return []byte(`{"materialParkBoundaryCrossings":0,"materialEducationBoundaryCrossings":0,"partitionPrepared":true,"preparedRegionId":"geofabrik:norcal","preparedGenerationId":42,"importerVersion":3,"derivationVersion":21,"provenanceMismatches":0,"sourceVersionMismatches":0,"logicalPathMismatches":0,"missingEndpointIndexes":0,"invalidWays":0,"invalidPathSegments":0,"orphanPathSegments":0,"materialLocalityResiduals":0,"invalidParkAttributions":0,"invalidNationalParkAreas":0,"invalidStateParkAreas":0,"invalidEducationAttributions":0,"materialEducationResiduals":0,"remainingConnectedAttributionSplits":0,"attributionIdentityLogicalIdEdges":3,"attributionIdentityAffectedLogicalIds":5,"attributionIdentityMergedComponents":2,"attributionScopeRebasedSegments":0,"attributionScopeRebasedLogicalIds":0,"localityScopeSliversAbsorbed":0,"localityScopeSliverLengthMeters":0,"materialParkResiduals":0,"ways":10,"pathSegments":20,"logicalPaths":5}`)
+	return []byte(`{"materialParkBoundaryCrossings":0,"materialEducationBoundaryCrossings":0,"partitionPrepared":true,"preparedRegionId":"geofabrik:norcal","preparedGenerationId":42,"importerVersion":3,"derivationVersion":22,"provenanceMismatches":0,"sourceVersionMismatches":0,"logicalPathMismatches":0,"missingEndpointIndexes":0,"invalidWays":0,"invalidPathSegments":0,"orphanPathSegments":0,"materialLocalityResiduals":0,"invalidParkAttributions":0,"invalidNationalParkAreas":0,"invalidStateParkAreas":0,"invalidEducationAttributions":0,"materialEducationResiduals":0,"remainingConnectedAttributionSplits":0,"attributionIdentityLogicalIdEdges":3,"attributionIdentityAffectedLogicalIds":5,"attributionIdentityMergedComponents":2,"attributionScopeRebasedSegments":0,"attributionScopeRebasedLogicalIds":0,"localityScopeSliversAbsorbed":0,"localityScopeSliverLengthMeters":0,"materialParkResiduals":0,"ways":10,"pathSegments":20,"logicalPaths":5}`)
 }
 
 func TestUpdaterResumesAtFirstIncompleteDatabaseStageAndPreservesBuild(t *testing.T) {
@@ -641,8 +641,8 @@ func newTestUpdater(t *testing.T, store *updateStoreStub, pipeline UpdatePipelin
 }
 
 func TestUpdaterRunsStagesInOrder(t *testing.T) {
-	if ImporterVersion != 4 || LegacyImporterVersion != 3 || DerivationVersion != 21 {
-		t.Fatalf("importer/derivation versions=%d/%d, want 4/21 with importer-v3 resume support", ImporterVersion, DerivationVersion)
+	if ImporterVersion != 4 || LegacyImporterVersion != 3 || DerivationVersion != 22 {
+		t.Fatalf("importer/derivation versions=%d/%d, want 4/22 with importer-v3 resume support", ImporterVersion, DerivationVersion)
 	}
 	store := &updateStoreStub{}
 	pipeline := updatePipelineStub{events: &store.events, validation: validUpdateReport()}
@@ -678,13 +678,13 @@ func TestUpdaterLogsLocalGenerationAndStageBanners(t *testing.T) {
 	for _, expected := range []string{
 		`2026-09-25 23:10:21 ====== Preparing source update: performing PostgreSQL storage cleanup ======`,
 		`====== Preparing source update: ensuring stats partitions are healthy ======`,
-		`2026-09-25 23:10:24 ====== Starting job #42 (generation #1, ruleset v21) batch "download" ======`,
+		`2026-09-25 23:10:24 ====== Starting job #42 (generation #1, ruleset v22) batch "download" ======`,
 		`Downloading: https://download.geofabrik.de/north-america/us/california/norcal-latest.osm.pbf`,
 		"Wrote 3 bytes to " + filepath.Join(updater.ScratchRoot, "job-42", "source.osm.pbf"),
-		`====== Job #42 (generation #1, ruleset v21) batch "download" completed in 2s ======`,
-		`====== Starting job #42 (generation #1, ruleset v21) batch "tags-filter" ======`,
-		`====== Job #42 (generation #1, ruleset v21) batch "tags-filter" completed in 3s ======`,
-		`====== Job #42 (generation #1, ruleset v21) completed in`,
+		`====== Job #42 (generation #1, ruleset v22) batch "download" completed in 2s ======`,
+		`====== Starting job #42 (generation #1, ruleset v22) batch "tags-filter" ======`,
+		`====== Job #42 (generation #1, ruleset v22) batch "tags-filter" completed in 3s ======`,
+		`====== Job #42 (generation #1, ruleset v22) completed in`,
 	} {
 		if !strings.Contains(log.String(), expected) {
 			t.Errorf("log does not contain %q:\n%s", expected, log.String())

@@ -318,7 +318,7 @@ async function overflow(page) {
       dialogInViewport:
         !d || (d.x >= -1 && d.right <= innerWidth + 1 && d.y >= -1 && d.bottom <= innerHeight + 1),
       scrollContainers: [
-        ...document.querySelectorAll(".road-coverage-table-wrap,.map-filter-options"),
+        ...document.querySelectorAll(".data-table-scroll,.map-filter-options"),
       ]
         .filter((el) => el.getBoundingClientRect().width > 0)
         .map((el) => ({
@@ -805,7 +805,7 @@ try {
               await open.focus();
               await page.keyboard.press("Enter");
               await page
-                .locator('.road-coverage-table-wrap[aria-busy="false"]')
+                .locator('.data-table-scroll[aria-busy="false"]')
                 .waitFor({ timeout: 20000 });
               const layout = await overflow(page);
               await screenshot(page, `${name}-road-dialog`, cdp);
@@ -938,7 +938,7 @@ try {
                 await controls(page, false);
                 await page.getByRole("button", { name: "Coverage by road..." }).click();
                 await page
-                  .locator('.road-coverage-table-wrap[aria-busy="false"]')
+                  .locator('.data-table-scroll[aria-busy="false"]')
                   .waitFor({ timeout: 20000 });
                 const dialogLayout = await overflow(page);
                 check(

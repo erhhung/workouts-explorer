@@ -28,6 +28,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
+	"github.com/swaggest/swgui"
 	"github.com/swaggest/swgui/v5emb"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel/trace"
@@ -35,6 +36,9 @@ import (
 
 //go:embed openapi.yaml
 var openAPIDocument []byte
+
+//go:embed swagger-session.js
+var swaggerSessionInterceptor string
 
 type Server struct {
 	config       config.API
@@ -66,7 +70,15 @@ func NewHandlerContext(ctx context.Context, cfg config.API, db *pgxpool.Pool, lo
 	}
 	spec.Servers = nil
 
-	swagger := v5emb.New("Workouts Explorer API", "/api/openapi.yaml", "/swagger")
+	swagger := v5emb.NewHandlerWithConfig(swgui.Config{
+		Title:       "Workouts Explorer API",
+		SwaggerJSON: "/api/openapi.yaml",
+		BasePath:    "/swagger",
+		SettingsUI: map[string]string{
+			"requestInterceptor":   swaggerSessionInterceptor,
+			"persistAuthorization": "false",
+		},
+	})
 	sender, err := newSMTPSender(cfg.SMTP)
 	if err != nil {
 		return nil, fmt.Errorf("configure SMTP: %w", err)

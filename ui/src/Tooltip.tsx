@@ -34,6 +34,8 @@ export function cursorTooltipGap(kind: "shared" | "map" = "shared") {
   );
 }
 
+export const AUTO_HIDE_TOOLTIP_MS = 5000;
+
 export function Tooltip({
   id,
   content,

@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Tooltip } from "./Tooltip";
 
-export function CoverageCellValue({ text }: { text: string }) {
+export function TableCellValue({
+  text,
+  alternateText,
+}: {
+  text: string;
+  alternateText?: string | null;
+}) {
+  const other = alternateText?.trim();
+  const alternate = other && other !== text.trim() ? other : undefined;
   const ref = useRef<HTMLSpanElement>(null);
   const [truncated, setTruncated] = useState(false);
   useEffect(() => {
@@ -27,14 +35,15 @@ export function CoverageCellValue({ text }: { text: string }) {
   }, [text]);
   return (
     <Tooltip
-      content={text}
-      className="coverage-cell-tooltip"
-      enabled={truncated}
+      content={alternate ? (truncated ? `${text}\n${alternate}` : alternate) : text}
+      className="table-cell-help"
+      enabled={truncated || Boolean(alternate)}
       focusable={false}
       portal
-      singleLine
+      singleLine={!alternate}
+      multiline={Boolean(alternate)}
     >
-      <span ref={ref} className="coverage-cell-value">
+      <span ref={ref} className="table-cell-value">
         {text}
       </span>
     </Tooltip>

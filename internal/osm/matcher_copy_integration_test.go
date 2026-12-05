@@ -133,6 +133,7 @@ func TestMatcherCopySegmentsEquivalenceIntegration(t *testing.T) {
 		if !reflect.DeepEqual(copy.PathName, name) || !reflect.DeepEqual(copy.PathNormalizedName, normalized) {
 			t.Fatalf("wrong active path aggregate/fallback: %+v", copy)
 		}
+		if copy.LogicalPathID==id(100)&&(copy.PathEnglishName==nil||*copy.PathEnglishName!="Preferred English"){t.Fatalf("English path aggregate borrowed an inactive or unpreferred label: %+v",copy)}
 		switch copy.Ordinal {
 		case 0, 7, 10:
 			if !reflect.DeepEqual(copy.SegmentName, name) || !reflect.DeepEqual(copy.SegmentNormalizedName, normalized) {
@@ -144,6 +145,7 @@ func TestMatcherCopySegmentsEquivalenceIntegration(t *testing.T) {
 				copy.LocalityRelationID == nil || *copy.LocalityRelationID != 99 ||
 				copy.LocalityRelationVersion == nil || *copy.LocalityRelationVersion != 7 ||
 				copy.LocalityName == nil || *copy.LocalityName != "Retired Locality" ||
+				copy.LocalityEnglishName == nil || *copy.LocalityEnglishName != "Retired Locality English" ||
 				copy.DerivationVersion != 2 || copy.SourceWayID != 1 || copy.SourceWayVersion != 1 ||
 				copy.Highway != "footway" || copy.BroadClass != "path" || copy.LengthMeters != 1001 ||
 				string(copy.Tags) != `{"fixture_generation": 1}` ||
@@ -183,10 +185,10 @@ INSERT INTO osm_catalog.generations VALUES
  ('fixture:b',20,'active'),('fixture:c',20,'active'),('fixture:d',30,'active');
 CREATE TABLE osm_canonical.ways (region_id text, generation_id bigint, way_id bigint, version integer);
 CREATE TABLE osm_canonical.localities (
- region_id text, generation_id bigint, relation_id bigint, relation_version integer, name text);
+ region_id text, generation_id bigint, relation_id bigint, relation_version integer, name text,tags jsonb NOT NULL DEFAULT '{}');
 INSERT INTO osm_canonical.localities VALUES
- ('fixture:a',1,99,7,'Retired Locality'),('fixture:a',10,99,8,'Active Locality'),
- ('fixture:b',20,99,9,'Other Region Locality');
+ ('fixture:a',1,99,7,'Retired Locality','{"name:en":"Retired Locality English"}'),('fixture:a',10,99,8,'Active Locality','{"name:en":"Active Locality English"}'),
+ ('fixture:b',20,99,9,'Other Region Locality','{"name:en":"Other Region Locality English"}');
 CREATE TABLE osm_canonical.path_segments (
  region_id text, generation_id bigint, segment_id uuid, derivation_version integer,
  logical_path_id uuid, locality_relation_id bigint, source_way_id bigint, source_way_version integer,
@@ -222,7 +224,9 @@ FROM (VALUES
  ('a',10,15,600,NULL,15,1,'','',true)
 ) fixture(region,generation,segment,path,locality,way,version,name,normalized,education);
 INSERT INTO osm_canonical.ways SELECT DISTINCT region_id,generation_id,source_way_id,source_way_version
- FROM osm_canonical.path_segments;
+  FROM osm_canonical.path_segments;
+UPDATE osm_canonical.path_segments SET tags=tags||'{"name:en":"Preferred English"}'::jsonb WHERE region_id='fixture:b' AND generation_id=20 AND segment_id=lpad('2',32,'0')::uuid;
+UPDATE osm_canonical.path_segments SET tags=tags||'{"name:en":"000 inactive English"}'::jsonb WHERE generation_id=40;
 -- Match the production active-view precedence before either aggregation runs.
 CREATE VIEW osm_active.path_segments AS
 SELECT segment.* FROM osm_canonical.path_segments segment
@@ -246,6 +250,7 @@ WHERE NOT EXISTS (
 );
 CREATE VIEW osm_active.logical_paths AS
 SELECT logical_path_id,min(locality_relation_id) AS locality_relation_id,min(name) AS name,
+ min(NULLIF(btrim(tags->>'name:en'),'')) AS english_name,
  min(normalized_name) AS normalized_name,min(broad_class) AS broad_class,
  count(*) AS member_segment_count,sum(length_m) AS member_length_m
 FROM osm_active.path_segments GROUP BY logical_path_id;

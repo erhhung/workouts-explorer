@@ -25,10 +25,12 @@ export const RetainedTab = memo(
     id,
     active,
     children,
+    restoreScroll = true,
   }: {
     id: string;
     active: boolean;
     children: ReactNode;
+    restoreScroll?: boolean;
   }) {
     const [visited, setVisited] = useState(active);
     const root = useRef<HTMLDivElement>(null);
@@ -37,6 +39,12 @@ export const RetainedTab = memo(
     useLayoutEffect(() => {
       const element = root.current;
       if (!active || !element) return;
+      if (!restoreScroll) {
+        scroll.current.clear();
+        element.scrollTop = 0;
+        element.scrollLeft = 0;
+        return () => dismissActivePortalTooltip();
+      }
       for (const position of scroll.current.values()) restoreContentScroll(position);
       const remember = (event: Event) => {
         const owner = event.target;
@@ -53,7 +61,7 @@ export const RetainedTab = memo(
         element.removeEventListener("scroll", remember, true);
         dismissActivePortalTooltip();
       };
-    }, [active]);
+    }, [active, restoreScroll]);
     if (!visited && !active) return null;
     return (
       <div

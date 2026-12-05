@@ -8,7 +8,7 @@ export function useTableRowDividers(scrollRef: RefObject<HTMLDivElement | null>)
     let table: HTMLTableElement | null = null;
     const update = () => {
       const next = viewport.querySelector<HTMLTableElement>(
-        "table.workout-table:not(.dialog-table-measure)",
+        "table.data-table:not(.table-viewport-measure)",
       );
       if (next !== table) {
         if (table) {

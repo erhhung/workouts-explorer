@@ -51,6 +51,9 @@ func TestApplicationSettingsAndAdministratorEmailPostgreSQL(t *testing.T) {
 	if err = owner.QueryRow(ctx, `SELECT id FROM app.authentication_principals WHERE canonical_username='admin'`).Scan(&administrator); err != nil {
 		t.Fatal(err)
 	}
+	if _, err = owner.Exec(ctx, `UPDATE app.authentication_principals SET full_name='Morgan Administrator' WHERE id=$1`, administrator); err != nil {
+		t.Fatal(err)
+	}
 	cookie := insertTestSession(t, db, administrator, "cookie", "notification-csrf")
 	bearer := insertTestSession(t, db, administrator, "bearer", "")
 	recording := &recordingSender{}
@@ -156,6 +159,9 @@ func TestApplicationSettingsAndAdministratorEmailPostgreSQL(t *testing.T) {
 		wire := transcript()
 		if !strings.Contains(wire, expected) || !strings.Contains(wire, "RCPT TO:<notify-admin@example.test>") || !strings.Contains(wire, "Message-ID: <") {
 			t.Fatalf("unexpected SMTP notification: %s", wire)
+		}
+		if !strings.Contains(wire, "To: \"Morgan Administrator\" <notify-admin@example.test>\r\n") {
+			t.Fatal("notification To must name the administrator recipient, not the registered user", wire)
 		}
 	}
 	deliver("Full Name <" + invitedEmail + "> has registered an account using the invitation link sent on " + sentAt.UTC().Format("Jan 2, 2006") + ".")

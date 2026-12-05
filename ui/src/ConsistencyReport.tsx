@@ -544,7 +544,7 @@ export function ConsistencyReport({
         </fieldset>
         <button
           type="button"
-          className="workout-clear-filters consistency-toggle-all"
+          className="text-action-link consistency-toggle-all"
           onClick={() =>
             onChange({
               ...state,

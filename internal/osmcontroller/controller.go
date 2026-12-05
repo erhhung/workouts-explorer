@@ -12,6 +12,7 @@ import (
 	"math"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -39,6 +40,26 @@ type execution struct {
 }
 
 var pinned = regexp.MustCompile(`^[a-zA-Z0-9./:_-]+@sha256:[0-9a-f]{64}$`)
+var nonJobNameCharacters = regexp.MustCompile(`[^a-z0-9]+`)
+
+func executionName(kind, region string, build *int64) string {
+	if _, value, found := strings.Cut(region, ":"); found {
+		region = value
+	}
+	region = strings.Trim(nonJobNameCharacters.ReplaceAllString(strings.ToLower(region), "-"), "-")
+	if len(region) > 20 {
+		region = strings.TrimRight(region[:20], "-")
+	}
+	if region == "" {
+		region = "region"
+	}
+	identity := "new"
+	if build != nil {
+		identity = strconv.FormatInt(*build, 10)
+	}
+	// Retries retain their build ID and logs, so each execution still needs a suffix.
+	return "osm-" + kind + "-" + region + "-" + identity + "-" + uuid.NewString()[:8]
+}
 
 func (c *Controller) Run(ctx context.Context) error {
 	if err := c.Validate(); err != nil {
@@ -131,6 +152,9 @@ func (c *Controller) RunOnce(ctx context.Context) error {
 			return err
 		}
 	}
+	if _, err = c.claimMode(ctx, true); err != nil {
+		return err
+	}
 	for count := 0; count < c.Concurrency; count++ {
 		claimed, err := c.claim(ctx)
 		if err != nil {
@@ -202,26 +226,58 @@ func (c *Controller) syncPromotedRegion(ctx context.Context, e execution) error 
 }
 
 func (c *Controller) claim(ctx context.Context) (bool, error) {
+	return c.claimMode(ctx, false)
+}
+
+func (c *Controller) claimMode(ctx context.Context, candidateCleanup bool) (bool, error) {
 	tx, err := c.DB.Begin(ctx)
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback(ctx)
 	var occupied int
-	if err = tx.QueryRow(ctx, `SELECT count(*) FROM app.osm_region_updates WHERE slot_held`).Scan(&occupied); err != nil {
+	countQuery := `SELECT count(*) FROM app.osm_region_updates WHERE slot_held
+        AND NOT(state='canceling' AND cleanup_name IS NOT NULL AND job_name IS NOT DISTINCT FROM cleanup_name)`
+	limit := c.Concurrency
+	if candidateCleanup {
+		countQuery = `SELECT count(*) FROM app.osm_region_updates WHERE slot_held AND state='canceling'`
+		limit = 1
+	}
+	if err = tx.QueryRow(ctx, countQuery).Scan(&occupied); err != nil {
 		return false, err
 	}
-	if occupied >= c.Concurrency {
+	if occupied >= limit {
 		return false, nil
 	}
 	var id uuid.UUID
-	var image string
-	err = tx.QueryRow(ctx, `SELECT id,COALESCE(image,'') FROM app.osm_region_updates WHERE NOT slot_held AND state IN('waiting','canceling','deleting') AND enqueued_at<=clock_timestamp() ORDER BY enqueued_at,id FOR UPDATE SKIP LOCKED LIMIT 1`).Scan(&id, &image)
+	var image, region, operation string
+	var generation *int64
+	query := `SELECT id,COALESCE(image,''),region_id,generation_id,operation FROM app.osm_region_updates WHERE NOT slot_held AND (state IN('waiting','deleting') OR state='canceling' AND promoted) AND enqueued_at<=clock_timestamp() ORDER BY enqueued_at,id FOR UPDATE SKIP LOCKED LIMIT 1`
+	if candidateCleanup {
+		query = `SELECT id,COALESCE(image,''),region_id,generation_id,operation FROM app.osm_region_updates WHERE NOT slot_held AND state='canceling' AND intent='cancel' AND NOT promoted AND enqueued_at<=clock_timestamp() ORDER BY enqueued_at,id FOR UPDATE SKIP LOCKED LIMIT 1`
+	}
+	err = tx.QueryRow(ctx, query).Scan(&id, &image, &region, &generation, &operation)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
+	}
+	if candidateCleanup {
+		stopped, err := c.Jobs.PodsStopped(ctx, strings.ReplaceAll(id.String(), "-", ""))
+		if err != nil || !stopped {
+			return false, err
+		}
+		var promoted bool
+		if err = c.Catalog.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM osm_catalog.generations WHERE control_job_id=$1 AND (state IN('active','retired') OR promoted_at IS NOT NULL))`, id).Scan(&promoted); err != nil {
+			return false, err
+		}
+		if promoted {
+			if _, err = tx.Exec(ctx, `UPDATE app.osm_region_updates SET promoted=true WHERE id=$1`, id); err != nil {
+				return false, err
+			}
+			return false, tx.Commit(ctx)
+		}
 	}
 	raw := make([]byte, 32)
 	if _, err = rand.Read(raw); err != nil {
@@ -233,10 +289,11 @@ func (c *Controller) claim(ctx context.Context) (bool, error) {
 	if err = tx.QueryRow(ctx, `SELECT state='waiting',state='waiting' AND NOT resumable AND NOT promoted FROM app.osm_region_updates WHERE id=$1`, id).Scan(&requeued, &restart); err != nil {
 		return false, err
 	}
-	if image == "" || requeued {
+	if image == "" || requeued || candidateCleanup {
 		image = c.container()["image"].(string)
 	}
 	if restart {
+		generation = nil
 		if _, err = tx.Exec(ctx, `UPDATE app.osm_region_updates SET generation_id=NULL,current_order=0,phase='Downloading',started_at=NULL WHERE id=$1`, id); err != nil {
 			return false, err
 		}
@@ -244,9 +301,19 @@ func (c *Controller) claim(ctx context.Context) (bool, error) {
 	if !pinned.MatchString(image) {
 		return false, errors.New("unpinned updater image")
 	}
-	name := "osm-region-" + strings.ReplaceAll(id.String(), "-", "") + "-" + uuid.New().String()[:8]
+	kind := "process"
+	if operation == "delete" {
+		kind = "cleanup"
+	}
+	name := executionName(kind, region, generation)
+	var cleanupName *string
+	if candidateCleanup {
+		name = executionName("cleanup", region, generation)
+		// Equal names identify an independently admitted candidate-cleanup slot.
+		cleanupName = &name
+	}
 	_, err = tx.Exec(ctx, `UPDATE app.osm_region_updates SET slot_held=true,image=$2,execution_token=$3,execution_hash=$4,job_name=$5,
-        job_uid=NULL,cleanup_name=NULL,cleanup_uid=NULL,executor_outcome=NULL,reported_at=clock_timestamp() WHERE id=$1`, id, image, token, hex.EncodeToString(digest[:]), name)
+        job_uid=NULL,cleanup_name=$6,cleanup_uid=NULL,executor_outcome=NULL,reported_at=clock_timestamp() WHERE id=$1`, id, image, token, hex.EncodeToString(digest[:]), name, cleanupName)
 	if err != nil {
 		return false, err
 	}
@@ -370,6 +437,9 @@ func (c *Controller) reconcile(ctx context.Context, e execution) error {
 		mode = "delete"
 	} else if e.CleanupName != "" {
 		name, uid, mode = e.CleanupName, e.CleanupUID, "cleanup"
+		if e.CleanupName == e.Name {
+			mode = "cleanup-candidate"
+		}
 	} else if e.Intent == "cancel" && e.State == "canceling" && e.Outcome == "" && e.UID == "" {
 		mode = "cleanup"
 	}
@@ -405,7 +475,7 @@ func (c *Controller) reconcile(ctx context.Context, e execution) error {
 		}
 		if uid == "" {
 			column := "job_uid"
-			if mode == "cleanup" && e.CleanupName != "" {
+			if e.CleanupName != "" {
 				column = "cleanup_uid"
 			}
 			if _, err = c.DB.Exec(ctx, "UPDATE app.osm_region_updates SET "+column+"=$2 WHERE id=$1", e.ID, job.Metadata.UID); err != nil {
@@ -462,12 +532,32 @@ func (c *Controller) reconcile(ctx context.Context, e execution) error {
 	if e.Operation == "delete" {
 		return c.finishDeletion(ctx, e)
 	}
+	if e.Intent == "cancel" && e.Outcome == "canceled" {
+		var remaining bool
+		if err = c.Catalog.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM osm_catalog.generations WHERE control_job_id=$1 AND region_id=$2
+            AND (state<>'failed' OR promoted_at IS NOT NULL OR to_regnamespace(schema_name::text) IS NOT NULL))`, e.ID, e.Region).Scan(&remaining); err != nil {
+			return err
+		}
+		if remaining {
+			e.Outcome = ""
+		}
+	}
 	if e.Intent == "cancel" && e.Outcome != "canceled" && e.Outcome != "succeeded" {
+		if !e.Promoted || e.CleanupName == e.Name {
+			backoff := 0
+			if e.CleanupName != "" {
+				backoff = 15
+			}
+			_, err = c.DB.Exec(ctx, `UPDATE app.osm_region_updates SET slot_held=false,execution_token=NULL,execution_hash=NULL,
+                cleanup_name=NULL,cleanup_uid=NULL,executor_outcome=NULL,enqueued_at=clock_timestamp()+$2*interval '1 second',
+                reported_at=clock_timestamp(),error_summary=CASE WHEN $2>0 THEN 'Candidate cleanup is retrying.' ELSE NULL END WHERE id=$1`, e.ID, backoff)
+			return err
+		}
 		if e.CleanupName != "" {
 			_, err = c.DB.Exec(ctx, `UPDATE app.osm_region_updates SET cleanup_name=NULL,cleanup_uid=NULL,reported_at=clock_timestamp(),error_summary='Candidate cleanup is retrying.' WHERE id=$1`, e.ID)
 			return err
 		}
-		cleanupName := "osm-cleanup-" + strings.ReplaceAll(e.ID.String(), "-", "") + "-" + uuid.NewString()[:8]
+		cleanupName := executionName("cleanup", e.Region, e.Generation)
 		_, err = c.DB.Exec(ctx, `UPDATE app.osm_region_updates SET cleanup_name=$2,cleanup_uid=NULL,executor_outcome=NULL,reported_at=clock_timestamp() WHERE id=$1`, e.ID, cleanupName)
 		return err
 	}

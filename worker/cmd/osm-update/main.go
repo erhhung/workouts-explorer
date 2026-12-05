@@ -38,7 +38,11 @@ func run(ctx context.Context, arguments []string, getenv func(string) string, st
 	if databaseURL == "" {
 		return fmt.Errorf("OSM_MIGRATION_DATABASE_URL is required")
 	}
-	pool, err := database.Open(ctx, databaseURL, "workouts-osm-update")
+	applicationName := "workouts-osm-update"
+	if getenv("OSM_CONTROL_JOB_ID") != "" && getenv("OSM_CONTROL_MODE") == "cleanup-candidate" {
+		applicationName = "workouts-osm-candidate-cleanup"
+	}
+	pool, err := database.Open(ctx, databaseURL, applicationName)
 	if err != nil {
 		return err
 	}

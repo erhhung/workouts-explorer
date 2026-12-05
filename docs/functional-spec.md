@@ -61,7 +61,8 @@ for the directory/invitation/configuration screens and remaining workflows.
    and error gaps are balanced. See the [Users composition](admin-ui-spec.md#users) for status/actions and
     fetch/sort/focus behavior. Disable/Enable is implemented with session revocation,
      cancellation without revival and retained user data. Accounts also provides
-     delivery recovery, conditional Revoke sessions before Disable user, and asynchronous
+      delivery recovery, Revoke sessions before Disable user for every Active user
+      (disabled when no live sessions exist, hidden for Disabled users), and asynchronous
     account deletion/progress/retry. Password recovery is the self-service login flow,
     not an administrator action. Suspension is reversible; accepted deletion
    cannot be undone or reactivated.
@@ -286,6 +287,18 @@ As a user, I want display preferences to persist so that the product matches how
     **Custom date ranges | Table rows per page**. Saving applies the preference to
     retained views and persists it across login/reload. The default is folded into
     the existing user-preferences migration, without a new migration number.
+14. Owner Display settings place **Prefer map labels in English** directly below
+    Workout columns, without subtext. It uses the standard half-width frame,
+    like other dropdown and text fields in the Preferences dialog, stacking to
+    full width on narrow screens. Save persists this choice across sessions.
+    `users.defaultPreferences.preferEnglishMapLabels` defaults to `false` and seeds
+    new registrations only. Checked prefers available English names with native
+    fallback; unchecked reverses that order. Apply it to provider map labels,
+    Coverage hover information and road/path/park/place table labels. When both
+    names differ, table help exposes the other language. Availability comes from
+    each provider/imported dataset; do not invent a translation or assume provider
+    tiles and imported OSM contain identical names. Language changes affect
+    presentation and name ordering, never identity, visit counts or matching.
 
 ### Validation
 
@@ -434,7 +447,7 @@ As a data owner, I want to configure source adapters through the app or REST API
   typography, without pagination. Columns are **Name**, **Type**, **Auto Sync**,
   **Status** and row actions. Status labels are **Connecting**, **Connected** and
   **Connection failed**; API status values are unchanged. Empty copy is
-  **No data sources configured.**.
+  **No data sources to display.**.
 - The desktop Data Sources width is the shared settings-panel width plus1rem;
   keep viewport bounds on narrow screens. Allocate that extra rem entirely to
   **Status**, preserving Name, Type, Auto Sync and row-action widths. Status must
@@ -454,13 +467,22 @@ As a data owner, I want to configure source adapters through the app or REST API
 - Name is limited to 200 characters. Path is full-width in New/Edit for both types,
   limited to 250 and fixed-width. Server Path styled help is exactly two lines:
   **Path in ingest worker container containing** and
-  **HealthAutoExport-YYYY-MM-DD.json files**. iCloud path help retains its wording.
+  **HealthAutoExport-YYYY-MM-DD.json files**. iCloud help also explains that an
+  empty Path selects the Drive root. Path is required for Server Path in both
+  New and Edit; iCloud Path is optional.
 - iCloud additionally has write-only **Apple ID** (320), masked **Password** (4096),
   **Cookies** (4000), **Trust token** (250). All entered configuration values,
   including masked Password, use fixed-width text at the existing size. Styled
   input help identifies `apple_id`, `password`, `cookies`
   or `trust_token` from `rclone config show`. No native title tooltip or in-app
   Apple authentication is introduced.
+- Keep Save disabled until Name and all type-specific required fields have input.
+  A new iCloud source requires Apple ID, Password, Cookies and Trust token, but
+  not Path. Treat whitespace-only required values as missing. Existing iCloud
+  credentials can stay blank to retain saved values; omit them from PATCH.
+  A persisted identity retained after a failed connection check follows those
+  same edit/retry rules. Server Path always requires a nonblank Path. Recheck the
+  requirements on submit before any create/update or connection-job request.
 - On iCloud forms, Path spans the form; Apple ID and Password share the next row;
   Cookies is a full-width three-visible-line textarea; Trust token is a full-width
   single-line input. Existing field help belongs to a small muted circled question
@@ -668,6 +690,15 @@ As a data owner, I want to synchronize selected sources and historical periods o
 3. On initial load, select the sole Connected source, regardless of source type or automated-sync setting. If zero or multiple sources are Connected, leave all sources unselected. Apply this default once; subsequent refreshes preserve the user's selection. Disconnected sources cannot be selected.
 4. New data only is the default mode.
 5. Specific date range requires inclusive start and end dates.
+   Start sync remains disabled until both required dates are non-empty, valid
+   calendar dates and the end date is on or after the start date. Revalidate while
+   typing, after calendar selection/clearing and after paired-date completion;
+   New data only does not require dates. Submission retains the same validation
+   checks even if the disabled-button interaction is bypassed.
+   Source subtext separates its type and connection status with **|** and uses
+   **Automated sync** when enabled. Scope descriptions read
+   **Import data not previously processed** and **Import data in inclusive date
+   range**, without ending periods.
 6. New-data mode discovers new or changed files and stale ownership-blocked files under the contract requiring 26.
 7. New bounded runs default to the incremental metadata-skip policy within the inclusive export-file date range. Unchanged successful files skip unless ownership-blocked evidence is stale.
 8. The request creates one parent job and one child per selected source.
@@ -1078,6 +1109,11 @@ As a user, I want a concise statistical and tabular summary of workouts in a sel
     retained-tab exit dismisses the preview and clears Shift/hint state. Window
     focus restoration cannot reopen the old keyboard preview without fresh
     pointer or Tab intent.
+16a. The cursor-positioned totals/averages hint appears after the existing hover
+     delay, then remains for five seconds before auto-hiding. Auto-hiding help uses
+     the shared tooltip duration; ordinary hover/focus help has no automatic TTL.
+     Leaving, clicking or otherwise dismissing the card still closes its hint
+     immediately, and auto-hiding the hint does not close the breakdown preview.
 17. OS app switching may omit pointer-leave or modifier-keyup events, or restore
     a cached hover target. An open mouse preview therefore reconciles document
     pointer/mouse movement against its actual current bounds and observed Shift
@@ -1246,6 +1282,12 @@ New visits, New Coverage and Workout log loading/empty states. The shared viewpo
 applies that style to any message in the centered position without changing its
 frozen row capacity or header placement.
 
+Empty tables without search terms or explicit filters consistently say
+`No [items] to display.` A nonblank search uses `No [items] match this search.`;
+an active filter can use `No [items] match these filters.` Whitespace-only search
+is blank. Keep empty-result, loading and failure wording distinct across owner
+and administrator tables, including Announcements before its first record.
+
 Use the shared pager in Workout log, Road Coverage, Stats reports and visit
 dialogs, Task history, and run-detail Files, Events and Logs.
 
@@ -1270,6 +1312,16 @@ dialogs, Task history, and run-detail Files, Events and Logs.
    navigation until recovery. Retain existing rows and each owner's scroll,
    caching, error/retry and partial-page height behavior. Road Coverage continues
    paging its complete bounded client-side result.
+5. Center `Page X of Y` in a slot that reserves the applicable maximum page number
+   for both numbers: two total pages reserve one digit each, twelve reserve two,
+   and 123 reserve three. Paging within that scope keeps the reservation and
+   preceding buttons fixed. A result-scope change may resize it: Regions with
+   Show all regions checked can reserve two digits for 23 pages, then return to
+   one digit when unchecked and only one page remains. Intentional unfiltered
+   search reservations apply within the selected scope, not across checkbox modes.
+   The caption's left and right gaps to the button groups are equal and twice the
+   inter-button gap, with or without a separate left-side footer control. Narrow
+   layouts retain equal button dimensions and may wrap the groups.
 
 ## Feature: Keyboard Shortcuts
 
@@ -1285,9 +1337,11 @@ suffixes. Letter commands are case-insensitive.
 | `4` | Open Data Sync |
 | Left / Right arrow | Previous / next page in the active paged table/list |
 | Shift + Left / Right arrow | Back / forward five pages, clamped at the boundary |
+| Shift + Up / Down arrow on Stats and admin tabs | Previous / next side-menu item, wrapping around |
 | `C` on Map | Select Coverage mode if available |
 | `R` on Map | Select Routes mode |
 | `F` on Map | Fit only the visible, persistently focused workout in the current mode |
+| Base-map display-name initial on Map | Select the first configured matching base map when no permanent Map shortcut owns the key |
 | `M` on Stats | Select Month grouping |
 | `W` on Stats / Consistency | Select Week grouping |
 | `Y` on Stats / New Coverage | Select Year grouping |
@@ -1313,8 +1367,14 @@ suffixes. Letter commands are case-insensitive.
    Hidden/inert surfaces do not block commands. Focused selects/comboboxes and
    widgets with their own editing keys keep native behavior; open menu/listbox
    typeahead is not intercepted.
+   Shared DateInput fields explicitly allow application shortcuts while visible
+   but unfocused, including after Data sync's Specific date range selection.
+   Focused date entry and an open calendar retain their own keyboard scope.
    Modal table paging is the exception described next: only focused editing
    controls reserve its arrow keys; an unfocused visible search field does not.
+   Sidebar cycling likewise ignores unfocused editors, allowing Settings category
+   navigation, but preserves focused editing, native select/combobox behavior and
+   open menus/listboxes/dialogs.
 4. A modal keeps ownership of its keyboard scope: application-tab and Map/Stats
    mode commands do not navigate behind it. Left/Right and Shift+Left/Right may
    target the modal's pager while its search field is visible but unfocused.
@@ -1330,6 +1390,13 @@ suffixes. Letter commands are case-insensitive.
    pending-request fences and unavailable-state handling. Arrow repeats cannot
    bypass an in-flight request. Other held shortcut keys do not repeatedly
    navigate or refit.
+5a. Shift+Up/Down operates only on the active Stats or admin side menu. It invokes
+    the same action as clicking the next/previous enabled visible item, wraps at
+    both ends and does nothing for a single-item menu. It switches once per arrow
+    press: holding Shift and an arrow cannot repeat; releasing/repressing the arrow
+    can continue cycling while Shift remains held. Shift+Left/Right table paging
+    remains repeatable subject to existing loading fences. Map never registers
+    sidebar cycling, preserving its native Shift+Up/Down tilt bindings.
 6. Map `F` uses focused raw bounds in Routes, focused displayable Coverage bounds
    in production Coverage, or that workout's diagnostic bounds in diagnostic
    Coverage. With no visible focused workout, pending selection, missing bounds
@@ -1344,6 +1411,13 @@ suffixes. Letter commands are case-insensitive.
 8. Ignore Ctrl/Command/Alt combinations, IME composition and already-prevented
    events. Shortcut owners unregister on unmount so obsolete tabs/private scopes
    cannot receive commands.
+9. Base-map initials come from configured display labels, case-insensitively, not
+   fixed provider IDs. C/R/F remain reserved even when their Map action is
+   unavailable. Keys assigned only to an inactive workspace do not block a Map
+   initial. Duplicate initials select the first configured entry; missing/unknown
+   initials are not consumed. Selection uses the ordinary base-map override state
+   so the dropdown, styles and attribution stay synchronized. Input, menu, modal
+   and composition guards continue to apply.
 
 ## Feature: Explore Stats And New Coverage
 
@@ -1524,6 +1598,9 @@ so that I can see when I explored new places or returned after a long absence.
     vertical scroll to show the first matching rows, not the padding below them.
     Preserve the viewport containment limit; neither scope security nor result
     paging/count semantics change.
+    The 25-row bound limits visible capacity, not page size: preferences of 50,
+    75 or 100 load and render that full page inside the scrolling frame. Native
+    CJK text uses the same fixed row height as Latin text.
 11. Incremental New visits searches retain the existing row/cell nodes and full
     opacity while debouncing/fetching. Admit only the latest compatible response,
     update values in place, and hide surplus rows for a partial result. Block
@@ -1802,6 +1879,10 @@ As a user, I want to compare the exact recorded paths of selected workouts.
 18. A bulk checkbox directly above the workout checkboxes is checked only when all available workouts are checked. Clicking it when checked selects none; clicking it when unchecked, including for a partial selection, selects all.
 19. Compact Routes and Coverage radio controls share the bulk-checkbox row and preserve the date range, workout subset, sort, base map and camera when the mode changes. Changing modes does not automatically refit, including when diagnostic results arrive.
 19a. A normal bulk-checkbox click still toggles all routes. Holding the primary pointer for 500ms opens **Show workout types** without toggling routes; Arrow Down provides keyboard access. The panel's top edge aligns with the scrolling routes list's top edge and its left edge and width match the full Workout routes frame. Other dropdowns retain their 12px gap. The checkbox uses the shared styled tooltip, with larger text and three lines: `Toggle checkboxes to show or hide all routes;`, `click and hold to filter routes by workout types`, and `(use space and down keys in keyboard mode)`. The tooltip is linked to the checkbox, adds no extra tab stop, and hides while the picker is open. The popup includes only types in the complete current route list. A type starts checked only when every route of that type is checked. Compact **Cancel** and **Apply** actions use equal 12px top/bottom/right insets and a 12px gap, and discard or atomically apply the draft: all routes of checked types become checked, and all others become unchecked. Outside click and Escape dismiss without applying. Hiding the focused route clears its focus; changing the route catalog closes an obsolete popup.
+19b. The focused route-item frame has equal inner horizontal gaps from its left
+     border to the checkbox and from the date text's right edge to the right
+     border. Derive the date inset from the shared checkbox/toggle track, keeping
+     bulk and individual checkboxes aligned without changing route actions.
 20. The panel legend is Workouts. Coverage stats is always available beside Fit on map regardless of the active rendering mode.
 21. When Summary accepts a workout deletion, Map removes that entry from its cached list and checked IDs, clears matching focus/hover/overlays, and renews the tile capability. Other checked routes, the date range and sort remain unchanged; a full workout-collection refresh is not required for a known deleted ID. Failed deletions retain Map state. Stale asynchronous results cannot restore removed entries, and new workouts imported on a deleted date remain eligible.
 
@@ -2085,7 +2166,7 @@ As a user, I want to see which roads, trails, and other paths I have visited and
 2. All relevant path classes are candidates, including roads, trails, cycleways, unnamed paths, driveways, and parking aisles under the accepted matcher policy.
 3. Deterministic OSM-derived segments remain the match-evidence and rendered-geometry units; they are not the user-facing counting or table-row identity.
 4. Source logical paths group graph-connected named segments by normalized name within one attribution scope, including road/path transitions, branches, and source-way transitions. Named road segments within one scope/name also connect within 15 meters, extended to 50 meters only when both are explicitly one-way, so divided carriageways remain one attribution. The scope is the containing named park when attributed, otherwise authoritative municipality, otherwise county, otherwise provider region. In a synthetic example, Example Boulevard in Example Borough and in Sample Borough remain separate source paths. Source 030 adds display grouping over these unchanged source identities, as specified below.
-5. Segment-to-locality assignment uses imported administrative boundaries and deterministic geometry rules. Segment derivation splits at locality boundaries where needed rather than assigning a cross-boundary geometry wholly to the wrong locality.
+5. Segment-to-locality assignment uses country-aware administrative boundary profiles and explicit OSM place/border semantics. City/municipality takes precedence over county, with deterministic area/provenance tie-breaks; the downloaded region is the fallback when neither is known. Taiwan uses level-4 major cities/counties and qualifying level-8 county-administered cities, excluding urban districts and townships from city scope. Do not assume levels 8/6 mean city/county worldwide. Segment derivation splits at locality boundaries where needed rather than assigning a cross-boundary geometry wholly to the wrong locality.
 5a. The same source-ordered clipping splits roads/paths at qualifying park boundaries and formally unnamed roads/paths at qualifying education boundaries before attribution. Inside pieces receive the containing-area attribution; outside pieces retain normal identity. A partially overlapping original segment must not cause its entire inside portion to be discarded or its outside portion to be attributed. Holes, repeated crossings, original geometry and graph connectivity are preserved. Validation rejects material unsplit park/education crossings even when no attribution tag was assigned.
 6. Connected unnamed segments share one logical identity within the same attribution scope and road/path class across simple two-segment continuations, even when source lineage changes. At a larger branch, one source way remains connected and the only two incident segments of one exact broad class may continue across source ways; other cross-source branches remain separate. Disconnected components always receive separate identities, including when they shared an incoming legacy ID. Driveway, parking-aisle, and parking-area logical paths remain rendered but are omitted from user-facing statistics/history.
 6a. A non-road municipality piece of at most 25 meters is treated as a municipal-boundary sliver and reassigned to county scope only when the immediately adjacent pieces of the same clipped source segment both belong to that county and preserve the same name state and exact broad class. Park-attributed pieces and road pieces never use this exception.
@@ -2103,12 +2184,13 @@ As a user, I want to see which roads, trails, and other paths I have visited and
 14. A 750-millisecond map hover shows exact date-range count, earliest and most recent date-range visits, and first and last all-time visits. The popup uses numeric `M/D/YYYY` dates.
 14a. After **250ms of stable hover**, an uncached entity requests `GET /api/map-selections/{mapSelectionId}/coverage/{entityKind}/{entityId}/stats` with the current `generation`. The popup remains hidden until both the full **750ms visibility dwell** and the lookup complete. It returns `RoadCoverageEntity` identity, counts, dates, navigation workout IDs and raw bounds, without geometry or expanded fit bounds. It does not fit, blink or install a geometry highlight; clicking an entity still uses the existing full-detail endpoint. The server adds no dwell delay. Range statistics include all eligible workouts in the selection's inclusive dates, independently of the checked subset or focused workout; all-time statistics include eligible account history.
 14b. The canvas caches successful hover stats immediately on response, separately from Road Coverage table results: at most **128 least-recently-used entries**, expiring **five minutes after load**, scoped by selection ID, generation, display policy/revision, resolved dates, entity kind and ID. Cache hits still wait the full **750ms dwell** and do not extend expiry. Changing entities, leaving the canvas, window blur or a hidden document cancels pending popup visibility and removes the popup, but an already-started lookup can finish and populate the same-context cache. Returning to an entity reuses its cached result or in-flight lookup without another request. Inactive hovers cannot retry, recover a selection or restore a popup. Selection/generation/policy/revision/range changes clear the cache and abort obsolete lookups; late responses cannot affect a replacement context. Unmount aborts lookups, clears the cache and removes all listeners. Failed/aborted lookups are not cached. The existing response to server 503 remains one client retry after **250ms**; its retry budget is otherwise unchanged.
+14c. Coverage hover information shows only the preferred-language entity name and place, with the other language used only as a missing-name fallback. The road name stays on one line and truncates with an ellipsis when needed. Metric labels always occupy the left column and their values the right; alternate-language lines never shift that grid. Table-cell alternate-language help remains available.
 15. Road Coverage rows show the same four dates and retain the earliest workout on a tied date as their navigation target.
 16. Unnamed entities display a type-specific fallback while retaining locality and stable identity: **Unnamed road**, **Bike path**, **Pedestrian path**, **Trail**, or **Unnamed path**. Road Coverage labels its context column **City/County/Region**. A road or path attributed to a state or national park uses that park as its display context ahead of an administrative locality; otherwise it uses municipality, county, then the authoritative user-facing region label such as `Northern California`, never a provider-qualified key such as `geofabrik:norcal`.
 17. Coverage mode shows a compact Road coverage legend with **Fit** and **Coverage by road...** actions. Fit is disabled without a focused workout; otherwise it retains the legend, fits that workout's coverage, and returns focus to the map canvas. The legend is hidden while its modal dialog is open.
 18. The dialog loads the complete date-range result with one bounded `bulk=true` request, not a server-page loop, then provides unchanged client-side literal case-insensitive search, sortable columns, and preference-sized pagination for roads, paths, and parks. Search matches only the displayed Road/Path/Park and City/County/Region text, uses the browser-native search cancel control, and suppresses autofill background changes. Equal primary sort values use displayed Road/Path/Park name ascending, then displayed City/County/Region ascending, before an invisible stable identity tie-break. The shell caches that complete result for five minutes by resolved date range and account data generation, so tab changes, capability replacement, entity navigation, and ordinary reopen do not reload unchanged data; same-range refresh preserves search, unnamed visibility, sort, and a clamped current page. A resolved date-range change clears search, unchecks unnamed visibility, and returns to page 1. **Show unnamed roads and paths** defaults off; when enabled, type-specific fallback names participate in search. Pagination displays at least `Page 1 of 1`. A load longer than half a second shows `Loading coverage...` in the framed table body; a failed load replaces the table dialog with a compact Retry/Close error dialog.
 18a. Bulk delivery evaluates coverage once and is limited to **50,000 entities and 64 MiB of uncompressed JSON including metadata**. Exceeding either bound returns **422 Problem Details**, field `bulk`, code `limit`, with no partial results. The dialog asks the user to choose a smaller date range and never caches an oversized, failed, aborted or incomplete response. A complete bulk response reports page 1, page size 50,000, total items equal to the returned item count, and one total page (zero for an empty result). Valid page/pageSize inputs do not slice bulk results; server search/sort remain supported. Non-bulk API clients retain ordinary pagination capped at 100 rows.
-18b. Every column value stays within its padded content width. Overflow uses an ellipsis; only actually truncated values expose the complete text through the shared styled, single-line tooltip. The tooltip is portaled above the modal dialog, not clipped by the scrolling table or hidden below its overlay/content. Resizing, font loading and changed text update truncation without replacing focused buttons. No native HTML title duplicates this help.
+18b. Every column value stays within its padded content width and fixed row height, including native CJK names. Overflow uses an ellipsis and shared styled help. A differing alternate-language name also enables help when the visible value fits; truncated bilingual values expose both complete names. Help is portaled above the modal dialog, not clipped by the scrolling table or hidden below its overlay/content. Resizing, font loading and changed text update truncation without replacing focused buttons. No native HTML title duplicates this help.
 18c. Only one portaled tooltip owns an active hover/focus at a time. Wheel scrolling rechecks the element under the pointer: a disabled route row that moves away loses its tooltip before another row activates one. Merely repositioning or resizing a superseded tooltip cannot reopen it. Keyboard focus remains intact, while clipped or departed anchors do not leave floating help behind.
 18d. Freeze table capacity from the complete **unfiltered** result set, including unnamed roads and paths even when their display checkbox is off. Use up to `min(preferredPageSize,25)` rows; a short unfiltered set can establish a shorter initial dialog. Search, unnamed visibility, zero matches and partial pages retain blank row space and cannot shrink/recenter the dialog or move its input. Reopening with a saved filter/page derives size from the full cached membership, so clearing that filter does not enlarge it. Reserve initial loading capacity until membership is known; if the user has already focused/edited the search or changed controls, retain that reservation for the open session. Keep the footer present and reserve its unfiltered caption width too. Smaller viewports retain a scrollable table with reachable heading, search and footer controls.
 18e. Reserve viewport height independently of result rows. A zero-result Road Coverage or New visits table retains its header and an empty body, with slightly larger muted status text centered in the visible empty viewport. Do not render the message as the first row or add spacer result rows. Unused slots in a nonempty partial result are hidden. Viewport measurement uses untransformed layout metrics so dialog entry animations cannot alter its reserved size.
@@ -2470,6 +2552,28 @@ As a user, I want progress and safe diagnostics for asynchronous operations.
 10. Retrying a failed or partially successful coverage parent includes only eligible failed or canceled routes from its immediately preceding attempt. Successful and superseded routes do not rerun, and a non-latest parent cannot fork the retry chain.
 11. A failed or partially completed Coverage parent displays green **Superseded** when every historically unsuccessful route has proven current Coverage. This is a derived display status, not a rewrite of that attempt's stored execution status, results or timestamps. Individual routes still show the Failed or Canceled badges recorded by that attempt.
 12. Coverage Run detail exposes advisory current retry eligibility and a safe explanation. When nothing remains eligible, Retry is disabled with a reason; fully resolved history explicitly says no action is needed. Current-Coverage links lead to the owned runs providing the route results, separately from retry-ancestry links.
+12a. A non-latest Coverage attempt shows **Retry unavailable—a newer retry exists. Open the latest attempt in this chain: XXXXXXXX**, where the uppercase eight-character ID links to the authoritative latest retry's full job URL. Do not infer the latest attempt from the root, previous attempt or an unordered successor list; if its ID is unavailable, retain the explanation without fabricating a link. Retry ancestry, previous-attempt, latest-attempt and current-Coverage links in the info area use the standard accent color without underlines, preserving keyboard focus and navigation.
+12b. Only **Retry unavailable** is bold in that notice; its em dash and following
+     explanation use normal weight.
+12c. Data Sync remembers the last successfully viewed run in page-session memory,
+     regardless of operation or parent/child status. Explicit job URLs still take
+     precedence. Returning to the tab shows that run, resets content scroll to the
+     top, collapses Events/Logs and resets Task history to page 1 while retaining
+     its filters. Pending artifact/history scroll restoration must not move the
+     returned view. Other tabs retain their established scroll behavior. Refresh
+     or a new authenticated workspace clears this remembered selection; unavailable
+     or purged selections fall back safely without retaining private stale details.
+12d. With no remembered or explicit selection, the server chooses an owned,
+     displayable parent from current retry-chain heads, in this order: oldest
+     Running; newest Failed/Partially succeeded whose finish is within the past
+     24 hours; oldest Queued; newest manual/automated ingest; newest parent of any
+     supported operation. Oldest/newest refers to creation time, with stable ID
+     ties; finish time defines the inclusive rolling 24-hour failure window.
+     Displayed Coverage waiting/currentness semantics apply, so matcher-waiting
+     parents count as Queued and resolved Superseded failures do not gain the
+     recent-failure priority. No initial selection is a route/source child or
+     source-connection-check task. Task-history display caps do not limit direct
+     remembered or default detail access.
 13. A route has one authoritative current target, but may appear in several historical jobs/chains after genuine input, map-generation or matching-policy changes. Supersession does not authorize fabricated retry links or deletion of history. Incomplete, failed, foreign or unproven replacement work does not qualify for green Superseded presentation.
 14. History status filtering uses the displayed status before counting and pagination. The Superseded filter selects resolved historical parents; Failed and Partially completed filters exclude them. Coverage detail and history, including empty filtered pages, continue refreshing when independent work can change terminal-parent eligibility/display state or totals.
 15. Run-detail Files, Events and Logs pagination retains current rows and controls while a requested page loads. Full pages reserve the measured list height; only a loaded final partial page releases it. Cached page changes anchor the controls immediately even during background refetch. Deliberate scrolling overrides automatic anchoring. A failed request retains the displayed page and disables navigation until Try again succeeds, rather than skipping a page. Closing the disclosure or selecting another run cancels pending scroll restoration and isolates its page data.
@@ -2544,18 +2648,35 @@ the Custom date range dialog shared by Summary, Map and Stats. Replace the small
 browser calendar indicator with a real calendar button covering the entire
 right-hand 44px field area (inside its border), using a pointer cursor. The styled
 **Show calendar picker** hint uses the shared 750ms hover delay and no native
-title tooltip. Keep the native picker/typing, labels, FormData names, validation,
+title tooltip. Keep date typing, labels, FormData names, validation,
 disabled/read-only semantics and start-blur date completion. Preserve field Tab
-order; Alt+Down from the date input opens the native picker without submitting.
+order; Alt+Down from the date input opens the shared calendar without submitting.
 The visible field accepts/formats text in the selected date order, with strict
 calendar validation and ISO paste support; compact digits also work on numeric
-mobile keyboards. An invisible, correctly anchored native date input owns the ISO
-FormData value and calendar picker. Native picker selection updates visible text,
+mobile keyboards. An invisible native date input owns the ISO FormData value and
+HTML date constraints. Shared calendar selection updates visible text,
 and start-blur completion synchronously updates the paired end field. Selecting a
 field selects its text for replacement rather than appending to a copied date.
-Picker activation uses the synchronous native showPicker API when available;
-unsupported hosts retain date entry/focus. Portaled calendar help remains in the
-modal accessibility tree without live announcements.
+Every DateInput uses the shared themed calendar surface, anchored to the full
+field's right edge below it with viewport-edge collision handling and the same
+control-to-popup gap as Date range and Base map dropdowns.
+The Custom date range dialog fits two standard-calendar-width date fields on
+desktop; each field's calendar matches its width, including stacked narrow layouts.
+Open dropdown triggers retain their pointer cursor and can be clicked again to
+dismiss their popup. Closed menu surfaces must not linger as interactive overlays.
+Standard enabled select indicators use the larger orange chevron from Date range
+and Base map. The narrow hour/minute/AM-PM selects retain a smaller chevron, also
+orange. Disabled indicators retain the shared muted disabled treatment; icon
+styling must not change field height, keyboard selection or popup placement.
+Keep the browser-native popup out of this positioning path. The calendar retains field focus with an
+active grid date. Weekday headers, month-grid alignment and Home/End navigation
+follow the user's First day of week preference, not the browser locale's default.
+Arrows navigate days/weeks, Home/End move to the week boundary,
+Page Up/Down navigate months and Shift+Page Up/Down navigate years. Enter selects,
+Escape dismisses, and Tab dismisses before continuing through the form. Today and
+Clear preserve the same ISO, required, min/max and step validation. Popup selection
+must not submit the form or prematurely complete the paired end field. Portaled
+calendar content remains available inside date-range dialogs.
 The date control's valid hover border remains accented across both text and the
 calendar's complete padded target; the icon accents at the same time. Invalid
 entered dates immediately receive a three-pixel inward error frame while typing,
@@ -2702,22 +2823,226 @@ As a user, I want important sync and service messages without routine noise.
 - Given a dismissed broken-source banner, when the user signs in again and the source still fails, then the banner displays again.
 - Given the source was fixed before signin, when reminders are evaluated, then no banner appears.
 
-## Feature: Publish In-App Announcements
+## Feature: Publish Announcements
 
 ### User story
 
-As the administrator, I want to send service information or planned disruption notices to one or more selected users.
+As the administrator, I want to publish authenticated-user banners or send e-mail
+announcements to all users or selected active users.
 
 ### Behavior
 
-1. The administrator supplies a brief title, descriptive message, optional expiration, and optional severity.
-2. Severity defaults to info and may be warning, but not error.
-3. Selected recipients receive independently dismissible notifications, including in already-active sessions without a page reload or new sign-in.
-4. Expired announcements stop displaying.
-5. The administrator may retract an announcement before expiration.
-6. Operations also supports sending email messages to one or more selected users. Recipient selection, channel controls and page layout are the next design scope.
-7. Operations contains only Announcements. Current account/region statuses remain in their owning views; forensic records remain in the database rather than separate System tasks, Incidents or Audit menus.
-8. Settings > Application settings contains Accounts / **Notify on new account registration** and OSM processing / **Notify on job completion or failure**, both default unchecked. They email the administrator after successful invitation-based registration or a succeeded/failed region processing job, including automatically added regions. Region failures can also be routed through Alertmanager. Recovery belongs in the published documentation's **Administrator's Guide**, not an application menu.
+1. Operations contains Announcements only. Reuse the OSM Maps Regions composition:
+   an all-caps **Announcements** caption above **Search announcements**, with
+   **Create an announcement** on the right. Reuse sorting, search, pagination,
+   fixed row/page slots, ellipsis action menus, help, focus and responsive behavior.
+2. Delivery is **Banner** or **E-mail**. Importance applies to both deliveries:
+   **Informational** is the default and **Attention!** is the other choice.
+3. Audience is **All users** or **Specific users**. Selection and publishing must
+   exclude disabled, deleting/deleted and non-user identities. Audience selection
+   never grants access to private workouts, sources or unrelated notifications.
+
+#### Announcements Table
+
+| Column | Display And Sorting |
+|---|---|
+| Created | Administrator-local date/time, for example Dec 1, 2026, 1:05 PM. Default table sort is descending. Use the original draft creation time while draft, and the posted/sent time after publication/delivery. Preserve actual creation separately. |
+| Audience | All users, or comma-separated usernames such as @user1, @user2, @user3. One line with ellipsis; individual usernames have a help cursor and a tooltip containing that user's full name. All users has no special cursor or tooltip. Initial sort ascending. |
+| Delivery | Banner or E-mail. Initial sort ascending. |
+| Frequency | Banner only: Every sign-in, Next sign-in only, or Now + every sign-in. Initial sort ascending. |
+| Expires | Banner only: administrator-local date/time, for example Dec 7, 2026, 12:00 AM. Initial sort descending. |
+| Status | Banner: Draft (gray), Posted (green), Expired (gray), Rescinded (red). E-mail: Draft (gray) or Sent (green). Meaning is also expressed in text. |
+
+Use the shared dimmed italic `n/a` treatment for inapplicable e-mail frequency and
+expiration values. Match Regions' row height and shared bold status typography.
+Banner Expires dates within the next 24 hours use a yellow warning color. At and
+after expiration, use the same gray as Expired status; dates farther away retain
+normal text color. Reevaluate during normal polling, preserving table/row/cell
+identity, scroll and layout rather than replacing the table or flashing loading.
+Search includes message/subject, usernames and audience full names as well as the
+displayed announcement fields; apply full-name search before server pagination.
+The table section, caption and search match the Accounts Users table's shared
+narrow section width and remain centered. Created and Expires are 13rem wide,
+Frequency is 11rem, Status is 8rem, and Audience receives all remaining width.
+Retain horizontal
+scrolling when the columns cannot fit the viewport. Status may be sorted
+ascending initially.
+
+#### Announcement Actions
+
+- Use the same shared table-action menu placement as Accounts Users and OSM Maps
+  Regions, including side-aware offsets and viewport collision handling.
+- Hide actions only when they do not apply to the Delivery type. Keep applicable
+  actions visible but disabled when the current status or send state blocks them.
+  Context-menu actions do not show tooltip help, including disabled items.
+- **Edit announcement** is available for banners, including Posted, Expired and
+  Rescinded records, and e-mail drafts with no successful recipients and no active
+  send. Zero-success terminal failures can be corrected and edited. While a send
+  is pending, expose Edit disabled without tooltip help. Once any recipient has
+  been sent the e-mail, it is Sent and Edit stays visible but disabled. Post republishes an edited
+  banner; Save as draft makes it Draft and withdraws its active version. Reposting
+  starts a new delivery revision.
+- **Copy announcement** is available for either delivery and every status. Open
+  Create announcement with copied fields; it is a new entry, not an edit or send.
+- **Rescind announcement** is visible for every banner, enabled only for Posted
+  banners whose expiration is still in the future. Disable it for Draft, Expired
+  and Rescinded banners; hide it for e-mail records. Recheck eligibility when opening/selecting the action and at the API
+  boundary; a rejected rescind changes neither revision nor audit history.
+  Persist Rescinded and stop displaying the banner, including in current sessions.
+  Keep it inactive until deliberately
+  reposted, saved as draft or deleted.
+- After a divider, **Delete announcement** uses the shared red destructive
+  context-menu style. It removes the entry from the database and table, stops its
+  banner and discards unsent delivery work. Already-delivered
+  e-mail cannot be withdrawn. Retain bounded identity-only audit evidence.
+  Confirm with the title **Delete announcement?** and no explanatory prompt.
+  Use equal-width Cancel/Yes footer actions, red Yes, and balanced spacing above
+  and below the divider. Initially focus Cancel, guard pending dismissal and show
+  an error only if deletion fails.
+
+#### Create And Edit Dialog
+
+The title is **Create announcement** or **Edit announcement**. Reuse Add a source's
+form composition beginning with its Type dropdown, shared controls and footer.
+
+1. The first row has half-width **Delivery** (Banner default, E-mail) on the left
+   and half-width **Audience** (All users default, Specific users) on the right.
+   Disable Delivery while editing any existing announcement; enforce that lock
+   at the API boundary too. A copy is a new announcement and can change Delivery.
+   Once an initial Send has created the record, Delivery stays locked even if
+   sending fails with zero successes and the dialog remains open for correction.
+2. Specific users reveals a full-width selection field, initially empty, showing
+   committed usernames as CSV. Use an ordinary solid-border dropdown field with a
+   hand cursor, orange dropdown chevron and normal readable text (white in the dark theme). Focusing it
+   opens **Select users**, following
+   the Show workout types checkbox-popup composition. Checkbox
+   labels are full names of active users, sorted by name and filled one column
+   at a time. Use one or two columns and at most five visible users per column;
+   larger lists scroll within that bounded viewport. All/None is at the upper
+   right with Select all/Deselect all help, with the shared compact Cancel/Save
+   actions below. Match the reference picker's title insets and action typography.
+   Selection is
+   transactional: Cancel/outside dismissal discards the popup draft and Save
+   commits it. Do not show an error when the field first appears. Validate after
+   its first focus/blur interaction, showing the shared inward red error frame
+   for an empty or unavailable selection once the picker is closed. Post also
+   validates untouched fields.
+3. The next row has half-width **Importance** on the left for either delivery.
+   For Banner, half-width **Frequency** is on the right, default Every sign-in.
+4. Banner alone has the next **Expires** row: shared date input followed by the
+   automated-sync hour, minute and AM/PM controls, with no visible Time of day
+   label. Align the hour field with the right-hand form column on desktop and
+   stack the date/time rows on narrow screens. Use the administrator's time zone.
+   A new expiration is the instant
+   now + 48 hours, rounded down to that local date's midnight. Beside Expires use
+   the shared circled question-mark help, **Minimum of 10 minutes from now**.
+   Validate changes to date/time and again on Post; the expiration must be at
+   least ten minutes ahead. Invalid expiration marks the date field red, not the
+   hour/minute controls. Do not add a constantly ticking validation timer.
+5. E-mail alone has a full-width one-line **Subject** immediately before Message.
+   Its initial subject is Workouts Explorer announcement; require a subject on Send
+   and mark empty text after blur with the shared red error frame.
+6. A full-width **Message** textarea is three lines high. Keyboard/programmatic
+   focus puts the caret at the end; a pointer click preserves the clicked text
+   position. Empty text after blur gives the textarea the shared red error frame.
+   Preserve explicit newlines. No HTML or executable announcement markup is rendered.
+7. Show an error area after the fields and before the footer divider only while
+   an error exists. Post/Send errors keep the dialog and entered values open for
+   correction/retry.
+8. Footer actions are **Discard** and a split primary **Post** (Banner) or **Send**
+   (E-mail) button. Its expanded caret target opens a menu containing **Save as
+   draft**. The split control and Discard have equal overall widths; keep a single
+   rounded primary-button silhouette without an internal divider, with the larger
+   dropdown glyph and independently highlighted caret target. Its top/right/bottom
+   action insets match. The draft menu spans from Discard's left edge to the primary
+   button's right edge. The main portion publishes/sends, the menu option saves, and outside
+   dismissal performs no action. Drafts may retain unfinished content; saving a
+   draft never publishes a banner or sends e-mail. While any visible input has a
+   red validation frame, disable both the primary Post/Send action and the draft
+   menu trigger. Re-enable only after all marked fields are corrected. Untouched
+   unfinished content can still be drafted before a validation error is shown.
+   Discard remains available for validation errors, but Discard, close, Escape and
+   outside dismissal are blocked for the full request/delivery busy period,
+   including e-mail polling after queue acceptance. Closing the editor does not
+   cancel queued e-mail. Busy state coalesces submissions. Keep the primary
+   label Post or Send unchanged during work; indicate pending request/delivery with
+   disabled primary/draft controls, a busy cursor and accessible busy semantics,
+   rather than Posting/Sending text.
+
+#### Banner Presentation And Frequency
+
+- Show banners only for ordinary authenticated users on the application screen,
+  never the login/registration/reset gate or administrator console. Place them
+  immediately below the logo/tabs header divider, full-width; both the content
+  area and any left navigation pane begin below the notices.
+- Keep a single line when it fits, honor explicit message line breaks and wrap
+  on narrower screens. Center the icon-and-text group horizontally. The circular
+  Informational **i** or Attention **!** icon is on the left, vertically centered,
+   with a 1rem text gap. Draw icon/circle geometry using shared SVG conventions.
+- Use 16px top/bottom padding around the icon/text group, white 1rem text and a
+  banner-owned magenta color token. Its horizontal background gradient has 55%
+  opacity at the left edge, 95% at 30%, remains at 95% through 70%, then reaches
+  55% at the right edge. Place the gradient over the solid theme canvas color,
+  without the content grid, so its appearance is consistent at every vertical
+  position. Keep text/icons opaque. A simple solid pink bottom border is about
+  10% brighter than the preceding neutral-lightness pink in each theme; an empty banner area
+  occupies no space. Use ordinary CSS without device-scale paint corrections.
+- At the right edge, reuse the shared notice-dismiss button with a circled X
+  matching the importance icon's visible size and the standard expanded click
+  target. The click target must not increase the banner's visual row height.
+  Dismiss only that announcement/revision for the current sign-in session,
+  surviving polling, navigation and reload. A new publication revision or sign-in
+  session follows normal delivery eligibility and can show the banner again.
+- The information, attention and dismiss icons share circle/stroke geometry.
+  The dismiss hover circle can be larger than its
+  glyph without changing the glyph, expanded hit target or banner row height;
+  keep the highlight centered with balanced inset spacing.
+- **Every sign-in** shows the posted banner in authenticated sessions beginning
+  after publication. **Next sign-in only** selects one such session per recipient
+  and revision. It remains visible in that session, not just for one polling read.
+  **Now + every sign-in** additionally reaches existing eligible sessions through
+  polling without requiring logout, reload or another sign-in.
+- All frequencies stop at expiration, rescission, draft withdrawal or deletion.
+  Tab navigation does not duplicate or consume the same banner. Newest published
+  eligible banners appear first. Reposting resets revision-specific eligibility.
+
+#### E-mail Delivery
+
+- Across all outbound mail, use `Full Name <address>` for To when the recipient's
+  full name and address are known. Quote/encode names as required by mail header
+  standards; the SMTP envelope recipient remains the plain address. This applies
+  to administrator registration/region notifications, announcements and password
+  recovery. Notifications address the administrator by the administrator's name,
+  not the registered user's name from the message body. If no name is known, such
+  as an invitation before registration, retain the bare address.
+- Across all outbound mail, format From as `Workouts Explorer <configured address>`
+  using standard header quoting. The configured SMTP sender value remains a bare
+  mailbox for the envelope; do not include the display name in that Helm value.
+- Resolve an All users send to active ordinary users; freeze selected recipients
+  when Send is accepted. Send plain-text Subject/Message, without banner icons.
+  Attention! sets standard high-importance e-mail headers; Informational uses
+  ordinary importance. Apply length and header-injection validation.
+- Keep durable recipient work and stable Message-IDs. Retry must not deliberately
+  resend acknowledged recipients. A mere queue insertion is not Sent: the first
+  acknowledged recipient success marks the announcement Sent, records that time
+  for Created, and completes Send successfully. Remaining recipient failures do
+  not fail the overall Send or leave the record editable; background delivery can
+  continue for remaining recipients. Individual transient errors before the first
+  success do not fail the dialog while work is still pending. Only a terminal
+  zero-success result reports that no e-mails could be sent and remains a draft.
+  Network acknowledgement ambiguity is at-least-once, not exactly-once.
+- Freeze the subject/message/recipient snapshot while delivery is pending or any
+  recipient has succeeded. If all recipient work failed with zero successes, an
+  edit can replace the failed snapshot and return to an unsent draft. Retrying
+  unchanged content retains its delivery identities; Copy always creates a distinct
+  announcement. Pending delivery survives process restarts. Removing or disabling
+  a recipient prevents future unsent work for that identity. Do not expose
+  recipient addresses in owner/banner responses.
+
+Settings > Application settings also contains Accounts / **Notify on new account
+registration** and OSM processing / **Notify on job completion or failure**, both
+default unchecked. Those separate administrator e-mails retain their existing
+policy. Recovery guidance remains in the published Administrator's Guide.
 
 #### Application Settings Delivery
 
@@ -2729,19 +3054,31 @@ As the administrator, I want to send service information or planned disruption n
 
 ### Validation
 
-- Title and message are required and length-limited.
-- Expiration uses RFC 3339.
-- Only administrators may create or retract announcements.
+- Publishing/sending requires a nonblank, length-limited message; E-mail also
+  requires a one-line length-limited subject. Specific users requires at least
+  one still-active selected user. Drafts remain bounded even when unfinished.
+- Banner expiration is a valid RFC 3339 instant at least ten minutes in the future
+  on Post. Importance, delivery, audience and frequency accept only defined values.
+- Administrator actions require an active administrator session, CSRF and revision
+  checks. Owner reads can return only that live user's eligible banner data.
 
 ### Failure cases
 
-- Partial recipient creation is completed or rolled back consistently.
-- Retraction remains auditable without displaying the announcement.
+- Partial recipient creation commits consistently or rolls back. Mail delivery
+  failures do not become false Sent records or repeated successful fan-out.
+- Rescission/expiration/deletion stop visibility across polling clients. Concurrent
+  stale edits cannot silently overwrite a newer publication.
 
 ### Acceptance criteria
 
-- Given a warning announcement, when users poll notifications, then each sees an independent warning.
-- Given an expired or retracted announcement, when notifications are polled, then it is absent.
+- The table, editor, popup audience draft, all statuses/actions and timestamps
+  follow the contracts above in light/dark desktop/mobile layouts.
+- Banner layout remains full-width above all owner panes, centered and readable
+  with explicit/multiple lines, and is absent from unauthenticated/admin screens.
+- Each frequency is independently tested across pre-publication/current/new
+  sessions, multiple recipients, expiration, draft withdrawal and reposting.
+- E-mail subjects, plain-text bodies, high-importance headers, retry and actual
+  sent timestamps are verified without delivering test messages to real users.
 
 ## Feature: Maintain Public Path Data
 
@@ -2804,6 +3141,8 @@ not iPhone-sized screens; phone-focused development is explicitly out of scope.
 12. The unified workout list consumes the remaining panel height above Coverage stats and Fit on map and scrolls independently.
 13. Map legend/diagnostic cards and navigation controls share an outer inset of **0.75rem on mobile layouts and 1rem on desktop**; MapLibre's inner control margin is zero. The Road coverage legend reserves the zoom-control column and gutter rather than overlapping it on narrow maps. Existing viewport-bound map and sidebar scrolling remain unchanged.
 14. Route and Coverage tooltips are passive canvas-level popups above the legend, navigation controls and attribution. They do not intercept pointer events or interrupt hover; the map host must not trap their stacking below sibling overlays.
+14a. Framed notices use the shared accessible X dismiss button with a 1.75rem icon, a 2.25rem circular hover highlight and a larger 3rem click/touch target. The control stays vertically centered against the complete notice, including multiline text and expanded notification details. Pending dismissal remains blocked and keyboard focus stays visible. Map dismiss controls retain their separate sizing.
+14b. Notice frames and action controls do not participate in drag text selection. Message content remains selectable for copying. Pointer selection must not leave extra frame marks after release and click-away, interfere with link/dismiss actions or remove keyboard focus indicators.
 15. Keyboard focus indicators remain visible on all sides for route-list actions, unavailable-route help, sorting headers and segmented choices. All shared sortable-table headers use the same cell-wide inset outline inside the cell borders, including Workout log, New Coverage and dialog tables. Use inset rings where overflow/rounded frames would clip an outward outline on other targets. Selected segments use a contrasting themed focus color, with system Highlight in forced-colors mode. Focus alone does not change route selection, activate a mode or sort the table. Narrow Stats layouts use available report width so a header target fits inside its scrolling frame; retain the centered half-width composition at the desktop breakpoint.
 
 ### Validation
@@ -2845,6 +3184,14 @@ As an owner or administrator, I want a discoverable and validated REST API for s
 6. Paginated responses place items and pagination fields together.
 7. Multiple sort fields use `sort=field:direction,...`.
 8. Response contracts are validated in CI.
+9. Shift-clicking either role's header icon or wordmark opens `/swagger` in a
+   separate tab without navigating the current workspace. Normal clicks return
+   to Summary for ordinary users or Accounts for administrators.
+10. Swagger reuses same-origin browser session cookies. For cookie-authenticated
+    write operations, it obtains the current CSRF token from the corresponding
+    owner or administrator session endpoint. Explicit bearer authorization and
+    manually supplied CSRF headers take precedence. Opening documentation does
+    not create another session or place credentials in URLs or browser storage.
 
 ### Validation
 

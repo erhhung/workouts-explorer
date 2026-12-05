@@ -325,6 +325,7 @@ Values under `users`.
 | `defaultPreferences`.<br>`customDateRanges`<br>_(int)_ | Number of recent custom date ranges retained (1..5). | `5` |
 | `defaultPreferences`.<br>`tableRowsPerPage`<br>_(int)_ | Initial table rows per page: 25, 50, 75 or 100; cannot exceed api.pageSizeMaximum. | `25` |
 | `defaultPreferences`.<br>`workoutColumns`<br>_(list)_ | Initially visible workout columns; unique values include: date, type, duration, distance, pace, calories, heartRate and elevationGain. If empty, date, type and duration columns will be shown. | `["date","type","duration","distance"]` |
+| `defaultPreferences`.<br>`preferEnglishMapLabels`<br>_(bool)_ | Initial map/entity label preference. When true, prefer English names with native-name fallback where available. | `false` |
 
 ### UI
 
@@ -403,23 +404,23 @@ Values under `api`.
 | `publicConfig`.<br>`mapFitPaddingPixels`<br>_(int)_ | Padding around routes when fitting the map viewport, in pixels. | `48` |
 | `publicConfig.baseMaps`.<br>`styleFamilies[0].id`<br>_(string)_ | Stable style-family identifier referenced by fallbackFamilyId and workoutTypeMappings. | `"outdoor"` |
 | `publicConfig.baseMaps`.<br>`styleFamilies[0].label`<br>_(string)_ | Browser-visible style-family label. | `"Outdoor"` |
-| `publicConfig.baseMaps`.<br>`styleFamilies[0].styles.light`<br>_(string)_ | HTTPS light style URL; only browser-restricted public provider keys may appear here. | [View default](values.yaml#L254) |
-| `publicConfig.baseMaps`.<br>`styleFamilies[0].styles.dark`<br>_(string)_ | HTTPS dark style URL; only browser-restricted public provider keys may appear here. | [View default](values.yaml#L256) |
-| `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.text`<br>_(string)_ | Browser-visible attribution text. | [View default](values.yaml#L260) |
+| `publicConfig.baseMaps`.<br>`styleFamilies[0].styles.light`<br>_(string)_ | HTTPS light style URL; only browser-restricted public provider keys may appear here. | [View default](values.yaml#L256) |
+| `publicConfig.baseMaps`.<br>`styleFamilies[0].styles.dark`<br>_(string)_ | HTTPS dark style URL; only browser-restricted public provider keys may appear here. | [View default](values.yaml#L258) |
+| `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.text`<br>_(string)_ | Browser-visible attribution text. | [View default](values.yaml#L262) |
 | `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.links[0].label`<br>_(string)_ | Browser-visible attribution link label. | `"MapTiler"` |
 | `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.links[0].url`<br>_(string)_ | Public map-provider attribution URL. | `"https://www.maptiler.com/copyright"` |
 | `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.links[1].label`<br>_(string)_ | Browser-visible attribution link label. | `"OpenStreetMap"` |
-| `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.links[1].url`<br>_(string)_ | Public map-data attribution URL. | [View default](values.yaml#L272) |
+| `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.links[1].url`<br>_(string)_ | Public map-data attribution URL. | [View default](values.yaml#L274) |
 | `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`resourceOrigins[0]`<br>_(string)_ | Allowed origin for MapTiler styles, tiles, sprites, and fonts. | `"https://api.maptiler.com"` |
 | `publicConfig.baseMaps`.<br>`styleFamilies[1].id`<br>_(string)_ | Stable style-family identifier referenced by fallbackFamilyId and workoutTypeMappings. | `"streets"` |
 | `publicConfig.baseMaps`.<br>`styleFamilies[1].label`<br>_(string)_ | Browser-visible style-family label. | `"Streets"` |
-| `publicConfig.baseMaps`.<br>`styleFamilies[1].styles.light`<br>_(string)_ | HTTPS light style URL; only browser-restricted public provider keys may appear here. | [View default](values.yaml#L286) |
-| `publicConfig.baseMaps`.<br>`styleFamilies[1].styles.dark`<br>_(string)_ | HTTPS dark style URL; only browser-restricted public provider keys may appear here. | [View default](values.yaml#L288) |
-| `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.text`<br>_(string)_ | Browser-visible attribution text. | [View default](values.yaml#L292) |
+| `publicConfig.baseMaps`.<br>`styleFamilies[1].styles.light`<br>_(string)_ | HTTPS light style URL; only browser-restricted public provider keys may appear here. | [View default](values.yaml#L288) |
+| `publicConfig.baseMaps`.<br>`styleFamilies[1].styles.dark`<br>_(string)_ | HTTPS dark style URL; only browser-restricted public provider keys may appear here. | [View default](values.yaml#L290) |
+| `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.text`<br>_(string)_ | Browser-visible attribution text. | [View default](values.yaml#L294) |
 | `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.links[0].label`<br>_(string)_ | Browser-visible attribution link label. | `"MapTiler"` |
 | `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.links[0].url`<br>_(string)_ | Public map-provider attribution URL. | `"https://www.maptiler.com/copyright"` |
 | `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.links[1].label`<br>_(string)_ | Browser-visible attribution link label. | `"OpenStreetMap"` |
-| `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.links[1].url`<br>_(string)_ | Public map-data attribution URL. | [View default](values.yaml#L304) |
+| `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.links[1].url`<br>_(string)_ | Public map-data attribution URL. | [View default](values.yaml#L306) |
 | `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`resourceOrigins[0]`<br>_(string)_ | Allowed origin for MapTiler styles, tiles, sprites, and fonts. | `"https://api.maptiler.com"` |
 | `publicConfig.baseMaps`.<br>`fallbackFamilyId`<br>_(string)_ | Style-family id used when no workout-type mapping applies; must identify a configured family. | `"streets"` |
 | `publicConfig.baseMaps`.<br>`workoutTypeMappings[0]`.<br>`providerLabel`<br>_(string)_ | Original exported workout-type label matched by normalized provider identity. | `"Hiking"` |
@@ -437,7 +438,7 @@ Values under `tileServer`.
 
 | Setting | Description | Default |
 |---------|-------------|---------|
-| `image`<br>_(string)_ | Complete Martin image reference, independent of the application registry/tag settings. | [View default](values.yaml#L347) |
+| `image`<br>_(string)_ | Complete Martin image reference, independent of the application registry/tag settings. | [View default](values.yaml#L349) |
 | `replicas`<br>_(int)_ | Number of Martin tile-server pods. | `1` |
 | `databaseSecret.name`<br>_(string)_ | Name of the tile-server database Secret. | `"workouts-explorer-database"` |
 | `databaseSecret.key`<br>_(string)_ | Secret key containing the tile-server database connection URL. | `"tilesDatabaseUrl"` |
@@ -521,7 +522,7 @@ Values under `osm`.
 | `catalogRefresh`.<br>`databaseSecret.name`<br>_(string)_ | Name of the OSM catalog runtime database Secret. | `"workouts-explorer-database"` |
 | `catalogRefresh`.<br>`databaseSecret.key`<br>_(string)_ | Secret key containing the workouts_osm_catalog runtime connection URL. | `"osmCatalogDatabaseUrl"` |
 | `regionUpdates.enabled`<br>_(bool)_ | Enable region commands and the isolated Kubernetes Job controller. | `true` |
-| `regionUpdates.concurrency`<br>_(int)_ | Maximum region update or cleanup jobs to dispatch; database writes remain serialized. | `1` |
+| `regionUpdates.concurrency`<br>_(int)_ | Maximum processing or deletion Jobs; database-wide work remains serialized. One stopped-candidate cancellation cleanup can run independently. | `1` |
 | `regionUpdates.heartbeat`.<br>`failureThreshold`<br>_(int)_ | Consecutive failed heartbeats before stopping work (1..100); success resets the count. | `3` |
 | `regionUpdates.deadlineSeconds`<br>_(int)_ | Hard execution deadline for a long regional rebuild. | `604800` |
 | `regionUpdates`.<br>`ttlSecondsAfterFinished`<br>_(int)_ | Seconds to retain completed/failed updater and cleanup Jobs for logs; 0 allows immediate TTL cleanup. | `21600` |
@@ -535,7 +536,7 @@ Values under `osm`.
 | `regionUpdates`.<br>`writerDatabaseSecret.key`<br>_(string)_ | Primary-aware updater URL key. | `"osmUpdateDatabaseUrl"` |
 | `regionUpdates.storageMetrics`.<br>`databaseNames[0]`<br>_(string)_ | OSM map database attributed to Workouts Explorer. | `"osm"` |
 | `regionUpdates`.<br>`storageMetrics.enabled`<br>_(bool)_ | Opt in to external filesystem metrics. No PostgreSQL exporter is required. | `false` |
-| `regionUpdates`.<br>`storageMetrics.prometheusURL`<br>_(string)_ | Required when enabled; no runtime endpoint is assumed when omitted. | [View default](values.yaml#L586) |
+| `regionUpdates`.<br>`storageMetrics.prometheusURL`<br>_(string)_ | Required when enabled; no runtime endpoint is assumed when omitted. | [View default](values.yaml#L588) |
 | `regionUpdates.storageMetrics`.<br>`prometheusServiceIP`<br>_(string)_ | Optional DNS override for isolated clusters; applied to the URL hostname. | `""` |
 | `regionUpdates.storageMetrics`.<br>`availableMetric`<br>_(string)_ | Prometheus metric for available PostgreSQL disk space, in bytes. | `"kubelet_volume_stats_available_bytes"` |
 | `regionUpdates.storageMetrics`.<br>`capacityMetric`<br>_(string)_ | Filesystem capacity metric, in bytes. | `"kubelet_volume_stats_capacity_bytes"` |
@@ -552,8 +553,8 @@ Values under `osm`.
 | `regionUpdates.jobResources`.<br>`limits.ephemeral-storage`<br>_(string)_ | Updater scratch limit. | `"60Gi"` |
 | `timezoneBoundaries.enabled`<br>_(bool)_ | Run the timezone boundary import before installation and upgrade. | `true` |
 | `timezoneBoundaries.release`<br>_(string)_ | Timezone boundary release identifier recorded by the importer. | `"2026c"` |
-| `timezoneBoundaries.sourceUrl`<br>_(string)_ | Public HTTPS URL of the timezone boundary GeoJSON ZIP archive. | [View default](values.yaml#L637) |
-| `timezoneBoundaries.sha256`<br>_(string)_ | Expected SHA-256 checksum of the downloaded timezone boundary archive. | [View default](values.yaml#L639) |
+| `timezoneBoundaries.sourceUrl`<br>_(string)_ | Public HTTPS URL of the timezone boundary GeoJSON ZIP archive. | [View default](values.yaml#L639) |
+| `timezoneBoundaries.sha256`<br>_(string)_ | Expected SHA-256 checksum of the downloaded timezone boundary archive. | [View default](values.yaml#L641) |
 | `resources.requests.cpu`<br>_(string)_ | CPU request for each OSM job container. | `"25m"` |
 | `resources.requests.memory`<br>_(string)_ | Memory request for each OSM job container. | `"64Mi"` |
 | `resources.limits.cpu`<br>_(string)_ | CPU limit for each OSM job container. | `"250m"` |
@@ -581,12 +582,12 @@ Values under `otel`.
 | Setting | Description | Default |
 |---------|-------------|---------|
 | `enabled`<br>_(bool)_ | Opt in to SDK export and UI/Martin collector sidecars. Disabled by default. | `false` |
-| `endpoint`<br>_(string)_ | External OTLP endpoint, required when otel.enabled is true; no backend is provisioned by this chart. | [View default](values.yaml#L688) |
+| `endpoint`<br>_(string)_ | External OTLP endpoint, required when otel.enabled is true; no backend is provisioned by this chart. | [View default](values.yaml#L690) |
 | `environment`<br>_(string)_ | Deployment environment label attached to telemetry when enabled. | `"development"` |
 | `serviceNamespace`<br>_(string)_ | Service namespace attached to telemetry when enabled. | `"workouts-explorer"` |
 | `trustedCASecret.name`<br>_(string)_ | Existing collector CA Secret name; empty falls back to api.trustedCASecret.name and key. | `""` |
 | `trustedCASecret.key`<br>_(string)_ | PEM CA bundle key used only when otel.trustedCASecret.name is nonempty. | `"ca.crt"` |
-| `collector.image`<br>_(string)_ | Complete collector image reference, independent of application registry/tag settings. | [View default](values.yaml#L705) |
+| `collector.image`<br>_(string)_ | Complete collector image reference, independent of application registry/tag settings. | [View default](values.yaml#L707) |
 | `collector.resources`.<br>`requests.cpu`<br>_(string)_ | CPU request for each metrics collector sidecar. | `"25m"` |
 | `collector.resources`.<br>`requests.memory`<br>_(string)_ | Memory request for each metrics collector sidecar. | `"64Mi"` |
 | `collector.resources.limits.cpu`<br>_(string)_ | CPU limit for each metrics collector sidecar. | `"250m"` |

@@ -15,6 +15,7 @@ import (
 
 	"github.com/erhhung/workouts-explorer/internal/coverage"
 	"github.com/erhhung/workouts-explorer/internal/database"
+	"github.com/erhhung/workouts-explorer/internal/osm"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -63,6 +64,106 @@ func TestCanonicalCoverageDisplayPostgreSQL(t *testing.T) {
 	assertRuntimeRole(t, ctx, db.migration, "workouts_migration")
 	coverageDisplayCheck(t, db, `SELECT schema_version=$1 AND minimum_runtime_version=32
 		AND migration_baseline=27 FROM app.schema_metadata WHERE singleton`, database.SupportedSchemaVersion)
+
+	t.Run("RegionCatalogAcceptsLegacyAndVersionedWorkerPayloads", func(t *testing.T) {
+		tx, err := db.migration.Begin(db.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(db.ctx)
+		for _, regions := range [][]osm.ActiveRegion{
+			{{RegionID: "fixture:catalog-compat", DisplayName: "Catalog compatibility"}},
+			{{RegionID: "fixture:catalog-compat", DisplayName: "Catalog compatibility", Generation: 120, ImporterVersion: 4, DerivationVersion: 22}},
+		} {
+			payload, err := json.Marshal(regions)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tx.Exec(db.ctx, `SELECT app.sync_coverage_region_catalog($1)`, payload); err != nil {
+				t.Fatalf("worker catalog serialization rejected: %v", err)
+			}
+		}
+		var name string
+		if err := tx.QueryRow(db.ctx, `SELECT display_name FROM app.coverage_region_catalog WHERE region_id='fixture:catalog-compat'`).Scan(&name); err != nil || name != "Catalog compatibility" {
+			t.Fatalf("catalog name projection=%q err=%v", name, err)
+		}
+	})
+
+	t.Run("BilingualLabelsDoNotMakeIdentityOrVisitsPreferenceDependent", func(t *testing.T) {
+		if !database.Ready(db.ctx, db.api) {
+			t.Fatal("additive language metadata broke the canonical runtime readiness contract")
+		}
+		f := newCanonicalDisplayFixture(t, db)
+		tx := beginAccount(t, db.ctx, db.migration, f.account)
+		coverageDisplayExec(t, db, tx, `INSERT INTO app.preferences(account_id,timezone) VALUES($1,'UTC') ON CONFLICT(account_id) DO NOTHING`, f.account)
+		coverageDisplayExec(t, db, tx, `UPDATE app.coverage_paths SET name='中正路',normalized_name='中正路',english_name='Zhongzheng Road',locality_name='臺北市',locality_english_name='Taipei' WHERE account_id=$1 AND logical_path_id=$2`, f.account, f.paths[0])
+		canonicalDisplayAddPath(t, db, tx, &f, nil, "English-only locality", "road", `{}`, f.workouts[:1])
+		coverageDisplayExec(t, db, tx, `UPDATE app.coverage_paths SET english_name='English Only Road' WHERE account_id=$1 AND logical_path_id=$2`, f.account, f.paths[len(f.paths)-1])
+		school := uuid.New()
+		canonicalDisplayAddPath(t, db, tx, &f, "Campus Road", "Campus City", "road", fmt.Sprintf(`{"workouts:education_id":%q,"workouts:education_name":"Native Campus","workouts:education_name_en":"English Campus"}`, school), f.workouts[:1])
+		coverageDisplayExec(t, db, tx, `UPDATE app.coverage_paths SET english_name='English Campus Road' WHERE account_id=$1 AND logical_path_id=$2`, f.account, f.paths[len(f.paths)-1])
+		coverageDisplayCommit(t, db, tx)
+		s := canonicalDisplaySelection(t, db, f, "2026-01-10", "2026-01-12", f.workouts[:5])
+		tx = canonicalDisplayAPI(t, db, f)
+		coverageDisplayExec(t, db, tx, `SELECT app.prepare_coverage_language_context($1,$2,$3,$4)`, f.account, f.session, s.id, s.generation)
+		coverageDisplayCommit(t, db, tx)
+		rows := canonicalDisplayRows(t, db, f, s)
+		row := canonicalDisplayFind(t, rows, "臺北市")
+		campus := canonicalDisplayFind(t, rows, "Campus City")
+		campusTx := canonicalDisplayAPI(t, db, f)
+		var campusEnglish string
+		if err := campusTx.QueryRow(db.ctx, `SELECT english_name FROM app.map_selection_coverage_labels($1,$2,$3,$4,$5)`, f.account, f.session, s.id, s.generation, uuid.MustParse(campus["entity_id"].(string))).Scan(&campusEnglish); err != nil || campusEnglish != "English Campus" {
+			t.Fatalf("campus borrowed road translation %q err=%v", campusEnglish, err)
+		}
+		coverageDisplayCommit(t, db, campusTx)
+		canonicalDisplayAssert(t, row, "name", "中正路")
+		id := uuid.MustParse(row["entity_id"].(string))
+		for _, preference := range []bool{false, true, false} {
+			tx := canonicalDisplayAPI(t, db, f)
+			var saved bool
+			if err := tx.QueryRow(db.ctx, `UPDATE app.preferences SET prefer_english_map_labels=$2 WHERE account_id=$1 RETURNING prefer_english_map_labels`, f.account, preference).Scan(&saved); err != nil || saved != preference {
+				t.Fatal("language preference was not applied", err)
+			}
+			var english, locality, englishLocality string
+			if err := tx.QueryRow(db.ctx, `SELECT english_name,display_locality_name,english_locality_name FROM app.map_selection_coverage_labels($1,$2,$3,$4,$5)`, f.account, f.session, s.id, s.generation, id).Scan(&english, &locality, &englishLocality); err != nil || english != "Zhongzheng Road" || locality != "臺北市" || englishLocality != "Taipei" {
+				t.Fatalf("bilingual labels=%q/%q/%q err=%v", english, locality, englishLocality, err)
+			}
+			for _, search := range []string{"中正路 臺北市", "Zhongzheng Road Taipei"} {
+				var matches int
+				if err := tx.QueryRow(db.ctx, `SELECT count(*) FROM app.map_selection_coverage_entities_bilingual($1,$2,$3,$4,$5) WHERE entity_id=$6`, f.account, f.session, s.id, s.generation, search, id).Scan(&matches); err != nil || matches != 1 {
+					t.Fatalf("bilingual search %q count=%d err=%v", search, matches, err)
+				}
+			}
+			coverageDisplayCommit(t, db, tx)
+			current := canonicalDisplayRows(t, db, f, s)
+			if !reflect.DeepEqual(current, rows) {
+				t.Fatal("language preference altered canonical identities or visits")
+			}
+		}
+		api := canonicalDisplayAPI(t, db, f)
+		var visible int
+		if err := api.QueryRow(db.ctx, `SELECT count(*) FROM app.map_selection_coverage_labels($1,$2,$3,$4)`, uuid.New(), f.session, s.id, s.generation).Scan(&visible); err != nil || visible != 0 {
+			t.Fatal("foreign labels leaked", err)
+		}
+		if err := api.QueryRow(db.ctx, `SELECT count(*) FROM app.map_selection_coverage_labels($1,$2,$3,$4)`, f.account, uuid.New(), s.id, s.generation).Scan(&visible); err != nil || visible != 0 {
+			t.Fatal("foreign-session labels leaked", err)
+		}
+		coverageDisplayCommit(t, db, api)
+		reportID := uuid.New()
+		api = canonicalDisplayAPI(t, db, f)
+		var contextID uuid.UUID
+		var revision int64
+		var policy string
+		if err := api.QueryRow(db.ctx, `SELECT * FROM app.stats_prepare_report_scope($1,$2,$3,$4,'2026-01-10','2026-01-12','UTC',transaction_timestamp()+interval '20 minutes',false)`, f.account, f.session, reportID, s.generation).Scan(&contextID, &revision, &policy); err != nil {
+			t.Fatal(err)
+		}
+		coverageDisplayExec(t, db, api, `SELECT app.prepare_coverage_language_context($1,$2,$3,$4)`, f.account, f.session, reportID, s.generation)
+		var englishVisits, navigableVisits int
+		if err := api.QueryRow(db.ctx, `SELECT count(*),count(navigation.new_workout_id) FROM app.stats_new_coverage_events_bilingual($1,$2,$3,$4) event CROSS JOIN LATERAL app.stats_visit_workouts_bilingual($1,$2,$3,$4,event.entity_id,event.new_visit,event.previous_visit) navigation WHERE event.name='English Only Road'`, f.account, f.session, reportID, s.generation).Scan(&englishVisits, &navigableVisits); err != nil || englishVisits != 1 || navigableVisits != 1 {
+			t.Fatalf("English-only visits/navigation=%d/%d err=%v", englishVisits, navigableVisits, err)
+		}
+		coverageDisplayCommit(t, db, api)
+	})
 
 	t.Run("ServiceRoadEligibilityAgreesWithMatcherAcrossDisplaySurfaces", func(t *testing.T) {
 		data, err := os.ReadFile("../../../internal/coverage/testdata/service-road-policy.json")

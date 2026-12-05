@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"strings"
 	"time"
@@ -320,7 +321,7 @@ func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, params
 func (s *Server) sendInvitation(w http.ResponseWriter, r *http.Request, id uuid.UUID, email, token string, verifier []byte, issuedAt, expiresAt time.Time, status int) {
 	result := make(chan string, 1)
 	work := deliveryWork{
-		to: email, subject: "Your Workouts Explorer invitation", body: "Register at " + strings.TrimRight(s.config.PublicURL, "/") + "/register?token=" + url.QueryEscape(token), result: result,
+		to: mail.Address{Address: email}, subject: "Your Workouts Explorer invitation", body: "Register at " + strings.TrimRight(s.config.PublicURL, "/") + "/register?token=" + url.QueryEscape(token), result: result,
 		done: func(category string) bool { return s.recordDelivery("invitation_tokens", verifier, category) },
 	}
 	if !s.delivery.enqueue(work) {
@@ -426,10 +427,10 @@ func (s *Server) CreateRegistration(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == nil {
 			preferences := s.config.UserSettings().DefaultPreferences
-			_, err = tx.Exec(r.Context(), `INSERT INTO app.preferences(account_id,theme,units,timezone,clock_format,date_format,first_weekday,custom_date_range_limit,page_size,workout_columns,initialized_at)
-                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $11::boolean THEN transaction_timestamp() END)`,
+			_, err = tx.Exec(r.Context(), `INSERT INTO app.preferences(account_id,theme,units,timezone,clock_format,date_format,first_weekday,custom_date_range_limit,page_size,workout_columns,initialized_at,prefer_english_map_labels)
+                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $11::boolean THEN transaction_timestamp() END,$12)`,
 				accountID, preferences.Theme, preferences.Units, timezone, preferences.ClockFormat, preferences.DateFormat,
-				preferences.FirstWeekday, preferences.CustomDateRanges, preferences.TableRowsPerPage, preferences.WorkoutColumns, input.Timezone != nil)
+				preferences.FirstWeekday, preferences.CustomDateRanges, preferences.TableRowsPerPage, preferences.WorkoutColumns, input.Timezone != nil, preferences.PreferEnglishMapLabels)
 		}
 		if err == nil {
 			_, err = tx.Exec(r.Context(), `UPDATE app.invitation_tokens SET used_at=transaction_timestamp() WHERE verifier=$1`, verifier)
@@ -477,10 +478,12 @@ func (s *Server) CreatePasswordResetRequest(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var principalID uuid.UUID
-	var email string
-	lookupErr := s.db.QueryRow(r.Context(), `SELECT result_principal_id,result_email FROM app.issue_password_reset($1,$2,$3)`, canonical, strings.Contains(input.Username, "@"), verifier).Scan(&principalID, &email)
+	var recipient mail.Address
+	lookupErr := s.db.QueryRow(r.Context(), `SELECT issued.result_principal_id,issued.result_email,COALESCE(principal.full_name,'')
+	 FROM app.issue_password_reset($1,$2,$3) issued LEFT JOIN app.authentication_principals principal
+	 ON principal.id=issued.result_principal_id AND principal.email=issued.result_email`, canonical, strings.Contains(input.Username, "@"), verifier).Scan(&principalID, &recipient.Address, &recipient.Name)
 	if lookupErr == nil {
-		work := deliveryWork{to: email, subject: "Reset your Workouts Explorer password", body: "Reset at " + strings.TrimRight(s.config.PublicURL, "/") + "/reset-password?token=" + url.QueryEscape(token), done: func(category string) bool { return s.recordDelivery("password_resets", verifier, category) }}
+		work := deliveryWork{to: recipient, subject: "Reset your Workouts Explorer password", body: "Reset at " + strings.TrimRight(s.config.PublicURL, "/") + "/reset-password?token=" + url.QueryEscape(token), done: func(category string) bool { return s.recordDelivery("password_resets", verifier, category) }}
 		_ = s.delivery.enqueue(work)
 	} else if !errors.Is(lookupErr, pgx.ErrNoRows) {
 		writeProblem(w, r, http.StatusServiceUnavailable, "Service Unavailable", "recovery service is temporarily unavailable")
@@ -634,7 +637,7 @@ func (s *Server) UpdateMyPreferences(w http.ResponseWriter, r *http.Request, par
 	for index := range current.WorkoutColumns {
 		columns[index] = string(current.WorkoutColumns[index])
 	}
-	_, err = tx.Exec(r.Context(), `UPDATE app.preferences SET theme=$1,units=$2,timezone=$3,first_weekday=$4,clock_format=$5,workout_columns=$6,page_size=$7,date_range=$8,coverage_diagnostics_enabled=$9,custom_date_range_limit=$10,recent_custom_date_ranges=$11,date_format=$12,initialized_at=COALESCE(initialized_at,transaction_timestamp()),updated_at=transaction_timestamp() WHERE account_id=$13`, current.Theme, current.Units, current.Timezone, current.FirstWeekday, current.ClockFormat, columns, current.PageSize, nullableStringValue(current.DateRange), current.CoverageDiagnosticsEnabled, current.CustomDateRangeLimit, current.RecentCustomDateRanges, current.DateFormat, *session.accountID)
+	_, err = tx.Exec(r.Context(), `UPDATE app.preferences SET theme=$1,units=$2,timezone=$3,first_weekday=$4,clock_format=$5,workout_columns=$6,page_size=$7,date_range=$8,coverage_diagnostics_enabled=$9,custom_date_range_limit=$10,recent_custom_date_ranges=$11,date_format=$12,prefer_english_map_labels=$13,initialized_at=COALESCE(initialized_at,transaction_timestamp()),updated_at=transaction_timestamp() WHERE account_id=$14`, current.Theme, current.Units, current.Timezone, current.FirstWeekday, current.ClockFormat, columns, current.PageSize, nullableStringValue(current.DateRange), current.CoverageDiagnosticsEnabled, current.CustomDateRangeLimit, current.RecentCustomDateRanges, current.DateFormat, current.PreferEnglishMapLabels, *session.accountID)
 	if err == nil {
 		err = tx.Commit(r.Context())
 	}
@@ -937,11 +940,11 @@ func readPreferencesTx(ctx context.Context, tx pgx.Tx, accountID uuid.UUID, forU
 	var result generated.Preferences
 	var columns []string
 	var dateRange *string
-	query := `SELECT theme,units,timezone,first_weekday,clock_format,workout_columns,page_size,date_range,coverage_diagnostics_enabled,initialized_at IS NOT NULL,custom_date_range_limit,recent_custom_date_ranges,date_format FROM app.preferences WHERE account_id=$1`
+	query := `SELECT theme,units,timezone,first_weekday,clock_format,workout_columns,page_size,date_range,coverage_diagnostics_enabled,initialized_at IS NOT NULL,custom_date_range_limit,recent_custom_date_ranges,date_format,prefer_english_map_labels FROM app.preferences WHERE account_id=$1`
 	if forUpdate {
 		query += ` FOR UPDATE`
 	}
-	err := tx.QueryRow(ctx, query, accountID).Scan(&result.Theme, &result.Units, &result.Timezone, &result.FirstWeekday, &result.ClockFormat, &columns, &result.PageSize, &dateRange, &result.CoverageDiagnosticsEnabled, &result.Initialized, &result.CustomDateRangeLimit, &result.RecentCustomDateRanges, &result.DateFormat)
+	err := tx.QueryRow(ctx, query, accountID).Scan(&result.Theme, &result.Units, &result.Timezone, &result.FirstWeekday, &result.ClockFormat, &columns, &result.PageSize, &dateRange, &result.CoverageDiagnosticsEnabled, &result.Initialized, &result.CustomDateRangeLimit, &result.RecentCustomDateRanges, &result.DateFormat, &result.PreferEnglishMapLabels)
 	if err != nil {
 		return generated.Preferences{}, err
 	}
@@ -987,6 +990,9 @@ func applyPreferencesPatch(value *generated.Preferences, patch generated.Prefere
 	}
 	if patch.CoverageDiagnosticsEnabled != nil {
 		value.CoverageDiagnosticsEnabled = *patch.CoverageDiagnosticsEnabled
+	}
+	if patch.PreferEnglishMapLabels != nil {
+		value.PreferEnglishMapLabels = *patch.PreferEnglishMapLabels
 	}
 	if patch.DateRange.IsSpecified() {
 		value.DateRange = patch.DateRange

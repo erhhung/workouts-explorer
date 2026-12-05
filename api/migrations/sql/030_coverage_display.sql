@@ -505,6 +505,27 @@ CREATE TABLE app.coverage_display_entities (
 );
 CREATE INDEX coverage_display_entities_visible_idx ON app.coverage_display_entities(account_id, context_id, canonical_id)
     WHERE range_workout_count > 0;
+
+-- Bilingual presentation is additive: canonical keys, stored reader ABIs and
+-- their readiness-pinned bodies remain independent of language preferences.
+CREATE TABLE app.coverage_language_contexts (
+ account_id uuid NOT NULL,context_id uuid NOT NULL,ready boolean NOT NULL DEFAULT false,
+ PRIMARY KEY(account_id,context_id),
+ FOREIGN KEY(account_id,context_id) REFERENCES app.coverage_display_contexts(account_id,id) ON DELETE CASCADE
+);
+CREATE TABLE app.coverage_language_entities (
+ account_id uuid NOT NULL,context_id uuid NOT NULL,entity_id uuid NOT NULL,
+ english_name text,display_locality_name text,english_locality_name text,
+ PRIMARY KEY(account_id,context_id,entity_id),
+ FOREIGN KEY(account_id,context_id) REFERENCES app.coverage_language_contexts(account_id,context_id) ON DELETE CASCADE,
+ FOREIGN KEY(account_id,context_id,entity_id) REFERENCES app.coverage_display_entities(account_id,context_id,canonical_id) ON DELETE CASCADE
+);
+ALTER TABLE app.coverage_language_contexts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.coverage_language_contexts FORCE ROW LEVEL SECURITY;
+ALTER TABLE app.coverage_language_entities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.coverage_language_entities FORCE ROW LEVEL SECURITY;
+CREATE POLICY coverage_language_contexts_owner_policy ON app.coverage_language_contexts TO workouts_security_owner USING(true) WITH CHECK(true);
+CREATE POLICY coverage_language_entities_owner_policy ON app.coverage_language_entities TO workouts_security_owner USING(true) WITH CHECK(true);
 -- Tombstones deliberately have no source/account FK, like the precomputation queue.
 CREATE TABLE app.coverage_display_invalidations (
     txid bigint NOT NULL,
@@ -1383,6 +1404,174 @@ $function$;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
+CREATE FUNCTION app.map_selection_coverage_labels(target_account_id uuid,target_session_id uuid,target_selection_id uuid,target_generation bigint,target_entity_id uuid DEFAULT NULL)
+RETURNS TABLE(entity_id uuid,english_name text,display_locality_name text,english_locality_name text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE authorized_id uuid;
+BEGIN
+ authorized_id:=app.coverage_display_authorized_context(target_account_id,target_session_id,target_selection_id,target_generation);
+ IF authorized_id IS NULL THEN RETURN;END IF;
+ RETURN QUERY SELECT entity.canonical_id,label.english_name,
+  CASE WHEN language.ready THEN label.display_locality_name ELSE entity.locality_name END,label.english_locality_name
+ FROM app.coverage_display_entities entity
+ LEFT JOIN app.coverage_language_contexts language ON language.account_id=entity.account_id AND language.context_id=entity.context_id
+ LEFT JOIN app.coverage_language_entities label ON label.account_id=entity.account_id AND label.context_id=entity.context_id AND label.entity_id=entity.canonical_id
+ WHERE entity.account_id=target_account_id AND entity.context_id=authorized_id AND entity.range_workout_count>0
+ AND (target_entity_id IS NULL OR entity.canonical_id=target_entity_id);
+END;$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.build_coverage_language_context(target_account_id uuid,target_context_id uuid)
+RETURNS void LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,app SET jit=off AS $function$
+DECLARE complete boolean;
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM app.coverage_display_contexts context WHERE context.account_id=target_account_id AND context.id=target_context_id AND context.ready) THEN
+  RAISE EXCEPTION 'coverage language context is unavailable' USING ERRCODE='P0002';END IF;
+ INSERT INTO app.coverage_language_contexts(account_id,context_id) VALUES(target_account_id,target_context_id) ON CONFLICT DO NOTHING;
+ SELECT ready INTO complete FROM app.coverage_language_contexts WHERE account_id=target_account_id AND context_id=target_context_id FOR UPDATE;
+ IF complete THEN RETURN;END IF;
+ WITH education_labels AS MATERIALIZED (
+  SELECT segment.tags->>'workouts:education_id' education_id,min(NULLIF(btrim(segment.tags->>'workouts:education_name_en'),'') COLLATE "C") english_name
+  FROM app.path_segments segment WHERE segment.account_id=target_account_id AND segment.tags ? 'workouts:education_name_en' GROUP BY segment.tags->>'workouts:education_id'
+ ), park_context_labels AS MATERIALIZED (
+  SELECT COALESCE(NULLIF(segment.tags->>'workouts:education_id',''),segment.logical_path_id::text) source_id,
+   segment.tags->>'workouts:park_name' native_place,min(NULLIF(btrim(segment.tags->>'workouts:park_name_en'),'') COLLATE "C") english_place
+  FROM app.path_segments segment WHERE segment.account_id=target_account_id AND segment.tags->>'workouts:park_kind' IN('state_park','national_park')
+  GROUP BY COALESCE(NULLIF(segment.tags->>'workouts:education_id',''),segment.logical_path_id::text),segment.tags->>'workouts:park_name'
+ ), source_labels AS MATERIALIZED (
+  SELECT 'path'::text source_kind,partial.entity_id source_id,min(CASE WHEN partial.education_key_present THEN education.english_name ELSE path.english_name END COLLATE "C") english_name,
+   min(path.locality_name COLLATE "C") locality_name,min(path.locality_english_name COLLATE "C") english_locality_name
+  FROM app.workout_path_display_partials partial JOIN app.coverage_paths path ON path.account_id=partial.account_id AND path.logical_path_id=partial.logical_path_id
+  LEFT JOIN education_labels education ON education.education_id=partial.entity_id::text
+  WHERE partial.account_id=target_account_id GROUP BY partial.entity_id
+  UNION ALL SELECT 'park',park.park_id,park.english_name,park.locality_name,park.locality_english_name FROM app.coverage_parks park WHERE park.account_id=target_account_id
+ ) INSERT INTO app.coverage_language_entities(account_id,context_id,entity_id,english_name,display_locality_name,english_locality_name)
+ SELECT target_account_id,target_context_id,member.canonical_id,min(label.english_name COLLATE "C"),min(member.locality_name COLLATE "C"),
+  min(CASE WHEN place.native_place IS NOT NULL THEN place.english_place ELSE label.english_locality_name END COLLATE "C")
+ FROM app.coverage_display_members member LEFT JOIN source_labels label USING(source_kind,source_id)
+ LEFT JOIN park_context_labels place ON member.source_kind='path' AND place.source_id=member.source_id::text AND place.native_place=member.locality_name
+ WHERE member.account_id=target_account_id AND member.context_id=target_context_id GROUP BY member.canonical_id;
+ UPDATE app.coverage_language_contexts SET ready=true WHERE account_id=target_account_id AND context_id=target_context_id;
+END;$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.prepare_coverage_language_context(target_account_id uuid,target_session_id uuid,target_selection_id uuid,target_generation bigint)
+RETURNS void LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE authorized_id uuid;
+BEGIN
+ authorized_id:=COALESCE(app.coverage_display_authorized_context(target_account_id,target_session_id,target_selection_id,target_generation),
+  app.stats_report_authorized_context(target_account_id,target_session_id,target_selection_id,target_generation));
+ IF authorized_id IS NULL THEN RAISE EXCEPTION 'coverage language context is unavailable' USING ERRCODE='P0002';END IF;
+ PERFORM app.build_coverage_language_context(target_account_id,authorized_id);
+END;$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.queue_coverage_language_invalidation() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+BEGIN
+ IF app.account_purge_active() THEN RETURN NULL;END IF;
+ IF (OLD.english_name,OLD.locality_english_name) IS DISTINCT FROM (NEW.english_name,NEW.locality_english_name) THEN
+  PERFORM app.enqueue_coverage_display_invalidations(ARRAY[NEW.account_id]);END IF;
+ RETURN NULL;
+END;$function$;
+-- +goose StatementEnd
+CREATE TRIGGER coverage_paths_language_after_update AFTER UPDATE OF english_name,locality_english_name ON app.coverage_paths
+ FOR EACH ROW EXECUTE FUNCTION app.queue_coverage_language_invalidation();
+CREATE TRIGGER coverage_parks_language_after_update AFTER UPDATE OF english_name,locality_english_name ON app.coverage_parks
+ FOR EACH ROW EXECUTE FUNCTION app.queue_coverage_language_invalidation();
+
+-- +goose StatementBegin
+CREATE FUNCTION app.attribute_park_language() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+BEGIN
+ IF app.account_purge_active() THEN RETURN NEW;END IF;
+ UPDATE app.coverage_parks park SET english_name=NULLIF(btrim(segment.tags->>'workouts:park_name_en'),''),
+  locality_english_name=CASE WHEN park.park_kind IN('state_park','national_park') THEN NULL ELSE path.locality_english_name END
+ FROM app.path_segments segment JOIN app.coverage_paths path ON path.account_id=segment.account_id AND path.logical_path_id=segment.logical_path_id
+ WHERE segment.account_id=NEW.account_id AND segment.region_id=NEW.region_id AND segment.generation_id=NEW.generation_id AND segment.physical_segment_id=NEW.physical_segment_id
+  AND park.account_id=segment.account_id AND park.park_id=NULLIF(segment.tags->>'workouts:park_id','')::uuid;
+ RETURN NEW;
+END;$function$;
+-- +goose StatementEnd
+CREATE TRIGGER workout_segment_matches_park_language_after_insert AFTER INSERT ON app.workout_segment_matches
+ FOR EACH ROW EXECUTE FUNCTION app.attribute_park_language();
+
+-- +goose StatementBegin
+CREATE FUNCTION app.map_selection_coverage_entities_bilingual(target_account_id uuid,target_session_id uuid,target_selection_id uuid,target_generation bigint,target_search text DEFAULT NULL)
+RETURNS TABLE(entity_id uuid,entity_kind text,broad_class text,name text,locality_name text,region_id text,region_name text,
+ range_workout_count bigint,range_first_date date,range_first_workout_id uuid,range_latest_date date,range_latest_workout_id uuid,
+ all_time_workout_count bigint,all_time_first_date date,all_time_first_workout_id uuid,all_time_latest_date date,all_time_latest_workout_id uuid,
+ minimum_longitude double precision,minimum_latitude double precision,maximum_longitude double precision,maximum_latitude double precision)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,app SET jit=off AS $function$
+BEGIN
+ RETURN QUERY SELECT entity.* FROM app.map_selection_coverage_entities(target_account_id,target_session_id,target_selection_id,target_generation,NULL) entity
+ LEFT JOIN app.map_selection_coverage_labels(target_account_id,target_session_id,target_selection_id,target_generation) label ON label.entity_id=entity.entity_id
+ WHERE NULLIF(target_search,'') IS NULL OR strpos(app.coverage_display_normalize(concat_ws(' ',entity.entity_id::text,entity.entity_kind,entity.broad_class,
+  COALESCE(entity.name,label.english_name),COALESCE(label.display_locality_name,label.english_locality_name,entity.region_name),
+  COALESCE(label.english_name,entity.name),COALESCE(label.english_locality_name,label.display_locality_name,entity.region_name),entity.region_name,entity.region_id,entity.locality_name)),app.coverage_display_normalize(target_search))>0;
+END;$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.stats_new_coverage_events_bilingual(target_account_id uuid,target_session_id uuid,target_report_id uuid,target_generation bigint)
+RETURNS TABLE(entity_id uuid,entity_kind text,broad_class text,name text,locality_name text,region_id text,region_name text,new_visit date,previous_visit date,all_time_new boolean)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,app SET jit=off AS $function$
+DECLARE authorized_id uuid;selected_start date;selected_end date;selected_all_time boolean;
+BEGIN
+ authorized_id:=app.stats_report_authorized_context(target_account_id,target_session_id,target_report_id,target_generation);
+ IF authorized_id IS NULL THEN RETURN;END IF;
+ SELECT report.start_date,report.end_date,report.all_time INTO selected_start,selected_end,selected_all_time FROM app.stats_report_scopes report WHERE report.account_id=target_account_id AND report.id=target_report_id;
+ RETURN QUERY WITH history AS (
+  SELECT visit.canonical_id,visit.local_start_date,lag(visit.local_start_date) OVER(PARTITION BY visit.canonical_id ORDER BY visit.local_start_date,visit.started_at,visit.workout_id) predecessor
+  FROM app.coverage_display_visits visit WHERE visit.account_id=target_account_id AND visit.context_id=authorized_id
+ ), qualifying AS MATERIALIZED (
+  SELECT history.* FROM history WHERE(selected_all_time OR history.local_start_date BETWEEN selected_start AND selected_end)
+  AND(history.predecessor IS NULL OR history.local_start_date>(history.predecessor+interval '1 year')::date)
+ ) SELECT entity.canonical_id,entity.entity_kind,entity.broad_class,COALESCE(entity.name,label.english_name),label.display_locality_name,
+  entity.region_id,entity.region_name,qualifying.local_start_date,qualifying.predecessor,qualifying.predecessor IS NULL
+ FROM qualifying JOIN LATERAL(SELECT metadata.* FROM app.coverage_display_entities metadata WHERE metadata.account_id=target_account_id AND metadata.context_id=authorized_id
+  AND metadata.canonical_id=qualifying.canonical_id AND metadata.range_workout_count>0 OFFSET 0) entity ON true
+ LEFT JOIN app.coverage_language_entities label ON label.account_id=entity.account_id AND label.context_id=entity.context_id AND label.entity_id=entity.canonical_id
+ WHERE COALESCE(NULLIF(entity.name,''),NULLIF(label.english_name,'')) IS NOT NULL;
+END;$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.stats_visit_workouts_bilingual(target_account_id uuid,target_session_id uuid,target_report_id uuid,target_generation bigint,target_entity_id uuid,target_new_visit date,target_previous_visit date)
+RETURNS TABLE(new_workout_id uuid,previous_workout_id uuid) LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE authorized_id uuid;
+BEGIN
+ authorized_id:=app.stats_report_authorized_context(target_account_id,target_session_id,target_report_id,target_generation);
+ IF authorized_id IS NULL THEN RETURN;END IF;
+ RETURN QUERY SELECT
+  (SELECT visit.workout_id FROM app.coverage_display_visits visit WHERE visit.account_id=target_account_id AND visit.context_id=authorized_id AND visit.canonical_id=target_entity_id AND visit.local_start_date=target_new_visit ORDER BY visit.started_at,visit.workout_id LIMIT 1),
+  (SELECT visit.workout_id FROM app.coverage_display_visits visit WHERE visit.account_id=target_account_id AND visit.context_id=authorized_id AND visit.canonical_id=target_entity_id AND visit.local_start_date=target_previous_visit ORDER BY visit.started_at DESC,visit.workout_id DESC LIMIT 1)
+ FROM app.coverage_display_entities entity JOIN app.coverage_display_contexts context ON context.account_id=entity.account_id AND context.id=entity.context_id
+ LEFT JOIN app.coverage_language_entities label ON label.account_id=entity.account_id AND label.context_id=entity.context_id AND label.entity_id=entity.canonical_id
+ WHERE entity.account_id=target_account_id AND entity.context_id=authorized_id AND entity.canonical_id=target_entity_id AND entity.range_workout_count>0
+  AND COALESCE(NULLIF(entity.name,''),NULLIF(label.english_name,'')) IS NOT NULL AND target_new_visit BETWEEN context.start_date AND context.end_date;
+END;$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.stats_coverage_labels(target_account_id uuid,target_session_id uuid,target_report_id uuid,target_generation bigint)
+RETURNS TABLE(entity_id uuid,english_name text,display_locality_name text,english_locality_name text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE authorized_id uuid;
+BEGIN
+ authorized_id:=app.stats_report_authorized_context(target_account_id,target_session_id,target_report_id,target_generation);
+ IF authorized_id IS NULL THEN RETURN;END IF;
+ RETURN QUERY SELECT entity.canonical_id,label.english_name,
+  CASE WHEN language.ready THEN label.display_locality_name ELSE entity.locality_name END,label.english_locality_name
+ FROM app.coverage_display_entities entity
+ LEFT JOIN app.coverage_language_contexts language ON language.account_id=entity.account_id AND language.context_id=entity.context_id
+ LEFT JOIN app.coverage_language_entities label ON label.account_id=entity.account_id AND label.context_id=entity.context_id AND label.entity_id=entity.canonical_id
+ WHERE entity.account_id=target_account_id AND entity.context_id=authorized_id AND entity.range_workout_count>0;
+END;$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
 CREATE FUNCTION app.map_selection_coverage_entity_stats (
     target_account_id uuid, target_session_id uuid, target_selection_id uuid, target_generation bigint,
     target_entity_kind text, target_entity_id uuid
@@ -1465,6 +1654,8 @@ ALTER TABLE app.coverage_display_contexts OWNER TO workouts_security_owner;
 ALTER TABLE app.coverage_display_members OWNER TO workouts_security_owner;
 ALTER TABLE app.coverage_display_visits OWNER TO workouts_security_owner;
 ALTER TABLE app.coverage_display_entities OWNER TO workouts_security_owner;
+ALTER TABLE app.coverage_language_contexts OWNER TO workouts_security_owner;
+ALTER TABLE app.coverage_language_entities OWNER TO workouts_security_owner;
 ALTER TABLE app.coverage_display_invalidations OWNER TO workouts_security_owner;
 ALTER FUNCTION app.coverage_display_target_current(uuid,uuid,text,text,text) OWNER TO workouts_security_owner;
 ALTER FUNCTION app.coverage_display_normalize(text) OWNER TO workouts_security_owner;
@@ -1485,8 +1676,18 @@ ALTER FUNCTION app.prepare_coverage_display_context(uuid, uuid, uuid, bigint) OW
 ALTER FUNCTION app.map_selection_coverage_entities(uuid, uuid, uuid, bigint, text) OWNER TO workouts_security_owner;
 ALTER FUNCTION app.map_selection_coverage_entity_stats(uuid, uuid, uuid, bigint, text, uuid) OWNER TO workouts_security_owner;
 ALTER FUNCTION app.map_selection_coverage_entity_members(uuid, uuid, uuid, bigint, text, uuid) OWNER TO workouts_security_owner;
+ALTER FUNCTION app.map_selection_coverage_labels(uuid,uuid,uuid,bigint,uuid) OWNER TO workouts_security_owner;
+ALTER FUNCTION app.stats_coverage_labels(uuid,uuid,uuid,bigint) OWNER TO workouts_security_owner;
+ALTER FUNCTION app.build_coverage_language_context(uuid,uuid) OWNER TO workouts_security_owner;
+ALTER FUNCTION app.prepare_coverage_language_context(uuid,uuid,uuid,bigint) OWNER TO workouts_security_owner;
+ALTER FUNCTION app.queue_coverage_language_invalidation() OWNER TO workouts_security_owner;
+ALTER FUNCTION app.attribute_park_language() OWNER TO workouts_security_owner;
+ALTER FUNCTION app.map_selection_coverage_entities_bilingual(uuid,uuid,uuid,bigint,text) OWNER TO workouts_security_owner;
+ALTER FUNCTION app.stats_new_coverage_events_bilingual(uuid,uuid,uuid,bigint) OWNER TO workouts_security_owner;
+ALTER FUNCTION app.stats_visit_workouts_bilingual(uuid,uuid,uuid,bigint,uuid,date,date) OWNER TO workouts_security_owner;
 REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;
 GRANT UPDATE(coverage_display_context_id) ON app.map_selections TO workouts_security_owner;
+REVOKE ALL ON app.coverage_language_contexts,app.coverage_language_entities FROM PUBLIC,workouts_api,workouts_worker,workouts_coverage_worker,workouts_tiles;
 REVOKE ALL ON app.coverage_display_revisions, app.coverage_display_contexts, app.coverage_display_members,
     app.coverage_display_visits, app.coverage_display_entities, app.coverage_display_invalidations
 FROM PUBLIC, workouts_api, workouts_worker, workouts_coverage_worker, workouts_tiles;
@@ -1503,6 +1704,9 @@ REVOKE ALL ON FUNCTION app.coverage_display_normalize(text), app.coverage_displa
     app.stats_new_coverage_events(uuid, uuid, uuid, bigint),
     app.stats_visit_workouts(uuid, uuid, uuid, bigint, uuid, date, date),
     app.map_selection_coverage_entity_stats(uuid, uuid, uuid, bigint, text, uuid),
+    app.map_selection_coverage_labels(uuid,uuid,uuid,bigint,uuid),app.stats_coverage_labels(uuid,uuid,uuid,bigint),
+    app.build_coverage_language_context(uuid,uuid),app.prepare_coverage_language_context(uuid,uuid,uuid,bigint),
+    app.queue_coverage_language_invalidation(),app.attribute_park_language(),app.map_selection_coverage_entities_bilingual(uuid,uuid,uuid,bigint,text),app.stats_new_coverage_events_bilingual(uuid,uuid,uuid,bigint),app.stats_visit_workouts_bilingual(uuid,uuid,uuid,bigint,uuid,date,date),
     app.map_selection_coverage_entity_members(uuid, uuid, uuid, bigint, text, uuid)
 FROM PUBLIC, workouts_api, workouts_worker, workouts_coverage_worker, workouts_tiles;
 GRANT EXECUTE ON FUNCTION app.prepare_coverage_display_context(uuid, uuid, uuid, bigint),
@@ -1513,6 +1717,8 @@ GRANT EXECUTE ON FUNCTION app.prepare_coverage_display_context(uuid, uuid, uuid,
     app.stats_new_coverage_events(uuid, uuid, uuid, bigint),
     app.map_selection_coverage_entities(uuid, uuid, uuid, bigint, text),
     app.map_selection_coverage_entity_stats(uuid, uuid, uuid, bigint, text, uuid),
+    app.map_selection_coverage_labels(uuid,uuid,uuid,bigint,uuid),app.stats_coverage_labels(uuid,uuid,uuid,bigint),
+    app.prepare_coverage_language_context(uuid,uuid,uuid,bigint),app.map_selection_coverage_entities_bilingual(uuid,uuid,uuid,bigint,text),app.stats_new_coverage_events_bilingual(uuid,uuid,uuid,bigint),app.stats_visit_workouts_bilingual(uuid,uuid,uuid,bigint,uuid,date,date),
     app.map_selection_coverage_entity_members(uuid, uuid, uuid, bigint, text, uuid) TO workouts_api;
 
 -- Canonical geometry and tile readers are installed here.

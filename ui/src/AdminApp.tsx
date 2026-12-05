@@ -8,11 +8,14 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ADMIN_SESSION_EXPIRED_EVENT, ApiError, api, type PublicConfig, type Session } from "./api";
 import { ContentBackground } from "./ContentBackground";
+import { ApplicationLoadingState } from "./ApplicationLoadingState";
+import { HeaderBrandLink } from "./HeaderBrandLink";
 import { AdminUsers } from "./AdminUsers";
 import { AdminOSMRegions } from "./AdminOSMRegions";
 import { AdminApplicationSettings } from "./AdminApplicationSettings";
 import { AdminHelmConfiguration } from "./AdminHelmConfiguration";
 import { AdminOSMStorage } from "./AdminOSMStorage";
+import { AdminAnnouncements } from "./AdminAnnouncements";
 import { FutureReleasePlaceholder } from "./FutureReleasePlaceholder";
 import { RetainedTab } from "./RetainedTab";
 import { useKeyboardShortcut } from "./keyboardShortcuts";
@@ -27,6 +30,7 @@ import {
   type AdminPreferences,
 } from "./AdminPreferences";
 import { applyTheme } from "./theme";
+import { SidebarNavigation } from "./SidebarNavigation";
 import type { Profile, Preferences } from "./api";
 
 const TABS = [
@@ -199,12 +203,7 @@ function AdminApplication({
       );
     }
   }, [session.data, path, navigate]);
-  if (session.isPending || config.isPending)
-    return (
-      <main className="center-state" aria-busy="true">
-        <p role="status">Opening administration...</p>
-      </main>
-    );
+  if (session.isPending || config.isPending) return <ApplicationLoadingState />;
   if ((!session.data && session.isError) || config.isError)
     return (
       <main className="center-state">
@@ -375,13 +374,7 @@ function AdminShell({
     />
   ) : null;
   if (!resetting && (profile.isPending || preferences.isPending))
-    return (
-      <main className="center-state" aria-busy="true">
-        <p className="content-state-message" role="status">
-          Loading administrator preferences...
-        </p>
-      </main>
-    );
+    return <ApplicationLoadingState />;
   if (!resetting && (!profile.data || !preferences.data))
     return (
       <main className="center-state">
@@ -405,16 +398,9 @@ function AdminShell({
         <AdminPreferencesProvider value={preferences.data}>
           <div className="shell admin-shell" ref={shell} hidden={resetting} inert={resetting}>
             <header className="app-header">
-              <a
-                className="wordmark"
-                href="/admin"
-                onClick={(event) => {
-                  event.preventDefault();
-                  navigate("/admin");
-                }}
-              >
+              <HeaderBrandLink home="/admin" onNavigate={() => navigate("/admin")}>
                 {brand}
-              </a>
+              </HeaderBrandLink>
               <nav aria-label="Administration">
                 {TABS.map((item) => (
                   <a
@@ -490,7 +476,8 @@ function AdminShell({
                 ) ?? item.sections[0];
               const tableCaption =
                 (item.id === "accounts" && selected[0] === "users") ||
-                (item.id === "osm" && selected[0] === "regions");
+                (item.id === "osm" && selected[0] === "regions") ||
+                (item.id === "operations" && selected[0] === "announcements");
               const planned =
                 !tableCaption &&
                 !(item.id === "osm" && selected[0] === "storage") &&
@@ -505,7 +492,10 @@ function AdminShell({
                     className={`stats-page admin-page${tableCaption ? " admin-page--table-caption" : ""}`}
                   >
                     <aside className="stats-sidebar" data-app-scroll>
-                      <nav className="stats-report-nav" aria-label={`${item.title} sections`}>
+                      <SidebarNavigation
+                        className="stats-report-nav"
+                        aria-label={`${item.title} sections`}
+                      >
                         <h2>{item.title}</h2>
                         {item.sections.map(([id, title]) => (
                           <button
@@ -520,7 +510,7 @@ function AdminShell({
                             {title}
                           </button>
                         ))}
-                      </nav>
+                      </SidebarNavigation>
                     </aside>
                     <div className="stats-report-viewport content-background">
                       <ContentBackground />
@@ -573,6 +563,18 @@ function AdminShell({
                             />
                           </RetainedTab>
                         )}
+                        {item.id === "operations" && (
+                          <RetainedTab
+                            id="/admin/operations/announcements"
+                            active={tab.id === "operations" && selected[0] === "announcements"}
+                          >
+                            <AdminAnnouncements
+                              session={session}
+                              polling={config.pollingIntervalSeconds}
+                              headingId={`admin-heading-${item.id}`}
+                            />
+                          </RetainedTab>
+                        )}
                         {item.id === "osm" && (
                           <RetainedTab
                             id="/admin/osm/storage"
@@ -589,8 +591,9 @@ function AdminShell({
                             <AdminHelmConfiguration polling={config.pollingIntervalSeconds} />
                           </RetainedTab>
                         )}
-                        {item.id === "osm" && selected[0] === "regions" ? null : item.id ===
-                            "accounts" && selected[0] === "users" ? (
+                        {item.id === "operations" ? null : item.id === "osm" &&
+                          selected[0] === "regions" ? null : item.id === "accounts" &&
+                          selected[0] === "users" ? (
                           <AdminUsers
                             polling={config.pollingIntervalSeconds}
                             session={session}

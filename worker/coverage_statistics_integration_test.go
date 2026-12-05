@@ -20,7 +20,7 @@ func TestCoverageMatchingStatisticsPostgreSQL(t *testing.T) {
 		t.Skip("owned populated statistics fixture required")
 	}
 	config, err := pgxpool.ParseConfig(os.Getenv("COVERAGE_STATISTICS_TEST_DATABASE_URL"))
-	if err != nil || config.ConnConfig.Host != "127.0.0.1" || config.ConnConfig.Database != "workouts_retry_eligibility_test_statistics" {
+	if err != nil || config.ConnConfig.Host != "127.0.0.1" || (config.ConnConfig.Database != "workouts_retry_eligibility_test_statistics" && config.ConnConfig.Database != "workouts_admin_test_languages") {
 		t.Fatal("refusing non-fixture statistics database")
 	}
 	ctx := context.Background()
@@ -76,6 +76,9 @@ func TestCoverageMatchingStatisticsPostgreSQL(t *testing.T) {
 					line := map[string]any{"type": "LineString", "coordinates": [][]float64{{0, 0}, {0.001, 0}}}
 					covered := map[string]any{"type": "MultiLineString", "coordinates": [][][]float64{{{0, 0}, {0.001, 0}}}}
 					matches = append(matches, map[string]any{"physicalSegmentId": uuid.New(), "logicalPathId": logical[index/2], "regionId": "geofabrik:test", "generation": 1, "derivationVersion": 1, "sourceWayId": index + 1, "sourceWayVersion": 1, "highway": "residential", "broadClass": "road", "tags": map[string]string{}, "segmentMeters": 111.0, "segmentGeometry": line, "coveredGeometry": covered, "firstTraversedAt": "2026-08-01T00:00:00Z", "firstRouteOrder": index})
+				}
+				for _, match := range matches {
+					match["pathEnglishName"] = "Translated Road"
 				}
 				payload, err = json.Marshal(matches)
 				if err != nil {
@@ -139,6 +142,9 @@ func TestCoverageMatchingStatisticsPostgreSQL(t *testing.T) {
 				}
 				assertCountQuery(t, admin, 0, `SELECT count(*) FROM app.job_logs WHERE job_id=$1 AND code='coverage-route-result-context'`, claim.jobID)
 				return
+			}
+			if name != "no evidence" {
+				assertCountQuery(t, admin, 2, `SELECT count(*) FROM app.coverage_paths WHERE account_id=$1 AND english_name='Translated Road'`, f.account)
 			}
 			var message string
 			var fields []byte

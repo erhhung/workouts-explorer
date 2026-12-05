@@ -34,19 +34,21 @@ var errICloudConfig = errors.New("invalid iCloud source configuration")
 const maxConfigPlaintext = (64 << 10) - 16
 
 func CanonicalizeICloud(config ICloud) (ICloud, []byte, error) {
-	if config.Version != 1 || !validICloudValue(config.Path, 4096, false) ||
+	if config.Version != 1 || !validICloudValue(config.Path, 4096, true) ||
 		!validICloudValue(config.AppleID, 320, false) || !validICloudValue(config.Password, 4096, false) ||
 		!validICloudValue(config.Cookies, 32768, false) || !validICloudValue(config.TrustToken, 4096, false) ||
 		!validICloudValue(config.ClientID, 128, true) {
 		return ICloud{}, nil, errICloudConfig
 	}
-	if path.IsAbs(config.Path) || path.Clean(config.Path) != config.Path ||
-		strings.ContainsAny(config.Path, `:\`) || strings.HasPrefix(config.Path, "~") {
+	if config.Path != "" && (path.IsAbs(config.Path) || path.Clean(config.Path) != config.Path ||
+		strings.ContainsAny(config.Path, `:\`) || strings.HasPrefix(config.Path, "~")) {
 		return ICloud{}, nil, errICloudConfig
 	}
-	for _, component := range strings.Split(config.Path, "/") {
-		if component == "" || component == "." || component == ".." {
-			return ICloud{}, nil, errICloudConfig
+	if config.Path != "" {
+		for _, component := range strings.Split(config.Path, "/") {
+			if component == "" || component == "." || component == ".." {
+				return ICloud{}, nil, errICloudConfig
+			}
 		}
 	}
 	// Rclone obscure is raw URL-base64 containing a 16-byte IV followed by ciphertext.
@@ -122,7 +124,7 @@ func decodeICloud(encoded []byte, config ICloud, partial bool) (ICloud, []byte, 
 		return ICloud{}, nil, errICloudConfig
 	}
 	if !partial {
-		for _, key := range []string{"version", "path", "appleId", "password", "cookies", "trustToken"} {
+		for _, key := range []string{"version", "appleId", "password", "cookies", "trustToken"} {
 			if !seen[key] {
 				return ICloud{}, nil, errICloudConfig
 			}

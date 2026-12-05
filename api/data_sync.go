@@ -92,6 +92,11 @@ func (s *Server) GetDataSync(w http.ResponseWriter, r *http.Request) {
 		writeDataSyncUnavailable(w, r)
 		return
 	}
+	result.DefaultJobId, err = readDataSyncDefaultJob(r.Context(), tx)
+	if err != nil {
+		writeDataSyncUnavailable(w, r)
+		return
+	}
 	var activeNotificationCount int64
 	err = tx.QueryRow(r.Context(), `SELECT count(*) FROM app.notifications
 		WHERE state='unresolved' OR (state='remind' AND remind_at<=clock_timestamp())`).Scan(&activeNotificationCount)
@@ -138,4 +143,44 @@ func readDataSyncJob(ctx context.Context, tx pgx.Tx, active bool) (*generated.Jo
 
 func writeDataSyncUnavailable(w http.ResponseWriter, r *http.Request) {
 	writeProblem(w, r, http.StatusServiceUnavailable, "Service Unavailable", "data sync service is temporarily unavailable")
+}
+
+const dataSyncDefaultCandidates = `WITH candidates AS (
+ SELECT job.id,job.kind,job.created_at,job.terminal_at,CASE
+  WHEN job.kind='coverage_update' AND job.status='running' AND NOT EXISTS(
+   SELECT 1 FROM app.jobs child WHERE child.parent_job_id=job.id AND child.account_id=job.account_id AND child.status='running') THEN 'queued'
+  ELSE app.ingest_outcome_status(job.kind,job.status,progress.workouts_created,progress.workouts_updated) END AS public_status
+ FROM app.jobs job LEFT JOIN app.job_progress progress ON progress.job_id=job.id AND progress.account_id=job.account_id
+ WHERE job.account_id=app.current_account_id() AND job.parent_job_id IS NULL
+  AND job.kind IN('manual_ingest','scheduled_ingest','workout_deletion','coverage_update')
+  AND NOT EXISTS(SELECT 1 FROM app.jobs successor WHERE successor.account_id=job.account_id
+   AND successor.parent_job_id IS NULL AND successor.retry_of_job_id=job.id
+   AND (successor.kind=job.kind OR job.kind IN('manual_ingest','scheduled_ingest') AND successor.kind IN('manual_ingest','scheduled_ingest')))
+ ) SELECT id FROM candidates WHERE `
+
+func readDataSyncDefaultJob(ctx context.Context, tx pgx.Tx) (*generated.CompactUUID, error) {
+	// Query each priority separately so an active run does not trigger expensive
+	// current-Coverage proof for unrelated historical failures.
+	for _, selection := range []string{
+		`public_status='running' ORDER BY created_at,id LIMIT 1`,
+		`public_status IN('failed','partially_succeeded') AND terminal_at>=transaction_timestamp()-interval '24 hours'
+ AND terminal_at<=transaction_timestamp() AND (kind<>'coverage_update' OR
+ COALESCE((SELECT proof.reason FROM app.read_coverage_retry_eligibility(candidates.id,100) proof),'')<>'already_current')
+ ORDER BY created_at DESC,id DESC LIMIT 1`,
+		`public_status='queued' ORDER BY created_at,id LIMIT 1`,
+		`kind IN('manual_ingest','scheduled_ingest') ORDER BY created_at DESC,id DESC LIMIT 1`,
+		`true ORDER BY created_at DESC,id DESC LIMIT 1`,
+	} {
+		var id uuid.UUID
+		err := tx.QueryRow(ctx, dataSyncDefaultCandidates+selection).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		value := generated.CompactUUID(compactUUID(id))
+		return &value, nil
+	}
+	return nil, nil
 }

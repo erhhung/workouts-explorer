@@ -1,9 +1,11 @@
+import { DataTable, TableDialogContent } from "./DataTable";
+import { tableEmptyMessage } from "./tableMessages";
 import * as Dialog from "./Dialog";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { useAdminPreferences } from "./AdminPreferences";
-import { DialogTableViewport } from "./DialogTableViewport";
+import { TableViewport } from "./TableViewport";
 import { useOSMProgressFollow } from "./osmProgressFollow";
 import { dateTimeFormatter } from "./formatters";
 import { formatEnglishDate } from "./date";
@@ -80,7 +82,7 @@ function Time({
   finished?: boolean;
 }) {
   const display = useAdminPreferences();
-  if (!value) return <span className="workout-table-na">n/a</span>;
+  if (!value) return <span className="data-table-na">n/a</span>;
   const time = <time dateTime={value}>{timestamp(value, display)}</time>;
   const duration = elapsedTotal(elapsed);
   if (!finished) return time;
@@ -93,7 +95,7 @@ function Time({
 function Step({ step, state }: { step: RegionUpdateStep; state: string }) {
   return (
     <span className="osm-update-order">
-      <span className="workout-value-lane" data-width-sample="58">
+      <span className="table-value-lane" data-width-sample="58">
         <span className="workout-value-content">{step.order}</span>
       </span>
       <OSMTaskIcon state={state} />
@@ -191,11 +193,12 @@ export function OSMRegionProgressDialog({
       : (job?.currentOrder ?? 0);
   const step = job?.steps?.find((step) => step.order === currentOrder);
   useOSMProgressFollow(scroll, jobId, currentOrder, stepCount, job?.state);
-  const compact = stepCount !== undefined && stepCount <= 20;
+  const compact = stepCount !== undefined && stepCount > 0 && stepCount <= 20;
   const legacyPreparation = stepCount === 57 && job?.steps?.[0]?.name === "download";
   const [now, setNow] = useState(Date.now);
   const ticking = Boolean(
     jobId &&
+    !job?.queued &&
     (job?.executionSince || job?.elapsedSince) &&
     ["downloading", "processing", "deleting", "pausing", "canceling"].includes(job.state),
   );
@@ -206,14 +209,18 @@ export function OSMRegionProgressDialog({
     return () => window.clearInterval(timer);
   }, [ticking, job?.elapsedSince, job?.executionSince]);
   const duration =
-    currentOrder && job && job.state !== "waiting" ? updateElapsedLabel(job, now) : undefined;
-  const queued = job?.state === "waiting" || (!currentOrder && !stopped);
+    currentOrder && job && !job.queued && job.state !== "waiting"
+      ? updateElapsedLabel(job, now)
+      : undefined;
+  const queued = job?.queued || job?.state === "waiting" || (!currentOrder && !stopped);
   const waiting =
-    job?.state === "waiting"
-      ? job.startedAt
-        ? "Waiting to resume processing"
-        : "Waiting for updater capacity"
-      : "Waiting to start";
+    job?.queued && job.state === "canceling"
+      ? "Waiting for cancellation capacity"
+      : job?.state === "waiting"
+        ? job.startedAt
+          ? "Waiting to resume processing"
+          : "Waiting for updater capacity"
+        : "Waiting to start";
   const visibleStep = step ?? job?.steps?.[0];
   const icon = queued
     ? "running"
@@ -222,9 +229,11 @@ export function OSMRegionProgressDialog({
       : (visibleStep?.state ?? "running");
   const progress = queued
     ? waiting
-    : !currentOrder
-      ? "No processing step started"
-      : `${currentOrder} of ${stepCount ?? 58} \u2014 ${step?.name ?? "updating"}${step && step.repeated && step.batches > 1 && step.batch > 0 ? ` \u2014 batch ${step.batch} of ${step.batches}` : ""}`;
+    : job?.state === "canceling"
+      ? "Canceling processing and cleaning up"
+      : !currentOrder
+        ? "No processing step started"
+        : `${currentOrder} of ${stepCount ?? 58} \u2014 ${step?.name ?? "updating"}${step && step.repeated && step.batches > 1 && step.batch > 0 ? ` \u2014 batch ${step.batch} of ${step.batches}` : ""}`;
   return (
     <Dialog.Root
       open={Boolean(jobId)}
@@ -234,7 +243,7 @@ export function OSMRegionProgressDialog({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content
+        <TableDialogContent
           className={`dialog-content osm-update-progress-dialog${compact ? " osm-update-progress-dialog--compact" : ""}`}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
@@ -278,7 +287,7 @@ export function OSMRegionProgressDialog({
                     <th scope="row">Database storage monitoring</th>
                     <td>
                       {job.monitorDatabaseStorage === undefined ? (
-                        <span className="workout-table-na">n/a</span>
+                        <span className="data-table-na">n/a</span>
                       ) : (
                         <span
                           className={`eyebrow osm-update-policy-value osm-update-policy-value--${job.monitorDatabaseStorage ? "enabled" : "disabled"}`}
@@ -292,7 +301,7 @@ export function OSMRegionProgressDialog({
                     <th scope="row">Database storage used</th>
                     <td>
                       {storageBytes == null ? (
-                        <span className="workout-table-na">n/a</span>
+                        <span className="data-table-na">n/a</span>
                       ) : (
                         <Tooltip content={exactBytes(storageBytes)!} focusable={false}>
                           <strong
@@ -328,21 +337,24 @@ export function OSMRegionProgressDialog({
               </button>
             </p>
           )}
-          <DialogTableViewport
+          <TableViewport
             stickyHeader
             scrollRef={scroll}
             scrollLabel="Region update steps"
-            className="osm-update-progress-table-wrap"
-            rowSlots={Math.min(stepCount ?? 20, 20)}
+            className="data-table-scroll"
+            rowSlots={Math.max(1, Math.min(stepCount ?? 20, 20))}
             rowClassName="osm-update-task-row"
             rowSample={<span className="osm-update-task-sample">Sample task</span>}
             busy={query.isFetching}
-            message={query.isPending ? "Loading updater progress..." : undefined}
+            message={
+              query.isPending
+                ? "Loading updater progress..."
+                : job && !job.steps?.length
+                  ? tableEmptyMessage("update tasks")
+                  : undefined
+            }
           >
-            <table
-              className="workout-table osm-update-progress-table"
-              aria-label="Region update tasks"
-            >
+            <DataTable className="osm-update-progress-table" aria-label="Region update tasks">
               <colgroup>
                 <col style={{ width: "10%" }} />
                 <col style={{ width: "32%" }} />
@@ -387,7 +399,7 @@ export function OSMRegionProgressDialog({
                       {step.repeated && step.batches > 1 && step.batch > 0 ? (
                         `${step.batch} of ${step.batches}`
                       ) : (
-                        <span className="workout-table-na">n/a</span>
+                        <span className="data-table-na">n/a</span>
                       )}
                     </td>
                     <td>
@@ -399,9 +411,9 @@ export function OSMRegionProgressDialog({
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </DialogTableViewport>
-        </Dialog.Content>
+            </DataTable>
+          </TableViewport>
+        </TableDialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );

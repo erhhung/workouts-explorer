@@ -119,6 +119,43 @@ func TestPrivateJobCLIContract(t *testing.T) {
 	assertCode(t, s.Check(context.Background()), "source-unavailable")
 }
 
+func TestDriveRootCheckListAndDownload(t *testing.T) {
+	t.Setenv(helperMarker, "1")
+	t.Setenv(helperScenario, "drive-root")
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := testConfig()
+	config.Path = ""
+	source, err := New(context.Background(), binary, t.TempDir(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := source.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if source.remote("") != "source:" || source.remote("HealthAutoExport-2026-01-01.json") != "source:HealthAutoExport-2026-01-01.json" {
+		t.Fatal("root remote unexpectedly gained a folder")
+	}
+	if err := source.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	objects, err := source.List(context.Background())
+	if err != nil || len(objects) != 2 {
+		t.Fatal("root listing failed", err)
+	}
+	path, err := source.Download(context.Background(), objects[0])
+	if err != nil {
+		t.Fatal("root download failed", err)
+	}
+	if body, err := os.ReadFile(path); err != nil || string(body) != "hello" {
+		t.Fatal("root download content changed", err)
+	}
+}
+
 func TestDownloadFailuresRemovePartial(t *testing.T) {
 	for _, test := range []struct{ scenario, code string }{
 		{"cat-short", "source-file-mutated"}, {"cat-long", "source-file-mutated"},

@@ -126,6 +126,82 @@ paths:
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
+  /api/admin/announcements:
+    get:
+      operationId: listAdminAnnouncements
+      description: Lists administrator announcements with bounded search, stable sorting and pagination.
+      tags: [admin]
+      security: [{bearerAuth: []}, {adminCookieAuth: []}]
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 1000000, default: 1}}
+        - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+        - {name: search, in: query, schema: {type: string, maxLength: 1000}}
+        - {name: sort, in: query, schema: {type: string, enum: [createdAt, audience, delivery, frequency, expiresAt, status], default: createdAt}}
+        - {name: direction, in: query, schema: {type: string, enum: [asc, desc], default: desc}}
+      responses:
+        '200': {description: Announcement page, content: {application/json: {schema: {$ref: '#/components/schemas/AnnouncementList'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/admin/announcements/audience:
+    get:
+      operationId: listAnnouncementAudience
+      description: Returns full names and usernames of active ordinary-user recipients only.
+      tags: [admin]
+      security: [{bearerAuth: []}, {adminCookieAuth: []}]
+      responses:
+        '200': {description: Active ordinary users, content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/AnnouncementAudienceUser'}}}}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/admin/announcements/{announcementId}:
+    parameters: [{name: announcementId, in: path, required: true, schema: {$ref: '#/components/schemas/CompactUUID'}}]
+    get:
+      operationId: getAdminAnnouncement
+      description: Returns the current administrator announcement revision and delivery outcome.
+      tags: [admin]
+      security: [{bearerAuth: []}, {adminCookieAuth: []}]
+      responses:
+        '200': {description: Announcement detail, content: {application/json: {schema: {$ref: '#/components/schemas/Announcement'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    put:
+      operationId: putAdminAnnouncement
+      description: Creates a client-identified announcement at revision zero or saves a matching existing revision. Draft saves never publish or send.
+      tags: [admin]
+      security: [{bearerAuth: []}, {adminCookieAuth: []}]
+      parameters: [{$ref: '#/components/parameters/CSRFToken'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/AnnouncementInput'}}}}
+      responses:
+        '200': {description: Saved or sending announcement, content: {application/json: {schema: {$ref: '#/components/schemas/Announcement'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    delete:
+      operationId: deleteAdminAnnouncement
+      description: Removes an announcement and queued unsent work without retracting already-delivered e-mail.
+      tags: [admin]
+      security: [{bearerAuth: []}, {adminCookieAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+        - {name: revision, in: query, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '204': {description: Deleted}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/admin/announcements/{announcementId}/commands:
+    parameters: [{name: announcementId, in: path, required: true, schema: {$ref: '#/components/schemas/CompactUUID'}}]
+    post:
+      operationId: commandAdminAnnouncement
+      description: Rescinds a matching banner revision and removes it from eligible user banners.
+      tags: [admin]
+      security: [{bearerAuth: []}, {adminCookieAuth: []}]
+      parameters: [{$ref: '#/components/parameters/CSRFToken'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false, required: [action, revision], properties: {action: {type: string, enum: [rescind]}, revision: {type: integer, format: int64, minimum: 1}}}}}}
+      responses:
+        '200': {description: Updated banner, content: {application/json: {schema: {$ref: '#/components/schemas/Announcement'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/announcements:
+    get:
+      operationId: getOwnerAnnouncements
+      description: Eligible authenticated ordinary-user banners. Next-sign-in eligibility is retained for the selected session and publication revision.
+      tags: [owner]
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      responses:
+        '200': {description: Eligible banners, content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/AnnouncementBanner'}}}}}}}
+        default: {$ref: '#/components/responses/Problem'}
   /api/admin/me:
     get:
       operationId: getAdminMe
@@ -1850,6 +1926,7 @@ components:
         id: {$ref: '#/components/schemas/CompactUUID'}
         regionId: {type: string}
         state: {type: string, enum: [waiting, downloading, processing, pausing, canceling, paused, canceled, failed, succeeded, deleting]}
+        queued: {type: boolean, description: Waiting for processing or cancellation capacity. Queued cancellation keeps its canceling lifecycle state but displays Waiting until admitted.}
         phase: {type: string, enum: [Downloading, Processing]}
         operation: {type: string, enum: [download, reprocess, delete]}
         monitorDatabaseStorage: {type: boolean, description: Policy used by the latest execution; refreshed from the global default on each start/resume and retained in completed history.}
@@ -1936,6 +2013,78 @@ components:
         workoutCount: {type: integer, format: int64, minimum: 0}
         routeCount: {type: integer, format: int64, minimum: 0}
         lastWorkoutDate: {type: string, format: date, nullable: true}
+    AnnouncementAudienceUser:
+      type: object
+      additionalProperties: false
+      required: [id, username, fullName]
+      properties:
+        id: {$ref: '#/components/schemas/CompactUUID'}
+        username: {type: string}
+        fullName: {type: string}
+    AnnouncementInput:
+      type: object
+      additionalProperties: false
+      required: [revision, action, delivery, audience, audienceIds, importance, subject, message]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        action: {type: string, enum: [draft, publish]}
+        delivery: {type: string, enum: [banner, email]}
+        audience: {type: string, enum: [all, specific]}
+        audienceIds: {type: array, maxItems: 5000, uniqueItems: true, items: {$ref: '#/components/schemas/CompactUUID'}}
+        importance: {type: string, enum: [informational, attention]}
+        frequency: {type: string, nullable: true, enum: [every_signin, next_signin, now_every_signin]}
+        expiresAt: {type: string, format: date-time, nullable: true}
+        subject: {type: string, maxLength: 200, pattern: '^[^\r\n]*$'}
+        message: {type: string, maxLength: 8000}
+    Announcement:
+      type: object
+      additionalProperties: false
+      required: [id, revision, delivery, audience, importance, frequency, expiresAt, subject, message, status, createdAt, storedAt, audienceIds, audienceUsernames, mailState, mailError, recipientCount, sentCount]
+      properties:
+        id: {$ref: '#/components/schemas/CompactUUID'}
+        revision: {type: integer, format: int64}
+        delivery: {type: string, enum: [banner, email]}
+        audience: {type: string, enum: [all, specific]}
+        importance: {type: string, enum: [informational, attention]}
+        frequency: {type: string, nullable: true}
+        expiresAt: {type: string, format: date-time, nullable: true}
+        subject: {type: string}
+        message: {type: string}
+        status:
+          type: string
+          enum: [draft, posted, expired, rescinded, sent]
+          description: E-mail is Sent after at least one acknowledged recipient success; other recipient failures do not undo Sent.
+        createdAt: {type: string, format: date-time}
+        storedAt: {type: string, format: date-time}
+        audienceIds: {type: array, items: {$ref: '#/components/schemas/CompactUUID'}}
+        audienceUsernames: {type: array, items: {type: string}}
+        audienceUsers:
+          type: array
+          description: Resolved audience identities included in administrator list responses.
+          items: {$ref: '#/components/schemas/AnnouncementAudienceUser'}
+        mailState: {type: string, enum: [idle, pending, failed, sent]}
+        mailError: {type: boolean}
+        recipientCount: {type: integer, format: int64}
+        sentCount:
+          type: integer
+          format: int64
+          description: Number of recipients with acknowledged successful sends.
+    AnnouncementList:
+      type: object
+      required: [items, pagination]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Announcement'}}
+        pagination: {$ref: '#/components/schemas/Pagination'}
+    AnnouncementBanner:
+      type: object
+      additionalProperties: false
+      required: [id, revision, importance, message, expiresAt]
+      properties:
+        id: {$ref: '#/components/schemas/CompactUUID'}
+        revision: {type: integer, format: int64}
+        importance: {type: string, enum: [informational, attention]}
+        message: {type: string}
+        expiresAt: {type: string, format: date-time}
     OSMStorageUsage:
       type: object
       additionalProperties: false
@@ -1945,6 +2094,7 @@ components:
         checkedAt: {type: string, format: date-time}
         databases: {type: array, items: {type: string}}
         nodes: {type: array, items: {$ref: '#/components/schemas/OSMStorageUsageNode'}}
+        issue: {type: string, description: Cluster role observation warning. Storage measurements remain available independently of topology health.}
     OSMStorageUsageNode:
       type: object
       additionalProperties: false
@@ -1952,15 +2102,16 @@ components:
       properties:
         pod: {type: string}
         namespace: {type: string}
-        role: {type: string, enum: [primary, replica]}
+        role: {type: string, enum: [primary, replica, unknown]}
         pvcs: {type: array, items: {type: string}}
-        capacityBytes: {type: integer, format: int64, minimum: 1, description: 'Measured usable filesystem capacity, used as the percentage denominator.'}
+        capacityBytes: {type: integer, format: int64, minimum: 1, nullable: true, description: 'Measured usable filesystem capacity, used as the percentage denominator. Null when this pod has no complete fresh filesystem measurement.'}
         requestedCapacityBytes: {type: integer, format: int64, minimum: 1, nullable: true, description: Sum of requested Kubernetes PVC storage sizes. Null when fresh unambiguous request metrics are unavailable.}
-        availableBytes: {type: integer, format: int64, minimum: 0}
-        usedBytes: {type: integer, format: int64, minimum: 0}
+        availableBytes: {type: integer, format: int64, minimum: 0, nullable: true}
+        usedBytes: {type: integer, format: int64, minimum: 0, nullable: true}
         applicationBytes: {type: integer, format: int64, minimum: 0, nullable: true}
-        sampledAt: {type: string, format: date-time}
+        sampledAt: {type: string, format: date-time, nullable: true}
         issue: {type: string}
+        volumeIssue: {type: string, description: Reason this pod has no complete fresh filesystem measurement. Missing measurements are never reported as zero.}
     OSMProcessingSettings:
       type: object
       additionalProperties: false
@@ -2161,7 +2312,7 @@ components:
     Preferences:
       type: object
       additionalProperties: false
-      required: [theme, units, timezone, firstWeekday, clockFormat, dateFormat, workoutColumns, pageSize, customDateRangeLimit, recentCustomDateRanges, coverageDiagnosticsEnabled, initialized]
+      required: [theme, units, timezone, firstWeekday, clockFormat, dateFormat, workoutColumns, pageSize, customDateRangeLimit, recentCustomDateRanges, coverageDiagnosticsEnabled, preferEnglishMapLabels, initialized]
       properties:
         theme: {type: string, enum: [dark, light]}
         units: {type: string, enum: [imperial, metric]}
@@ -2182,6 +2333,7 @@ components:
           maxItems: 5
           items: {type: string, pattern: '^\d{4}-\d{2}-\d{2}/\d{4}-\d{2}-\d{2}$'}
         coverageDiagnosticsEnabled: {type: boolean}
+        preferEnglishMapLabels: {type: boolean, default: false, description: Prefer available English map/entity names with native-name fallback; otherwise prefer native names with English fallback.}
         initialized: {type: boolean}
         dateRange: {$ref: '#/components/schemas/DateRangePreference'}
     PreferencesPatch:
@@ -2199,6 +2351,7 @@ components:
         pageSize: {type: integer, minimum: 10}
         customDateRangeLimit: {type: integer, minimum: 1, maximum: 5}
         coverageDiagnosticsEnabled: {type: boolean}
+        preferEnglishMapLabels: {type: boolean}
         dateRange: {$ref: '#/components/schemas/DateRangePreference'}
     HealthAutoExportLocalConfig:
       type: object
@@ -2229,10 +2382,10 @@ components:
     HealthAutoExportICloudConfig:
       type: object
       additionalProperties: false
-      required: [version, path, appleId, password, cookies, trustToken]
+      required: [version, appleId, password, cookies, trustToken]
       properties:
         version: {type: integer, enum: [1]}
-        path: {type: string, minLength: 1, maxLength: 4096, description: 'Relative POSIX export directory; only direct children are ingested.'}
+        path: {type: string, maxLength: 4096, description: 'Relative POSIX export directory; omitted or empty means iCloud Drive root. Only direct children are ingested.'}
         appleId: {type: string, minLength: 1, maxLength: 320, writeOnly: true}
         password: {type: string, minLength: 1, maxLength: 4096, writeOnly: true, description: 'Rclone-obscured password; still a secret.'}
         cookies: {type: string, minLength: 1, maxLength: 32768, writeOnly: true, description: 'Complete externally authenticated cookie string.'}
@@ -2255,7 +2408,7 @@ components:
       description: 'Partial configuration merged with the encrypted current config; omitted credentials are preserved. Required credentials cannot be null or empty.'
       properties:
         version: {type: integer, enum: [1]}
-        path: {type: string, minLength: 1, maxLength: 4096}
+        path: {type: string, maxLength: 4096, description: 'Empty selects the iCloud Drive root; omission retains the current path.'}
         appleId: {type: string, minLength: 1, maxLength: 320, writeOnly: true}
         password: {type: string, minLength: 1, maxLength: 4096, writeOnly: true}
         cookies: {type: string, minLength: 1, maxLength: 32768, writeOnly: true}
@@ -2272,7 +2425,7 @@ components:
       description: 'Allowlisted public fields only. clientId is optional and only used for iCloud sources. Credentials and Apple ID are never serialized.'
       properties:
         version: {type: integer, enum: [1]}
-        path: {type: string, minLength: 1, maxLength: 4096}
+        path: {type: string, maxLength: 4096, description: 'Empty only for an iCloud Drive root source; server paths remain required and absolute.'}
         clientId: {type: string, maxLength: 128, pattern: '^$|^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$'}
     SourceSyncTime:
       type: string
@@ -2434,6 +2587,8 @@ components:
         entityKind: {type: string, enum: [path, park]}
         name: {type: string, nullable: true}
         localityName: {type: string, nullable: true}
+        englishName: {type: string, minLength: 1, maxLength: 4096}
+        englishLocalityName: {type: string, minLength: 1, maxLength: 4096}
         regionId: {type: string, minLength: 1, maxLength: 257}
         regionName: {type: string, minLength: 1, maxLength: 256, nullable: true}
         broadClass: {type: string, enum: [road, cycleway, footway, trail, park, other]}
@@ -2464,6 +2619,8 @@ components:
         entityKind: {type: string, enum: [path, park]}
         name: {type: string, nullable: true}
         localityName: {type: string, nullable: true}
+        englishName: {type: string, minLength: 1, maxLength: 4096}
+        englishLocalityName: {type: string, minLength: 1, maxLength: 4096}
         regionId: {type: string, minLength: 1, maxLength: 257}
         regionName: {type: string, minLength: 1, maxLength: 256, nullable: true}
         broadClass: {type: string, enum: [road, cycleway, footway, trail, park, other]}
@@ -2758,6 +2915,9 @@ components:
         sources: {type: array, items: {$ref: '#/components/schemas/DataSyncSource'}}
         activeJob: {$ref: '#/components/schemas/JobSummary'}
         latestJob: {$ref: '#/components/schemas/JobSummary'}
+        defaultJobId:
+          allOf: [{$ref: '#/components/schemas/CompactUUID'}]
+          description: Preferred parent run for a fresh Data Sync view; explicit and page-session selections take precedence.
         notifications: {type: array, items: {$ref: '#/components/schemas/Notification'}}
         notificationsTruncated: {type: boolean}
     DateRangeEnum:
@@ -2844,6 +3004,8 @@ components:
         entityKind: {type: string, enum: [path, park]}
         name: {type: string, minLength: 1}
         place: {type: string}
+        englishName: {type: string, minLength: 1, maxLength: 4096}
+        englishPlace: {type: string, minLength: 1, maxLength: 4096}
         newVisit: {type: string, format: date}
         previousVisit: {type: string, format: date, nullable: true}
         newVisitWorkoutId: {$ref: '#/components/schemas/CompactUUID'}

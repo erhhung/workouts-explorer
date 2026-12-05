@@ -24,8 +24,9 @@ update runs, and remains available if the update fails or is canceled.
    The status becomes **Waiting**. Repeated equivalent requests share the existing
    queued or active job instead of starting duplicate work.
 2. A dedicated controller creates a Kubernetes Job to run the updater. The
-   `osm.regionUpdates.concurrency` setting limits how many updater or cleanup Jobs
-   can be dispatched at once; its default is **1**.
+   `osm.regionUpdates.concurrency` setting limits processing/deletion Jobs; its
+   default is **1**. One stopped-candidate cancellation cleanup can run independently
+   without increasing processing concurrency.
 3. The updater must also acquire exclusive write access to the shared OSM
    database. A pod can be Running while its region still shows Waiting because
    another updater owns that database lock.
@@ -40,6 +41,27 @@ The queue accepts region IDs from the configured provider catalog, such as
 `geofabrik:us/us-virgin-islands`. Requests cannot supply arbitrary download URLs,
 SQL, container images or Kubernetes specifications.
 
+A cancellation waiting for a slot displays **Waiting**, with **Waiting for
+cancellation capacity** in its progress dialog. **Canceling** means it has been
+admitted for stopping/cleanup. The cancellation intent stays pending while queued;
+the UI does not offer Resume or allow repeated cancellation to move it in the queue.
+
+For a failed/stopped request, the controller confirms its original pods have
+stopped before creating an `osm-cleanup-*` Job in candidate-only mode. It uses the
+current approved updater image and connects to the writable primary, rather than
+targeting the pod that imported the data. The existing generation-specific abort
+lock fences only the request's unpromoted candidate; it does not acquire the global
+processing lock or terminate another region's database sessions. Missing schemas
+are idempotent cleanup: retained catalog metadata still becomes failed. A primary
+switch can lose unlogged contents while leaving schemas, logged tables and indexes
+that need removal. Cleanup does not wait for a former primary to rejoin as a replica.
+
+The controller verifies both candidate removal/catalog state and pod termination
+before displaying **Canceled**. Failed cleanup is requeued with a short backoff,
+a fresh execution capability and a new Job name. Only one independent cleanup is
+admitted at a time. Active/promoted generations are protected; promoted maintenance,
+processing and deletion retain their database-wide serialization.
+
 Updater and cleanup Jobs have a Kubernetes owner reference to the controller
 Deployment, `workouts-explorer-osm-controller` in the development installation.
 Its stable UID keeps Jobs independent of controller pod/ReplicaSet replacement.
@@ -48,6 +70,22 @@ no permission to modify or delete that Deployment. Database request labels and
 Job UID checks remain the authority for progress and termination decisions.
 
 ## Updater Pod Logs And Job Retention
+
+Job names identify their work type and region: `osm-process-norcal-121-<attempt>`
+for processing and `osm-cleanup-norcal-121-<attempt>` for cancellation cleanup or
+region deletion. The execution mode and job history retain the distinction:
+cancellation preserves active map data, while deletion removes the installed
+region. The region portion omits the
+provider prefix, uses lowercase letters/digits with separators replaced by
+hyphens, and is truncated to 20 characters with trailing hyphens removed.
+For example, `geofabrik:us/new-york` becomes `us-new-york`.
+
+The number is the retained build ID, when already known. A fresh processing Job
+uses `new` because its build is allocated after the pod starts. Each attempt has
+an additional eight-character suffix so resumed builds and cleanup retries retain
+distinct Jobs/logs. Kubernetes adds its own generated suffix to pod names. The
+durable request UUID remains in ownership labels and application history; existing
+Job names remain valid after controller upgrades.
 
 Completed and failed updater, cancellation-cleanup and region-deletion Jobs retain
 their pods for **6 hours** by default. Configure this Kubernetes TTL in Helm:

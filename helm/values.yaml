@@ -50,6 +50,8 @@ users:
       - type
       - duration
       - distance
+    # -- Initial map/entity label preference. When true, prefer English names with native-name fallback where available.
+    preferEnglishMapLabels: false
 
 # -- Browser UI served by nginx.
 ui:
@@ -207,7 +209,7 @@ api:
     address: smtp.example.invalid:587
     # -- SMTP authentication username; the password is never a values field.
     username: workouts-explorer
-    # -- Sender email address for application mail; replace the example placeholder.
+    # -- Sender e-mail address for application mail; replace the example placeholder.
     fromAddress: workouts@example.invalid
     # -- Allow insecure local SMTP without the password mount; do not enable for public installations.
     allowInsecureLocal: false
@@ -216,11 +218,11 @@ api:
   bootstrap:
     # -- Explicitly run administrator password rotation, including on upgrade. Leave false for routine installs/upgrades; normal bootstrap only creates a missing administrator.
     rotateExistingPassword: false
-    # -- Existing Secret containing the bootstrap administrator's username, email, and password.
+    # -- Existing Secret containing the bootstrap administrator's username, e-mail, and password.
     secretName: workouts-explorer-bootstrap-admin
     # -- Bootstrap account Secret key containing the username.
     usernameKey: username
-    # -- Bootstrap account Secret key containing the email address.
+    # -- Bootstrap account Secret key containing the e-mail address.
     emailKey: email
     # -- Bootstrap account Secret key containing the password, supplied to the job through a private file.
     passwordKey: password
@@ -538,7 +540,7 @@ osm:
   regionUpdates:
     # -- Enable region commands and the isolated Kubernetes Job controller.
     enabled: true
-    # -- Maximum region update or cleanup jobs to dispatch; database writes remain serialized.
+    # -- Maximum processing or deletion Jobs; database-wide work remains serialized. One stopped-candidate cancellation cleanup can run independently.
     concurrency: 1
     # -- Application database heartbeat policy for newly created updater Jobs.
     heartbeat:

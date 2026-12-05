@@ -18,7 +18,9 @@ CREATE TABLE app.coverage_paths (
     locality_relation_id bigint,
     locality_relation_version integer,
     locality_name text,
+    locality_english_name text CHECK(locality_english_name IS NULL OR length(locality_english_name) BETWEEN 1 AND 4096),
     name text,
+    english_name text CHECK(english_name IS NULL OR length(english_name) BETWEEN 1 AND 4096),
     normalized_name text,
     broad_class text NOT NULL CHECK (broad_class IN ('road', 'cycleway', 'footway', 'trail', 'other')),
     created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
@@ -497,6 +499,23 @@ BEGIN
  IF outcome IN('applied','no_evidence') THEN
   IF original_points<>(SELECT count(*) FROM app.workout_route_points point WHERE point.account_id=target.account_id AND point.workout_id=target.workout_id) THEN
    RAISE EXCEPTION 'coverage original point count disagrees with its input' USING ERRCODE='22023';END IF;
+  WITH names AS (
+   SELECT DISTINCT ON(item->>'logicalPathId') (item->>'logicalPathId')::uuid logical_path_id,
+    NULLIF(btrim(item->>'pathEnglishName'),'') english_name,NULLIF(btrim(item->>'localityEnglishName'),'') locality_english_name
+   FROM jsonb_array_elements(target_matches) item WHERE item ? 'pathEnglishName' OR item ? 'localityEnglishName'
+   ORDER BY item->>'logicalPathId',item->>'pathEnglishName' NULLS LAST,item->>'localityEnglishName' NULLS LAST
+  ) UPDATE app.coverage_paths path SET english_name=names.english_name,locality_english_name=names.locality_english_name
+    FROM names WHERE path.account_id=target.account_id AND path.logical_path_id=names.logical_path_id;
+  WITH names AS (
+   SELECT DISTINCT ON(park.park_id) park.park_id,NULLIF(btrim(segment.tags->>'workouts:park_name_en'),'') english_name,
+    CASE WHEN park.park_kind IN('state_park','national_park') THEN NULL ELSE path.locality_english_name END locality_english_name
+   FROM app.workout_segment_matches match JOIN app.path_segments segment ON segment.account_id=match.account_id AND segment.region_id=match.region_id
+    AND segment.generation_id=match.generation_id AND segment.physical_segment_id=match.physical_segment_id
+   JOIN app.coverage_paths path ON path.account_id=segment.account_id AND path.logical_path_id=segment.logical_path_id
+   JOIN app.coverage_parks park ON park.account_id=segment.account_id AND park.park_id=NULLIF(segment.tags->>'workouts:park_id','')::uuid
+   WHERE match.account_id=target.account_id AND match.workout_id=target.workout_id ORDER BY park.park_id,segment.region_id,segment.physical_segment_id
+  ) UPDATE app.coverage_parks park SET english_name=names.english_name,locality_english_name=names.locality_english_name
+    FROM names WHERE park.account_id=target.account_id AND park.park_id=names.park_id;
   SELECT count(*) INTO segment_count FROM app.workout_segment_matches match WHERE match.account_id=target.account_id AND match.workout_id=target.workout_id;
   SELECT count(*) INTO attribution_count FROM app.workout_path_attributions attribution WHERE attribution.account_id=target.account_id AND attribution.workout_id=target.workout_id;
   detail:=jsonb_build_object('original_points',original_points,'sampled_points',sampled_points,'segments',segment_count,

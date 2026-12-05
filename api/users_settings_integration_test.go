@@ -41,6 +41,7 @@ func TestConfiguredUserDefaultsAndInvitationExpirationPostgreSQL(t *testing.T) {
 	settings := config.DefaultUsers()
 	settings.Invitations.ExpirationDays = 1
 	settings.DefaultPreferences = config.UserDefaultPreferences{Theme: "light", Units: "metric", ClockFormat: "24h", DateFormat: "dd/mm/yyyy", FirstWeekday: "sunday", CustomDateRanges: 2, TableRowsPerPage: 75, WorkoutColumns: []string{"date", "pace", "heartRate", "elevationGain"}}
+	settings.DefaultPreferences.PreferEnglishMapLabels = true
 	server.config.Users = &settings
 	admin := insertIngestTestAdministrator(t, owner)
 	adminToken := insertTestSession(t, db, admin, "bearer", "")
@@ -94,7 +95,7 @@ func TestConfiguredUserDefaultsAndInvitationExpirationPostgreSQL(t *testing.T) {
 	for i, column := range p.WorkoutColumns {
 		columns[i] = string(column)
 	}
-	if !p.Initialized || p.Timezone != "America/Denver" || p.Theme != "light" || p.Units != "metric" || p.ClockFormat != "24h" || p.DateFormat != "dd/mm/yyyy" || p.FirstWeekday != "sunday" || p.CustomDateRangeLimit != 2 || p.PageSize != 75 || !reflect.DeepEqual(columns, settings.DefaultPreferences.WorkoutColumns) {
+	if !p.Initialized || !p.PreferEnglishMapLabels || p.Timezone != "America/Denver" || p.Theme != "light" || p.Units != "metric" || p.ClockFormat != "24h" || p.DateFormat != "dd/mm/yyyy" || p.FirstWeekday != "sunday" || p.CustomDateRangeLimit != 2 || p.PageSize != 75 || !reflect.DeepEqual(columns, settings.DefaultPreferences.WorkoutColumns) {
 		t.Fatalf("configured registration defaults were not persisted: %+v", p)
 	}
 	defaults := config.DefaultUsers()

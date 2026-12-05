@@ -56,6 +56,7 @@ export function PageNavigation({
 }) {
   const last = Math.max(1, value.totalPages);
   const page = Math.max(1, Math.min(last, value.page));
+  const captionPages = Math.max(last, reserveTotalPages ?? 1);
   const inFlight = useRef(false);
   const navigation = useRef<HTMLElement>(null);
   const attach = useCallback(
@@ -112,21 +113,11 @@ export function PageNavigation({
           className="pagination-position"
           aria-live="polite"
           aria-atomic="true"
-          data-width-sample={
-            reserveTotalPages === undefined
-              ? undefined
-              : `Page ${Math.max(1, reserveTotalPages)} of ${Math.max(1, reserveTotalPages)}`
-          }
+          data-width-sample={`Page ${captionPages} of ${captionPages}`}
         >
-          {reserveTotalPages === undefined ? (
-            <>
-              Page {page} of {last}
-            </>
-          ) : (
-            <span>
-              Page {page} of {last}
-            </span>
-          )}
+          <span>
+            Page {page} of {last}
+          </span>
         </span>
         <div className="pagination-group">
           {button("Next", "previous", page + 1, true)}

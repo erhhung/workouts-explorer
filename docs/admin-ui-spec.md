@@ -24,7 +24,7 @@ is self-service; an administrator-triggered reset-email action is out of scope.
 | Accounts | Combined directory, Registered dates, bounded usage, invitation lifecycle, disable/enable, conditional session revocation and background account deletion implemented; richer lifecycle detail remains pending; password recovery is self-service only |
 | Settings | Application settings, shared administrator preferences/password reset, and a sanitized current-release Helm configuration inspector implemented |
 | OSM Maps | Regions, managed lifecycle and Storage Usage implemented; retained build sizes included. Update history uses the shared future-release placeholder. |
-| Operations | Navigation only; maintenance/tasks, announcements, audit and monitoring/recovery completion remain pending |
+| Operations | Banner/E-mail announcements with active-user audiences, drafts, publication, rescission and durable delivery |
 | Verification | 985 UI tests, Go checks and native32 lifecycle/readiness/isolation checks pass; Chromium dark/WebKit light verify disable/enable, credential-verified sign-in feedback and desktop/tablet containment; earlier strict-TLS SMTP and invitation/usage receipts retain their scope |
 
 See [development progress](development-progress.md#admin-account-disable-and-enable) for
@@ -248,12 +248,15 @@ remain separate from Summary, Map, Stats and Data Sync.
 - Revoking sessions includes cookie and bearer sessions for that user; it does not
   interrupt the administrator's session. Administrators do not send reset links,
   see reset tokens or set a user's password on their behalf.
-- Show **Revoke sessions** only for an active user with at least one unrevoked,
-  unexpired browser or bearer session. The directory exposes only the latest valid
+- Show **Revoke sessions** for every Active registered user, enabled only with at
+  least one unrevoked, unexpired browser or bearer session. Keep it visible but
+  disabled for an Active user with none; omit it for Disabled/deleting users and
+  invitations. The directory exposes only the latest valid
   `activeSessionExpiresAt`, never session IDs, credentials or verifiers; null also
   covers invitations and inactive identities. A usable token is not online presence.
-- Refresh directory availability on menu open, hide the action until that refresh
-  completes, and remove it when the last session expires even with the menu open.
+- Refresh directory availability on menu open, disabling the action until that
+  refresh completes. Disable it in place when the last session expires even with
+  the menu open, without removing the item or shifting the other actions.
   Revocation is an immediate normal menu action, serializes duplicate submissions,
   preserves the row/account/password/jobs, and restores focus to its trigger.
 - `DELETE /api/admin/users/{userId}/sessions` requires an administrator and its
@@ -319,7 +322,7 @@ remain separate from Summary, Map, Stats and Data Sync.
   with a hand cursor. The username is a native keyboard-operable button, and focus
   returns there after a row-initiated dialog closes. Row action menus remain
   independent. Invitations have no usage projection and are not clickable.
-- **Last login** is local date/time, such as `Oct 20, 2026, 8:25 PM`. It tracks
+- **Last sign-in** is local date/time, such as `Oct 20, 2026, 8:25 PM`. It tracks
   successful cookie/bearer session issuance, not failed login, and survives session
   expiry/revocation/cleanup. Schema 032 backfills available history and maintains
   a principal timestamp through a privileged trigger, not API timestamp writes.
@@ -708,6 +711,12 @@ styles or private user routes. Reuse the implemented
   reparents/resizes it, replaces the boundary data and fits the selected extent.
   Theme changes replace style on that same map. Only session/workspace teardown
   disposes it. Fetch/cache geometry per region, not in every bulk list response.
+- Hashed module requests never fall back to SPA HTML. If the map module fails
+  after a confirmed application update, allow one bounded reload and restore the
+  same session's region, search, visibility, sort and page. An unchanged build,
+  offline request or repeated failure offers **Reload page** without looping;
+  geometry/style failures retain ordinary Retry behavior. Create the map only
+  after its modal host is attached, then retain the same canvas across dismissals.
 - **Delete region** is a danger action below a divider, enabled when stored data
   remains and no updater/cleanup is active. Its shared confirmation names the
   actual region and focuses Cancel. Acceptance immediately shows red **Deleting**;
@@ -865,9 +874,12 @@ label's shared tooltip explains both sizes. Requested size is optional: missing,
 stale, ambiguous or unsupported request measurements fall back to filesystem size,
 without suppressing valid filesystem charts. Non-PVC observations can likewise
 display their filesystem size without a requested size. Do not fabricate a rounded
-PVC request or a zero. Exactly one primary must be observed; zero or
-multiple writable-primary reports are unavailable/ambiguous, not an arbitrary
-choice based on pod ordinal or freshness.
+PVC request or a zero. Primary identification requires exactly one fresh,
+unambiguous writable-primary report. Zero or multiple reports produce a visible
+topology warning without suppressing storage measurements. Never choose a primary
+based on pod ordinal or freshness. Missing or ambiguous pod roles use **Role
+unavailable: pod-name**, initially expanded; known replicas remain initially
+collapsed. Deliberate disclosure choices still survive role changes and recovery.
 
 Consistency and Storage Usage share a disclosure hit target extended 12px above
 and below its original title-height rectangle. Offset that padding with equal
@@ -886,11 +898,19 @@ not exact attribution of those files to other applications.
 
 The administrator-only endpoint reads fresh Prometheus volume, pod/PVC mapping,
 PostgreSQL role and per-database-size metrics. Anchor discovery to the configured
-namespace/PVC, then its exporter cluster; do not enumerate unrelated clusters.
-Cache successful snapshots briefly, poll only while the page is active, and retain
-accepted charts with visible recovery feedback on refresh failure. Missing or
-inconsistent database-size metrics leave the pie unavailable, not a fabricated
-zero. No new database credentials, SQL size scans or schema adoption are needed.
+namespace/PVC, then its Kubernetes controller through `kube_pod_owner`; do not
+require the anchor's PostgreSQL exporter to be healthy or enumerate unrelated
+clusters. Kubernetes metadata identifies unhealthy members independently of their
+exporters. Return partial snapshots: missing, stale or ambiguous observations
+affect only their pod, not the remaining sections. Missing filesystem observations
+produce **storage unavailable** in the section title and muted in-card feedback;
+do not fabricate zero sizes, measurement timestamps, partial-volume totals or pie
+percentages. A fresh database size can still be shown as a size when filesystem
+usage is unavailable. Missing or inconsistent database-size metrics leave only the
+pie unavailable. Cache snapshots briefly, poll only while the page is active, and
+recover each section on refresh. A query-wide failure or inability to safely
+identify cluster membership retains accepted charts with visible recovery
+feedback. No new database credentials, SQL size scans or schema adoption are needed.
 
 Without configured Prometheus querying, show no report heading/charts. Reuse the
 future-release notice's centered positioning and frame dimensions, but use the
@@ -931,19 +951,73 @@ the application's navigation.
 
 ### Announcements
 
-- Create and preview a length-limited title/message, optional expiration and
-  severity **info** or **warning**, default info. Error severity is not available.
-- Target one or more selected users with independently dismissible in-app
-  announcements. Already-active sessions receive them without needing to sign out
-  or reload. Expiration/retraction removes visible messages across sessions.
-- Support sending email messages to one or more selected users as well. The page
-  composition, recipient-selection controls, channel choices and delivery feedback
-  will be designed next; do not assume every message is broadcast or emailed.
-- Partial fan-out must complete consistently without duplicate deliveries. Keep
-  stored delivery evidence for investigation, without adding an Audit menu or
-  exposing unrelated private notifications.
-- The immediate navigation change leaves the Announcements page as its existing
-  placeholder; the publishing and email workflows are the next design scope.
+The complete table/editor/delivery contract is in
+[Publish Announcements](functional-spec.md#feature-publish-announcements).
+
+- Reuse Regions' all-caps caption, search, sortable fixed-row table and menus.
+  Columns are Created (descending default), Audience, Delivery, Frequency, Expires
+  and Status. The right action is Create an announcement; search hints Search
+  announcements. Use Regions' row metrics and bold status style, and dimmed italic
+  n/a for inapplicable e-mail Frequency/Expires. The centered section, heading and
+  search share Users' width. Expires dates become yellow within 24 hours and gray
+  like Expired status after expiration; ordinary polling updates colors in place.
+  Audience receives all
+  added space while other column widths stay fixed. Audience usernames clip on
+  one line; each has full-name help and a help cursor, and full names are searchable.
+  All users stays plain text without a tooltip.
+- Delivery is Banner/E-mail and is disabled on Edit; Copy starts a new record and
+  can change Delivery. Audience is All users/Specific users. Specific users
+  opens a transactional Select users popup of active users, filled by column,
+  one/two columns and at most five visible rows, with All/None help and shared
+  compact Cancel/Save actions. The solid-border field uses normal text and a hand
+  cursor and orange dropdown chevron; validate after first focus/blur or on Post
+  rather than when first shown.
+- Importance is Informational (default) or Attention!, for both deliveries. Place
+  it left of Banner's Frequency. Banner frequencies are Every sign-in, Next
+  sign-in only and Now + every sign-in; the latter also reaches active sessions.
+- Banner Expires uses date plus unlabeled hour/minute/AM-PM controls in the admin
+  time zone, default now + 48h rounded down to midnight. Help reads Minimum of 10
+  minutes from now; validate changes and Post, marking only the date field red.
+- E-mail has full-width Subject above three-line Message. Message focus goes to
+  the end except a pointer's explicit caret position. Empty blur is red. Keep a
+  conditional error area above the footer. Discard and split Post/Send have equal
+  widths and balanced footer insets; the draft menu spans both actions. Retain the
+  editor on error and coalesce busy submissions. Disable both primary and draft
+  actions while any visible input has a red validation frame; correcting all
+  marked inputs restores them, and Discard remains available for validation errors.
+  While posting/sending/saving, disable Discard and close and block Escape/outside
+  dismissal, including the e-mail delivery-polling phase after the request finishes.
+  Keep Post/Send labels stable while busy; use disabled controls and a busy cursor
+  instead of changing the action text into progress status.
+- Edit applies to banners in every state and unsent e-mail drafts with no active
+  delivery, including zero-success terminal failures. Pending sends expose Edit
+  disabled; any successful recipient makes e-mail Sent and immutable. Copy applies
+  to either delivery. Show Edit for both deliveries, disabling it when the current
+  e-mail state blocks editing. Show Rescind for every banner, enabling it only
+  while Posted and unexpired; omit it for e-mail. The API rechecks eligibility.
+  Delete below a divider removes the record. Its confirmation has only the
+  question title Delete announcement?, a balanced divider/footer and equal-width
+  Cancel/Yes actions, with Yes red; show feedback only on failure. Banner status
+  is Draft/Posted/Expired/Rescinded; e-mail is Draft/Sent. The first acknowledged
+  recipient success completes Send and sets its timestamp despite other recipient
+  issues; background work can continue without making the sent record editable.
+  Preserve first draft creation
+  separately from the table's later posted/sent time.
+- Owner banners are full-width below the authenticated logo/tabs divider, above
+  both navigation and content. Center a circular importance icon plus plain text
+  with 1rem gap and 16px vertical inset. Use white 1rem text and a banner-owned
+  magenta gradient: 55% opacity at the edges and 95% from 30% through 70% width.
+  Back the gradient with the solid theme canvas color rather than the grid. Use
+  a solid pink bottom divider about 10% brighter than the preceding pink in each
+  theme, rendered as a normal CSS border without pixel-offset corrections. The shared right-edge
+  circled-X dismiss control matches the importance icon with a larger click target
+  and hides that revision for the current sign-in session, including later polls
+  and reloads. Preserve explicit newlines and narrow wrapping. Do not show them on
+  authentication screens or in administration. Attention! e-mails use importance
+  headers, not banner icons.
+- Private audience/session receipts and leased e-mail work preserve consistent
+  fan-out, revision/session frequency, retry and actual delivery outcomes. Keep
+  identity-only audit evidence without a separate Audit menu.
 
 ## Settings
 
@@ -1014,6 +1088,10 @@ Helm configuration view. It is not a second deployment configuration editor.
   not duplicated owner name/email; resolve those only for delivery, skipping a
   registration whose owner has already been purged. Existing forensic database
   evidence and Alertmanager routing remain separate from this page.
+- When the recipient profile name is known, mail To includes that full name and
+  address with standard quoting/encoding. Administrator notifications use the
+  administrator recipient's name; the newly registered user's name stays in the
+  body. SMTP envelope addresses remain bare mailboxes.
 
 ### Administrator Password Reset
 

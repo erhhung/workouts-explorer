@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"net/mail"
 	"strings"
 	"sync"
 	"time"
@@ -132,9 +133,12 @@ func formatAdministratorNotification(kind string, raw []byte) (string, string, e
 func deliverAdministratorNotification(ctx context.Context, db *pgxpool.Pool, sender mailSender, logger *slog.Logger) (bool, error) {
 	claim := uuid.New()
 	var id uuid.UUID
-	var kind, recipient string
+	var kind string
+	var recipient mail.Address
 	var payload []byte
-	err := db.QueryRow(ctx, `SELECT id,kind,recipient,payload FROM app.claim_administrator_notification($1)`, claim).Scan(&id, &kind, &recipient, &payload)
+	err := db.QueryRow(ctx, `SELECT work.id,work.kind,work.recipient,COALESCE(principal.full_name,''),work.payload
+	 FROM app.claim_administrator_notification($1) work LEFT JOIN app.authentication_principals principal
+	 ON principal.email=work.recipient AND principal.role='administrator' AND principal.canonical_username='admin'`, claim).Scan(&id, &kind, &recipient.Address, &recipient.Name, &payload)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -190,6 +194,11 @@ func StartAdministratorNotifications(ctx context.Context, cfg config.API, db *pg
 			case <-ticker.C:
 				for range 10 {
 					worked, err := deliverAdministratorNotification(background, db, sender, logger)
+					if err == nil {
+						announcementWorked, announcementErr := deliverAnnouncementEmail(background, db, sender, logger)
+						worked = worked || announcementWorked
+						err = announcementErr
+					}
 					if err != nil {
 						if time.Since(lastError) > 30*time.Second {
 							logger.WarnContext(background, "Administrator email queue temporarily unavailable")

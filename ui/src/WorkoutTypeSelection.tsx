@@ -2,6 +2,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { MapSelectionWorkout } from "./api";
 import { Tooltip } from "./Tooltip";
+import { CheckboxPickerHeading, CheckboxPickerActions } from "./CheckboxPicker";
 import { LONG_PRESS_DELAY } from "./interaction";
 
 const CHECKBOX_HELP =
@@ -150,7 +151,7 @@ export function WorkoutTypeSelection({
       >
         <Popover.Content
           id={`${headingId}-panel`}
-          className="menu-content workout-types-menu"
+          className="menu-content checkbox-picker"
           side="bottom"
           align="start"
           sideOffset={0}
@@ -165,12 +166,10 @@ export function WorkoutTypeSelection({
             if (!outsideInteraction.current) checkbox.current?.focus({ preventScroll: true });
           }}
         >
-          <div id={headingId} className="workout-types-heading">
-            Show workout types
-          </div>
-          <div className="workout-types-options">
+          <CheckboxPickerHeading id={headingId}>Show workout types</CheckboxPickerHeading>
+          <div className="checkbox-picker-options">
             {types.map(([id, name]) => (
-              <label key={id} className="workout-type-option">
+              <label key={id} className="checkbox-picker-option">
                 <input
                   type="checkbox"
                   checked={draft.has(id)}
@@ -185,13 +184,13 @@ export function WorkoutTypeSelection({
                   }}
                 />
                 <span>{name}</span>
-                <span className="workout-type-checkmark" aria-hidden="true">
+                <span className="checkbox-picker-checkmark" aria-hidden="true">
                   {draft.has(id) && <>&#10003;</>}
                 </span>
               </label>
             ))}
           </div>
-          <div className="workout-types-actions">
+          <CheckboxPickerActions>
             <button type="button" className="secondary" onClick={() => setOpen(false)}>
               Cancel
             </button>
@@ -209,7 +208,7 @@ export function WorkoutTypeSelection({
             >
               Apply
             </button>
-          </div>
+          </CheckboxPickerActions>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

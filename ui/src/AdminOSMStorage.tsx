@@ -11,21 +11,37 @@ import { useAdminPreferences, type AdminPreferences } from "./AdminPreferences";
 export interface StorageNode {
   pod: string;
   namespace: string;
-  role: "primary" | "replica";
+  role: "primary" | "replica" | "unknown";
   pvcs: string[];
-  capacityBytes: number;
+  capacityBytes: number | null;
   requestedCapacityBytes?: number | null;
-  availableBytes: number;
-  usedBytes: number;
+  availableBytes: number | null;
+  usedBytes: number | null;
   applicationBytes: number | null;
-  sampledAt: string;
+  sampledAt: string | null;
   issue?: string;
+  volumeIssue?: string;
 }
 export interface StorageUsage {
   configured: boolean;
   checkedAt: string;
   databases: string[];
   nodes: StorageNode[];
+  issue?: string;
+}
+type MeasuredStorageNode = StorageNode & {
+  capacityBytes: number;
+  availableBytes: number;
+  usedBytes: number;
+  sampledAt: string;
+};
+function hasVolumeMeasurements(node: StorageNode): node is MeasuredStorageNode {
+  return (
+    node.capacityBytes != null &&
+    node.availableBytes != null &&
+    node.usedBytes != null &&
+    node.sampledAt != null
+  );
 }
 const GiB = 2 ** 30;
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
@@ -68,7 +84,7 @@ export function storageTicks(capacity: number) {
   return Array.from({ length: Math.min(101, Math.floor(maximum / step) + 1) }, (_, i) => i * step);
 }
 
-function UsageBar({ node, active }: { node: StorageNode; active: boolean }) {
+function UsageBar({ node, active }: { node: MeasuredStorageNode; active: boolean }) {
   const display = useAdminPreferences();
   const dateFormat = useDateFormat();
   const track = useRef<HTMLDivElement>(null),
@@ -166,13 +182,15 @@ function UsageBar({ node, active }: { node: StorageNode; active: boolean }) {
 }
 
 function UsagePie({ node }: { node: StorageNode }) {
-  if (node.applicationBytes == null)
+  if (node.applicationBytes == null || node.usedBytes == null)
     return (
       <div
         className="osm-storage-pie-unavailable content-state-message content-state-message--centered"
         role="status"
       >
-        {node.issue ?? "Database storage breakdown is unavailable."}
+        {node.applicationBytes != null
+          ? `Database data and indexes: ${storageGiB(node.applicationBytes)}. Disk usage breakdown is unavailable.`
+          : (node.issue ?? "Database storage breakdown is unavailable.")}
       </div>
     );
   const application =
@@ -208,7 +226,7 @@ function UsagePie({ node }: { node: StorageNode }) {
 
 function StorageSection({ node, active }: { node: StorageNode; active: boolean }) {
   const [expanded, setExpanded] = useState<boolean>();
-  const open = expanded ?? node.role === "primary",
+  const open = expanded ?? node.role !== "replica",
     id = useId();
   return (
     <section
@@ -225,7 +243,13 @@ function StorageSection({ node, active }: { node: StorageNode; active: boolean }
             onClick={() => setExpanded(!open)}
           >
             <span>
-              {node.role === "primary" ? "Read/write primary" : "Read-only replica"}: {node.pod}
+              {node.role === "primary"
+                ? "Read/write primary"
+                : node.role === "replica"
+                  ? "Read-only replica"
+                  : "Role unavailable"}
+              : {node.pod}
+              {!hasVolumeMeasurements(node) && " — storage unavailable"}
             </span>
             <svg viewBox="0 0 24 24" aria-hidden="true" className={open ? "is-open" : ""}>
               <path d="m5 9 7 7 7-7" fill="none" stroke="currentColor" strokeWidth="2" />
@@ -235,7 +259,16 @@ function StorageSection({ node, active }: { node: StorageNode; active: boolean }
       </div>
       <div className="consistency-section-body" id={`${id}-body`} hidden={!open} inert={!open}>
         <div className="osm-storage-charts">
-          <UsageBar node={node} active={active && open} />
+          {hasVolumeMeasurements(node) ? (
+            <UsageBar node={node} active={active && open} />
+          ) : (
+            <div
+              className="osm-storage-pie-unavailable content-state-message content-state-message--centered"
+              role="status"
+            >
+              {node.volumeIssue ?? "Filesystem measurements are unavailable."}
+            </div>
+          )}
           <UsagePie node={node} />
         </div>
       </div>
@@ -316,6 +349,11 @@ export function AdminOSMStorage({ polling }: { polling: number }) {
       )}
       {query.data && (
         <>
+          {query.data.issue && (
+            <div className="map-banner stats-report-feedback" role="status">
+              {query.data.issue}
+            </div>
+          )}
           <div className="consistency-sections">
             {query.data.nodes.map((node) => (
               <StorageSection key={`${node.namespace}/${node.pod}`} node={node} active={active} />

@@ -22,7 +22,7 @@ import MapPage, {
   buildRawRouteHighlight,
   buildSegmentedRawRoute,
   COVERAGE_HIGHLIGHT_DURATION_MS,
-  CoverageCellValue,
+  TableCellValue,
   CoverageDetailCache,
   FocusGeometryCache,
   coverageRegionLabel,
@@ -571,7 +571,7 @@ describe("Coverage cell values", () => {
     );
     const view = render(
       <button type="button">
-        <CoverageCellValue text={text} />
+        <TableCellValue text={text} />
       </button>,
     );
     const value = screen.getByText(text);
@@ -617,13 +617,13 @@ describe("Coverage cell values", () => {
       return (this.textContent?.length ?? 0) * 8;
     });
     const long = "Example County and Surrounding Administrative Region";
-    const view = render(<CoverageCellValue text={long} />);
+    const view = render(<TableCellValue text={long} />);
     expect(screen.getByRole("tooltip")).toHaveTextContent(long);
     expect(within(view.container).getByText(long)).not.toHaveAttribute("title");
-    view.rerender(<CoverageCellValue text="Oak Road" />);
+    view.rerender(<TableCellValue text="Oak Road" />);
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     expect(screen.getByText("Oak Road")).not.toHaveAttribute("title");
-    view.rerender(<CoverageCellValue text={long} />);
+    view.rerender(<TableCellValue text={long} />);
     expect(screen.getByRole("tooltip")).toHaveTextContent(long);
     width = 0;
     fireEvent.resize(window);
@@ -2081,7 +2081,7 @@ describe("coverage hover stats", () => {
     bounds: selection.bounds!,
   };
 
-  async function mountHover(response?: (path: string) => Promise<Response>) {
+  async function mountHover(response?: (path: string) => Promise<Response>, preferEnglish = false) {
     let activeSelection = selection;
     const stats: Array<{ path: string; signal: AbortSignal }> = [];
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
@@ -2119,7 +2119,11 @@ describe("coverage hover stats", () => {
     const view = render(
       <MapPage
         config={config}
-        preferences={{ ...preferences, coverageDiagnosticsEnabled: false }}
+        preferences={{
+          ...preferences,
+          coverageDiagnosticsEnabled: false,
+          preferEnglishMapLabels: preferEnglish,
+        }}
         csrfToken="csrf-map"
         dateRange="last30Days"
         onDateRangeSelected={vi.fn()}
@@ -2174,6 +2178,48 @@ describe("coverage hover stats", () => {
     };
     return { ...view, map, stats, fetch, move, leave, advance, refresh };
   }
+
+  test.each([
+    [false, "DaTong 1st Road", "大同一路"],
+    [true, "DaTong 1st Road", "DaTong 1st Road"],
+    [true, undefined, "大同一路"],
+  ] as const)(
+    "keeps one preferred-language hover title and explicit label/value columns (%s, %s)",
+    async (preferEnglish, englishName, expected) => {
+      const detail = {
+        ...entity,
+        name: "大同一路",
+        englishName,
+        localityName: "臺北市",
+        englishLocalityName: "Taipei",
+      };
+      const { move, advance, unmount } = await mountHover(
+        () => Promise.resolve(json(detail)),
+        preferEnglish,
+      );
+      move();
+      await advance(750);
+      const content = popupInstances.at(-1)!.content as HTMLElement;
+      expect(content.children).toHaveLength(12);
+      expect(content.querySelector(".map-coverage-tooltip-title")).toHaveTextContent(expected);
+      expect(content.querySelectorAll(".map-coverage-tooltip-place")).toHaveLength(1);
+      expect(
+        [...content.querySelectorAll(".map-coverage-tooltip-label")].map(
+          (label) => label.textContent,
+        ),
+      ).toEqual([
+        "Workouts",
+        "Earliest visit",
+        "First visit ever",
+        "Most recent visit",
+        "Last visit ever",
+      ]);
+      for (const label of content.querySelectorAll(".map-coverage-tooltip-label"))
+        expect(label.nextElementSibling).toHaveClass("map-coverage-tooltip-value");
+      unmount();
+      vi.useRealTimers();
+    },
+  );
 
   test("fetches after 250ms, shows only after 750ms even when cached, and reserves detail for highlighting", async () => {
     const { move, leave, advance, stats, map, fetch, unmount } = await mountHover();
@@ -4503,6 +4549,92 @@ describe("direction marker camera readiness", () => {
 });
 
 describe("MapPage", () => {
+  test("configurable base-map initials update the dropdown without overriding permanent keys", async () => {
+    const choices = {
+      ...baseMaps,
+      families: [
+        { ...baseMaps.families[0], label: "Outdoors" },
+        { ...baseMaps.families[1], label: "Streets" },
+        ...["Alidade Smooth", "Forest", "Road", "Cycle", "Satellite"].map((label, index) => ({
+          ...baseMaps.families[1],
+          id: `extra-${index}`,
+          label,
+        })),
+      ],
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation((_input, init) =>
+      Promise.resolve(init?.method === "DELETE" ? json(undefined, 204) : json(selection)),
+    );
+    const props = {
+      config: { ...config, baseMaps: choices },
+      preferences,
+      csrfToken: "csrf-map",
+      dateRange: "last30Days" as const,
+      onDateRangeSelected: vi.fn(),
+    };
+    const view = render(<MapPage {...props} />);
+    await screen.findByRole("button", { name: /Running.*8\/8\/2026/ });
+    const dropdown = screen.getByRole("button", { name: "Select base map" });
+    fireEvent.keyDown(document, { key: "O", shiftKey: true });
+    expect(dropdown).toHaveTextContent("Outdoors");
+    fireEvent.keyDown(document, { key: "s" });
+    expect(dropdown).toHaveTextContent("Streets");
+    fireEvent.keyDown(document, { key: "a" });
+    expect(dropdown).toHaveTextContent("Alidade Smooth");
+    for (const key of ["c", "r", "f"]) {
+      fireEvent.keyDown(document, { key });
+      expect(dropdown).toHaveTextContent("Alidade Smooth");
+    }
+    for (const flags of [
+      { ctrlKey: true },
+      { metaKey: true },
+      { altKey: true },
+      { isComposing: true },
+      { keyCode: 229 },
+      { repeat: true },
+    ]) {
+      expect(fireEvent.keyDown(document, { key: "s", ...flags })).toBe(true);
+      expect(dropdown).toHaveTextContent("Alidade Smooth");
+    }
+    for (const role of ["menu", "listbox", "dialog"]) {
+      const overlay = document.createElement("div");
+      overlay.setAttribute("role", role);
+      document.body.append(overlay);
+      fireEvent.keyDown(document, { key: "s" });
+      expect(dropdown).toHaveTextContent("Alidade Smooth");
+      overlay.remove();
+    }
+    const search = document.createElement("input");
+    search.type = "search";
+    document.body.append(search);
+    fireEvent.keyDown(document, { key: "s" });
+    expect(dropdown).toHaveTextContent("Alidade Smooth");
+    search.remove();
+    fireEvent.keyDown(document, { key: "s" });
+    await userEvent.click(dropdown);
+    expect(screen.getByRole("menuitem", { name: /^Streets/ })).toHaveTextContent("✓");
+    expect(screen.getByRole("menuitem", { name: /^Satellite/ })).not.toHaveTextContent("✓");
+    await userEvent.keyboard("{Escape}");
+    view.rerender(
+      <MapPage
+        {...props}
+        config={{
+          ...props.config,
+          baseMaps: {
+            ...choices,
+            families: choices.families.map((family, index) =>
+              index === 0 ? { ...family, label: "Terrain" } : family,
+            ),
+          },
+        }}
+      />,
+    );
+    expect(fireEvent.keyDown(document, { key: "o" })).toBe(true);
+    expect(dropdown).toHaveTextContent("Streets");
+    fireEvent.keyDown(document, { key: "t" });
+    expect(dropdown).toHaveTextContent("Terrain");
+  });
+
   test.each([false, true])(
     "keyboard mode shortcuts and focused-only fit (focus: %s)",
     async (hasFocus) => {
@@ -6159,7 +6291,7 @@ describe("MapPage", () => {
       screen
         .getByRole("button", { name: "Example Park" })
         .closest("tr")!
-        .querySelectorAll(".coverage-cell-value"),
+        .querySelectorAll(".table-cell-value"),
     ).toHaveLength(screen.getAllByRole("columnheader").length);
     expect(screen.queryByRole("region", { name: "Coverage statistics" })).not.toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /Workouts/ })).toHaveAttribute(
@@ -7495,11 +7627,15 @@ describe("MapPage", () => {
       await user.click(screen.getByRole("button", { name: "Coverage by road..." }));
       await screen.findByRole("button", { name: "Target Road" });
       const capacity = Math.min(25, total),
-        frame = () => document.querySelector<HTMLElement>(".road-coverage-table-wrap")!;
+        frame = () => document.querySelector<HTMLElement>(".data-table-scroll")!;
       const verify = (visible: number) => {
-        expect(frame().style.getPropertyValue("--road-coverage-row-slots")).toBe(String(capacity));
+        expect(
+          frame()
+            .closest<HTMLElement>(".table-viewport")!
+            .style.getPropertyValue("--table-viewport-rows"),
+        ).toBe(String(capacity));
         expect(frame().querySelectorAll("tbody tr[hidden]")).toHaveLength(
-          visible ? capacity - visible : 0,
+          visible ? Math.max(0, capacity - visible) : 0,
         );
         if (!visible) {
           expect(frame().querySelectorAll("tbody tr")).toHaveLength(0);
@@ -7510,8 +7646,9 @@ describe("MapPage", () => {
       const unnamed = screen.getByRole("checkbox", { name: "Show unnamed roads and paths" });
       expect(unnamed).not.toBeChecked();
       await user.click(unnamed);
-      verify(Math.min(25, total));
-      if (total > 25) expect(screen.getByText("Page 1 of 2")).toBeVisible();
+      verify(total);
+      expect(frame().querySelectorAll("tbody tr:not([hidden])")).toHaveLength(total);
+      expect(screen.getByText("Page 1 of 1")).toBeVisible();
       await user.click(unnamed);
       verify(2);
       fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Target" } });
@@ -7565,8 +7702,12 @@ describe("MapPage", () => {
       await userEvent.click(await screen.findByRole("button", { name: "Coverage" }));
       await userEvent.click(screen.getByRole("button", { name: "Coverage by road..." }));
       const dialog = await screen.findByRole("dialog", { name: "Road Coverage" });
-      const frame = dialog.querySelector<HTMLElement>(".road-coverage-table-wrap")!;
-      expect(frame.style.getPropertyValue("--road-coverage-row-slots")).toBe("25");
+      const frame = dialog.querySelector<HTMLElement>(".data-table-scroll")!;
+      expect(
+        frame
+          .closest<HTMLElement>(".table-viewport")!
+          .style.getPropertyValue("--table-viewport-rows"),
+      ).toBe("25");
       expect(await within(dialog).findByRole("status", {}, { timeout: 1500 })).toHaveTextContent(
         "Loading coverage...",
       );
@@ -7600,7 +7741,11 @@ describe("MapPage", () => {
         }),
       );
       expect(await within(dialog).findByRole("button", { name: "Example Park" })).toBeVisible();
-      expect(frame.style.getPropertyValue("--road-coverage-row-slots")).toBe(typing ? "25" : "1");
+      expect(
+        frame
+          .closest<HTMLElement>(".table-viewport")!
+          .style.getPropertyValue("--table-viewport-rows"),
+      ).toBe(typing ? "25" : "1");
       expect(within(dialog).queryByRole("button", { name: "Fit" })).not.toBeInTheDocument();
       await userEvent.click(within(dialog).getByRole("button", { name: "Close Road Coverage" }));
       await userEvent.click(screen.getByRole("button", { name: "Fit" }));

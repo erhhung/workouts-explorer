@@ -433,6 +433,17 @@ with the provider's preserved offset.
 
 ### OSM and coverage
 
+Importer v4 uses a storage-only Lua wrapper for its five residential scratch
+tables. It disables automatic geometry clustering and default spatial indexes;
+the residential consumer creates its six required geometry/geography indexes
+before any classification queries and drops the scratch tables afterward.
+Semantic import scripts, source rows and retained v3/v4 extraction fences remain
+unchanged. Referenced nodes/ways/relations remain complete; v4 filtering removes
+only tags from nonmatching referenced objects that cannot emit an output row.
+Import sessions use bounded `work_mem=64MB` and `maintenance_work_mem=256MB`
+defaults, with explicit URL or inherited connection options retaining precedence.
+No global PostgreSQL settings or updater concurrency limits are changed.
+
 The OSM database retains selective public-map provenance and derived matching
 paths. ADR 0008's toolchain is implemented: Osmium 1.19.0 filtering/reference
 checks, osm2pgsql 2.3.1 flex output using `osm/import.lua`, and checked-in batched
@@ -995,7 +1006,7 @@ install another filter's rows. Compatible changes retain page cells and disable
 old actions; open row menus close before pending replacement. A scoped accepted
 response is retained read-only on failure with Retry. Date/time-zone/weekday scope
 changes clear private continuity and filter state. Retained tab return preserves
-committed filters but closes drafts. `DialogTableViewport` reserves the unfiltered
+committed filters but closes drafts. `TableViewport` reserves the unfiltered
 page capacity; surplus row slots hide and a zero result has a truly empty tbody,
 retained headers and a centered message. Both aggregate and table rows share the
 same themed row-hover mixture.
@@ -1038,8 +1049,10 @@ GitHub publication (M13) and production hardening (M14).
   as the same muted **n/a** used by unavailable Summary Distance, sorting last.
   Nonzero count actions fill their cells with one accessible link-style tab stop;
   zero has none. The dialog restores focus and freezes capacity from its unfiltered
-  bucket count, within the preference and 25-row dialog limit, up to a viewport
-  cap. Search/empty/loading/partial pages retain blank row space. The report table
+  bucket count, within the preference and 25-row viewport limit. Larger pages
+  retain the saved page size and scroll inside that frame. Fixed line metrics keep
+  Latin/CJK row heights identical. Search/empty/loading/partial pages retain blank
+  row space. The report table
   keeps its own result-based sizing; dialog filtering never shrinks the frame.
   Layout effects preserve paging scroll and reset vertical table scroll for a
   changed search so the matching rows remain visible above reserved blank space.
@@ -1048,7 +1061,7 @@ GitHub publication (M13) and production hardening (M14).
   uses full bulk membership, including unnamed entries, even when restoring a
   cached filter/page. Initial loading reservations are retained once editing
   begins; visit retry feedback floats outside layout.
-- `DialogTableViewport` owns reserved height independently of the data table.
+- `TableViewport` owns reserved height independently of the data table.
   It measures the actual header and a noninteractive, accessibility-hidden row
   metric using untransformed layout sizes; resize writes are scheduled outside
   observer delivery. Empty result bodies contain no rows, and centered feedback
@@ -1312,11 +1325,48 @@ without reusing Summary or tile latency receipts as a Stats performance claim.
 | Entity | Purpose |
 |---|---|
 | `notifications` | Per-user severity, server-owned display state, typed subject reference, message, expiration |
-| Announcements (planned) | Future admin-created all-user title, message, severity, expiration and retraction audit; no current `app.announcements` table |
+| `announcements` | Administrator-owned Banner/E-mail content, audience policy, importance, publication revision, expiration and lifecycle timestamps |
+| `announcement_audiences` | Selected ordinary-user identities; administrator-only selection, active-account checks and principal-deletion cascade |
+| `announcement_banner_deliveries` | One next-sign-in session claim per user/publication revision; no private message copy |
+| `announcement_email_deliveries` | Per-recipient leased/retried SMTP work, stable Message-ID identity and acknowledged delivery evidence |
 
-Typed notification subjects support owner-visible job outcomes. The complete
-signin-reminder and announcement policy remains planned rather than a claim
-that every notification lifecycle is implemented.
+Typed notification subjects support owner-visible job outcomes. Announcements are
+a separate administrator domain: scoped readers return only eligible owner banner
+text, while private tables and command helpers remain under the security owner.
+Every/next sign-in uses session creation against the publication revision; Now +
+every sign-in also reaches current sessions. The owner shell allocates a full-width
+banner row below its header, reducing available workspace height for both sidebars
+and main content. SMTP delivery uses the API's durable claim/finish loop rather
+than treating queue insertion as Sent.
+The first acknowledged recipient success marks e-mail Sent; other recipient
+failures do not fail the announcement, and pending recipient work continues.
+The recipient-level `mailError` diagnostic does not override a Sent result.
+The reader recognizes historical partial successes without rewriting stored rows.
+Delivery is immutable for an existing announcement. Active sends and any successful
+recipient freeze content; a terminal zero-success failure can be edited and replace
+its failed delivery snapshot. Unchanged retries keep their recipient identities.
+
+The administrator list enriches selected audience IDs with ordinary-user profile
+names before filtering and pagination. Its optional `audienceUsers` identities
+support per-username full-name help and server-side name search, including retained
+recipients whose accounts are now inactive. This uses the API role's existing
+profile reads; private announcement data still comes through its scoped reader,
+and owner banner responses do not include these administrator-only identities.
+
+Banner dismissal is a client-side presentation overlay on server eligibility.
+Browser session storage retains only announcement/revision keys plus the current
+sign-in session ID, never message text. Polling and reload preserve dismissal for
+that session; a new session or publication revision can display an eligible banner
+again. Storage failures still permit dismissal in the mounted application.
+
+The banner uses ordinary CSS: a horizontal magenta gradient over an opaque theme
+canvas color and a solid one-pixel bottom border. The grid is not part of the
+gradient's backing. Its domain-specific pink divider colors are approximately
+10% brighter in relative luminance than the preceding gray-matched pink colors.
+There are no banner paint canvases,
+device-pixel offsets, inline padding corrections or scale-specific observers.
+Foreground text stays in the DOM, and the three circled symbols share
+`CircledIcon` geometry and stroke settings.
 
 ## Jobs And Concurrency
 
@@ -1891,10 +1941,14 @@ to represent divided carriageways. For unnamed groups, different source ways mer
 two eligible segments meet. At a larger unnamed branch, exactly two segments of
 one exact broad class also continue across source ways; other cross-source branches
 remain separate. One source way remains continuous through branches.
-Imported attribution boundaries include `admin_level=8` municipalities and
-`admin_level=6` counties. The smallest covering polygon wins, giving municipality
-scope priority and county scope to otherwise unincorporated geometry; provider
-region is the final fallback. Short non-road municipality islands up to 25 m are
+Derivation v22 classifies attribution boundaries using country profiles and OSM
+place/border semantics, retaining native and English tags. Levels 8/6 remain the
+US profile, not a worldwide rule. Taiwan level 4 distinguishes major cities and
+counties; level 8 admits county-administered cities, not districts/townships.
+City scope precedes county, then covering area and stable relation provenance
+break ties; provider region is the final fallback. Cache measured boundary area
+in derived locality tags and use the same ordering during initial assignment and
+clipping. Short non-road municipality islands up to 25 m are
 absorbed into county scope only when both adjacent pieces of the same clipped
 source segment belong to that county with matching name state and exact broad
 class; parks are exempt.
@@ -2347,14 +2401,18 @@ actual live-version evidence and verification boundaries.
 - Native rclone 1.75.2 runs once per bounded operation with a job-private profile,
   not as a daemon/RC service. Packaging checks pinned amd64/arm64 release archive
   SHA-256 values. External interactive setup supplies a ready session.
-- The closed version-1 `health-auto-export-icloud` config requires `path`,
-  write-only `appleId`, rclone-obscured `password`, full `cookies` string and
-  `trustToken`; non-secret `clientId` is optional. Public config contains only
+- The closed version-1 `health-auto-export-icloud` config requires write-only
+  `appleId`, rclone-obscured `password`, full `cookies` string and `trustToken`.
+  Omitted/empty `path` selects the Drive root; non-secret `clientId` is optional.
+  Only direct eligible files are read, including at root. Public config contains only
   `version`, `path` and optional `clientId`, never Apple ID or masked secrets.
 - PATCH retains omitted secrets, rejects null/empty required values, and rechecks
   canonical config changes, including non-secret path/client identity changes.
   Native `type=iclouddrive` and `service=drive` are fixed. Host remote aliases,
   `description`, `_auth_session` and arbitrary flags are unsupported.
+  An explicit empty iCloud path selects root; an omitted path retains its current
+  value. Local/server paths remain required, absolute and root-allowlisted. The
+  owner editor gates Save and submit on required input before requesting a check.
 - Reversible password obscuring is not encryption. The application encrypts the
   complete config and independently encrypts immutable job snapshots under ADR 0007.
 - Native credentials reside only in the private mode-0600 profile, never argv.
@@ -2379,8 +2437,19 @@ purge history, merge ambiguous records or bypass a live owner.
 ### SMTP
 
 - Initial provider: `smtp.mail.me.com` using STARTTLS and an app-specific password.
-- Email is used only for invitations and password resets in the MVP.
-- Planned admin announcements remain in-app rather than adding email delivery.
+- Email supports invitations, password recovery, administrator lifecycle
+  notifications and administrator-authored announcements.
+- The shared sender accepts a structured recipient name/address. When the full
+  name is known, To uses a quoted/MIME-encoded display name plus mailbox; unknown
+  names retain a bare address. SMTP RCPT TO always uses only the mailbox. Resolve
+  the administrator's own name for registration/region notifications, recipient
+  profile names for announcements/recovery, and reject recipient header injection.
+- From always uses the Workouts Explorer display name with the configured sender
+  mailbox. `api.smtp.fromAddress` remains an address only, also used for SMTP
+  MAIL FROM and the stable Message-ID domain.
+- Announcement Subject/Message is plain text; Unicode subjects use MIME encoding,
+  Attention! sets high-importance headers, and stable per-recipient Message-IDs
+  accompany the leased outbox. Banner symbols are not inserted into e-mail.
 
 ## Authentication And Authorization
 
@@ -2408,8 +2477,8 @@ purge history, merge ambiguous records or bypass a live owner.
   configuration in `/admin`. Suspension revokes sessions and uses the existing job
   cancellation engines; reactivation resumes normal scheduling without reviving
   canceled jobs or old sessions. Password recovery stays self-service rather than
-  an administrator-triggered reset email. Remaining M10 announcements and OSM
-  workflows are planned; none grants access to
+  an administrator-triggered reset email. Announcement delivery and managed OSM
+  workflows retain separate scoped capabilities; neither grants access to
   private workout data. See [role/session separation](admin-ui-spec.md#login-identity-and-session-separation).
 - Administrators cannot access workout records, routes, source configuration, private tiles, user notifications, or user job logs.
 - Data owners can access only their personal account.

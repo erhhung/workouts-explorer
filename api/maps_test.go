@@ -97,7 +97,7 @@ func TestBulkRoadCoverageSingleEvaluationAndBounds(t *testing.T) {
 			tx := &bulkCoverageTx{rows: &activityDisplayRows{rows: values}}
 			arguments := []any{uuid.New(), uuid.New(), uuid.New(), int64(7), nil}
 			body, err := queryBulkRoadCoveragePaths(context.Background(), tx, arguments, "entity_kind,entity_id")
-			if len(tx.queries) != 1 || strings.Count(tx.queries[0], "app.map_selection_coverage_entities(") != 1 ||
+			if len(tx.queries) != 1 || strings.Count(tx.queries[0], "app.map_selection_coverage_entities_bilingual(") != 1 ||
 				strings.Contains(tx.queries[0], "count(") || strings.Contains(tx.queries[0], "OFFSET") ||
 				!strings.Contains(tx.queries[0], "LIMIT $6") || len(tx.arguments) != 6 || tx.arguments[5] != maximumBulkCoverageEntities+1 {
 				t.Fatalf("bulk must evaluate coverage once with a bounded overflow sentinel: queries=%v arguments=%v", tx.queries, tx.arguments)
@@ -193,10 +193,11 @@ func TestRoadCoverageEntityDetailSingleTargetedQueryAndMapping(t *testing.T) {
 	for _, kind := range []string{"path", "park"} {
 		t.Run(kind, func(t *testing.T) {
 			name, locality, region := "Example", "Example Town", "Example Region"
+			englishName, englishLocality := "Translated Example", "Translated Town"
 			row := activityDisplayRow{entity, kind, "other", &name, &locality, "geofabrik:test", &region,
 				int64(3), date, first, date.AddDate(0, 0, 1), latest,
 				int64(7), date.AddDate(0, -1, 0), allFirst, date.AddDate(0, 1, 0), allLatest,
-				-105.3, 39.8, -105.1, 40.1, geometry, -105.4, 39.7, -105.0, 40.2}
+				-105.3, 39.8, -105.1, 40.1, &englishName, &englishLocality, geometry, -105.4, 39.7, -105.0, 40.2}
 			if kind == "park" {
 				row[2], row[3], row[4], row[6] = "park", nil, nil, nil
 			}
@@ -211,7 +212,7 @@ func TestRoadCoverageEntityDetailSingleTargetedQueryAndMapping(t *testing.T) {
 				t.Fatalf("detail requires one bound statement with transaction-local JIT disabled: %+v", tx)
 			}
 			var metadata roadCoverageRow
-			if err := activityDisplayRow(row[:21]).Scan(metadata.scanDestinations()...); err != nil {
+			if err := activityDisplayRow(row[:23]).Scan(metadata.scanDestinations()...); err != nil {
 				t.Fatal(err)
 			}
 			body, err := json.Marshal(result)
@@ -249,7 +250,9 @@ func TestRoadCoverageEntityDetailSingleTargetedQueryAndMapping(t *testing.T) {
 }
 
 func TestRoadCoverageEntityDetailSQLExecutionGateAndGeometryContract(t *testing.T) {
-	if coverageEntityDetailSQL != `SELECT * FROM app.map_selection_coverage_entity_detail($1,$2,$3,$4,$5,$6)` {
+	if !strings.Contains(coverageEntityDetailSQL, `FROM app.map_selection_coverage_entity_detail($1,$2,$3,$4,$5,$6)`) ||
+		!strings.Contains(coverageEntityDetailSQL, `app.map_selection_coverage_labels($1,$2,$3,$4,$6)`) ||
+		strings.Contains(coverageEntityDetailSQL, "ST_") {
 		t.Fatal("detail must use the canonical stored reader, not a source-only API geometry copy")
 	}
 	// The server owns transaction lifetime; the helper must use that same scoped client.

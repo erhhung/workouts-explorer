@@ -105,13 +105,15 @@ BEGIN
               SELECT 1
               FROM localities AS municipality
               WHERE municipality.relation_id = middle.locality_relation_id
-                AND municipality.admin_level = 8
+                 AND (municipality.tags->>'workouts:locality_kind'='city' OR
+                  NOT municipality.tags ? 'workouts:locality_kind' AND municipality.admin_level=8)
           )
           AND EXISTS (
               SELECT 1
               FROM localities AS county
                WHERE county.relation_id = previous.locality_relation_id
-                 AND county.admin_level = 6
+                  AND (county.tags->>'workouts:locality_kind'='county' OR
+                   NOT county.tags ? 'workouts:locality_kind' AND county.admin_level=6)
                  -- Administrative levels need not form a geometric containment hierarchy.
                  AND ST_Length(ST_CollectionExtract(ST_Difference(middle.geom, county.geom), 2)::geography) <= 0.01
           )

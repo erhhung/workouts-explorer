@@ -5,6 +5,7 @@ import { describe, expect, test, vi } from "vitest";
 import { shortcutForKey, useKeyboardShortcut } from "./keyboardShortcuts";
 import { PageNavigation } from "./PageNavigation";
 import { installFocusVisibility } from "./focusVisibility";
+import { DateInput } from "./DateInput";
 
 function Commands({ run, children }: { run: (value: unknown) => void; children?: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
@@ -45,7 +46,43 @@ function Pager({
   );
 }
 
+function BaseMapCommands({
+  base,
+  permanent,
+}: {
+  base: (key: string) => void;
+  permanent: () => boolean;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  useKeyboardShortcut("stats", ref, () => permanent());
+  useKeyboardShortcut("map-base", ref, (shortcut) => {
+    if (shortcut.kind !== "map-base") return false;
+    base(shortcut.key);
+    return true;
+  });
+  return (
+    <main ref={ref}>
+      <button>Map surface</button>
+    </main>
+  );
+}
+
 describe("keyboard shortcuts", () => {
+  test("base-map initials are fallbacks, never overrides for assigned or reserved keys", () => {
+    const base = vi.fn(),
+      permanent = vi.fn(() => false);
+    render(<BaseMapCommands base={base} permanent={permanent} />);
+    for (const key of ["c", "r", "f"]) fireEvent.keyDown(document, { key });
+    expect(base).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: "m" });
+    expect(permanent).toHaveBeenCalledOnce();
+    expect(base).not.toHaveBeenCalled();
+    for (const key of ["a", "o", "s"]) fireEvent.keyDown(document, { key });
+    expect(base.mock.calls.map(([key]) => key)).toEqual(["a", "o", "s"]);
+    fireEvent.keyDown(document, { key: "s", repeat: true });
+    expect(base).toHaveBeenCalledTimes(3);
+  });
+
   test("slash focuses the page search without typing it, while a focused search accepts slash", async () => {
     const user = userEvent.setup();
     render(
@@ -262,6 +299,40 @@ describe("keyboard shortcuts", () => {
     }
     expect(run).not.toHaveBeenCalled();
   });
+  test("allows tab shortcuts around unfocused shared date fields but protects editing and open calendars", async () => {
+    const run = vi.fn(),
+      user = userEvent.setup();
+    render(
+      <Commands run={run}>
+        <label>
+          <input type="radio" name="range" />
+          Specific date range
+        </label>
+        <DateInput aria-label="Start date" defaultValue="2026-11-27" />
+      </Commands>,
+    );
+    const radio = screen.getByRole("radio");
+    await user.click(radio);
+    for (const key of ["1", "2", "3", "4"]) fireEvent.keyDown(radio, { key });
+    expect(run.mock.calls.map(([command]) => command.path)).toEqual([
+      "/",
+      "/map",
+      "/stats",
+      "/data-sync",
+    ]);
+    const field = screen.getByLabelText("Start date");
+    field.focus();
+    for (const key of ["1", "2", "3", "4"]) fireEvent.keyDown(field, { key });
+    expect(run).toHaveBeenCalledTimes(4);
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    const next = screen.getByRole("button", { name: "Next month" });
+    next.focus();
+    fireEvent.keyDown(next, { key: "2" });
+    expect(run).toHaveBeenCalledTimes(4);
+    await user.click(screen.getByRole("button", { name: "Ordinary control" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Ordinary control" }), { key: "3" });
+    expect(run).toHaveBeenCalledTimes(5);
+  });
   test("suppresses bare keys for displayed textareas and editable surfaces even when unfocused", () => {
     const run = vi.fn();
     const view = render(
@@ -322,9 +393,9 @@ describe("keyboard shortcuts", () => {
     row.focus();
     fireEvent.keyDown(row, { key: "ArrowLeft", shiftKey: true });
     expect(files).toHaveTextContent("Page 7 of 58");
-    fireEvent.keyDown(row, { key: "ArrowLeft", shiftKey: true });
+    fireEvent.keyDown(row, { key: "ArrowLeft", shiftKey: true, repeat: true });
     expect(files).toHaveTextContent("Page 2 of 58");
-    fireEvent.keyDown(row, { key: "ArrowLeft", shiftKey: true });
+    fireEvent.keyDown(row, { key: "ArrowLeft", shiftKey: true, repeat: true });
     expect(files).toHaveTextContent("Page 1 of 58");
     fireEvent.keyDown(row, { key: "ArrowLeft" });
     expect(files).toHaveTextContent("Page 1 of 58");

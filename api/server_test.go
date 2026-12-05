@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -94,6 +95,13 @@ func TestSwaggerAssetsAreEmbeddedWithCSP(t *testing.T) {
 	csp := index.Header().Get("Content-Security-Policy")
 	if !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "sha256-") || strings.Contains(csp, "unsafe-inline") {
 		t.Fatal("Swagger response is missing restrictive CSP")
+	}
+	for _, expression := range []string{`(?s)<script>(.*?)</script>`, `(?s)<style>(.*?)</style>`} {
+		for _, hash := range inlineHashes(index.Body.Bytes(), regexp.MustCompile(expression)) {
+			if !strings.Contains(csp, hash) {
+				t.Fatalf("Swagger CSP does not authorize inline asset %s", hash)
+			}
+		}
 	}
 	asset := httptest.NewRecorder()
 	handler.ServeHTTP(asset, httptest.NewRequest(http.MethodGet, "/swagger/swagger-ui.css", nil))

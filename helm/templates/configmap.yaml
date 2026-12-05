@@ -76,6 +76,17 @@ data:
             try_files $uri $uri/ /index.html;
         }
 
+        location ^~ /assets/ {
+            try_files $uri =404;
+        }
+
+        location = /build-info.json {
+            expires -1;
+            etag off;
+            if_modified_since off;
+            try_files $uri =404;
+        }
+
         location = /index.html {
             expires -1;
             etag off;

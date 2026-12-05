@@ -175,11 +175,13 @@ type MatcherSegmentCopy struct {
 	LocalityRelationID      *int64
 	LocalityRelationVersion *int
 	LocalityName            *string
+	LocalityEnglishName     *string `json:",omitempty"`
 	SourceWayID             int64
 	SourceWayVersion        int
 	SegmentName             *string
 	SegmentNormalizedName   *string
 	PathName                *string
+	PathEnglishName         *string `json:",omitempty"`
 	PathNormalizedName      *string
 	Highway                 string
 	BroadClass              string
@@ -862,20 +864,22 @@ WITH requested AS (
       ON segment.region_id=requested.region_id AND segment.generation_id=requested.generation_id
      AND segment.segment_id=requested.segment_id
 ), path_labels AS MATERIALIZED (
-    SELECT key.logical_path_id,label.name,label.normalized_name
+    SELECT key.logical_path_id,label.name,label.normalized_name,label.english_name
     FROM logical_keys key
     LEFT JOIN LATERAL (
-        SELECT min(member.name) AS name,min(member.normalized_name) AS normalized_name
+        SELECT min(member.name) AS name,min(member.normalized_name) AS normalized_name,
+          min(NULLIF(btrim(member.tags->>'name:en'),'')) AS english_name
         FROM osm_active.path_segments member
         WHERE member.logical_path_id=key.logical_path_id
     ) label ON true
 )
 SELECT requested.ordinal,segment.segment_id,segment.region_id,segment.generation_id,
        segment.derivation_version,segment.logical_path_id,segment.locality_relation_id,
-       locality.relation_version,locality.name,segment.source_way_id,segment.source_way_version,
+        locality.relation_version,locality.name,NULLIF(btrim(locality.tags->>'name:en'),''),segment.source_way_id,segment.source_way_version,
 	       COALESCE(segment.name,segment.tags->>'workouts:education_name'),
 	       COALESCE(segment.normalized_name,segment.tags->>'workouts:education_normalized_name'),
 	       COALESCE(path.name,segment.tags->>'workouts:education_name'),
+	       COALESCE(path.english_name,CASE WHEN path.name IS NULL THEN segment.tags->>'workouts:education_name_en' END),
 	       COALESCE(path.normalized_name,segment.tags->>'workouts:education_normalized_name'),
        segment.highway,segment.broad_class,segment.tags,ST_AsGeoJSON(segment.geom)::jsonb,segment.length_m
 FROM requested
@@ -923,8 +927,8 @@ func (s *MatcherSnapshot) CopySegments(ctx context.Context, refs []MatcherSegmen
 		var item MatcherSegmentCopy
 		if err := rows.Scan(&item.Ordinal, &item.SegmentID, &item.RegionID, &item.GenerationID,
 			&item.DerivationVersion, &item.LogicalPathID, &item.LocalityRelationID,
-			&item.LocalityRelationVersion, &item.LocalityName, &item.SourceWayID, &item.SourceWayVersion,
-			&item.SegmentName, &item.SegmentNormalizedName, &item.PathName, &item.PathNormalizedName,
+			&item.LocalityRelationVersion, &item.LocalityName, &item.LocalityEnglishName, &item.SourceWayID, &item.SourceWayVersion,
+			&item.SegmentName, &item.SegmentNormalizedName, &item.PathName, &item.PathEnglishName, &item.PathNormalizedName,
 			&item.Highway, &item.BroadClass, &item.Tags, &item.GeoJSON, &item.LengthMeters); err != nil {
 			return nil, fmt.Errorf("scan OSM matcher segment copy: %w", err)
 		}

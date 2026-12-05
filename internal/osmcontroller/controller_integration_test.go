@@ -179,8 +179,8 @@ func TestControllerPostgreSQL(t *testing.T) {
 	_, _, bt, bname := state(b)
 	event(b, bt, osm.UpdateProgress{Type: "start", Task: 1})
 	exec(`UPDATE app.osm_region_updates SET state='canceling',intent='cancel' WHERE id=$1`, b)
-	// Forced loss without a terminal report must launch owned cleanup, not mark
-	// cancellation complete or let the queued resume start heavy work.
+	// Forced loss without a terminal report must launch owned cleanup before
+	// declaring cancellation complete. Processing admission remains bounded.
 	delete(jobs.jobs, bname)
 	once()
 	once()
@@ -197,6 +197,7 @@ func TestControllerPostgreSQL(t *testing.T) {
 	failedCleanup := cleanup
 	jobs.jobs[cleanup].Status.Active, jobs.jobs[cleanup].Status.Failed = 0, 1
 	once()
+	exec(`UPDATE app.osm_region_updates SET enqueued_at=clock_timestamp() WHERE id=$1`, b)
 	once()
 	once()
 	if err := owner.QueryRow(ctx, `SELECT cleanup_name FROM app.osm_region_updates WHERE id=$1`, b).Scan(&cleanup); err != nil {
@@ -205,6 +206,7 @@ func TestControllerPostgreSQL(t *testing.T) {
 	if cleanup == failedCleanup || jobs.jobs[failedCleanup] == nil || jobs.jobs[cleanup] == nil {
 		t.Fatal("cleanup retry reused/deleted its retained failed Job")
 	}
+	_, _, bt, _ = state(b)
 	event(b, bt, osm.UpdateProgress{Type: "finish", Outcome: "canceled"})
 	jobs.jobs[cleanup].Status.Active = 0
 	jobs.jobs[cleanup].Status.Succeeded = 1
@@ -334,7 +336,7 @@ func TestControllerPostgreSQL(t *testing.T) {
 	once()
 	once()
 	_, held, deleteToken, deleteName := state(deletion)
-	if !held || !strings.Contains(string(jobs.jobs[deleteName].Spec), `"name":"OSM_CONTROL_MODE","value":"delete"`) {
+	if !held || !strings.HasPrefix(deleteName, "osm-cleanup-") || !strings.Contains(string(jobs.jobs[deleteName].Spec), `"name":"OSM_CONTROL_MODE","value":"delete"`) {
 		t.Fatal("deletion did not dispatch the approved deletion mode")
 	}
 	event(deletion, deleteToken, osm.UpdateProgress{Type: "start", Task: 1})

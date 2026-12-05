@@ -155,7 +155,9 @@ BEGIN
             FROM localities AS candidate
             WHERE candidate.geom && ST_LineInterpolatePoint(piece.piece_geom, 0.5)
               AND ST_Covers(candidate.geom, ST_LineInterpolatePoint(piece.piece_geom, 0.5))
-            ORDER BY ST_Area(candidate.geom::geography), candidate.relation_id
+            ORDER BY CASE candidate.tags->>'workouts:locality_kind' WHEN 'city' THEN 0 WHEN 'county' THEN 1
+             ELSE CASE candidate.admin_level WHEN 8 THEN 0 WHEN 6 THEN 1 ELSE 2 END END,
+             COALESCE((candidate.tags->>'workouts:locality_area_m2')::double precision,ST_Area(candidate.geom::geography)),candidate.relation_id
             LIMIT 1
         ) AS locality ON true
         WHERE ST_NPoints(piece.piece_geom) >= 2

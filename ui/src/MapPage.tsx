@@ -1,3 +1,6 @@
+import { DataTable, TableFooter, TableDialogContent } from "./DataTable";
+import { SearchField } from "./SearchField";
+import { tableEmptyMessage } from "./tableMessages";
 import * as Dialog from "./Dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import maplibregl, {
@@ -50,17 +53,19 @@ import { useDateFormat } from "./DateFormat";
 import { CustomDateRangeDialog } from "./CustomDateRangeDialog";
 import { useRecentDateRanges } from "./RecentDateRanges";
 import { DateRangePicker } from "./DateRangePicker";
-import { CoverageCellValue } from "./CoverageTableCell";
-export { CoverageCellValue } from "./CoverageTableCell";
+import { TableCellValue } from "./TableCellValue";
+import { applyMapLabelLanguage, preferredName } from "./mapLabelLanguage";
+export { TableCellValue } from "./TableCellValue";
 import { cursorTooltipGap, Tooltip } from "./Tooltip";
 import type { AcceptedWorkoutDeletion } from "./Summary";
 import { PrivateTiles } from "./privateTiles";
 import { WorkoutTypeSelection } from "./WorkoutTypeSelection";
 import { PageNavigation } from "./PageNavigation";
 import { ContentBackground } from "./ContentBackground";
-import { dialogTablePageSize, dialogTableRowSlots } from "./dialogTable";
-import { DialogTableViewport } from "./DialogTableViewport";
+import { tablePageSize, tableRowSlots } from "./tableLayout";
+import { TableViewport } from "./TableViewport";
 import { useKeyboardShortcut } from "./keyboardShortcuts";
+import { FIELD_POPUP_OFFSET } from "./popupGeometry";
 import {
   MAP_PATH_OPACITY,
   orderedMapLayerIds,
@@ -1912,10 +1917,11 @@ function MapCanvas({
     content.className = "map-route-tooltip map-coverage-tooltip";
     const title = document.createElement("strong");
     title.className = "map-coverage-tooltip-title";
-    title.textContent = coverageEntityName(detail);
+    const preferEnglish = preferencesRef.current.preferEnglishMapLabels ?? false;
+    title.textContent = coverageEntityName(detail, preferEnglish);
     const place = document.createElement("span");
     place.className = "map-coverage-tooltip-place";
-    place.textContent = coverageEntityPlace(detail);
+    place.textContent = coverageEntityPlace(detail, preferEnglish);
     content.append(title, place);
     const rows: Array<[string, string]> = [
       ["Workouts", detail.rangeWorkoutCount.toLocaleString()],
@@ -1938,8 +1944,10 @@ function MapCanvas({
     ];
     for (const [label, value] of rows) {
       const term = document.createElement("span");
+      term.className = "map-coverage-tooltip-label";
       term.textContent = label;
       const description = document.createElement("strong");
+      description.className = "map-coverage-tooltip-value";
       description.textContent = value;
       content.append(term, description);
     }
@@ -2018,6 +2026,7 @@ function MapCanvas({
       if (disposed) return;
       invalidateDirectionMarkers(map);
       styleLoadedRef.current = true;
+      applyMapLabelLanguage(map, preferencesRef.current.preferEnglishMapLabels ?? false);
       installedCoverageHighlightRef.current = undefined;
       rawFallbackFiltersRef.current = {};
       syncMapLayers(map);
@@ -2433,6 +2442,25 @@ function MapCanvas({
     map.on("click", DIAGNOSTIC_HIT_LAYER, lockDiagnosticPortion);
     map.on("mouseleave", DIAGNOSTIC_HIT_LAYER, leaveDiagnosticPortion);
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    for (const [buttonClass, pathData] of [
+      ["maplibregl-ctrl-zoom-in", "M15 22h14M22 15v14"],
+      ["maplibregl-ctrl-zoom-out", "M15 22h14"],
+    ]) {
+      const icon = containerRef.current.querySelector(`.${buttonClass} .maplibregl-ctrl-icon`);
+      if (!icon) continue;
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 44 44");
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("focusable", "false");
+      const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      circle.setAttribute("cx", "22");
+      circle.setAttribute("cy", "22");
+      circle.setAttribute("r", "21.5");
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", pathData);
+      svg.append(circle, path);
+      icon.replaceChildren(svg);
+    }
     styleLoadedRef.current = false;
     fallbackInstalledRef.current = false;
     invalidateDirectionMarkers(map);
@@ -2565,9 +2593,14 @@ function MapCanvas({
     selectionRef.current = selection;
     routeColorsRef.current = routeColors(selection?.workouts ?? []);
     workoutsRef.current = workouts;
+    if (preferencesRef.current.preferEnglishMapLabels !== preferences.preferEnglishMapLabels)
+      removePopup();
     preferencesRef.current = preferences;
     const map = mapRef.current;
-    if (map && styleLoadedRef.current) syncMapLayers(map);
+    if (map && styleLoadedRef.current) {
+      applyMapLabelLanguage(map, preferences.preferEnglishMapLabels ?? false);
+      syncMapLayers(map);
+    }
   }, [
     preferences,
     selection?.id,
@@ -3242,14 +3275,19 @@ const ROAD_COVERAGE_COLUMNS: ReadonlyArray<{
 const TABLE_LOADING_DELAY_MS = 500;
 const ROAD_COVERAGE_CACHE_MAX_AGE_MS = 5 * 60 * 1000;
 
-export type CoverageEntityTarget = Pick<RoadCoverageEntity, "entityId" | "entityKind" | "name"> & {
+export type CoverageEntityTarget = Pick<
+  RoadCoverageEntity,
+  "entityId" | "entityKind" | "name" | "englishName"
+> & {
   broadClass?: RoadCoverageEntity["broadClass"];
 };
 
 function coverageEntityName(
-  entity: Pick<CoverageEntityTarget, "entityKind" | "name" | "broadClass">,
+  entity: Pick<CoverageEntityTarget, "entityKind" | "name" | "englishName" | "broadClass">,
+  preferEnglish = false,
 ) {
-  if (entity.name) return entity.name;
+  const name = preferredName(entity.name, entity.englishName, preferEnglish).text;
+  if (name) return name;
   if (entity.entityKind === "park") return "Unnamed park";
   switch (entity.broadClass) {
     case "road":
@@ -3277,15 +3315,24 @@ export function coverageRegionLabel(regionId: string) {
 }
 
 function coverageEntityPlace(
-  entity: Pick<RoadCoverageEntity, "localityName" | "regionId" | "regionName">,
+  entity: Pick<
+    RoadCoverageEntity,
+    "localityName" | "englishLocalityName" | "regionId" | "regionName"
+  >,
+  preferEnglish = false,
 ) {
-  return entity.localityName ?? entity.regionName ?? coverageRegionLabel(entity.regionId);
+  return (
+    preferredName(entity.localityName, entity.englishLocalityName, preferEnglish).text ||
+    entity.regionName ||
+    coverageRegionLabel(entity.regionId)
+  );
 }
 
 function RoadCoverageDialog({
   open,
   selection,
   pageSize,
+  preferEnglish = false,
   cache,
   onCacheChange,
   onOpenChange,
@@ -3297,6 +3344,7 @@ function RoadCoverageDialog({
   open: boolean;
   selection?: MapSelection;
   pageSize: number;
+  preferEnglish?: boolean;
   onOpenChange: (open: boolean) => void;
   cache?: RoadCoverageCache;
   onCacheChange?: (cache?: RoadCoverageCache) => void;
@@ -3318,7 +3366,7 @@ function RoadCoverageDialog({
   const tableWrapRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<{ message: string; retry: () => void }>();
   const [preserveLoadingCapacity, setPreserveLoadingCapacity] = useState(false);
-  const effectivePageSize = dialogTablePageSize(pageSize);
+  const effectivePageSize = tablePageSize(pageSize);
   const cacheKey = selection
     ? JSON.stringify([
         selection.range.startDate,
@@ -3331,8 +3379,8 @@ function RoadCoverageDialog({
   const unfilteredCount =
     entities?.length ?? (cache && cache.key === cacheKey ? cache.entities.length : undefined);
   const rowSlots = preserveLoadingCapacity
-    ? effectivePageSize
-    : dialogTableRowSlots(unfilteredCount, pageSize);
+    ? Math.min(25, effectivePageSize)
+    : tableRowSlots(unfilteredCount, pageSize);
   const reservedPages = Math.max(
     1,
     Math.ceil((preserveLoadingCapacity ? 50000 : (unfilteredCount ?? 50000)) / effectivePageSize),
@@ -3449,14 +3497,22 @@ function RoadCoverageDialog({
   ]);
   const visibleEntities = useMemo(() => {
     if (!entities) return [];
-    const needle = search.toLocaleLowerCase();
+    const needle = search.normalize("NFC").toLocaleLowerCase();
     const eligible = showUnnamed
       ? entities
-      : entities.filter((entity) => entity.entityKind !== "path" || Boolean(entity.name));
+      : entities.filter(
+          (entity) => entity.entityKind !== "path" || Boolean(entity.name || entity.englishName),
+        );
     const filtered = needle
       ? eligible.filter((entity) =>
-          [coverageEntityName(entity), coverageEntityPlace(entity)]
+          [
+            coverageEntityName(entity, false),
+            coverageEntityPlace(entity, false),
+            coverageEntityName(entity, true),
+            coverageEntityPlace(entity, true),
+          ]
             .join(" ")
+            .normalize("NFC")
             .toLocaleLowerCase()
             .includes(needle),
         )
@@ -3466,9 +3522,9 @@ function RoadCoverageDialog({
         case "rangeCount":
           return entity.rangeWorkoutCount;
         case "name":
-          return coverageEntityName(entity);
+          return coverageEntityName(entity, preferEnglish);
         case "cityOrRegion":
-          return coverageEntityPlace(entity);
+          return coverageEntityPlace(entity, preferEnglish);
         case "rangeFirst":
           return entity.rangeFirstDate;
         case "allTimeFirst":
@@ -3490,15 +3546,15 @@ function RoadCoverageDialog({
       if (comparison) return sort.direction === "asc" ? comparison : -comparison;
       if (sort.field !== "name") {
         const nameComparison = collator.compare(
-          coverageEntityName(left),
-          coverageEntityName(right),
+          coverageEntityName(left, preferEnglish),
+          coverageEntityName(right, preferEnglish),
         );
         if (nameComparison) return nameComparison;
       }
       if (sort.field !== "cityOrRegion") {
         const placeComparison = collator.compare(
-          coverageEntityPlace(left),
-          coverageEntityPlace(right),
+          coverageEntityPlace(left, preferEnglish),
+          coverageEntityPlace(right, preferEnglish),
         );
         if (placeComparison) return placeComparison;
       }
@@ -3507,7 +3563,7 @@ function RoadCoverageDialog({
         left.entityId.localeCompare(right.entityId)
       );
     });
-  }, [entities, search, showUnnamed, sort.direction, sort.field]);
+  }, [entities, search, showUnnamed, sort.direction, sort.field, preferEnglish]);
   const totalPages = Math.ceil(visibleEntities.length / effectivePageSize);
   const pageItems = visibleEntities.slice((page - 1) * effectivePageSize, page * effectivePageSize);
   useLayoutEffect(() => {
@@ -3542,17 +3598,17 @@ function RoadCoverageDialog({
           onShowWorkout(workoutId);
         }}
       >
-        <CoverageCellValue text={formatDateOnly(date, dateFormat)} />
+        <TableCellValue text={formatDateOnly(date, dateFormat)} />
       </button>
     ) : (
-      <CoverageCellValue text={formatDateOnly(date, dateFormat)} />
+      <TableCellValue text={formatDateOnly(date, dateFormat)} />
     );
   if (error)
     return (
       <Dialog.Root open={open} onOpenChange={onOpenChange}>
         <Dialog.Portal>
           <Dialog.Overlay className="dialog-overlay" />
-          <Dialog.Content
+          <TableDialogContent
             className="dialog-content road-coverage-error-dialog"
             onCloseAutoFocus={(event) => {
               event.preventDefault();
@@ -3573,7 +3629,7 @@ function RoadCoverageDialog({
                 Close
               </Dialog.Close>
             </div>
-          </Dialog.Content>
+          </TableDialogContent>
         </Dialog.Portal>
       </Dialog.Root>
     );
@@ -3581,8 +3637,8 @@ function RoadCoverageDialog({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content
-          className="dialog-content road-coverage-dialog"
+        <TableDialogContent
+          className="dialog-content"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             onReturnFocus();
@@ -3599,43 +3655,28 @@ function RoadCoverageDialog({
               &times;
             </Dialog.Close>
           </div>
-          <div className="coverage-search">
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m16 16 5 5" />
-            </svg>
-            <label className="visually-hidden" htmlFor={searchID}>
-              Search roads, paths, parks, cities, or regions
-            </label>
-            <input
-              id={searchID}
-              type="search"
-              value={input}
-              onFocus={() => {
-                if (unfilteredCount === undefined) setPreserveLoadingCapacity(true);
-              }}
-              onChange={(event) => {
-                if (unfilteredCount === undefined) setPreserveLoadingCapacity(true);
-                setInput(event.target.value);
-              }}
-              placeholder="Search roads, paths, parks, cities, or regions"
-            />
-          </div>
-          <DialogTableViewport
+          <SearchField
+            label="Search roads, paths, parks, cities, or regions"
+            id={searchID}
+            value={input}
+            onFocus={() => {
+              if (unfilteredCount === undefined) setPreserveLoadingCapacity(true);
+            }}
+            onChange={(event) => {
+              if (unfilteredCount === undefined) setPreserveLoadingCapacity(true);
+              setInput(event.target.value);
+            }}
+            placeholder="Search roads, paths, parks, cities, or regions"
+          />
+          <TableViewport
             stickyHeader
             scrollRef={tableWrapRef}
-            className={`road-coverage-table-wrap${entities ? "" : " is-loading"}`}
+            className={`data-table-scroll${entities ? "" : " is-loading"}`}
             busy={loading || !entities}
             rowSlots={rowSlots}
             rowSample={
               <span className="coverage-count-lane">
-                <span className="coverage-cell-value">{"\u00a0"}</span>
+                <span className="table-cell-value">{"\u00a0"}</span>
               </span>
             }
             message={
@@ -3644,12 +3685,11 @@ function RoadCoverageDialog({
                   ? "Loading coverage..."
                   : undefined
                 : !pageItems.length
-                  ? "No roads, paths, or parks match this search."
+                  ? tableEmptyMessage("roads, paths, or parks", { search })
                   : undefined
             }
-            style={{ "--road-coverage-row-slots": rowSlots } as CSSProperties}
           >
-            <table className="workout-table road-coverage-table">
+            <DataTable fixedRows className="road-coverage-table">
               <thead>
                 <tr>
                   {ROAD_COVERAGE_COLUMNS.map((column) => {
@@ -3688,13 +3728,13 @@ function RoadCoverageDialog({
               <tbody>
                 {!loading &&
                   pageItems.length > 0 &&
-                  Array.from({ length: rowSlots }, (_, index) => {
+                  Array.from({ length: Math.max(rowSlots, pageItems.length) }, (_, index) => {
                     const entity = pageItems[index];
                     return entity ? (
                       <tr key={index}>
                         <td>
                           <span className="coverage-count-lane">
-                            <CoverageCellValue text={entity.rangeWorkoutCount.toLocaleString()} />
+                            <TableCellValue text={entity.rangeWorkoutCount.toLocaleString()} />
                           </span>
                         </td>
                         <td className="table-action-cell">
@@ -3704,11 +3744,26 @@ function RoadCoverageDialog({
                             className="table-cell-link"
                             onClick={() => onShowEntity(entity)}
                           >
-                            <CoverageCellValue text={coverageEntityName(entity)} />
+                            <TableCellValue
+                              text={coverageEntityName(entity, preferEnglish)}
+                              alternateText={
+                                preferredName(entity.name, entity.englishName, preferEnglish)
+                                  .alternate
+                              }
+                            />
                           </button>
                         </td>
                         <td>
-                          <CoverageCellValue text={coverageEntityPlace(entity)} />
+                          <TableCellValue
+                            text={coverageEntityPlace(entity, preferEnglish)}
+                            alternateText={
+                              preferredName(
+                                entity.localityName,
+                                entity.englishLocalityName,
+                                preferEnglish,
+                              ).alternate
+                            }
+                          />
                         </td>
                         <td className="table-action-cell">
                           {dateLink(entity.rangeFirstDate, entity.rangeFirstWorkoutId)}
@@ -3746,9 +3801,9 @@ function RoadCoverageDialog({
                     );
                   })}
               </tbody>
-            </table>
-          </DialogTableViewport>
-          <footer className="road-coverage-footer">
+            </DataTable>
+          </TableViewport>
+          <TableFooter>
             <label className="road-coverage-unnamed">
               <input
                 className="inline-checkbox"
@@ -3770,8 +3825,8 @@ function RoadCoverageDialog({
               unavailable={!entities}
               onPage={setPage}
             />
-          </footer>
-        </Dialog.Content>
+          </TableFooter>
+        </TableDialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );
@@ -4810,7 +4865,7 @@ export default function MapPage({
     (selectionPending && !selectionPendingDismissed ? "Updating routes..." : "");
   const coverageDetailMessage = coverageDetailStatus
     ? coverageDetailStatus.loading
-      ? `Loading exact road coverage for ${coverageEntityName(coverageDetailStatus.entity)}...`
+      ? `Loading exact road coverage for ${coverageEntityName(coverageDetailStatus.entity, preferences.preferEnglishMapLabels ?? false)}...`
       : coverageDetailStatus.unavailable
         ? "That road coverage changed or expired. Retry to refresh the map, then choose a road again."
         : "That road coverage could not be shown on the map."
@@ -4842,6 +4897,15 @@ export default function MapPage({
         setFitRequest((current) => ({ key: (current?.key ?? 0) + 1, bounds, focusCanvas: true }));
       }
     }
+    return true;
+  });
+  useKeyboardShortcut("map-base", mapStageRef, (shortcut) => {
+    if (shortcut.kind !== "map-base") return false;
+    const candidate = config.baseMaps.families.find(
+      (family) => family.label.match(/\p{L}/u)?.[0].toLowerCase() === shortcut.key,
+    );
+    if (!candidate) return false;
+    setOverrideFamilyId(candidate.id);
     return true;
   });
   const coverageCardRef = useRef<HTMLElement>(null);
@@ -5412,7 +5476,7 @@ export default function MapPage({
           <DropdownMenu.Content
             className="menu-content range-menu"
             align="start"
-            sideOffset={12}
+            sideOffset={FIELD_POPUP_OFFSET}
             avoidCollisions={false}
             collisionPadding={12}
           >
@@ -5464,7 +5528,7 @@ export default function MapPage({
           {availableWorkouts.length ? (
             routeList
           ) : (
-            <p className="map-routes-empty content-state-message">
+            <p className="map-routes-empty content-state-message content-state-message--centered">
               {selectionPending
                 ? "Loading workout routes..."
                 : selectionError
@@ -5680,6 +5744,7 @@ export default function MapPage({
           open={roadCoverageOpen}
           selection={selection}
           pageSize={preferences.pageSize}
+          preferEnglish={preferences.preferEnglishMapLabels ?? false}
           cache={roadCoverageCache}
           onCacheChange={onRoadCoverageCacheChange}
           onOpenChange={changeRoadCoverageOpen}

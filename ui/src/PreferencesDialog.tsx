@@ -173,6 +173,7 @@ export function PreferencesDialog({
             workoutColumns,
             customDateRangeLimit,
             coverageDiagnosticsEnabled: formData.has("coverageDiagnosticsEnabled"),
+            preferEnglishMapLabels: formData.has("preferEnglishMapLabels"),
           }
         : {}),
     };
@@ -340,6 +341,18 @@ export function PreferencesDialog({
                         Choose the columns to show in the Workout Log table (they will always appear
                         in this order).
                       </span>
+                    </div>
+                  )}
+                  {!administrator && (
+                    <div className="field">
+                      <label className="checkbox-option">
+                        <input
+                          type="checkbox"
+                          name="preferEnglishMapLabels"
+                          defaultChecked={preferences.preferEnglishMapLabels ?? false}
+                        />
+                        <span>Prefer map labels in English</span>
+                      </label>
                     </div>
                   )}
                 </div>

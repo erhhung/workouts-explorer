@@ -1,8 +1,9 @@
+import { DataTable } from "./DataTable";
 import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { DIALOG_PIXEL_ALIGNMENT_EVENT } from "./dialogPixelAlignment";
 import { useTableRowDividers } from "./useTableRowDividers";
 
-export function DialogTableViewport({
+export function TableViewport({
   className,
   rowSlots,
   scrollRef,
@@ -11,6 +12,7 @@ export function DialogTableViewport({
   message,
   busy,
   stickyHeader = false,
+  flush = false,
   scrollLabel,
   style,
   children,
@@ -23,6 +25,7 @@ export function DialogTableViewport({
   message?: string;
   busy: boolean;
   stickyHeader?: boolean;
+  flush?: boolean;
   scrollLabel?: string;
   style?: CSSProperties;
   children: ReactNode;
@@ -53,11 +56,11 @@ export function DialogTableViewport({
       const top = frameTop + px("border-top-width") + px("padding-top"),
         bottom = frameBottom + px("border-bottom-width") + px("padding-bottom");
       const values: Record<string, number> = {
-        "--dialog-table-height": headerHeight + rowSlots * rowHeight + top + bottom,
-        "--dialog-table-header": headerHeight + top,
-        "--dialog-table-left": px("border-left-width"),
-        "--dialog-table-right": scroll.offsetWidth - scroll.clientWidth - px("border-left-width"),
-        "--dialog-table-bottom":
+        "--table-viewport-height": headerHeight + rowSlots * rowHeight + top + bottom,
+        "--table-viewport-header": headerHeight + top,
+        "--table-viewport-left": px("border-left-width"),
+        "--table-viewport-right": scroll.offsetWidth - scroll.clientWidth - px("border-left-width"),
+        "--table-viewport-bottom":
           frameBottom + scroll.offsetHeight - scroll.clientHeight - px("border-top-width"),
       };
       for (const [name, value] of Object.entries(values)) {
@@ -83,12 +86,12 @@ export function DialogTableViewport({
         // The shared dialog aligns its own layer; only correct the table's residual offset.
         const scale = window.devicePixelRatio || 1;
         const previous =
-            parseFloat(root.style.getPropertyValue("--dialog-table-pixel-offset-y")) || 0,
+            parseFloat(root.style.getPropertyValue("--table-viewport-pixel-offset-y")) || 0,
           unsnapped = root.getBoundingClientRect().top - previous,
           offset = Math.round(unsnapped * scale) / scale - unsnapped;
         const next = `${offset}px`;
-        if (root.style.getPropertyValue("--dialog-table-pixel-offset-y") !== next)
-          root.style.setProperty("--dialog-table-pixel-offset-y", next);
+        if (root.style.getPropertyValue("--table-viewport-pixel-offset-y") !== next)
+          root.style.setProperty("--table-viewport-pixel-offset-y", next);
       }
     };
     const schedule = () => {
@@ -119,12 +122,12 @@ export function DialogTableViewport({
   return (
     <div
       ref={frame}
-      className={`dialog-table-frame${stickyHeader ? " dialog-table-frame--sticky" : ""}`}
-      style={{ "--dialog-table-rows": rowSlots } as CSSProperties}
+      className={`table-viewport${stickyHeader ? " table-viewport--sticky" : ""}${flush ? " table-viewport--flush" : ""}`}
+      style={{ "--table-viewport-rows": rowSlots } as CSSProperties}
     >
       <div
         ref={scrollRef}
-        data-dialog-table-scroll=""
+        data-table-scroll=""
         className={className}
         aria-busy={busy}
         role={scrollLabel ? "region" : undefined}
@@ -134,15 +137,15 @@ export function DialogTableViewport({
       >
         {children}
       </div>
-      <table className="workout-table dialog-table-measure" aria-hidden="true" inert>
+      <DataTable className="table-viewport-measure" aria-hidden="true" inert>
         <tbody>
           <tr ref={sample} className={rowClassName}>
             <td>{rowSample}</td>
           </tr>
         </tbody>
-      </table>
+      </DataTable>
       {message && (
-        <div className="dialog-table-empty content-state-message" role="status">
+        <div className="table-viewport-message content-state-message" role="status">
           <span>{message}</span>
         </div>
       )}

@@ -35,19 +35,19 @@ For development status, see [Development Progress](docs/development-progress.md)
 
 | Status | Milestone | Features |
 |:--:|:--:|---|
-| ✅ | 1  | Working browser experience; clear unavailable screen during service interruptions; no workout features yet |
+| ✅ | 1  | Working browser experience; clear unavailable screen during service interruptions; no workout features |
 | ✅ | 2  | Invitation-only registration; secure sign-in and password recovery; profiles, preferences, and themes |
-| ✅ | 3  | Local and network file imports; consistent workout summaries; responsive workout list without duplicate imports |
-| ✅ | 4  | Manual and scheduled syncing; progress, cancellation, and retry controls; warnings when no new data arrives |
+| ✅ | 3  | Local file imports; consistent workout summaries; responsive workout list without duplicate imports |
+| ✅ | 4  | Manual and automated sync; progress, cancellation, and retry controls; warn when no new data arrives |
 | ✅ | 5  | Import history; route and point downloads; safe individual workout and date-range deletions |
 | ✅ | 6  | Interactive workout routes; date and workout filters; desktop and mobile map controls |
 | ✅ | 7  | Visited road and trail coverage; distinct workout counts; sortable path coverage table |
 | ✅ | [8](docs/development-progress.md#milestone-8-closeout) | Private iCloud setup; remote workout imports; clear prompts when access expires |
-| ✅ | [9](docs/development-progress.md#milestone-9-closeout) | Stats tab: monthly/yearly New Coverage; searchable visit details and Map actions; fast, state-preserving tab navigation and shortcuts |
-| 🚧 | [10](docs/admin-ui-spec.md) | Administrator workspace: isolated sign-in, invitations, usage and account lifecycle controls; OSM region management; operational settings and monitoring |
+| ✅ | [9](docs/development-progress.md#milestone-9-closeout) | Stats tab: Consistency bar charts; monthly/yearly New Coverage; searchable visit details and Map actions; fast, state-preserving tab navigation and shortcuts; filter workouts by duration, distance, pace, heart rate |
+| ✅ | [10](docs/admin-ui-spec.md) | Administrator workspace: isolated sign-in, invitations and account lifecycle; OSM region management; database PVC monitoring; banner and e-mail announcements; admin settings and Helm config viewing |
 | 🔳 | 11 | Tablet-focused UI/UX for iPad-sized devices and larger; touch, orientation, keyboard, zoom, and accessibility; no iPhone-sized development |
 | 🔳 | 12 | Typical/stress and large-history benchmarks; mixed-workload responsiveness; failure recovery; functional verification and release readiness |
 | 🔳 | [13](docs/implementation-plan.md#milestone-13-github-project-publication) | Public 1.0.0 release; GitHub Actions CI; GHCR images; user/admin docs on GitHub Pages; Helm repository and OCI charts with optional PostgreSQL |
-| 🔳 | 14 | Production deployment; measured scaling and resource limits; least-privilege credentials; network/TLS/security hardening; production recovery validation |
+| 🔳 | 14 | Production deployment; measured scaling and resource limits; least-privilege credentials; network, TLS, and security hardening; production recovery validation |
 
 ✅ Completed &nbsp;·&nbsp; 🚧 In progress &nbsp;·&nbsp; 🔳 Planned

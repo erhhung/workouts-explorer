@@ -383,6 +383,25 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		'states',(SELECT jsonb_agg(to_jsonb(s) ORDER BY account_id,workout_id) FROM app.workout_coverage_states s),
 		'roots',(SELECT jsonb_agg(to_jsonb(r) ORDER BY root_job_id) FROM app.coverage_retry_roots r),
 		'attempts',(SELECT jsonb_agg(to_jsonb(a) ORDER BY job_id) FROM app.coverage_retry_attempts a))::text`
+	t.Run("default selection skips resolved failures and exposes the selected parent", func(t *testing.T) {
+		f := seed(1)
+		makeCurrent(f, f.workouts)
+		ingest := uuid.New()
+		synthetic(`INSERT INTO app.jobs(id,account_id,kind,priority,status,created_at,terminal_at)
+ VALUES($1,$2,'manual_ingest',20,'succeeded',now()-interval '2 days',now()-interval '1 day')`, ingest, f.account)
+		response := routeJobRequest(handler, http.MethodGet, "/api/data-sync", "", f.bearer, "", false)
+		if response.recorder.Code != http.StatusOK {
+			t.Fatalf("default snapshot: %d %s", response.recorder.Code, response.recorder.Body.String())
+		}
+		validateRecordedResponse(t, http.MethodGet, "/api/data-sync", response.recorder)
+		var data generated.DataSync
+		if err := json.Unmarshal(response.recorder.Body.Bytes(), &data); err != nil {
+			t.Fatal(err)
+		}
+		if data.DefaultJobId == nil || string(*data.DefaultJobId) != compactUUID(ingest) {
+			t.Fatalf("resolved failure outranked ingest fallback: %+v", data.DefaultJobId)
+		}
+	})
 	t.Run("legacy historical failures already current and read only", func(t *testing.T) {
 		if count(`SELECT count(*) FROM app.jobs child JOIN app.jobs parent ON parent.id=child.parent_job_id
 			JOIN app.jobs predecessor ON predecessor.id=child.retry_of_job_id

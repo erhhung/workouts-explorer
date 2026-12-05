@@ -3,6 +3,7 @@ import type { DateRangeEnum, DateRangePreference } from "./api";
 import { formatDateOnly } from "./date";
 import { useDateFormat } from "./DateFormat";
 import { RecentDateRangeItems } from "./RecentDateRanges";
+import { FIELD_POPUP_OFFSET } from "./popupGeometry";
 
 export const DATE_RANGE_SHORTCUTS: ReadonlyArray<[DateRangeEnum, string]> = [
   ["thisWeek", "This week"],
@@ -52,7 +53,7 @@ export function DateRangePicker({
         <DropdownMenu.Content
           className="menu-content range-menu"
           align="start"
-          sideOffset={12}
+          sideOffset={FIELD_POPUP_OFFSET}
           avoidCollisions={false}
           collisionPadding={12}
         >

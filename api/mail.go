@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"log/slog"
+	"mime"
 	"net"
 	"net/mail"
 	"net/smtp"
@@ -18,7 +19,7 @@ import (
 )
 
 type mailSender interface {
-	Send(context.Context, string, string, string) error
+	Send(context.Context, mail.Address, string, string) error
 }
 
 type smtpSender struct {
@@ -41,9 +42,18 @@ func newSMTPSender(cfg config.SMTP) (mailSender, error) {
 	return &smtpSender{config: cfg, password: password}, nil
 }
 
-func (s *smtpSender) Send(ctx context.Context, recipient, subject, body string) error {
-	if strings.ContainsAny(recipient, "\r\n") || strings.ContainsAny(subject, "\r\n") || strings.ContainsAny(s.config.FromAddress, "\r\n") {
+func (s *smtpSender) Send(ctx context.Context, recipient mail.Address, subject, body string) error {
+	if strings.ContainsAny(recipient.Address, "\r\n") || strings.ContainsAny(recipient.Name, "\r\n") || strings.ContainsAny(subject, "\r\n") || strings.ContainsAny(s.config.FromAddress, "\r\n") {
 		return errors.New("SMTP message headers are invalid")
+	}
+	address, err := mail.ParseAddress(recipient.Address)
+	if err != nil || address.Name != "" || address.Address != recipient.Address {
+		return errors.New("SMTP message headers are invalid")
+	}
+	recipient.Name = strings.TrimSpace(recipient.Name)
+	to := recipient.Address
+	if recipient.Name != "" {
+		to = recipient.String()
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -75,15 +85,19 @@ func (s *smtpSender) Send(ctx context.Context, recipient, subject, body string) 
 	if err := client.Mail(s.config.FromAddress); err != nil {
 		return err
 	}
-	if err := client.Rcpt(recipient); err != nil {
+	if err := client.Rcpt(recipient.Address); err != nil {
 		return err
 	}
 	writer, err := client.Data()
 	if err != nil {
 		return err
 	}
-	message := "From: " + s.config.FromAddress + "\r\nTo: " + recipient + "\r\nSubject: " + subject +
+	from := mail.Address{Name: "Workouts Explorer", Address: s.config.FromAddress}
+	message := "From: " + from.String() + "\r\nTo: " + to + "\r\nSubject: " + mime.QEncoding.Encode("UTF-8", subject) +
 		"\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" + body
+	if important, _ := ctx.Value(mailHighImportance{}).(bool); important {
+		message = "Importance: high\r\nX-Priority: 1 (Highest)\r\n" + message
+	}
 	if id, ok := ctx.Value(notificationMessageID{}).(uuid.UUID); ok {
 		domain := "workouts-explorer.invalid"
 		if from, err := mail.ParseAddress(s.config.FromAddress); err == nil {
@@ -106,13 +120,13 @@ func (s *smtpSender) Send(ctx context.Context, recipient, subject, body string) 
 
 type unavailableMailSender struct{}
 
-func (unavailableMailSender) Send(context.Context, string, string, string) error {
+func (unavailableMailSender) Send(context.Context, mail.Address, string, string) error {
 	return errors.New("mail service unavailable")
 }
 
 type deliveryWork struct {
 	created time.Time
-	to      string
+	to      mail.Address
 	subject string
 	body    string
 	done    func(string) bool

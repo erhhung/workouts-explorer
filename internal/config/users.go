@@ -19,14 +19,15 @@ type UserInvitations struct {
 }
 
 type UserDefaultPreferences struct {
-	Theme            string   `json:"theme"`
-	Units            string   `json:"units"`
-	ClockFormat      string   `json:"clockFormat"`
-	DateFormat       string   `json:"dateFormat"`
-	FirstWeekday     string   `json:"firstWeekday"`
-	CustomDateRanges int      `json:"customDateRanges"`
-	TableRowsPerPage int      `json:"tableRowsPerPage"`
-	WorkoutColumns   []string `json:"workoutColumns"`
+	PreferEnglishMapLabels bool     `json:"preferEnglishMapLabels"`
+	Theme                  string   `json:"theme"`
+	Units                  string   `json:"units"`
+	ClockFormat            string   `json:"clockFormat"`
+	DateFormat             string   `json:"dateFormat"`
+	FirstWeekday           string   `json:"firstWeekday"`
+	CustomDateRanges       int      `json:"customDateRanges"`
+	TableRowsPerPage       int      `json:"tableRowsPerPage"`
+	WorkoutColumns         []string `json:"workoutColumns"`
 }
 
 func DefaultUsers() Users {

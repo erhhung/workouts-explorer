@@ -16,6 +16,8 @@ func TestCoverageDisplayReadinessComposition(t *testing.T) {
 	}
 	want := "SELECT (" + runtimeReadinessSQL + ") AND (" + runtimeDeferredReadinessSQL + ") AND (" + runtimeCohortReadinessSQL + ") AND (" + runtimeCoverageDisplayReadinessSQL + ") AND (" + runtimeCanonicalCoverageDisplayReadinessSQL + ") AND (" + runtimeIngestPhaseReadinessSQL + ") AND (" + runtimeTileReadinessSQL + ") AND (" + runtimeTileLODReadinessSQL + ") AND (" + runtimeCoverageMetadataReadinessSQL + ") AND (" + runtimeSourceCheckReadinessSQL + ") AND (" + runtimeAccountDeletionReadinessSQL + ") AND (" + runtimeOSMCatalogReadinessSQL + ") AND (" + runtimeRouteGapReadinessSQL + ")"
 	want += " AND (" + runtimeTaskHistoryReadinessSQL + ")"
+	want += " AND (" + runtimeLanguageReadinessSQL + ")"
+	want += " AND (" + runtimeAnnouncementsReadinessSQL + ")"
 	if runtimeFullReadinessSQL != want || !strings.Contains(runtimeCoverageDisplayReadinessSQL, "SELECT $1 < 30 OR (") {
 		t.Fatal("full readiness must compose the version-gated display contract with all existing contracts")
 	}

@@ -135,6 +135,9 @@ func (s *Server) GetAdminOSMRegions(w http.ResponseWriter, r *http.Request) {
 			if overlay := map[string]string{"waiting": "Waiting", "downloading": "Downloading", "processing": "Processing", "pausing": "Pausing", "canceling": "Canceling", "paused": "Paused", "canceled": "Canceled", "failed": "Failed", "deleting": "Deleting"}[region.Update.State]; overlay != "" {
 				region.Status = overlay
 			}
+			if region.Update.Queued {
+				region.Status = "Waiting"
+			}
 		}
 	}
 	// Duration belongs to the promoted generation, even when a newer failed or

@@ -1,7 +1,12 @@
+import { DataTable, TableFooter, TableDialogContent, TableEmptyMessage } from "./DataTable";
+import { tableEmptyMessage } from "./tableMessages";
+import { SearchField } from "./SearchField";
 import * as Dialog from "./Dialog";
 import { ContentBackground } from "./ContentBackground";
-import { dialogTablePageSize, dialogTableRowSlots } from "./dialogTable";
-import { DialogTableViewport } from "./DialogTableViewport";
+import { NoticeDismissButton } from "./NoticeDismissButton";
+import { SidebarNavigation } from "./SidebarNavigation";
+import { tablePageSize, tableRowSlots } from "./tableLayout";
+import { TableViewport } from "./TableViewport";
 import { useKeyboardShortcut } from "./keyboardShortcuts";
 import { useTabActive } from "./RetainedTab";
 import {
@@ -26,7 +31,8 @@ import {
   type StatsGrouping,
   type StatsReportScope,
 } from "./api";
-import { CoverageCellValue } from "./CoverageTableCell";
+import { TableCellValue } from "./TableCellValue";
+import { preferredName } from "./mapLabelLanguage";
 import { CustomDateRangeDialog } from "./CustomDateRangeDialog";
 import { DateRangePicker, dateRangeRequest } from "./DateRangePicker";
 import { useRecentDateRanges } from "./RecentDateRanges";
@@ -211,7 +217,7 @@ function PageSpacer({
     (capacity ?? Math.min(pagination.totalItems, pagination.pageSize)) - items,
   );
   return missing ? (
-    <tr className="stats-page-spacer" aria-hidden="true">
+    <tr className="table-page-spacer" aria-hidden="true">
       <td colSpan={columns} style={{ height: `${missing * 3}rem` }} />
     </tr>
   ) : null;
@@ -257,6 +263,7 @@ function NewVisitsDialog({
   metric,
   count,
   pageSize,
+  preferEnglish = false,
   refresh,
   onUnavailable,
   onClose,
@@ -269,6 +276,7 @@ function NewVisitsDialog({
   metric: NewCoverageMetric;
   count: number;
   pageSize: number;
+  preferEnglish?: boolean;
   refresh: number;
   onUnavailable: () => void;
   onClose: () => void;
@@ -281,8 +289,8 @@ function NewVisitsDialog({
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<Sort<VisitField>>({ field: "newVisit", direction: "desc" });
   const [attempt, setAttempt] = useState(0);
-  const effectivePageSize = dialogTablePageSize(pageSize);
-  const rowSlots = dialogTableRowSlots(count, pageSize);
+  const effectivePageSize = tablePageSize(pageSize);
+  const rowSlots = tableRowSlots(count, pageSize);
   const lastPagination = useRef<Pagination | undefined>(undefined);
   useEffect(() => {
     if (input === search) return;
@@ -308,7 +316,7 @@ function NewVisitsDialog({
     path,
     refresh + attempt,
     onUnavailable,
-    `${scope.id}:${group}:${bucket}:${metric}`,
+    `${scope.id}:${group}:${bucket}:${metric}:${preferEnglish}`,
   );
   const data = result.value;
   useLayoutEffect(() => {
@@ -344,7 +352,7 @@ function NewVisitsDialog({
   const dateCell = (visit: NewCoverageVisit, previous: boolean) => {
     const date = previous ? visit.previousVisit : visit.newVisit;
     const workoutId = previous ? visit.previousVisitWorkoutId : visit.newVisitWorkoutId;
-    if (!date) return <span className="workout-table-na">n/a</span>;
+    if (!date) return <span className="data-table-na">n/a</span>;
     return inRange(date) && workoutId && onShowOnMap ? (
       <button
         type="button"
@@ -357,10 +365,10 @@ function NewVisitsDialog({
           onShowOnMap({ kind: "workout", workoutId });
         }}
       >
-        <CoverageCellValue text={formatDateOnly(date, dateFormat)} />
+        <TableCellValue text={formatDateOnly(date, dateFormat)} />
       </button>
     ) : (
-      <CoverageCellValue text={formatDateOnly(date, dateFormat)} />
+      <TableCellValue text={formatDateOnly(date, dateFormat)} />
     );
   };
   const columns: { field: VisitField; label: string }[] = [
@@ -381,8 +389,8 @@ function NewVisitsDialog({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content
-          className={`dialog-content road-coverage-dialog stats-visits-dialog${metric === "past_year" ? " stats-visits-dialog--returns" : ""}`}
+        <TableDialogContent
+          className={`dialog-content stats-visits-dialog${metric === "past_year" ? " stats-visits-dialog--returns" : ""}`}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             returnFocus();
@@ -399,29 +407,14 @@ function NewVisitsDialog({
               &times;
             </Dialog.Close>
           </div>
-          <div className="coverage-search">
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m16 16 5 5" />
-            </svg>
-            <label className="visually-hidden" htmlFor={searchId}>
-              Search roads, paths, parks, cities, or regions
-            </label>
-            <input
-              id={searchId}
-              type="search"
-              value={input}
-              maxLength={256}
-              onChange={(event) => setInput(event.target.value)}
-              placeholder="Search roads, paths, parks, cities, or regions"
-            />
-          </div>
+          <SearchField
+            label="Search roads, paths, parks, cities, or regions"
+            id={searchId}
+            value={input}
+            maxLength={256}
+            onChange={(event) => setInput(event.target.value)}
+            placeholder="Search roads, paths, parks, cities, or regions"
+          />
           {result.error && (
             <div className="map-banner stats-visits-error" role="alert">
               <span>{result.error}</span>
@@ -430,25 +423,25 @@ function NewVisitsDialog({
               </button>
             </div>
           )}
-          <DialogTableViewport
+          <TableViewport
             stickyHeader
             scrollRef={paging.ref}
-            className="stats-visits-table-wrap"
+            className="data-table-scroll"
             busy={result.pending || input !== search}
             rowSlots={rowSlots}
-            rowClassName="stats-row-metric"
-            rowSample={<span className="coverage-cell-value">{"\u00a0"}</span>}
+            rowClassName="data-table-row-metric"
+            rowSample={<span className="table-cell-value">{"\u00a0"}</span>}
             message={
               result.error
                 ? undefined
                 : !data
                   ? "Loading visits..."
                   : !data.items.length
-                    ? "No visits match this search."
+                    ? tableEmptyMessage("visits", { search: input })
                     : undefined
             }
           >
-            <table className="workout-table stats-visits-table">
+            <DataTable fixedRows className="stats-visits-table">
               <thead>
                 <tr>
                   {columns.map((column) => (
@@ -467,7 +460,7 @@ function NewVisitsDialog({
               <tbody>
                 {data &&
                   data.items.length > 0 &&
-                  Array.from({ length: rowSlots }, (_, index) => {
+                  Array.from({ length: Math.max(rowSlots, data.items.length) }, (_, index) => {
                     const visit = data.items[index];
                     return visit ? (
                       <tr key={index}>
@@ -485,18 +478,43 @@ function NewVisitsDialog({
                                   kind: "entity",
                                   entityId: visit.entityId,
                                   entityKind: visit.entityKind,
-                                  name: visit.name,
+                                  name: preferredName(visit.name, visit.englishName, preferEnglish)
+                                    .text,
                                 });
                               }}
                             >
-                              <CoverageCellValue text={visit.name} />
+                              <TableCellValue
+                                text={
+                                  preferredName(visit.name, visit.englishName, preferEnglish).text
+                                }
+                                alternateText={
+                                  preferredName(visit.name, visit.englishName, preferEnglish)
+                                    .alternate
+                                }
+                              />
                             </button>
                           ) : (
-                            <CoverageCellValue text={visit.name} />
+                            <TableCellValue
+                              text={
+                                preferredName(visit.name, visit.englishName, preferEnglish).text
+                              }
+                              alternateText={
+                                preferredName(visit.name, visit.englishName, preferEnglish)
+                                  .alternate
+                              }
+                            />
                           )}
                         </td>
                         <td>
-                          <CoverageCellValue text={visit.place} />
+                          <TableCellValue
+                            text={
+                              preferredName(visit.place, visit.englishPlace, preferEnglish).text
+                            }
+                            alternateText={
+                              preferredName(visit.place, visit.englishPlace, preferEnglish)
+                                .alternate
+                            }
+                          />
                         </td>
                         <td
                           className={
@@ -524,9 +542,9 @@ function NewVisitsDialog({
                     );
                   })}
               </tbody>
-            </table>
-          </DialogTableViewport>
-          <footer className="road-coverage-footer stats-visits-footer">
+            </DataTable>
+          </TableViewport>
+          <TableFooter>
             <PageNavigation
               value={pagination}
               label="New visit pages"
@@ -540,8 +558,8 @@ function NewVisitsDialog({
                 setPage(next);
               }}
             />
-          </footer>
-        </Dialog.Content>
+          </TableFooter>
+        </TableDialogContent>
       </Dialog.Portal>
     </Dialog.Root>
   );
@@ -851,7 +869,7 @@ export function StatsPage({
           onSelect={(next) => void selectRange(next)}
           onCustom={() => setCustomOpen(true)}
         />
-        <nav className="stats-report-nav" aria-label="Reports">
+        <SidebarNavigation className="stats-report-nav" aria-label="Reports">
           <h2>Reports</h2>
           {STATS_REPORTS.map((report) => (
             <button
@@ -868,7 +886,7 @@ export function StatsPage({
               {report.id === "new-coverage" ? "New coverage" : report.title}
             </button>
           ))}
-        </nav>
+        </SidebarNavigation>
       </aside>
       <div className="stats-report-viewport content-background">
         <ContentBackground />
@@ -887,10 +905,8 @@ export function StatsPage({
           </header>
           {rangeError && (
             <div className="stats-message dismissible-notice" role="status">
-              {rangeError}
-              <button className="secondary" onClick={() => setRangeError("")}>
-                Dismiss
-              </button>
+              <span>{rangeError}</span>
+              <NoticeDismissButton onDismiss={() => setRangeError("")} />
             </div>
           )}
           {consistencyVisited.current && (
@@ -930,10 +946,10 @@ export function StatsPage({
               </fieldset>
               <div
                 ref={paging.ref}
-                className="workout-table-wrap stats-table-wrap"
+                className="data-table-scroll data-table-scroll--natural"
                 aria-busy={(!scope && !prepareError) || result.pending}
               >
-                <table className="workout-table stats-table">
+                <DataTable fixedRows className="stats-table">
                   <thead>
                     <tr>
                       <SortHeader
@@ -977,11 +993,11 @@ export function StatsPage({
                         {(["all_time", "past_year"] as const).map((metric) => {
                           const count = metric === "all_time" ? bucket.allTime : bucket.pastYear;
                           return (
-                            <td key={metric} className={count ? "stats-count-cell" : undefined}>
+                            <td key={metric} className={count ? "table-action-cell" : undefined}>
                               {count ? (
                                 <button
                                   type="button"
-                                  className="stats-count-link"
+                                  className="table-cell-link"
                                   disabled={!scope || result.pending || !result.current}
                                   aria-label={`${METRIC_LABELS[metric]} in ${statsBucketLabel(bucket.bucketStart, displayedGroup, preferences.dateFormat)}: ${count.toLocaleString()}`}
                                   onClick={(event) =>
@@ -1011,7 +1027,7 @@ export function StatsPage({
                       />
                     )}
                     {!data && (
-                      <tr className="stats-state-row">
+                      <tr className="table-state-row">
                         <td
                           className="content-state-message"
                           colSpan={3}
@@ -1024,7 +1040,10 @@ export function StatsPage({
                       </tr>
                     )}
                   </tbody>
-                </table>
+                </DataTable>
+                {data && !data.items.length && (
+                  <TableEmptyMessage>{tableEmptyMessage("coverage results")}</TableEmptyMessage>
+                )}
               </div>
               {data && (
                 <PageNavigation
@@ -1076,6 +1095,7 @@ export function StatsPage({
           metric={dialog.metric}
           count={dialog.count}
           pageSize={preferences.pageSize}
+          preferEnglish={preferences.preferEnglishMapLabels ?? false}
           refresh={refresh}
           onUnavailable={renewScope}
           onClose={() => setDialog(undefined)}

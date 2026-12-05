@@ -37,6 +37,50 @@ describe("PageNavigation", () => {
     expect(onPage).toHaveBeenCalledExactlyOnceWith(2);
   });
 
+  test("resizes to the total's digits and keeps the reservation stable within that total", () => {
+    const onPage = vi.fn();
+    const view = render(
+      <PageNavigation label="Pages" value={{ page: 1, totalPages: 1 }} onPage={onPage} />,
+    );
+    const nav = screen.getByRole("navigation"),
+      position = nav.querySelector(".pagination-position")!;
+    for (const totalPages of [2, 12, 123, 23, 1, 2]) {
+      for (let page = 1; page <= totalPages; page++) {
+        view.rerender(
+          <PageNavigation label="Pages" value={{ page, totalPages }} onPage={onPage} />,
+        );
+        expect(position).toHaveAttribute(
+          "data-width-sample",
+          `Page ${totalPages} of ${totalPages}`,
+        );
+        expect(position).toHaveTextContent(`Page ${page} of ${totalPages}`);
+      }
+    }
+  });
+
+  test.each([
+    [1234, undefined, 1234],
+    [1, 4567, 4567],
+    [4567, 1234, 4567],
+  ])(
+    "reserves the larger actual or unfiltered total (%i, %s)",
+    (totalPages, reserveTotalPages, reserved) => {
+      render(
+        <PageNavigation
+          label="Pages"
+          value={{ page: 1, totalPages }}
+          reserveTotalPages={reserveTotalPages}
+          onPage={vi.fn()}
+        />,
+      );
+      expect(screen.getByRole("navigation").querySelector(".pagination-position")).toHaveAttribute(
+        "data-width-sample",
+        `Page ${reserved} of ${reserved}`,
+      );
+      expect(screen.getByRole("navigation")).toHaveTextContent(`Page 1 of ${totalPages}`);
+    },
+  );
+
   test("supports repeated direct jumps, individual steps and first/last navigation", async () => {
     const onPage = vi.fn();
     function Pager() {

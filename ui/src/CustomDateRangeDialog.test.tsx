@@ -81,4 +81,20 @@ describe("custom range validity", () => {
     expect(button).toBeEnabled();
     expect(end).toHaveValue("5/14/2026");
   });
+  test("retains date-range completion and submission after choosing from the shared calendar", async () => {
+    const apply = vi.fn(),
+      user = userEvent.setup();
+    render(<CustomDateRangeDialog open onOpenChange={vi.fn()} range="allTime" onApply={apply} />);
+    const start = screen.getByLabelText("Start date");
+    fireEvent.change(start, { target: { value: "11/27/2026" } });
+    start.focus();
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}{ArrowRight}{Enter}");
+    expect(start).toHaveValue("11/28/2026");
+    expect(start).toHaveFocus();
+    expect(screen.getByLabelText("End date")).toHaveValue("");
+    await user.tab();
+    expect(screen.getByLabelText("End date")).toHaveValue("11/28/2026");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(apply).toHaveBeenCalledWith("2026-11-28/2026-11-28");
+  });
 });

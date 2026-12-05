@@ -1,3 +1,8 @@
+import { TableActionMenuContent } from "./TableActionMenuContent";
+import { DataTable, TableCaption, TableFooter } from "./DataTable";
+import { TextAction } from "./TextAction";
+import { SearchField } from "./SearchField";
+import { tableEmptyMessage } from "./tableMessages";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Dialog from "./Dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,12 +16,19 @@ import {
   type RefObject,
 } from "react";
 import { api, type BaseMapsConfig, type Session } from "./api";
-import { DialogTableViewport } from "./DialogTableViewport";
+import { TableViewport } from "./TableViewport";
 import { OSMRegionBoundaryDialog } from "./OSMRegionBoundaryDialog";
 import { OSMRegionProgressDialog } from "./OSMRegionProgressDialog";
 import { PageNavigation } from "./PageNavigation";
+import { NoticeDismissButton } from "./NoticeDismissButton";
 import { useTabActive } from "./RetainedTab";
 import { useAdminPreferences } from "./AdminPreferences";
+import {
+  clearBoundaryView,
+  readBoundaryView,
+  recoverBoundaryModule,
+  rememberBoundaryView,
+} from "./boundaryModuleRecovery";
 import { useKeyboardShortcut } from "./keyboardShortcuts";
 import { Tooltip, dismissActivePortalTooltip } from "./Tooltip";
 import {
@@ -86,7 +98,7 @@ function useNameColumnWidth(table: RefObject<HTMLTableElement | null>) {
     const element = table.current;
     if (!element) return;
     const update = () => {
-      const section = element.closest<HTMLElement>(".osm-regions-section"),
+      const section = element.closest<HTMLElement>(".data-table-section"),
         parent = section?.parentElement,
         rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
       let width = element.getBoundingClientRect().width - 7 * rem;
@@ -106,7 +118,7 @@ function useNameColumnWidth(table: RefObject<HTMLTableElement | null>) {
       }
       if (width <= 0) return;
       const actions = element
-        .querySelector("th.workout-actions-heading")!
+        .querySelector("th.data-table-actions-heading")!
         .getBoundingClientRect().width;
       const unit = (width * 0.94) / 107;
       const previousStatus = width - 95 * unit - actions;
@@ -120,8 +132,8 @@ function useNameColumnWidth(table: RefObject<HTMLTableElement | null>) {
     update();
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : undefined;
     observer?.observe(element);
-    if (element.closest(".osm-regions-section")?.parentElement)
-      observer?.observe(element.closest(".osm-regions-section")!.parentElement!);
+    if (element.closest(".data-table-section")?.parentElement)
+      observer?.observe(element.closest(".data-table-section")!.parentElement!);
     window.addEventListener("resize", update);
     return () => {
       observer?.disconnect();
@@ -242,7 +254,7 @@ function Value({
           ? "osm-regions-workouts--incomplete"
           : undefined
       : undefined;
-  const content = <span className={unavailable ? "workout-table-na" : progressClass}>{text}</span>;
+  const content = <span className={unavailable ? "data-table-na" : progressClass}>{text}</span>;
   let value = help ? (
     <Tooltip
       content={help ?? ""}
@@ -286,7 +298,7 @@ function Value({
     value
   ) : (
     <span
-      className={`workout-value-lane${field === "generation" || field === "workoutCount" ? " osm-regions-generation-value" : ""}`}
+      className={`table-value-lane${field === "generation" || field === "workoutCount" ? " osm-regions-generation-value" : ""}`}
       data-width-sample={extent}
     >
       <span className="workout-value-content">{value}</span>
@@ -320,24 +332,20 @@ function RegionActions({
   const reprocess = status === "Ready" || status === "Stale";
   const update = region.update,
     active = updateActive(update),
-    stopping = status === "Pausing" || status === "Canceling";
+    stopping = status === "Pausing" || update?.state === "canceling";
   const downloaded =
     region.downloadedBytes !== null || region.downloadedAt !== null || region.generation !== null;
   return (
     <DropdownMenu.Root open={open && enabled} onOpenChange={setOpen}>
       <DropdownMenu.Trigger
-        className="workout-action-trigger"
+        className="data-table-action-trigger"
         aria-label={`Actions for ${region.name}`}
         disabled={!enabled}
       >
         <span aria-hidden="true">...</span>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          className="menu-content workout-action-menu"
-          align="end"
-          sideOffset={6}
-        >
+        <TableActionMenuContent>
           <DropdownMenu.Item onSelect={onBoundaries}>View boundaries</DropdownMenu.Item>
           {(running || canViewRegionProgress(region)) && (
             <>
@@ -398,7 +406,7 @@ function RegionActions({
               </DropdownMenu.Item>
             </>
           )}
-        </DropdownMenu.Content>
+        </TableActionMenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   );
@@ -424,9 +432,10 @@ export function AdminOSMRegions({
     table = useRef<HTMLTableElement>(null),
     scroll = useRef<HTMLDivElement>(null),
     heading = useRef<HTMLHeadingElement>(null);
-  const [search, setSearch] = useState(""),
-    [showAll, setShowAll] = useState(false),
-    [page, setPage] = useState(1);
+  const boundaryRecovery = useRef(readBoundaryView(session.id));
+  const [search, setSearch] = useState(boundaryRecovery.current?.search ?? ""),
+    [showAll, setShowAll] = useState(boundaryRecovery.current?.showAll ?? false),
+    [page, setPage] = useState(boundaryRecovery.current?.page ?? 1);
   const [noticeDismissedFor, setNoticeDismissedFor] = useState(dismissedUpdatesNoticeSession);
   useKeyboardShortcut("osm-regions", table, (shortcut) => {
     if (shortcut.kind !== "osm-regions" || !activeRef.current) return false;
@@ -434,10 +443,12 @@ export function AdminOSMRegions({
     setPage(1);
     return true;
   });
-  const [sort, setSort] = useState<{ field: RegionSort; direction: "asc" | "desc" }>({
-    field: "name",
-    direction: "asc",
-  });
+  const [sort, setSort] = useState<{ field: RegionSort; direction: "asc" | "desc" }>(
+    boundaryRecovery.current?.sort ?? {
+      field: "name",
+      direction: "asc",
+    },
+  );
   const [selected, setSelected] = useState<OSMRegion>();
   const [deleteTarget, setDeleteTarget] = useState<OSMRegion>();
   const deleteCancel = useRef<HTMLButtonElement>(null),
@@ -565,15 +576,29 @@ export function AdminOSMRegions({
     if (query.data?.updatesEnabled === false && !command.isPending) setDeleteTarget(undefined);
   }, [query.data?.updatesEnabled, command.isPending]);
   const regions = query.data?.regions ?? EMPTY;
+  useEffect(() => {
+    const recovery = boundaryRecovery.current;
+    if (!active || !query.data || !recovery || recovery.sessionId !== session.id) return;
+    boundaryRecovery.current = undefined;
+    clearBoundaryView();
+    setPage(recovery.page);
+    const region = query.data.regions.find((region) => region.id === recovery.regionId);
+    if (region) {
+      lastSelected.current = region.id;
+      setSelected(region);
+    }
+  }, [active, query.data, session.id]);
+  const selectedRegions = useMemo(
+    () => regions.filter((region) => showAll || regionStatus(region) !== "Available"),
+    [regions, showAll],
+  );
   const rows = useMemo(
     () =>
-      regions
-        .filter(
-          (region) =>
-            (showAll || regionStatus(region) !== "Available") &&
-            `${region.name} ${region.providerId} ${region.id}`
-              .toLowerCase()
-              .includes(search.trim().toLowerCase()),
+      selectedRegions
+        .filter((region) =>
+          `${region.name} ${region.providerId} ${region.id}`
+            .toLowerCase()
+            .includes(search.trim().toLowerCase()),
         )
         .sort((a, b) => {
           const av =
@@ -598,7 +623,7 @@ export function AdminOSMRegions({
                 : String(av).localeCompare(String(bv), undefined, { sensitivity: "base" });
           return result * (sort.direction === "asc" ? 1 : -1) || nameOrder;
         }),
-    [regions, showAll, search, sort],
+    [selectedRegions, search, sort],
   );
   const pages = Math.ceil(rows.length / display.pageSize),
     currentPage = Math.max(1, Math.min(page, Math.max(1, pages))),
@@ -640,7 +665,7 @@ export function AdminOSMRegions({
       trigger ??
       [...(table.current?.querySelectorAll<HTMLTableRowElement>("tr[data-region-id]") ?? [])]
         .find((row) => row.dataset.regionId === region.id)
-        ?.querySelector<HTMLButtonElement>(".workout-action-trigger") ??
+        ?.querySelector<HTMLButtonElement>(".data-table-action-trigger") ??
       null;
     setProgressId(region.update!.id);
   };
@@ -660,41 +685,28 @@ export function AdminOSMRegions({
       ? `${job.progress.failed ?? 0} metadata lookups unavailable — cached values retained`
       : "Refresh configured provider catalogs";
   return (
-    <section
-      className="workouts-section osm-regions-section"
-      aria-labelledby={headingId}
-      data-paging-region
-    >
+    <section className="data-table-section" aria-labelledby={headingId} data-paging-region>
       {query.data?.updatesEnabled === false && noticeDismissedFor !== session.id && (
         <article
           className="sync-notification sync-notification--warning osm-regions-disabled-notice dismissible-notice"
           role="status"
         >
           <span>Region updates have been disabled in this installation.</span>
-          <div className="notification-actions">
-            <button
-              type="button"
-              className="secondary"
-              aria-label="Dismiss region updates disabled notice"
-              onClick={() => {
-                setNoticeDismissedFor(session.id);
-                try {
-                  sessionStorage.setItem(DISABLED_NOTICE_KEY, session.id);
-                } catch {
-                  /* In-memory dismissal still works. */
-                }
-                heading.current?.focus({ preventScroll: true });
-              }}
-            >
-              Dismiss
-            </button>
-          </div>
+          <NoticeDismissButton
+            label="Dismiss region updates disabled notice"
+            onDismiss={() => {
+              setNoticeDismissedFor(session.id);
+              try {
+                sessionStorage.setItem(DISABLED_NOTICE_KEY, session.id);
+              } catch {
+                /* In-memory dismissal still works. */
+              }
+              heading.current?.focus({ preventScroll: true });
+            }}
+          />
         </article>
       )}
-      <div className="section-line">
-        <h2 ref={heading} id={headingId} tabIndex={-1}>
-          Regions
-        </h2>
+      <TableCaption title="Regions" headingRef={heading} id={headingId}>
         <Tooltip
           content={refreshHelp}
           portal
@@ -708,9 +720,7 @@ export function AdminOSMRegions({
               Refreshing catalogs
             </span>
           ) : (
-            <button
-              type="button"
-              className="text-action workout-clear-filters"
+            <TextAction
               disabled={!enabled || !query.data?.refreshEnabled || refresh.isPending || busy}
               aria-busy={refresh.isPending || busy}
               onClick={() => {
@@ -720,253 +730,238 @@ export function AdminOSMRegions({
               }}
             >
               Refresh catalogs
-            </button>
+            </TextAction>
           )}
         </Tooltip>
-      </div>
-      <div className="osm-regions-search">
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-        >
-          <circle cx="11" cy="11" r="7" />
-          <path d="m16 16 5 5" />
-        </svg>
-        <label className="visually-hidden" htmlFor="admin-region-search">
-          Search regions
-        </label>
-        <input
-          id="admin-region-search"
-          type="search"
-          data-unfocused-shortcuts
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
-          placeholder="Search regions"
-        />
-      </div>
-      <div className="osm-regions-viewport">
-        <DialogTableViewport
-          stickyHeader
-          scrollRef={scroll}
-          className="workout-table-wrap osm-regions-table-wrap"
-          rowSlots={slots}
-          rowClassName="workout-row-measure"
-          rowSample={<span className="workout-row-sample">Sample region</span>}
-          busy={query.isFetching}
-          message={
-            query.isPending
-              ? "Loading regions..."
-              : !query.data && query.isError
-                ? "Regions are unavailable."
-                : !rows.length
-                  ? "No regions match this search."
-                  : undefined
-          }
-        >
-          <table ref={table} className="workout-table osm-regions-table">
-            <colgroup>
-              {[26.6, 14, 14, 14.4, 11, 15].map((width, i) => (
-                <col
-                  key={i}
-                  style={{
-                    width:
-                      i === 0
-                        ? `var(--osm-regions-name-width, ${(width / 107) * 94}%)`
-                        : `${(width / 107) * 94}%`,
-                  }}
-                />
-              ))}
-              <col style={{ width: "9rem" }} />
-              <col />
-              <col className="workout-actions-col" />
-            </colgroup>
-            <thead>
-              <tr>
-                {REGION_COLUMNS.map((column) => (
-                  <th
-                    key={column.field}
-                    scope="col"
-                    aria-sort={
-                      column.initial
-                        ? sort.field === column.field
-                          ? sort.direction === "asc"
-                            ? "ascending"
-                            : "descending"
-                          : "none"
-                        : undefined
-                    }
-                  >
-                    {column.initial ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSort((old) => ({
-                            field: column.field as RegionSort,
-                            direction:
-                              old.field === column.field
-                                ? old.direction === "asc"
-                                  ? "desc"
-                                  : "asc"
-                                : column.initial!,
-                          }));
-                          setPage(1);
-                        }}
-                      >
-                        <span className="column-label">{column.label}</span>
-                        <span className="sort-indicator" aria-hidden="true">
-                          {sort.field === column.field ? (
-                            sort.direction === "asc" ? (
-                              <>&#9650;</>
-                            ) : (
-                              <>&#9660;</>
-                            )
+      </TableCaption>
+      <SearchField
+        label="Search regions"
+        id="admin-region-search"
+        data-unfocused-shortcuts
+        value={search}
+        onChange={(event) => {
+          setSearch(event.target.value);
+          setPage(1);
+        }}
+        placeholder="Search regions"
+      />
+      <TableViewport
+        flush
+        stickyHeader
+        scrollRef={scroll}
+        className="data-table-scroll"
+        rowSlots={slots}
+        rowClassName="data-table-row-measure"
+        rowSample={<span className="data-table-row-sample">Sample region</span>}
+        busy={query.isFetching}
+        message={
+          query.isPending
+            ? "Loading regions..."
+            : !query.data && query.isError
+              ? "Regions are unavailable."
+              : !rows.length
+                ? tableEmptyMessage("regions", { search })
+                : undefined
+        }
+      >
+        <DataTable ref={table} className="osm-regions-table">
+          <colgroup>
+            {[26.6, 14, 14, 14.4, 11, 15].map((width, i) => (
+              <col
+                key={i}
+                style={{
+                  width:
+                    i === 0
+                      ? `var(--osm-regions-name-width, ${(width / 107) * 94}%)`
+                      : `${(width / 107) * 94}%`,
+                }}
+              />
+            ))}
+            <col style={{ width: "9rem" }} />
+            <col />
+            <col className="data-table-actions-col" />
+          </colgroup>
+          <thead>
+            <tr>
+              {REGION_COLUMNS.map((column) => (
+                <th
+                  key={column.field}
+                  scope="col"
+                  aria-sort={
+                    column.initial
+                      ? sort.field === column.field
+                        ? sort.direction === "asc"
+                          ? "ascending"
+                          : "descending"
+                        : "none"
+                      : undefined
+                  }
+                >
+                  {column.initial ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSort((old) => ({
+                          field: column.field as RegionSort,
+                          direction:
+                            old.field === column.field
+                              ? old.direction === "asc"
+                                ? "desc"
+                                : "asc"
+                              : column.initial!,
+                        }));
+                        setPage(1);
+                      }}
+                    >
+                      <span className="column-label">{column.label}</span>
+                      <span className="sort-indicator" aria-hidden="true">
+                        {sort.field === column.field ? (
+                          sort.direction === "asc" ? (
+                            <>&#9650;</>
                           ) : (
-                            <>&#9650; &#9660;</>
-                          )}
-                        </span>
-                      </button>
-                    ) : (
-                      <span className="osm-regions-heading-label">{column.label}</span>
-                    )}
-                  </th>
-                ))}
-                <th className="workout-actions-heading" scope="col">
-                  <span className="visually-hidden">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.length > 0 &&
-                pool.current.map((region, index) => (
-                  <tr
-                    key={index}
-                    hidden={index >= visible.length}
-                    inert={index >= visible.length}
-                    className={enabled ? "osm-regions-row" : undefined}
-                    data-region-id={region.id}
-                    onClick={(event) => {
-                      if (
-                        event.defaultPrevented ||
-                        (event.target instanceof Element &&
-                          event.target.closest("button,a,[role='menuitem']"))
-                      )
-                        return;
-                      showBoundaries(region);
-                    }}
-                  >
-                    <td className="table-action-cell">
-                      <button
-                        type="button"
-                        className="table-cell-link"
-                        data-region-boundary-trigger
-                        data-region-id={region.id}
-                        disabled={!enabled}
-                        aria-haspopup="dialog"
-                        aria-description="View boundaries"
-                        onClick={() => showBoundaries(region)}
-                      >
-                        <Tooltip
-                          content={region.id}
-                          portal
-                          followPointer
-                          focusable={false}
-                          dismissOnPointerDown
-                          className="osm-regions-name-tooltip"
-                        >
-                          <span className="osm-regions-name-value">{region.name}</span>
-                        </Tooltip>
-                      </button>
-                    </td>
-                    <td>
-                      <Value region={region} field="pbfModifiedAt" extent={samples.pbfModifiedAt} />
-                    </td>
-                    <td>
-                      <Value region={region} field="pbfBytes" extent={samples.pbfBytes} />
-                    </td>
-                    <td>
-                      <Value region={region} field="downloadedAt" extent={samples.downloadedAt} />
-                    </td>
-                    <td>
-                      <Value region={region} field="generation" extent={samples.generation} />
-                    </td>
-                    <td>
-                      <Value region={region} field="databaseBytes" extent={samples.databaseBytes} />
-                    </td>
-                    <td>
-                      <Value region={region} field="workoutCount" extent={samples.workoutCount} />
-                    </td>
-                    <td className={canOpenStatusProgress(region) ? "table-action-cell" : undefined}>
-                      <RegionPolicyTooltip region={region}>
-                        {canOpenStatusProgress(region) ? (
-                          <button
-                            type="button"
-                            className={`table-cell-link osm-regions-status osm-regions-status--${regionStatus(region).toLowerCase()}`}
-                            disabled={!enabled}
-                            aria-haspopup="dialog"
-                            aria-label={`View job progress for ${region.name}: ${regionStatus(region)}`}
-                            onClick={(event) => showProgress(region, event.currentTarget)}
-                          >
-                            {regionStatus(region)}
-                          </button>
+                            <>&#9660;</>
+                          )
                         ) : (
-                          <span
-                            className={`osm-regions-status osm-regions-status--${regionStatus(region).toLowerCase()}`}
-                          >
-                            {regionStatus(region)}
-                          </span>
+                          <>&#9650; &#9660;</>
                         )}
-                      </RegionPolicyTooltip>
-                    </td>
-                    <td className="workout-actions-cell osm-regions-actions-cell">
-                      <RegionActions
-                        key={region.id}
-                        region={region}
-                        enabled={enabled}
-                        onBoundaries={() => showBoundaries(region)}
-                        updatesEnabled={Boolean(query.data?.updatesEnabled)}
-                        onProgress={() => showProgress(region)}
-                        onCommand={(action) => {
-                          if (!query.data?.updatesEnabled || commandLock.current) return;
-                          if (action === "delete") {
-                            deleteFocus.current =
-                              [
-                                ...(table.current?.querySelectorAll<HTMLTableRowElement>(
-                                  "tr[data-region-id]",
-                                ) ?? []),
-                              ]
-                                .find((row) => row.dataset.regionId === region.id)
-                                ?.querySelector<HTMLButtonElement>(".workout-action-trigger") ??
-                              null;
-                            command.reset();
-                            setDeleteTarget(region);
-                            return;
-                          }
-                          commandLock.current = true;
-                          commandFocus.current =
+                      </span>
+                    </button>
+                  ) : (
+                    <span className="table-heading-label">{column.label}</span>
+                  )}
+                </th>
+              ))}
+              <th className="data-table-actions-heading" scope="col">
+                <span className="visually-hidden">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.length > 0 &&
+              pool.current.map((region, index) => (
+                <tr
+                  key={index}
+                  hidden={index >= visible.length}
+                  inert={index >= visible.length}
+                  className={enabled ? "osm-regions-row" : undefined}
+                  data-region-id={region.id}
+                  onClick={(event) => {
+                    if (
+                      event.defaultPrevented ||
+                      (event.target instanceof Element &&
+                        event.target.closest("button,a,[role='menuitem']"))
+                    )
+                      return;
+                    showBoundaries(region);
+                  }}
+                >
+                  <td className="table-action-cell">
+                    <button
+                      type="button"
+                      className="table-cell-link"
+                      data-region-boundary-trigger
+                      data-region-id={region.id}
+                      disabled={!enabled}
+                      aria-haspopup="dialog"
+                      aria-description="View boundaries"
+                      onClick={() => showBoundaries(region)}
+                    >
+                      <Tooltip
+                        content={region.id}
+                        portal
+                        followPointer
+                        focusable={false}
+                        dismissOnPointerDown
+                        className="osm-regions-name-tooltip"
+                      >
+                        <span className="osm-regions-name-value">{region.name}</span>
+                      </Tooltip>
+                    </button>
+                  </td>
+                  <td>
+                    <Value region={region} field="pbfModifiedAt" extent={samples.pbfModifiedAt} />
+                  </td>
+                  <td>
+                    <Value region={region} field="pbfBytes" extent={samples.pbfBytes} />
+                  </td>
+                  <td>
+                    <Value region={region} field="downloadedAt" extent={samples.downloadedAt} />
+                  </td>
+                  <td>
+                    <Value region={region} field="generation" extent={samples.generation} />
+                  </td>
+                  <td>
+                    <Value region={region} field="databaseBytes" extent={samples.databaseBytes} />
+                  </td>
+                  <td>
+                    <Value region={region} field="workoutCount" extent={samples.workoutCount} />
+                  </td>
+                  <td className={canOpenStatusProgress(region) ? "table-action-cell" : undefined}>
+                    <RegionPolicyTooltip region={region}>
+                      {canOpenStatusProgress(region) ? (
+                        <button
+                          type="button"
+                          className={`table-cell-link table-status osm-regions-status osm-regions-status--${regionStatus(region).toLowerCase()}`}
+                          disabled={!enabled}
+                          aria-haspopup="dialog"
+                          aria-label={`View job progress for ${region.name}: ${regionStatus(region)}`}
+                          onClick={(event) => showProgress(region, event.currentTarget)}
+                        >
+                          {regionStatus(region)}
+                        </button>
+                      ) : (
+                        <span
+                          className={`table-status osm-regions-status osm-regions-status--${regionStatus(region).toLowerCase()}`}
+                        >
+                          {regionStatus(region)}
+                        </span>
+                      )}
+                    </RegionPolicyTooltip>
+                  </td>
+                  <td className="data-table-actions-cell osm-regions-actions-cell">
+                    <RegionActions
+                      key={region.id}
+                      region={region}
+                      enabled={enabled}
+                      onBoundaries={() => showBoundaries(region)}
+                      updatesEnabled={Boolean(query.data?.updatesEnabled)}
+                      onProgress={() => showProgress(region)}
+                      onCommand={(action) => {
+                        if (!query.data?.updatesEnabled || commandLock.current) return;
+                        if (action === "delete") {
+                          deleteFocus.current =
                             [
                               ...(table.current?.querySelectorAll<HTMLTableRowElement>(
                                 "tr[data-region-id]",
                               ) ?? []),
                             ]
                               .find((row) => row.dataset.regionId === region.id)
-                              ?.querySelector<HTMLButtonElement>(".workout-action-trigger") ?? null;
-                          command.mutate({ region, action });
-                        }}
-                      />
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </DialogTableViewport>
-      </div>
-      <footer className="osm-regions-footer">
+                              ?.querySelector<HTMLButtonElement>(".data-table-action-trigger") ??
+                            null;
+                          command.reset();
+                          setDeleteTarget(region);
+                          return;
+                        }
+                        commandLock.current = true;
+                        commandFocus.current =
+                          [
+                            ...(table.current?.querySelectorAll<HTMLTableRowElement>(
+                              "tr[data-region-id]",
+                            ) ?? []),
+                          ]
+                            .find((row) => row.dataset.regionId === region.id)
+                            ?.querySelector<HTMLButtonElement>(".data-table-action-trigger") ??
+                          null;
+                        command.mutate({ region, action });
+                      }}
+                    />
+                  </td>
+                </tr>
+              ))}
+          </tbody>
+        </DataTable>
+      </TableViewport>
+      <TableFooter flush>
         <label className="osm-regions-show-all">
           <input
             className="inline-checkbox osm-regions-show-all-box"
@@ -982,13 +977,13 @@ export function AdminOSMRegions({
         </label>
         <PageNavigation
           value={{ page: currentPage, totalPages: pages }}
-          reserveTotalPages={Math.ceil(regions.length / display.pageSize)}
+          reserveTotalPages={Math.ceil(selectedRegions.length / display.pageSize)}
           label="Region pages"
           busy={query.isPending}
           unavailable={!query.data}
           onPage={setPage}
         />
-      </footer>
+      </TableFooter>
       {(refresh.isError || query.isError) && (
         <div className="error-summary" role="alert">
           {refresh.isError
@@ -1085,6 +1080,30 @@ export function AdminOSMRegions({
         </Dialog.Portal>
       </Dialog.Root>
       <OSMRegionBoundaryDialog
+        onModuleFailure={(isCurrent) =>
+          selected
+            ? recoverBoundaryModule(
+                { sessionId: session.id, regionId: selected.id, search, showAll, page, sort },
+                isCurrent,
+              )
+            : Promise.resolve(false)
+        }
+        onReload={() => {
+          try {
+            if (selected)
+              rememberBoundaryView({
+                sessionId: session.id,
+                regionId: selected.id,
+                search,
+                showAll,
+                page,
+                sort,
+              });
+          } catch {
+            /* An explicit reload is still useful without storage. */
+          }
+          location.reload();
+        }}
         region={selected}
         baseMaps={baseMaps}
         onClose={() => setSelected(undefined)}

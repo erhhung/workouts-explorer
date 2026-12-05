@@ -3,7 +3,9 @@ import { type RefObject, useLayoutEffect, useRef } from "react";
 export type Shortcut =
   | { kind: "tab"; path: "/" | "/map" | "/stats" | "/data-sync" }
   | { kind: "page"; delta: number }
+  | { kind: "sidebar"; delta: -1 | 1 }
   | { kind: "map"; action: "routes" | "coverage" | "fit" }
+  | { kind: "map-base"; key: string }
   | { kind: "osm-regions"; action: "show-all" }
   | { kind: "helm-config"; view: "overridden" | "merged" }
   | { kind: "search" }
@@ -28,6 +30,8 @@ export function shortcutForKey(event: KeyboardEvent): Shortcut | undefined {
   const tabs = { "1": "/", "2": "/map", "3": "/stats", "4": "/data-sync" } as const;
   if (Object.hasOwn(tabs, event.key))
     return { kind: "tab", path: tabs[event.key as keyof typeof tabs] };
+  if (event.shiftKey && (event.key === "ArrowUp" || event.key === "ArrowDown"))
+    return { kind: "sidebar", delta: event.key === "ArrowUp" ? -1 : 1 };
   if (event.key === "ArrowLeft" || event.key === "ArrowRight")
     return { kind: "page", delta: (event.key === "ArrowLeft" ? -1 : 1) * (event.shiftKey ? 5 : 1) };
   switch (event.key.toLowerCase()) {
@@ -52,6 +56,13 @@ export function shortcutForKey(event: KeyboardEvent): Shortcut | undefined {
   }
 }
 
+function baseMapShortcutForKey(event: KeyboardEvent): Shortcut | undefined {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing || event.keyCode === 229)
+    return;
+  const key = event.key.toLowerCase();
+  return /^\p{L}$/u.test(key) ? { kind: "map-base", key } : undefined;
+}
+
 function visible(element: Element): boolean {
   if (
     !element.isConnected ||
@@ -63,6 +74,8 @@ function visible(element: Element): boolean {
     if (getComputedStyle(current).display === "none") return false;
   return true;
 }
+
+export const isShortcutElementVisible = visible;
 
 function textEntry(element: Element): boolean {
   if (
@@ -145,7 +158,8 @@ function registryFor(document: Document) {
   };
   const keydown = (event: KeyboardEvent) => {
     if (event.defaultPrevented) return;
-    const shortcut = shortcutForKey(event);
+    const baseMapShortcut = baseMapShortcutForKey(event);
+    let shortcut = shortcutForKey(event) ?? baseMapShortcut;
     if (!shortcut) return;
     if (shortcut.kind === "search") {
       if (event.repeat && searchKeyHeld) {
@@ -167,7 +181,12 @@ function registryFor(document: Document) {
       target?.closest("input[type='radio'], [role='radiogroup'], [role='tablist'], [role='tree']")
     )
       return;
-    if ([...document.querySelectorAll("[role='menu'], [role='listbox']")].some(visible)) return;
+    if (
+      [...document.querySelectorAll("[role='menu'], [role='listbox'], [data-date-calendar]")].some(
+        visible,
+      )
+    )
+      return;
     const modal = [
       ...document.querySelectorAll<HTMLElement>("[role='dialog'], [role='alertdialog']"),
     ]
@@ -194,6 +213,7 @@ function registryFor(document: Document) {
       return;
     }
     if (
+      shortcut.kind !== "sidebar" &&
       !(modal && shortcut.kind === "page") &&
       [
         ...area.querySelectorAll(
@@ -208,18 +228,26 @@ function registryFor(document: Document) {
     )
       return;
     if (modal && shortcut.kind !== "page") return;
-    const candidates = [...registry.entries].filter((entry) => {
-      const root = entry.root();
-      return (
-        (entry.kind === shortcut.kind ||
-          (entry.kind === "helm-config" &&
-            shortcut.kind === "stats" &&
-            shortcut.group === "month")) &&
-        root &&
-        visible(root) &&
-        (!modal || modal.contains(root))
-      );
-    });
+    const candidatesFor = (command: Shortcut) =>
+      [...registry.entries].filter((entry) => {
+        const root = entry.root();
+        return (
+          (entry.kind === command.kind ||
+            (entry.kind === "helm-config" &&
+              command.kind === "stats" &&
+              command.group === "month")) &&
+          root &&
+          visible(root) &&
+          (!modal || modal.contains(root))
+        );
+      });
+    let candidates = candidatesFor(shortcut);
+    // A/O/etc. may belong to another workspace. Fall back only when no visible
+    // permanent handler owns them; C/R/F remain reserved even when unavailable.
+    if (!candidates.length && shortcut.kind !== "map" && baseMapShortcut) {
+      shortcut = baseMapShortcut;
+      candidates = candidatesFor(shortcut);
+    }
     let chosen: Registration | undefined;
     if (shortcut.kind === "page") {
       chosen =
@@ -234,8 +262,10 @@ function registryFor(document: Document) {
     } else chosen = candidates[0];
     if (!chosen) return;
     if (event.repeat && shortcut.kind !== "page") {
-      event.preventDefault();
-      event.stopPropagation();
+      if (shortcut.kind !== "map-base") {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       return;
     }
     // M selects Month in Stats or Merged in the visible Helm inspector.

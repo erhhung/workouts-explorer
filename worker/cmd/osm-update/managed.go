@@ -37,6 +37,7 @@ type managedControl struct {
 	elapsedSequence        atomic.Int64
 	legacyTasks            bool
 	monitorDatabaseStorage *bool
+	candidateCleanup       bool
 	secrets                []string
 }
 
@@ -116,13 +117,20 @@ func runManaged(ctx context.Context, getenv func(string) string, stdout io.Write
 	control.monitorDatabaseStorage = state.MonitorDatabaseStorage
 	store := osm.PostgreSQLUpdateStore{Pool: writer, ControlJobID: id.String(), WaitForLock: true}
 	mode := getenv("OSM_CONTROL_MODE")
+	control.candidateCleanup = mode == "cleanup-candidate"
 	if state.Operation == "delete" {
 		if mode != "delete" {
 			return errors.New("invalid region deletion execution mode")
 		}
 		return deleteManaged(ctx, control, store, state, threshold, stdout)
 	}
-	if mode == "cleanup" || state.Intent == "cancel" {
+	if control.candidateCleanup && state.Intent != "cancel" {
+		return errors.New("candidate cleanup requires cancellation authority")
+	}
+	if mode == "cleanup" || control.candidateCleanup || state.Intent == "cancel" {
+		if err := control.Report(ctx, osm.UpdateProgress{Type: "execution"}); err != nil {
+			return err
+		}
 		return cancelManaged(ctx, control, store, state)
 	}
 	if state.Intent == "pause" {
@@ -245,13 +253,19 @@ func discardUncheckpointedCandidate(ctx context.Context, store osm.PostgreSQLUpd
 func cancelManaged(ctx context.Context, control *managedControl, store osm.PostgreSQLUpdateStore, state managedState) error {
 	cleanup, end := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
 	defer end()
-	var resources bool
-	if err := store.Pool.QueryRow(cleanup, `SELECT EXISTS(SELECT 1 FROM osm_catalog.generations WHERE control_job_id=$1 AND region_id=$2
-        AND(state='active' OR to_regnamespace(schema_name::text) IS NOT NULL))`, control.id, state.RegionID).Scan(&resources); err != nil {
+	if err := store.VerifyWriterPrimary(cleanup); err != nil {
 		return err
 	}
-	if !resources {
+	var id int64
+	var schema, status string
+	var promoted bool
+	err := store.Pool.QueryRow(cleanup, `SELECT id,schema_name::text,state,promoted_at IS NOT NULL FROM osm_catalog.generations
+        WHERE control_job_id=$1 AND region_id=$2 ORDER BY id DESC LIMIT 1`, control.id, state.RegionID).Scan(&id, &schema, &status, &promoted)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return control.Report(cleanup, osm.UpdateProgress{Type: "finish", Outcome: "canceled"})
+	}
+	if err != nil {
+		return err
 	}
 	live, stop := context.WithCancel(cleanup)
 	defer stop()
@@ -269,21 +283,15 @@ func cancelManaged(ctx context.Context, control *managedControl, store osm.Postg
 			}
 		}
 	}()
-	unlock, err := store.LockUpdater(cleanup)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	var id int64
-	var schema, status string
-	err = store.Pool.QueryRow(cleanup, `SELECT id,schema_name::text,state FROM osm_catalog.generations WHERE control_job_id=$1 AND region_id=$2 ORDER BY id DESC LIMIT 1`, control.id, state.RegionID).Scan(&id, &schema, &status)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return control.Report(cleanup, osm.UpdateProgress{Type: "finish", Outcome: "canceled"})
-	}
-	if err != nil {
-		return err
-	}
 	if status == "active" {
+		if control.candidateCleanup {
+			return errors.New("candidate was promoted; serialized maintenance is required")
+		}
+		unlock, err := store.LockUpdater(cleanup)
+		if err != nil {
+			return err
+		}
+		defer unlock()
 		err = finishPromotedMaintenance(cleanup, control, store)
 		if err != nil {
 			return err
@@ -293,13 +301,16 @@ func cancelManaged(ctx context.Context, control *managedControl, store osm.Postg
 	if schema != fmt.Sprintf("osm_build_%d", id) || !strings.HasPrefix(schema, "osm_build_") {
 		return errors.New("candidate identity mismatch")
 	}
-	if status == "building" || status == "validating" || status == "evaluating" {
-		err = store.Abort(cleanup, id, state.RegionID, "Canceled by administrator")
-	} else if status == "failed" {
-		_, err = store.Pool.Exec(cleanup, "DROP SCHEMA IF EXISTS "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
-	} else {
+	if promoted || (status != "building" && status != "validating" && status != "evaluating" && status != "failed") {
 		return errors.New("candidate is not cancellable")
 	}
+	unlock, err := store.LockGeneration(cleanup, id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	// As with the standalone abort, only this generation is fenced and discarded.
+	err = store.Abort(cleanup, id, state.RegionID, "Canceled by administrator")
 	if err != nil {
 		return err
 	}

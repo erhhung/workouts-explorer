@@ -1,4 +1,6 @@
 import { PublicFrame } from "./PublicFrame";
+import { ApplicationLoadingState } from "./ApplicationLoadingState";
+import { HeaderBrandLink } from "./HeaderBrandLink";
 import { EmailPasswordReset, PasswordResetForm, RecoveryRequest } from "./RecoveryViews";
 import {
   ownerResetReturnTo,
@@ -44,6 +46,7 @@ import { AdminRoot } from "./AdminApp";
 import { initialRange, Summary, type AcceptedWorkoutDeletion } from "./Summary";
 import { applyTheme } from "./theme";
 import { DateFormatProvider } from "./DateFormat";
+import { AnnouncementBanners } from "./AnnouncementBanners";
 import { DEFAULT_DATE_FORMAT } from "./date";
 import type {
   CoverageEntityTarget,
@@ -608,10 +611,9 @@ function Shell({
     );
   if (!data)
     return (
-      <main className="center-state" aria-busy="true">
+      <ApplicationLoadingState>
         <Mark />
-        <p role="status">Restoring your route preferences...</p>
-      </main>
+      </ApplicationLoadingState>
     );
   const selectedRange = visitRange ?? initialRange(data.preferences.dateRange);
   const selectDateRange = (next: DateRangePreference) => {
@@ -717,7 +719,10 @@ function Shell({
     }
   };
   return (
-    <DateFormatProvider value={data.preferences.dateFormat}>
+    <DateFormatProvider
+      value={data.preferences.dateFormat}
+      firstWeekday={data.preferences.firstWeekday}
+    >
       {resetting && (
         <PasswordResetForm
           session={session}
@@ -732,12 +737,12 @@ function Shell({
           onComplete={(replacement) => void acceptResetSession(queryClient, replacement, returnTo)}
         />
       )}
-      <div className="shell" ref={shell} hidden={resetting} inert={resetting}>
+      <div className="shell owner-shell" ref={shell} hidden={resetting} inert={resetting}>
         <header className="app-header">
-          <AppLink to="/" className="wordmark">
+          <HeaderBrandLink home="/" onNavigate={() => navigate("/")}>
             <Mark compact />
             <span>Workouts Explorer</span>
-          </AppLink>
+          </HeaderBrandLink>
           <nav aria-label="Primary">
             <AppLink
               to="/"
@@ -786,6 +791,11 @@ function Shell({
             signingOut={signout.isPending}
           />
         </header>
+        <AnnouncementBanners
+          sessionId={session.id}
+          polling={config.pollingIntervalSeconds}
+          enabled={!resetting}
+        />
         {menuError && (
           <div className="shell-alert dismissible-notice" role="alert">
             {menuError}
@@ -834,7 +844,7 @@ function Shell({
           returnFocus={avatarTriggerRef}
         />
 
-        <RetainedTab id="/data-sync" active={!resetting && dataSyncRoute}>
+        <RetainedTab id="/data-sync" active={!resetting && dataSyncRoute} restoreScroll={false}>
           <DataSync
             csrfToken={session.csrfToken}
             preferences={data.preferences}
@@ -1151,12 +1161,9 @@ function ExplorerApp() {
   const config = publicConfig.data ?? LOADING_CONFIG;
   if (publicConfig.isPending)
     return (
-      <main className="center-state" aria-busy="true">
+      <ApplicationLoadingState>
         <Mark />
-        <p className="content-state-message" role="status">
-          Loading application settings...
-        </p>
-      </main>
+      </ApplicationLoadingState>
     );
   if (publicConfig.isError)
     return (
@@ -1219,10 +1226,9 @@ function ExplorerApp() {
   }
   if (session.isPending)
     return (
-      <main className="center-state" aria-busy="true">
+      <ApplicationLoadingState>
         <Mark />
-        <p role="status">Opening your explorer...</p>
-      </main>
+      </ApplicationLoadingState>
     );
   if (session.data)
     return (

@@ -18,7 +18,7 @@ import (
 const (
 	ImporterVersion       = 4
 	LegacyImporterVersion = 3
-	DerivationVersion     = 21
+	DerivationVersion     = 22
 	ExpectedOsmium        = "1.19.0"
 	ExpectedOsm2pgsql     = "2.3.1"
 )
@@ -92,6 +92,9 @@ func generationStageFence(pipeline UpdatePipeline, stage string, generation Gene
 
 type StageCursorStore interface {
 	StageCursor(context.Context, int64, string) (json.RawMessage, error)
+}
+type AttributionBatchPlanner interface {
+	PlanAttributionBatch(context.Context, Generation, string, int) (json.RawMessage, error)
 }
 type StageMaintainer interface {
 	Maintain(context.Context, string, Generation) error
@@ -204,9 +207,9 @@ var initialBatchSizes = map[string]int{
 	"clip-replacements":        7500,
 	"clip-apply":               18000,
 	"clip-residual":            10000,
-	"attribute-parks-tags":     750000,
-	"attribute-education":      750000,
-	"attribute-slivers":        500000,
+	"attribute-parks-tags":     250000,
+	"attribute-education":      200000,
+	"attribute-slivers":        250000,
 	"identity-segments":        500000,
 	"identity-edges":           500000,
 	"identity-proximity":       500000,
@@ -217,6 +220,10 @@ var initialBatchSizes = map[string]int{
 }
 
 var batchSizeOverrides = map[string]int{
+	"attribute-parks-tags":    initialBatchSizes["attribute-parks-tags"],
+	"attribute-education":     initialBatchSizes["attribute-education"],
+	"attribute-slivers":       initialBatchSizes["attribute-slivers"],
+	"attribute-slivers/apply": 500000,
 	"clip-apply":              initialBatchSizes["clip-apply"],
 	"clip-residual":           initialBatchSizes["clip-residual"],
 	"identity-propagate/hook": 100000,
@@ -684,6 +691,22 @@ func (u Updater) Run(ctx context.Context, regionID string) (generation Generatio
 				cursor, cursorErr := cursorStore.StageCursor(ctx, generation.ID, stageName)
 				if cursorErr != nil {
 					return generation, cursorErr
+				}
+				if attributionBatchStage(stageName) {
+					if planner, ok := u.Store.(AttributionBatchPlanner); ok {
+						var current struct {
+							BatchSize int `json:"batch_size"`
+						}
+						if err := json.Unmarshal(cursor, &current); err != nil {
+							return generation, err
+						}
+						if size := repeatedBatchSize(stageName, cursor); current.BatchSize != size {
+							cursor, cursorErr = planner.PlanAttributionBatch(ctx, generation, stageName, size)
+							if cursorErr != nil {
+								return generation, cursorErr
+							}
+						}
+					}
 				}
 				var cursorFields struct {
 					Phase       string `json:"phase"`

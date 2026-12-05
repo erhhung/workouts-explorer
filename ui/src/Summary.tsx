@@ -1,3 +1,7 @@
+import { TableActionMenuContent } from "./TableActionMenuContent";
+import { DataTable, TableCaption, TableFooter } from "./DataTable";
+import { TextAction } from "./TextAction";
+import { tableEmptyMessage } from "./tableMessages";
 import * as Dialog from "./Dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -36,6 +40,7 @@ import {
   type WorkoutType,
 } from "./api";
 import {
+  AUTO_HIDE_TOOLTIP_MS,
   instantZone,
   offsetLabel,
   Tooltip,
@@ -50,8 +55,9 @@ import { DateRangePicker, DATE_RANGE_SHORTCUTS } from "./DateRangePicker";
 import { FittedAggregateValue } from "./FittedAggregateValue";
 import { PageNavigation } from "./PageNavigation";
 import { ContentBackground } from "./ContentBackground";
+import { NoticeDismissButton } from "./NoticeDismissButton";
 import { dateTimeFormatter, numberFormatter } from "./formatters";
-import { DialogTableViewport } from "./DialogTableViewport";
+import { TableViewport } from "./TableViewport";
 import {
   captureContentScroll,
   restoreContentScroll,
@@ -539,7 +545,7 @@ function isWorkoutMetricColumn(column: WorkoutColumn) {
 
 function QueryError({ message, retry }: { message: string; retry: () => void }) {
   return (
-    <div className="summary-query-error" role="alert">
+    <div className="query-error" role="alert">
       <span className="content-state-message">{message}</span>
       <button className="secondary" onClick={retry}>
         Retry
@@ -574,19 +580,14 @@ function WorkoutActions({
     <DropdownMenu.Root open={open && enabled} onOpenChange={setOpen}>
       <DropdownMenu.Trigger
         ref={triggerRef}
-        className="workout-action-trigger"
+        className="data-table-action-trigger"
         disabled={!enabled}
         aria-label={`Actions for ${workout.type.displayName} on ${workout.localStartDate ?? "unknown date"}`}
       >
         <span aria-hidden="true">...</span>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          className="menu-content workout-action-menu"
-          align="end"
-          sideOffset={6}
-          collisionPadding={{ left: 1, top: 5, bottom: 5 }}
-        >
+        <TableActionMenuContent>
           {workout.routePointCount >= 2 && onShowOnMap && (
             <DropdownMenu.Item onSelect={() => onShowOnMap(workout.id)}>
               View on map
@@ -613,7 +614,7 @@ function WorkoutActions({
           >
             Delete workout
           </DropdownMenu.Item>
-        </DropdownMenu.Content>
+        </TableActionMenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   );
@@ -863,7 +864,7 @@ function AggregateCard({
     hintPosition.current = { x: event.clientX ?? 0, y: event.clientY ?? 0 };
     showHintTimer.current = window.setTimeout(() => {
       setHint(hintPosition.current);
-      hideHintTimer.current = window.setTimeout(() => setHint(undefined), 2000);
+      hideHintTimer.current = window.setTimeout(() => setHint(undefined), AUTO_HIDE_TOOLTIP_MS);
     }, 750);
   }
   function closePreview() {
@@ -1239,27 +1240,29 @@ function WorkoutTable({
         ))}
       </div>
       <div className="workout-log-viewport">
-        <DialogTableViewport
-          className={`workout-table-wrap${loading ? " is-loading" : ""}`}
+        <TableViewport
+          className={`data-table-scroll${loading ? " is-loading" : ""}`}
           rowSlots={Math.max(1, Math.min(unfilteredTotal, preferences.pageSize))}
           scrollRef={tableScroll}
-          rowClassName="workout-row-measure"
-          rowSample={<span className="workout-row-sample">Sample workout</span>}
+          rowClassName="data-table-row-measure"
+          rowSample={<span className="data-table-row-sample">Sample workout</span>}
           message={
             !loading && data && workouts.length === 0
-              ? CANONICAL_COLUMNS.some((column) => columnFilterEnabled(filters, column))
-                ? "No workouts match these filters."
-                : "No workouts in this range."
+              ? tableEmptyMessage("workouts", {
+                  filtered: CANONICAL_COLUMNS.some((column) =>
+                    columnFilterEnabled(filters, column),
+                  ),
+                })
               : undefined
           }
           busy={busy}
         >
-          <table className="workout-table">
+          <DataTable>
             <colgroup>
               {columns.map((column, index) => (
                 <col key={column} style={{ width: `${columnWidths[index]}%` }} />
               ))}
-              <col className="workout-actions-col" />
+              <col className="data-table-actions-col" />
             </colgroup>
             <thead>
               <tr>
@@ -1277,7 +1280,7 @@ function WorkoutTable({
                     </th>
                   );
                 })}
-                <th className="workout-actions-heading" scope="col">
+                <th className="data-table-actions-heading" scope="col">
                   <span className="visually-hidden">Actions</span>
                 </th>
               </tr>
@@ -1285,7 +1288,7 @@ function WorkoutTable({
             <tbody inert={busy}>
               {/* Reuse page cells, but reset action menus when the workout identity changes. */}
               {loading ? (
-                <tr className="workout-loading-row">
+                <tr className="table-loading-row">
                   <td className="content-state-message" colSpan={columns.length + 1} role="status">
                     Loading workouts...
                   </td>
@@ -1301,7 +1304,7 @@ function WorkoutTable({
                       const hasValue = workoutHasColumnValue(column, workout);
                       const value =
                         isWorkoutMetricColumn(column) && !hasValue ? (
-                          <span className="workout-table-na">n/a</span>
+                          <span className="data-table-na">n/a</span>
                         ) : (
                           columnValue(column, workout, preferences)
                         );
@@ -1311,7 +1314,7 @@ function WorkoutTable({
                           <div className={`workout-cell workout-cell--${column}`}>
                             {isWorkoutMetricColumn(column) ? (
                               <span
-                                className="workout-value-lane"
+                                className="table-value-lane"
                                 data-width-sample={extent ?? "n/a"}
                               >
                                 <span className="workout-value-content">{value}</span>
@@ -1323,7 +1326,7 @@ function WorkoutTable({
                         </td>
                       );
                     })}
-                    <td className="workout-actions-cell">
+                    <td className="data-table-actions-cell">
                       <WorkoutActions
                         key={workout.id}
                         workout={workout}
@@ -1339,8 +1342,8 @@ function WorkoutTable({
                 ))
               )}
             </tbody>
-          </table>
-        </DialogTableViewport>
+          </DataTable>
+        </TableViewport>
       </div>
       <div className="mobile-workouts" inert={busy}>
         {!loading &&
@@ -2060,40 +2063,25 @@ export function Summary({
       {saveNotice && (
         <div className="summary-notice dismissible-notice" role="status">
           <span>{saveNotice}</span>
-          <button
-            type="button"
-            className="secondary"
-            aria-label="Dismiss date range warning"
-            onClick={() => setSaveNotice("")}
-          >
-            Dismiss
-          </button>
+          <NoticeDismissButton
+            label="Dismiss date range warning"
+            onDismiss={() => setSaveNotice("")}
+          />
         </div>
       )}
       {exportError && (
         <div className="summary-notice summary-export-error dismissible-notice" role="alert">
           <span>{exportError}</span>
-          <button
-            type="button"
-            className="secondary"
-            aria-label="Dismiss export error"
-            onClick={() => setExportError("")}
-          >
-            Dismiss
-          </button>
+          <NoticeDismissButton label="Dismiss export error" onDismiss={() => setExportError("")} />
         </div>
       )}
       {deletionNotice && (
         <div className="summary-notice dismissible-notice" role="status">
           <span>{deletionNotice}</span>
-          <button
-            type="button"
-            className="secondary"
-            aria-label="Dismiss deletion notice"
-            onClick={() => setDeletionNotice(undefined)}
-          >
-            Dismiss
-          </button>
+          <NoticeDismissButton
+            label="Dismiss deletion notice"
+            onDismiss={() => setDeletionNotice(undefined)}
+          />
         </div>
       )}
       <CustomDateRangeDialog
@@ -2442,10 +2430,7 @@ export function Summary({
       </section>
 
       <section className="workouts-section" aria-labelledby="workouts-heading" data-paging-region>
-        <div className="section-line">
-          <h2 id="workouts-heading" tabIndex={-1}>
-            Workout log
-          </h2>
+        <TableCaption title="Workout log" id="workouts-heading">
           <div className="workout-log-actions">
             {explicit && displayedWorkouts && unfilteredTotal > 0 && (
               <Tooltip
@@ -2477,16 +2462,11 @@ export function Summary({
                 </button>
               </Tooltip>
             )}
-            <button
-              type="button"
-              className="text-action workout-clear-filters"
-              disabled={!filtersEnabled}
-              onClick={() => applyFilters({})}
-            >
+            <TextAction disabled={!filtersEnabled} onClick={() => applyFilters({})}>
               Clear all filters
-            </button>
+            </TextAction>
           </div>
-        </div>
+        </TableCaption>
         {workoutsQuery.isError && (
           <QueryError
             message="Workouts are unavailable."
@@ -2539,24 +2519,26 @@ export function Summary({
           </div>
         )}
         {displayedWorkouts && (
-          <PageNavigation
-            value={displayedWorkouts.pagination}
-            label="Workout pages"
-            keyboardDefault
-            busy={workoutsQuery.isFetching || workoutsQuery.isError}
-            reserveTotalPages={Math.ceil(
-              (displayedWorkouts.filterOptions?.totalItems ??
-                displayedWorkouts.pagination.totalItems) / preferences.pageSize,
-            )}
-            onPage={changeWorkoutPage}
-          >
-            {filteredWorkoutCount !== undefined && (
-              <span className="workout-filtered-count">
-                <strong>{filteredWorkoutCount}</strong> filtered{" "}
-                {filteredWorkoutCount === 1 ? "workout" : "workouts"}
-              </span>
-            )}
-          </PageNavigation>
+          <TableFooter flush fullWidthNavigation>
+            <PageNavigation
+              value={displayedWorkouts.pagination}
+              label="Workout pages"
+              keyboardDefault
+              busy={workoutsQuery.isFetching || workoutsQuery.isError}
+              reserveTotalPages={Math.ceil(
+                (displayedWorkouts.filterOptions?.totalItems ??
+                  displayedWorkouts.pagination.totalItems) / preferences.pageSize,
+              )}
+              onPage={changeWorkoutPage}
+            >
+              {filteredWorkoutCount !== undefined && (
+                <span className="workout-filtered-count">
+                  <strong>{filteredWorkoutCount}</strong> filtered{" "}
+                  {filteredWorkoutCount === 1 ? "workout" : "workouts"}
+                </span>
+              )}
+            </PageNavigation>
+          </TableFooter>
         )}
       </section>
     </main>

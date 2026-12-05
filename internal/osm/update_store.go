@@ -156,9 +156,10 @@ func (s PostgreSQLUpdateStore) LockUpdater(ctx context.Context) (func(), error) 
 	rows.Close()
 
 	var staleUpdaterLocks, foreignConflictingLocks int
+	// Candidate cleanup is independently generation-fenced and has its own session name.
 	err = connection.QueryRow(ctx, `SELECT
 		count(*) FILTER(WHERE activity.application_name='workouts-osm-update'),
-		count(*) FILTER(WHERE activity.application_name<>'workouts-osm-update')
+		count(*) FILTER(WHERE activity.application_name NOT IN('workouts-osm-update','workouts-osm-candidate-cleanup'))
 	FROM pg_locks held
 	JOIN pg_stat_activity activity ON activity.pid=held.pid
 	LEFT JOIN pg_class relation ON relation.oid=held.relation
@@ -351,7 +352,7 @@ func (s PostgreSQLUpdateStore) Abort(ctx context.Context, generationID int64, re
 	defer tx.Rollback(ctx)
 	var schema string
 	if err := tx.QueryRow(ctx, `SELECT schema_name::text FROM osm_catalog.generations
-		WHERE id=$1 AND region_id=$2 AND state IN ('building','validating','evaluating') FOR UPDATE`, generationID, regionID).Scan(&schema); err != nil {
+		WHERE id=$1 AND region_id=$2 AND state IN ('building','validating','evaluating','failed') AND promoted_at IS NULL FOR UPDATE`, generationID, regionID).Scan(&schema); err != nil {
 		return fmt.Errorf("processing attempt %d cannot be aborted: %w", generationID, err)
 	}
 	if schema != "osm_build_"+strconv.FormatInt(generationID, 10) {

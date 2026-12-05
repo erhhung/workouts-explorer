@@ -430,14 +430,17 @@ BEGIN
     FOR item IN SELECT DISTINCT p.oid,p.prosrc FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
       WHERE NOT t.tgisinternal AND t.tgrelid IN (SELECT c.oid FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid WHERE c.relnamespace='app'::regnamespace AND a.attname='account_id')
       -- Earlier feature tables can already use this capability-aware lifecycle guard.
-      AND p.oid<>'app.require_active_api_account()'::regprocedure
+       AND p.oid<>'app.require_active_api_account()'::regprocedure
+       AND p.proname NOT IN('queue_coverage_language_invalidation','attribute_park_language')
     LOOP
         body:=regexp_replace(item.prosrc,'\mBEGIN\M',E'BEGIN\n    IF app.account_purge_active() THEN\n        IF TG_LEVEL=''STATEMENT'' THEN RETURN NULL; END IF;\n        IF TG_OP=''DELETE'' THEN RETURN OLD; END IF;\n        RETURN NEW;\n    END IF;',1,1);
         IF body=item.prosrc THEN RAISE EXCEPTION 'unrecognized account trigger body' USING ERRCODE='55000'; END IF;
         definition:=replace(pg_get_functiondef(item.oid),item.prosrc,body);
         EXECUTE definition;
     END LOOP;
-    FOREACH table_name IN ARRAY app.account_purge_tables() LOOP
+    -- Language caches cascade with their canonical context, but share the
+    -- lifecycle guard even though they need no separate purge batch.
+    FOREACH table_name IN ARRAY app.account_purge_tables() || ARRAY['coverage_language_contexts','coverage_language_entities'] LOOP
         EXECUTE format('GRANT SELECT,DELETE ON app.%I TO workouts_security_owner',table_name);
         IF table_name<>'coverage_retry_attempts' THEN
             EXECUTE format('CREATE TRIGGER account_active_api_write BEFORE INSERT OR UPDATE ON app.%I FOR EACH ROW EXECUTE FUNCTION app.require_active_api_account()',table_name);
@@ -450,6 +453,335 @@ GRANT SELECT,DELETE ON app.users,app.authentication_principals,app.accounts,app.
 GRANT UPDATE(actor_principal_id,account_id) ON app.audit_records TO workouts_security_owner;
 GRANT SELECT ON app.audit_records TO workouts_security_owner;
 
+
+-- Announcement domain begin. Additive to the administrator foundation.
+CREATE TABLE app.announcements (
+    id uuid PRIMARY KEY,
+    administrator_id uuid NOT NULL REFERENCES app.administrators(principal_id),
+    delivery text NOT NULL CHECK(delivery IN('banner','email')),
+    audience text NOT NULL CHECK(audience IN('all','specific')),
+    importance text NOT NULL CHECK(importance IN('informational','attention')),
+    frequency text CHECK(frequency IN('every_signin','next_signin','now_every_signin')),
+    expires_at timestamptz,
+    subject text NOT NULL DEFAULT '' CHECK(length(subject)<=200 AND subject!~E'[\\r\\n]'),
+    message text NOT NULL DEFAULT '' CHECK(length(message)<=8000),
+    state text NOT NULL CHECK(state IN('draft','posted','rescinded','sent')),
+    revision bigint NOT NULL DEFAULT 1 CHECK(revision>0),
+    last_action text NOT NULL CHECK(last_action IN('draft','publish','rescind')),
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    published_at timestamptz,
+    sent_at timestamptz,
+    updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    CHECK(delivery='banner' OR frequency IS NULL AND expires_at IS NULL),
+    CHECK(state NOT IN('posted','rescinded') OR delivery='banner'),
+    CHECK(state<>'sent' OR delivery='email'),
+    CHECK(state<>'posted' OR expires_at IS NOT NULL AND frequency IS NOT NULL AND length(btrim(message))>0)
+);
+CREATE TABLE app.announcement_audiences (
+    announcement_id uuid NOT NULL REFERENCES app.announcements(id) ON DELETE CASCADE,
+    principal_id uuid NOT NULL REFERENCES app.authentication_principals(id) ON DELETE CASCADE,
+    PRIMARY KEY(announcement_id,principal_id)
+);
+CREATE TABLE app.announcement_banner_deliveries (
+    announcement_id uuid NOT NULL REFERENCES app.announcements(id) ON DELETE CASCADE,
+    revision bigint NOT NULL,
+    principal_id uuid NOT NULL REFERENCES app.authentication_principals(id) ON DELETE CASCADE,
+    session_id uuid NOT NULL,
+    delivered_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY(announcement_id,revision,principal_id)
+);
+CREATE TABLE app.announcement_email_deliveries (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    announcement_id uuid NOT NULL REFERENCES app.announcements(id) ON DELETE CASCADE,
+    principal_id uuid NOT NULL REFERENCES app.authentication_principals(id) ON DELETE CASCADE,
+    state text NOT NULL DEFAULT 'pending' CHECK(state IN('pending','sending','sent','failed','skipped')),
+    attempts integer NOT NULL DEFAULT 0 CHECK(attempts>=0),
+    available_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    lease_token uuid,
+    lease_expires_at timestamptz,
+    failure_category text,
+    sent_at timestamptz,
+    UNIQUE(announcement_id,principal_id),
+    CHECK((state='sending')=(lease_token IS NOT NULL AND lease_expires_at IS NOT NULL))
+);
+CREATE INDEX announcement_email_pending ON app.announcement_email_deliveries(available_at,id) WHERE state IN('pending','sending');
+CREATE INDEX announcement_posted ON app.announcements(published_at DESC,id) WHERE state='posted';
+-- +goose StatementBegin
+DO $block$
+DECLARE table_name text;
+BEGIN
+    FOREACH table_name IN ARRAY ARRAY['announcements','announcement_audiences','announcement_banner_deliveries','announcement_email_deliveries'] LOOP
+        EXECUTE format('ALTER TABLE app.%I ENABLE ROW LEVEL SECURITY',table_name);
+        EXECUTE format('ALTER TABLE app.%I FORCE ROW LEVEL SECURITY',table_name);
+        EXECUTE format('CREATE POLICY announcement_security_owner ON app.%I TO workouts_security_owner USING(true) WITH CHECK(true)',table_name);
+        EXECUTE format('REVOKE ALL ON app.%I FROM PUBLIC,workouts_api,workouts_worker,workouts_coverage_worker,workouts_tiles',table_name);
+        EXECUTE format('GRANT SELECT,INSERT,UPDATE,DELETE ON app.%I TO workouts_security_owner',table_name);
+    END LOOP;
+END;
+$block$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.announcement_admin(admin_session uuid) RETURNS uuid
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE actor uuid;
+BEGIN
+    SELECT p.id INTO actor FROM app.sessions s JOIN app.authentication_principals p ON p.id=s.principal_id
+    WHERE s.id=admin_session AND p.role='administrator' AND p.canonical_username='admin' AND p.disabled_at IS NULL
+      AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() FOR SHARE OF p,s;
+    IF actor IS NULL THEN RAISE EXCEPTION 'administrator session required' USING ERRCODE='42501'; END IF;
+    RETURN actor;
+END;
+$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.announcement_json(target uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+ SELECT jsonb_build_object('id',upper(replace(a.id::text,'-','')),'revision',a.revision,'delivery',a.delivery,
+    'audience',a.audience,'importance',a.importance,'frequency',a.frequency,'expiresAt',a.expires_at,
+    'subject',a.subject,'message',a.message,'storedAt',a.created_at,'createdAt',COALESCE(
+        CASE WHEN a.delivery='email' THEN (SELECT min(d.sent_at) FROM app.announcement_email_deliveries d WHERE d.announcement_id=a.id AND d.state='sent') END,
+        a.sent_at,a.published_at,a.created_at),
+    'status',CASE WHEN a.delivery='email' AND (a.state='sent' OR EXISTS(SELECT 1 FROM app.announcement_email_deliveries d WHERE d.announcement_id=a.id AND d.state='sent')) THEN 'sent'
+        WHEN a.state='posted' AND a.expires_at<=statement_timestamp() THEN 'expired' ELSE a.state END,
+    'audienceIds',COALESCE((SELECT jsonb_agg(upper(replace(p.id::text,'-','')) ORDER BY p.canonical_username,p.id)
+        FROM app.announcement_audiences r JOIN app.authentication_principals p ON p.id=r.principal_id WHERE r.announcement_id=a.id),'[]'::jsonb),
+    'audienceUsernames',COALESCE((SELECT jsonb_agg(p.username ORDER BY p.canonical_username,p.id)
+        FROM app.announcement_audiences r JOIN app.authentication_principals p ON p.id=r.principal_id WHERE r.announcement_id=a.id),'[]'::jsonb),
+    'mailState',CASE WHEN a.state='sent' OR EXISTS(SELECT 1 FROM app.announcement_email_deliveries d WHERE d.announcement_id=a.id AND d.state='sent') THEN 'sent'
+        WHEN EXISTS(SELECT 1 FROM app.announcement_email_deliveries d WHERE d.announcement_id=a.id AND d.state='failed')
+          AND NOT EXISTS(SELECT 1 FROM app.announcement_email_deliveries d WHERE d.announcement_id=a.id AND d.state IN('pending','sending')) THEN 'failed'
+        WHEN EXISTS(SELECT 1 FROM app.announcement_email_deliveries d WHERE d.announcement_id=a.id) THEN 'pending' ELSE 'idle' END,
+    'mailError',EXISTS(SELECT 1 FROM app.announcement_email_deliveries d WHERE d.announcement_id=a.id AND d.failure_category IS NOT NULL),
+    'recipientCount',(SELECT count(*) FROM app.announcement_email_deliveries d WHERE d.announcement_id=a.id),
+    'sentCount',(SELECT count(*) FROM app.announcement_email_deliveries d WHERE d.announcement_id=a.id AND d.state='sent'))
+ FROM app.announcements a WHERE a.id=target;
+$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.read_admin_announcements(admin_session uuid,target uuid DEFAULT NULL) RETURNS SETOF jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+BEGIN
+    PERFORM app.announcement_admin(admin_session);
+    RETURN QUERY SELECT app.announcement_json(a.id) FROM app.announcements a WHERE target IS NULL OR a.id=target;
+END;
+$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.announcement_audience_options(admin_session uuid) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+BEGIN
+    PERFORM app.announcement_admin(admin_session);
+    RETURN (SELECT COALESCE(jsonb_agg(jsonb_build_object('id',upper(replace(p.id::text,'-','')),'username',p.username,'fullName',p.full_name)
+        ORDER BY lower(p.full_name),p.canonical_username,p.id),'[]'::jsonb)
+        FROM app.authentication_principals p JOIN app.users u ON u.principal_id=p.id JOIN app.accounts a ON a.id=u.account_id
+        WHERE p.role='user' AND p.disabled_at IS NULL AND a.state='active');
+END;
+$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.save_announcement(admin_session uuid,target uuid,expected_revision bigint,requested jsonb,request_id text) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE actor uuid; old app.announcements%ROWTYPE; publishing boolean; recipients uuid[]; selected_count integer; expiry timestamptz;
+    delivery_value text:=requested->>'delivery'; audience_value text:=requested->>'audience'; importance_value text:=requested->>'importance';
+    frequency_value text:=requested->>'frequency'; subject_value text:=COALESCE(requested->>'subject',''); message_value text:=COALESCE(requested->>'message','');
+    action_value text:=requested->>'action'; same_body boolean;
+BEGIN
+    actor:=app.announcement_admin(admin_session);
+    IF target IS NULL OR expected_revision<0 OR action_value NOT IN('draft','publish') OR action_value IS NULL
+      OR delivery_value NOT IN('banner','email') OR delivery_value IS NULL
+      OR audience_value NOT IN('all','specific') OR audience_value IS NULL
+      OR importance_value NOT IN('informational','attention') OR importance_value IS NULL THEN
+        RAISE EXCEPTION 'invalid_announcement' USING ERRCODE='22023';
+    END IF;
+    publishing:=action_value='publish';
+    IF length(subject_value)>200 OR subject_value~E'[\\r\\n]' OR length(message_value)>8000 THEN
+        RAISE EXCEPTION 'invalid_announcement_message' USING ERRCODE='22023';
+    END IF;
+    IF publishing AND length(btrim(message_value))=0 THEN RAISE EXCEPTION 'invalid_announcement_message' USING ERRCODE='22023'; END IF;
+    IF publishing AND delivery_value='email' AND length(btrim(subject_value))=0 THEN RAISE EXCEPTION 'invalid_announcement_subject' USING ERRCODE='22023'; END IF;
+    IF delivery_value='banner' THEN
+        IF frequency_value NOT IN('every_signin','next_signin','now_every_signin') OR frequency_value IS NULL THEN RAISE EXCEPTION 'invalid_announcement' USING ERRCODE='22023'; END IF;
+        BEGIN expiry:=NULLIF(requested->>'expiresAt','')::timestamptz;
+        EXCEPTION WHEN invalid_datetime_format OR datetime_field_overflow THEN RAISE EXCEPTION 'invalid_announcement_expiration' USING ERRCODE='22023'; END;
+        IF expiry IS NOT NULL AND NOT isfinite(expiry) OR publishing AND (expiry IS NULL OR expiry<clock_timestamp()+interval '10 minutes') THEN
+            RAISE EXCEPTION 'invalid_announcement_expiration' USING ERRCODE='22023';
+        END IF;
+    ELSE frequency_value:=NULL;expiry:=NULL; END IF;
+    BEGIN
+        SELECT COALESCE(array_agg(DISTINCT value::uuid),'{}'::uuid[]) INTO recipients FROM jsonb_array_elements_text(COALESCE(requested->'audienceIds','[]'::jsonb));
+    EXCEPTION WHEN OTHERS THEN RAISE EXCEPTION 'invalid_announcement_audience' USING ERRCODE='22023'; END;
+    IF array_length(recipients,1)>5000 THEN RAISE EXCEPTION 'invalid_announcement_audience' USING ERRCODE='22023'; END IF;
+    IF audience_value='all' THEN recipients:='{}'::uuid[]; END IF;
+    IF publishing AND audience_value='specific' THEN
+        PERFORM 1 FROM app.authentication_principals p JOIN app.users u ON u.principal_id=p.id JOIN app.accounts a ON a.id=u.account_id
+          WHERE p.id=ANY(recipients) AND p.role='user' AND p.disabled_at IS NULL AND a.state='active' FOR SHARE OF p,a;
+        GET DIAGNOSTICS selected_count=ROW_COUNT;
+        IF selected_count=0 OR selected_count<>cardinality(recipients) THEN RAISE EXCEPTION 'invalid_announcement_audience' USING ERRCODE='22023'; END IF;
+    END IF;
+    SELECT * INTO old FROM app.announcements WHERE id=target FOR UPDATE;
+    IF FOUND THEN
+        same_body:=old.delivery=delivery_value AND old.audience=audience_value AND old.importance=importance_value
+          AND old.frequency IS NOT DISTINCT FROM frequency_value AND old.expires_at IS NOT DISTINCT FROM expiry
+          AND old.subject=subject_value AND old.message=message_value
+          AND (SELECT COALESCE(array_agg(r.principal_id ORDER BY r.principal_id),'{}'::uuid[]) FROM app.announcement_audiences r WHERE r.announcement_id=target)
+              =(SELECT COALESCE(array_agg(v ORDER BY v),'{}'::uuid[]) FROM unnest(recipients) v);
+        IF old.last_action=action_value AND same_body AND expected_revision=old.revision-1 THEN RETURN app.announcement_json(target); END IF;
+        IF old.revision<>expected_revision THEN RAISE EXCEPTION 'announcement_conflict' USING ERRCODE='40001'; END IF;
+        IF old.delivery<>delivery_value THEN RAISE EXCEPTION 'announcement_immutable_delivery' USING ERRCODE='22023'; END IF;
+        IF old.delivery='email' AND (old.state='sent' OR EXISTS(SELECT 1 FROM app.announcement_email_deliveries WHERE announcement_id=target AND state='sent')) THEN RAISE EXCEPTION 'announcement_immutable_email' USING ERRCODE='22023'; END IF;
+        IF EXISTS(SELECT 1 FROM app.announcement_email_deliveries WHERE announcement_id=target) THEN
+            IF publishing AND same_body THEN
+                UPDATE app.announcement_email_deliveries SET state='pending',attempts=0,available_at=clock_timestamp(),failure_category=NULL
+                 WHERE announcement_id=target AND state='failed';
+                RETURN app.announcement_json(target);
+            END IF;
+            IF EXISTS(SELECT 1 FROM app.announcement_email_deliveries WHERE announcement_id=target AND state IN('pending','sending')) THEN
+                RAISE EXCEPTION 'announcement_immutable_email' USING ERRCODE='22023';
+            END IF;
+            DELETE FROM app.announcement_email_deliveries WHERE announcement_id=target;
+        END IF;
+        UPDATE app.announcements SET delivery=delivery_value,audience=audience_value,importance=importance_value,frequency=frequency_value,
+          expires_at=expiry,subject=subject_value,message=message_value,state=CASE WHEN publishing AND delivery_value='banner' THEN 'posted' ELSE 'draft' END,
+          revision=revision+1,last_action=action_value,published_at=CASE WHEN publishing AND delivery_value='banner' THEN clock_timestamp() END,
+          sent_at=NULL,updated_at=clock_timestamp() WHERE id=target;
+        DELETE FROM app.announcement_audiences WHERE announcement_id=target;
+    ELSE
+        IF expected_revision<>0 THEN RAISE EXCEPTION 'announcement_not_found' USING ERRCODE='P0002'; END IF;
+        INSERT INTO app.announcements(id,administrator_id,delivery,audience,importance,frequency,expires_at,subject,message,state,last_action,published_at)
+          VALUES(target,actor,delivery_value,audience_value,importance_value,frequency_value,expiry,subject_value,message_value,
+            CASE WHEN publishing AND delivery_value='banner' THEN 'posted' ELSE 'draft' END,action_value,
+            CASE WHEN publishing AND delivery_value='banner' THEN clock_timestamp() END);
+    END IF;
+    INSERT INTO app.announcement_audiences SELECT target,p.id FROM app.authentication_principals p WHERE p.id=ANY(recipients) AND p.role='user';
+    IF publishing AND delivery_value='email' THEN
+        INSERT INTO app.announcement_email_deliveries(announcement_id,principal_id)
+          SELECT target,p.id FROM app.authentication_principals p JOIN app.users u ON u.principal_id=p.id JOIN app.accounts a ON a.id=u.account_id
+          WHERE p.role='user' AND p.disabled_at IS NULL AND a.state='active' AND (audience_value='all' OR p.id=ANY(recipients));
+        IF NOT FOUND THEN RAISE EXCEPTION 'invalid_announcement_audience' USING ERRCODE='22023'; END IF;
+    END IF;
+    INSERT INTO app.audit_records(id,actor_principal_id,action,target_type,target_id,request_id)
+      VALUES(gen_random_uuid(),actor,'announcement.'||action_value,'announcement',target,request_id);
+    RETURN app.announcement_json(target);
+END;
+$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.command_announcement(admin_session uuid,target uuid,expected_revision bigint,command text,request_id text) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE actor uuid; item app.announcements%ROWTYPE;
+BEGIN
+    actor:=app.announcement_admin(admin_session);
+    SELECT * INTO item FROM app.announcements WHERE id=target FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'announcement_not_found' USING ERRCODE='P0002'; END IF;
+    IF item.revision<>expected_revision THEN RAISE EXCEPTION 'announcement_conflict' USING ERRCODE='40001'; END IF;
+    IF command='delete' THEN DELETE FROM app.announcements WHERE id=target;
+    ELSIF command='rescind' THEN
+        IF item.delivery<>'banner' OR item.state<>'posted' OR item.expires_at IS NULL OR item.expires_at<=clock_timestamp() THEN
+            RAISE EXCEPTION 'announcement_not_rescindable' USING ERRCODE='22023';
+        END IF;
+        UPDATE app.announcements SET state='rescinded',revision=revision+1,last_action='rescind',updated_at=clock_timestamp() WHERE id=target;
+    ELSE RAISE EXCEPTION 'invalid_announcement' USING ERRCODE='22023'; END IF;
+    INSERT INTO app.audit_records(id,actor_principal_id,action,target_type,target_id,request_id)
+      VALUES(gen_random_uuid(),actor,'announcement.'||command,'announcement',target,request_id);
+    RETURN app.announcement_json(target);
+END;
+$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.read_announcement_banners(owner_session uuid) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE principal uuid; signed_in timestamptz;
+BEGIN
+    SELECT p.id,s.created_at INTO principal,signed_in FROM app.sessions s JOIN app.authentication_principals p ON p.id=s.principal_id
+      JOIN app.users u ON u.principal_id=p.id JOIN app.accounts account ON account.id=u.account_id
+      WHERE s.id=owner_session AND p.role='user' AND p.disabled_at IS NULL AND account.state='active'
+        AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() FOR SHARE OF p,s,account;
+    IF principal IS NULL THEN RAISE EXCEPTION 'owner session required' USING ERRCODE='42501'; END IF;
+    INSERT INTO app.announcement_banner_deliveries(announcement_id,revision,principal_id,session_id)
+      SELECT a.id,a.revision,principal,owner_session FROM app.announcements a
+      WHERE a.delivery='banner' AND a.state='posted' AND a.expires_at>statement_timestamp() AND a.frequency='next_signin'
+        AND a.published_at<=signed_in AND (a.audience='all' OR EXISTS(SELECT 1 FROM app.announcement_audiences r WHERE r.announcement_id=a.id AND r.principal_id=principal))
+      ON CONFLICT DO NOTHING;
+    RETURN (SELECT COALESCE(jsonb_agg(jsonb_build_object('id',upper(replace(a.id::text,'-','')),'revision',a.revision,'importance',a.importance,
+      'message',a.message,'expiresAt',a.expires_at) ORDER BY a.published_at DESC,a.id),'[]'::jsonb)
+      FROM app.announcements a WHERE a.delivery='banner' AND a.state='posted' AND a.expires_at>statement_timestamp()
+      AND (a.audience='all' OR EXISTS(SELECT 1 FROM app.announcement_audiences r WHERE r.announcement_id=a.id AND r.principal_id=principal))
+      AND (a.frequency='now_every_signin' OR a.published_at<=signed_in AND (a.frequency='every_signin'
+        OR EXISTS(SELECT 1 FROM app.announcement_banner_deliveries d WHERE d.announcement_id=a.id AND d.revision=a.revision AND d.principal_id=principal AND d.session_id=owner_session))));
+END;
+$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.claim_announcement_email(claim_token uuid) RETURNS TABLE(id uuid,recipient text,subject text,message text,importance text)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE item app.announcement_email_deliveries%ROWTYPE; address text;
+BEGIN
+    IF claim_token IS NULL THEN RAISE EXCEPTION 'email lease required' USING ERRCODE='22023'; END IF;
+    SELECT d.* INTO item FROM app.announcement_email_deliveries d
+      WHERE (d.state='pending' AND d.available_at<=clock_timestamp() OR d.state='sending' AND d.lease_expires_at<=clock_timestamp())
+      ORDER BY d.available_at,d.id FOR UPDATE SKIP LOCKED LIMIT 1;
+    IF NOT FOUND THEN RETURN; END IF;
+    IF item.attempts>=8 THEN
+        UPDATE app.announcement_email_deliveries d SET state='failed',failure_category='interrupted',lease_token=NULL,lease_expires_at=NULL WHERE d.id=item.id;RETURN;
+    END IF;
+    SELECT p.email INTO address FROM app.authentication_principals p JOIN app.users u ON u.principal_id=p.id JOIN app.accounts a ON a.id=u.account_id
+      WHERE p.id=item.principal_id AND p.role='user' AND p.disabled_at IS NULL AND a.state='active';
+    IF address IS NULL THEN
+        UPDATE app.announcement_email_deliveries d SET state='failed',failure_category='inactive',lease_token=NULL,lease_expires_at=NULL WHERE d.id=item.id;
+        RETURN;
+    END IF;
+    UPDATE app.announcement_email_deliveries d SET state='sending',attempts=attempts+1,lease_token=claim_token,lease_expires_at=clock_timestamp()+interval '2 minutes' WHERE d.id=item.id;
+    RETURN QUERY SELECT item.id,address,a.subject,a.message,a.importance FROM app.announcements a WHERE a.id=item.announcement_id;
+END;
+$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.finish_announcement_email(target uuid,claim_token uuid,category text) RETURNS boolean
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE announcement uuid;
+BEGIN
+    IF category IS NULL OR category NOT IN('','timeout','authentication','rejected','tls','interrupted','invalid') THEN RAISE EXCEPTION 'invalid email result' USING ERRCODE='22023'; END IF;
+    UPDATE app.announcement_email_deliveries d SET state=CASE WHEN category='' THEN 'sent' WHEN attempts>=8 OR category='invalid' THEN 'failed' ELSE 'pending' END,
+      sent_at=CASE WHEN category='' THEN clock_timestamp() END,failure_category=NULLIF(category,''),lease_token=NULL,lease_expires_at=NULL,
+      available_at=clock_timestamp()+make_interval(secs=>LEAST(3600,30*power(2,GREATEST(0,attempts-1))))
+      WHERE d.id=target AND d.state='sending' AND d.lease_token=claim_token RETURNING announcement_id INTO announcement;
+    IF announcement IS NULL THEN RETURN false; END IF;
+    UPDATE app.announcements a SET state='sent',sent_at=(SELECT min(d.sent_at) FROM app.announcement_email_deliveries d WHERE d.announcement_id=a.id AND d.state='sent'),updated_at=clock_timestamp()
+      WHERE a.id=announcement AND a.state<>'sent'
+      AND EXISTS(SELECT 1 FROM app.announcement_email_deliveries d WHERE d.announcement_id=a.id AND d.state='sent');
+    RETURN true;
+END;
+$function$;
+-- +goose StatementEnd
+
+GRANT CREATE ON SCHEMA app TO workouts_security_owner;
+ALTER FUNCTION app.announcement_admin(uuid) OWNER TO workouts_security_owner;
+ALTER FUNCTION app.announcement_json(uuid) OWNER TO workouts_security_owner;
+ALTER FUNCTION app.read_admin_announcements(uuid,uuid) OWNER TO workouts_security_owner;
+ALTER FUNCTION app.announcement_audience_options(uuid) OWNER TO workouts_security_owner;
+ALTER FUNCTION app.save_announcement(uuid,uuid,bigint,jsonb,text) OWNER TO workouts_security_owner;
+ALTER FUNCTION app.command_announcement(uuid,uuid,bigint,text,text) OWNER TO workouts_security_owner;
+ALTER FUNCTION app.read_announcement_banners(uuid) OWNER TO workouts_security_owner;
+ALTER FUNCTION app.claim_announcement_email(uuid) OWNER TO workouts_security_owner;
+ALTER FUNCTION app.finish_announcement_email(uuid,uuid,text) OWNER TO workouts_security_owner;
+REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;
+REVOKE ALL ON FUNCTION app.announcement_admin(uuid),app.announcement_json(uuid),app.read_admin_announcements(uuid,uuid),
+    app.announcement_audience_options(uuid),app.save_announcement(uuid,uuid,bigint,jsonb,text),app.command_announcement(uuid,uuid,bigint,text,text),
+    app.read_announcement_banners(uuid),app.claim_announcement_email(uuid),app.finish_announcement_email(uuid,uuid,text)
+FROM PUBLIC,workouts_api,workouts_worker,workouts_coverage_worker,workouts_tiles;
+GRANT EXECUTE ON FUNCTION app.read_admin_announcements(uuid,uuid),app.announcement_audience_options(uuid),
+    app.save_announcement(uuid,uuid,bigint,jsonb,text),app.command_announcement(uuid,uuid,bigint,text,text),app.read_announcement_banners(uuid),
+    app.claim_announcement_email(uuid),app.finish_announcement_email(uuid,uuid,text) TO workouts_api;
+-- Announcement domain end.
 
 UPDATE app.schema_metadata SET schema_version=32,minimum_runtime_version=32 WHERE singleton;
 

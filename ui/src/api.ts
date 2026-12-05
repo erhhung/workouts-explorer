@@ -32,6 +32,7 @@ export interface Preferences {
   customDateRangeLimit: number;
   recentCustomDateRanges: string[];
   coverageDiagnosticsEnabled: boolean;
+  preferEnglishMapLabels?: boolean;
   initialized: boolean;
   dateRange?: DateRangePreference | null;
 }
@@ -262,6 +263,8 @@ export interface NewCoverageVisit {
   entityKind: "path" | "park";
   name: string;
   place: string;
+  englishName?: string | null;
+  englishPlace?: string | null;
   newVisit: string;
   previousVisit: string | null;
   newVisitWorkoutId: string;
@@ -365,6 +368,8 @@ export interface RoadCoverageEntity {
   entityKind: "path" | "park";
   name: string | null;
   localityName: string | null;
+  englishName?: string | null;
+  englishLocalityName?: string | null;
   regionId: string;
   regionName: string | null;
   broadClass: "road" | "cycleway" | "footway" | "trail" | "park" | "other";
@@ -802,6 +807,7 @@ export interface DataSync {
   sources: DataSyncSource[];
   activeJob?: JobSummary;
   latestJob?: JobSummary;
+  defaultJobId?: string;
   notifications: Notification[];
   notificationsTruncated: boolean;
 }

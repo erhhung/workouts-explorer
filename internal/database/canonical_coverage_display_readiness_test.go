@@ -26,6 +26,8 @@ func canonicalDisplayFunctions(source string) [][]string {
 		switch function[1] {
 		case "rebuild_coverage_display_precomputations", "flush_coverage_display_precomputations", "flush_coverage_display_dirty_account":
 			// These evidence-only helpers have their own readiness contract.
+		case "map_selection_coverage_labels", "stats_coverage_labels", "build_coverage_language_context", "prepare_coverage_language_context", "queue_coverage_language_invalidation", "attribute_park_language", "map_selection_coverage_entities_bilingual", "stats_new_coverage_events_bilingual", "stats_visit_workouts_bilingual":
+			// Additive bilingual presentation has its own catalog-only contract.
 		default:
 			canonical = append(canonical, function)
 		}
@@ -39,6 +41,8 @@ func TestCanonicalCoverageDisplayReadinessComposition(t *testing.T) {
 	}
 	want := "SELECT (" + runtimeReadinessSQL + ") AND (" + runtimeDeferredReadinessSQL + ") AND (" + runtimeCohortReadinessSQL + ") AND (" + runtimeCoverageDisplayReadinessSQL + ") AND (" + runtimeCanonicalCoverageDisplayReadinessSQL + ") AND (" + runtimeIngestPhaseReadinessSQL + ") AND (" + runtimeTileReadinessSQL + ") AND (" + runtimeTileLODReadinessSQL + ") AND (" + runtimeCoverageMetadataReadinessSQL + ") AND (" + runtimeSourceCheckReadinessSQL + ") AND (" + runtimeAccountDeletionReadinessSQL + ") AND (" + runtimeOSMCatalogReadinessSQL + ") AND (" + runtimeRouteGapReadinessSQL + ")"
 	want += " AND (" + runtimeTaskHistoryReadinessSQL + ")"
+	want += " AND (" + runtimeLanguageReadinessSQL + ")"
+	want += " AND (" + runtimeAnnouncementsReadinessSQL + ")"
 	if runtimeFullReadinessSQL != want || !strings.Contains(runtimeCanonicalCoverageDisplayReadinessSQL, "SELECT $1 < 30 OR (") {
 		t.Fatal("Ready must compose all previous contracts and the version-gated canonical contract")
 	}

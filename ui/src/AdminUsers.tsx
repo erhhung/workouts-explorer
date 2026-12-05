@@ -1,9 +1,13 @@
+import { TableActionMenuContent } from "./TableActionMenuContent";
+import { DataTable, TableCaption, TableEmptyMessage } from "./DataTable";
+import { TextAction } from "./TextAction";
+import { tableEmptyMessage } from "./tableMessages";
 import * as Dialog from "./Dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, type Session } from "./api";
-import { CoverageCellValue } from "./CoverageTableCell";
+import { TableCellValue } from "./TableCellValue";
 import { useTabActive } from "./RetainedTab";
 import { formatDateOnly, formatEnglishDate } from "./date";
 import { dateTimeFormatter, numberFormatter } from "./formatters";
@@ -157,19 +161,14 @@ function UserActions({
     >
       <DropdownMenu.Trigger
         ref={trigger}
-        className="workout-action-trigger"
+        className="data-table-action-trigger"
         aria-label={`Actions for ${entry.username ?? entry.email}`}
         disabled={!enabled}
       >
         <span aria-hidden="true">...</span>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          className="menu-content workout-action-menu admin-user-actions"
-          align="end"
-          sideOffset={6}
-          collisionPadding={{ left: 1, top: 5, bottom: 5 }}
-        >
+        <TableActionMenuContent className="admin-user-actions">
           <DropdownMenu.Item
             disabled={entry.kind !== "user"}
             onSelect={() => onUsage(entry, trigger.current)}
@@ -188,13 +187,23 @@ function UserActions({
           ) : (
             <>
               <DropdownMenu.Separator />
-              {!checkingSessions &&
-                entry.state === "active" &&
-                Date.parse(entry.activeSessionExpiresAt ?? "") > Date.now() && (
-                  <DropdownMenu.Item onSelect={() => onRevokeSessions(entry, trigger.current)}>
-                    Revoke sessions
-                  </DropdownMenu.Item>
-                )}
+              {entry.state === "active" && (
+                <DropdownMenu.Item
+                  disabled={
+                    checkingSessions ||
+                    !(Date.parse(entry.activeSessionExpiresAt ?? "") > Date.now())
+                  }
+                  onSelect={() => {
+                    if (
+                      !checkingSessions &&
+                      Date.parse(entry.activeSessionExpiresAt ?? "") > Date.now()
+                    )
+                      onRevokeSessions(entry, trigger.current);
+                  }}
+                >
+                  Revoke sessions
+                </DropdownMenu.Item>
+              )}
               <DropdownMenu.Item
                 disabled={entry.state !== "active" && entry.state !== "disabled"}
                 onSelect={() => onAccess(entry, trigger.current)}
@@ -216,7 +225,7 @@ function UserActions({
               </DropdownMenu.Item>
             </>
           )}
-        </DropdownMenu.Content>
+        </TableActionMenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   );
@@ -529,15 +538,10 @@ export function AdminUsers({
     !revokeSessions.isPending &&
     !remove.isPending;
   return (
-    <section className="workouts-section admin-users-section" aria-labelledby={headingId}>
-      <div className="section-line">
-        <h2 id={headingId} tabIndex={-1}>
-          Users
-        </h2>
-        <button
+    <section className="data-table-section data-table-section--narrow" aria-labelledby={headingId}>
+      <TableCaption title="Users" id={headingId}>
+        <TextAction
           ref={trigger}
-          type="button"
-          className="text-action workout-clear-filters"
           onClick={() => {
             setEmail("");
             invite.reset();
@@ -545,22 +549,22 @@ export function AdminUsers({
           }}
         >
           Invite a user
-        </button>
-      </div>
+        </TextAction>
+      </TableCaption>
       <div
-        className="workout-table-wrap admin-users-wrap"
+        className="data-table-scroll data-table-scroll--natural"
         ref={results}
         style={resultsMinHeight ? { minHeight: resultsMinHeight } : undefined}
         aria-busy={directory.isFetching}
       >
-        <table className="workout-table admin-users">
+        <DataTable className="admin-users">
           <colgroup>
             <col style={{ width: "19%" }} />
             <col style={{ width: "21%" }} />
             <col style={{ width: "28%" }} />
             <col style={{ width: "19%" }} />
             <col style={{ width: "13%" }} />
-            <col className="workout-actions-col" />
+            <col className="data-table-actions-col" />
           </colgroup>
           <thead>
             <tr>
@@ -644,21 +648,21 @@ export function AdminUsers({
                       disabled={!actionsEnabled}
                       onClick={(event) => setUsageTarget({ entry, trigger: event.currentTarget })}
                     >
-                      <CoverageCellValue text={entry.username} />
+                      <TableCellValue text={entry.username} />
                     </button>
                   ) : (
-                    <span className="workout-table-na">n/a</span>
+                    <span className="data-table-na">n/a</span>
                   )}
                 </td>
                 <td>
                   {entry.fullName ? (
-                    <CoverageCellValue text={entry.fullName} />
+                    <TableCellValue text={entry.fullName} />
                   ) : (
-                    <span className="workout-table-na">n/a</span>
+                    <span className="data-table-na">n/a</span>
                   )}
                 </td>
                 <td>
-                  <CoverageCellValue text={entry.email} />
+                  <TableCellValue text={entry.email} />
                 </td>
                 <td>
                   {entry.registeredAt ? (
@@ -673,13 +677,13 @@ export function AdminUsers({
                       display.dateFormat,
                     )
                   ) : (
-                    <span className="workout-table-na">n/a</span>
+                    <span className="data-table-na">n/a</span>
                   )}
                 </td>
                 <td>
                   <UserStatus entry={entry} />
                 </td>
-                <td className="workout-actions-cell">
+                <td className="data-table-actions-cell">
                   <UserActions
                     entry={entry}
                     enabled={actionsEnabled}
@@ -720,15 +724,15 @@ export function AdminUsers({
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
         {!items.length && (
-          <p className="admin-users-message" role="status">
+          <TableEmptyMessage>
             {directory.isPending
               ? "Loading users..."
               : directory.isError
                 ? "Users are unavailable."
-                : "No users yet."}
-          </p>
+                : tableEmptyMessage("users")}
+          </TableEmptyMessage>
         )}
       </div>
       {totalPages > 1 && (
@@ -751,7 +755,7 @@ export function AdminUsers({
         </p>
       )}
       {directory.isError && (
-        <div className="summary-query-error" role="alert">
+        <div className="query-error" role="alert">
           <span>Users could not be refreshed.</span>
           <button className="secondary" onClick={() => void directory.refetch()}>
             Retry
@@ -1117,7 +1121,7 @@ function UsageDialog({
           ) : (
             <dl className="admin-config admin-usage-fields" aria-busy={query.isFetching}>
               <div>
-                <dt>Last login</dt>
+                <dt>Last sign-in</dt>
                 <dd>
                   {data
                     ? data.lastLoginAt

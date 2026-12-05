@@ -183,12 +183,16 @@ func helperMain() {
 		return
 	}
 	remote := args[len(args)-1]
+	baseRemote := "source:exports"
+	if scenario == "drive-root" {
+		baseRemote = "source:"
+	}
 	if command == "lsjson" {
 		if !strings.Contains(strings.Join(args, " "), "--no-mimetype") {
 			helperFail()
 		}
 		if slices.Contains(args, "--stat") {
-			if remote == "source:exports" {
+			if remote == baseRemote {
 				if scenario == "not-directory" {
 					fmt.Println(`{"Name":"","Path":"","IsDir":false}`)
 					return
@@ -196,7 +200,7 @@ func helperMain() {
 				fmt.Println(`{"Name":"","Path":"","IsDir":true}`)
 				return
 			}
-			name := filepath.Base(remote)
+			name := filepath.Base(strings.TrimPrefix(remote, "source:"))
 			item := helperItem(name)
 			if scenario == "pre-mutation" {
 				item["Size"] = 6
@@ -224,7 +228,7 @@ func helperMain() {
 		return
 	}
 	if command == "cat" {
-		if remote != "source:exports" || flag("--max-depth") != "1" || flag("--transfers") != "1" || !eligibleName(strings.TrimPrefix(flag("--include"), "/")) || !strings.HasPrefix(flag("--include"), "/") {
+		if remote != baseRemote || flag("--max-depth") != "1" || flag("--transfers") != "1" || !eligibleName(strings.TrimPrefix(flag("--include"), "/")) || !strings.HasPrefix(flag("--include"), "/") {
 			helperFail()
 		}
 		if os.WriteFile(filepath.Join(dir, "fake-cat"), []byte("cat"), 0600) != nil {

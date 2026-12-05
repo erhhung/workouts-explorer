@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, test, vi } from "vitest";
@@ -179,6 +180,36 @@ function Harness({
 }
 
 describe("Stats New Coverage", () => {
+  test("Shift-arrow navigation cycles report sections with wraparound", async () => {
+    mockReports((url) =>
+      url.pathname === "/api/stats/consistency"
+        ? json({
+            range: { startDate: "2024-03-25", endDate: "2026-11-30", timezone: "America/Denver" },
+            groupBy: url.searchParams.get("groupBy"),
+            firstWeekday: "monday",
+            undatedWorkoutCount: 0,
+            buckets: [],
+          })
+        : undefined,
+    );
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <Harness />
+      </QueryClientProvider>,
+    );
+    const navigation = await screen.findByRole("navigation", { name: "Reports" });
+    const current = () => navigation.querySelector('[aria-current="page"]')?.textContent;
+    expect(current()).toBe("New coverage");
+    fireEvent.keyDown(document, { key: "ArrowDown", shiftKey: true });
+    expect(current()).toBe("Consistency");
+    fireEvent.keyDown(document, { key: "ArrowDown", shiftKey: true });
+    expect(current()).toBe("New coverage");
+    fireEvent.keyDown(document, { key: "ArrowUp", shiftKey: true });
+    expect(current()).toBe("Consistency");
+  });
+
   test("keyboard grouping shortcuts use the existing report transition and leave text entry alone", async () => {
     mockReports();
     render(<Harness />);
@@ -272,7 +303,7 @@ describe("Stats New Coverage", () => {
   );
 
   test("freezes visit capacity from totalVisits through search, empty results and deferred replacement", async () => {
-    const visits = Array.from({ length: 60 }, (_, i) => ({
+    const visits = Array.from({ length: 210 }, (_, i) => ({
       entityId: (i + 1).toString(16).padStart(32, "0").toUpperCase(),
       entityKind: "path",
       name: i === 0 ? "Only Target" : "Fixture Road " + i,
@@ -289,7 +320,7 @@ describe("Stats New Coverage", () => {
         return json({
           scope,
           groupBy: "month",
-          items: [{ bucketStart: "2026-11-01", allTime: 60, pastYear: 60 }],
+          items: [{ bucketStart: "2026-11-01", allTime: 210, pastYear: 210 }],
           pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
         });
       if (url.pathname.endsWith("/visits")) {
@@ -302,7 +333,7 @@ describe("Stats New Coverage", () => {
             groupBy: "month",
             bucketStart: "2026-11-01",
             metric: url.searchParams.get("metric"),
-            totalVisits: 60,
+            totalVisits: 210,
             items: filtered.slice((page - 1) * size, page * size),
             pagination: {
               page,
@@ -322,18 +353,18 @@ describe("Stats New Coverage", () => {
     render(<Harness pageSize={100} onShowOnMap={showOnMap} />);
     const user = userEvent.setup();
     await user.click(
-      await screen.findByRole("button", { name: "New visits (past year) in November 2026: 60" }),
+      await screen.findByRole("button", { name: "New visits (past year) in November 2026: 210" }),
     );
     const dialog = await screen.findByRole("dialog"),
       table = dialog.querySelector(".stats-visits-table")!;
     await within(dialog).findByText("Only Target");
-    expect(table.querySelectorAll("tbody tr:not(.stats-page-spacer)")).toHaveLength(25);
+    expect(table.querySelectorAll("tbody tr:not(.table-page-spacer)")).toHaveLength(100);
     await user.click(within(dialog).getByRole("button", { name: "Last page" }));
     await within(dialog).findByText("Page 3 of 3");
     expect(table.querySelectorAll("tbody tr[hidden]")).toHaveLength(15);
     const firstRow = table.querySelector("tbody tr"),
       firstCell = firstRow?.firstElementChild;
-    const oldAction = within(dialog).getByRole("button", { name: "Fixture Road 50" });
+    const oldAction = within(dialog).getByRole("button", { name: "Fixture Road 200" });
     fireEvent.change(within(dialog).getByRole("searchbox"), { target: { value: "Only" } });
     await waitFor(() => expect(resolveSearch).toBeDefined());
     expect(table.querySelector("tbody tr")).toBe(firstRow);
@@ -363,13 +394,13 @@ describe("Stats New Coverage", () => {
     expect(within(dialog).getByText("No visits match this search.").closest("table")).toBeNull();
     fireEvent.change(within(dialog).getByRole("searchbox"), { target: { value: "" } });
     await within(dialog).findByText("Only Target");
-    expect(table.querySelector(".stats-page-spacer")).toBeNull();
+    expect(table.querySelector(".table-page-spacer")).toBeNull();
     expect(table.querySelectorAll("tbody tr[hidden]")).toHaveLength(0);
     expect(
       fetch.mock.calls
         .filter(([url]) => String(url).includes("/visits?"))
         .every(
-          ([url]) => new URL(String(url), "https://test").searchParams.get("pageSize") === "25",
+          ([url]) => new URL(String(url), "https://test").searchParams.get("pageSize") === "100",
         ),
     ).toBe(true);
   });
@@ -393,7 +424,7 @@ describe("Stats New Coverage", () => {
     const action = await screen.findByRole("button", {
       name: "New visits (all time) in November 2026: 1",
     });
-    expect(action.parentElement).toHaveClass("stats-count-cell");
+    expect(action.parentElement).toHaveClass("table-action-cell");
     expect(screen.getByRole("columnheader", { name: /Month/ })).toHaveAttribute(
       "aria-sort",
       "descending",
@@ -423,7 +454,7 @@ describe("Stats New Coverage", () => {
     await within(dialog).findByText("First Park");
     expect(within(dialog).getByText("Nov 3, 2026")).toBeInTheDocument();
     expect(within(dialog).getByText("Nov 9, 2024")).toBeInTheDocument();
-    expect(within(dialog).getByText("n/a")).toHaveClass("workout-table-na");
+    expect(within(dialog).getByText("n/a")).toHaveClass("data-table-na");
     expect(within(dialog).getByRole("columnheader", { name: /New visit/ })).toHaveAttribute(
       "aria-sort",
       "descending",
@@ -728,7 +759,7 @@ describe("Stats New Coverage", () => {
     await waitFor(() => expect(resolvePage).toBeDefined());
     expect(old).toBeInTheDocument();
     expect(within(pages).getByRole("button", { name: "Next" })).toBeEnabled();
-    expect(document.querySelector(".stats-table .stats-state-row")).toBeNull();
+    expect(document.querySelector(".stats-table .table-state-row")).toBeNull();
     await act(async () =>
       resolvePage(
         json({
@@ -745,7 +776,7 @@ describe("Stats New Coverage", () => {
     );
     await screen.findByText("March 2024");
     expect(screen.getByRole("navigation", { name: "New Coverage pages" })).toBe(pages);
-    expect(document.querySelector(".stats-table .stats-page-spacer td")).toHaveStyle({
+    expect(document.querySelector(".stats-table .table-page-spacer td")).toHaveStyle({
       height: "51rem",
     });
     expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
@@ -784,7 +815,7 @@ describe("Stats New Coverage", () => {
       await waitFor(() => expect(resolveGroup).toBeDefined());
       expect(firstRow).toBeInTheDocument();
       expect(within(firstRow as HTMLElement).getByText(previousLabel)).toBeInTheDocument();
-      expect(table.querySelector(".stats-state-row")).toBeNull();
+      expect(table.querySelector(".table-state-row")).toBeNull();
       expect(
         screen.getByRole("columnheader", { name: group === "year" ? "Month" : "Year" }),
       ).toBeInTheDocument();
@@ -817,9 +848,9 @@ describe("Stats New Coverage", () => {
       await screen.findByText(group === "year" ? "2026" : "November 2026", { selector: "td" });
       expect(table.querySelector("tbody tr")).toBe(firstRow);
       expect(
-        table.querySelectorAll("tbody tr:not(.stats-page-spacer):not(.stats-state-row)"),
+        table.querySelectorAll("tbody tr:not(.table-page-spacer):not(.table-state-row)"),
       ).toHaveLength(group === "year" ? 3 : 25);
-      expect(table.querySelector(".stats-page-spacer")).toBeNull();
+      expect(table.querySelector(".table-page-spacer")).toBeNull();
       expect(
         screen.getByRole("columnheader", { name: group === "year" ? "Year" : "Month" }),
       ).toBeInTheDocument();
@@ -845,7 +876,10 @@ describe("Stats New Coverage", () => {
     await waitFor(() => expect(resolveYear).toBeDefined());
     await user.click(within(controls).getByRole("button", { name: "Month" }));
     await waitFor(() =>
-      expect(document.querySelector(".stats-table-wrap")).toHaveAttribute("aria-busy", "false"),
+      expect(document.querySelector(".data-table-scroll--natural")).toHaveAttribute(
+        "aria-busy",
+        "false",
+      ),
     );
     await act(async () =>
       resolveYear(

@@ -13,6 +13,7 @@ import { regionDate, regionExactTime } from "./osmRegions";
 import type { RegionUpdate } from "./osmRegions";
 import type { BaseMapsConfig, Session } from "./api";
 import { RetainedTab } from "./RetainedTab";
+import { rememberBoundaryView, clearBoundaryView } from "./boundaryModuleRecovery";
 
 const maps = vi.hoisted(() => ({
   instances: [] as Array<{
@@ -249,6 +250,7 @@ function setup(
 }
 afterEach(() => {
   cleanup();
+  clearBoundaryView();
   sessionStorage.removeItem("workouts:admin:region-updates-disabled-notice");
   maps.instances.length = 0;
   document.documentElement.dataset.theme = "dark";
@@ -257,6 +259,31 @@ afterEach(() => {
 const tableRows = () => screen.getByRole("table").querySelectorAll("tbody tr:not([hidden])");
 
 describe("administrator OSM Regions", () => {
+  test("an empty selected mode only mentions a search when terms are entered", async () => {
+    setup({ ...initial, regions: [available] }, undefined, false);
+    await screen.findByText("No regions to display.");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "missing" } });
+    expect(screen.getByText("No regions match this search.")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: " " } });
+    expect(screen.getByText("No regions to display.")).toBeInTheDocument();
+  });
+  test("restores the boundary request and table view after a stale-module reload", async () => {
+    rememberBoundaryView({
+      sessionId: session.id,
+      regionId: row.id,
+      search: "norcal",
+      showAll: true,
+      page: 1,
+      sort: { field: "name", direction: "desc" },
+    });
+    setup();
+    const dialog = await screen.findByRole("dialog", { name: row.name });
+    expect(dialog).toBeVisible();
+    expect(screen.getByPlaceholderText("Search regions")).toHaveValue("norcal");
+    await waitFor(() => expect(maps.instances[0]?.fitBounds).toHaveBeenCalledTimes(1));
+    await userEvent.click(screen.getByRole("button", { name: "Close region boundaries" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: row.name })).toHaveFocus());
+  });
   test("disabled notice is above the heading and stays dismissed for this login, including reload", async () => {
     const disabled = { ...initial, updatesEnabled: false };
     const user = userEvent.setup();
@@ -804,7 +831,7 @@ describe("administrator OSM Regions", () => {
     setup({ ...initial, regions: [ready] });
     const tableRow = (await screen.findByText(ready.name)).closest("tr")!;
     expect(tableRow.querySelectorAll("td")[4]).toHaveTextContent("1");
-    expect(tableRow.querySelectorAll("td")[4].querySelector(".workout-value-lane")).toHaveAttribute(
+    expect(tableRow.querySelectorAll("td")[4].querySelector(".table-value-lane")).toHaveAttribute(
       "data-width-sample",
     );
     expect(
@@ -1202,6 +1229,48 @@ describe("administrator OSM Regions", () => {
       dialog.querySelector('[data-task-order="20"] .coverage-route-status--unavailable'),
     ).not.toBeNull();
   });
+  test("queued cancellations show Waiting until admitted and keep cancellation actions disabled", async () => {
+    const user = userEvent.setup();
+    const job = {
+      ...updateFixture("canceling"),
+      queued: true,
+      executionElapsed: 120,
+      executionSince: "2026-11-21T10:00:00Z",
+    };
+    const catalog: OSMCatalogs = {
+      ...initial,
+      updatesEnabled: true,
+      regions: [{ ...available, status: "Canceling", update: job }],
+    };
+    const view = setup(catalog);
+    view.setUpdate(job);
+    await screen.findByRole("button", { name: `View job progress for ${available.name}: Waiting` });
+    expect(screen.queryByText("Canceling", { selector: ".osm-regions-status" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: `Actions for ${available.name}` }));
+    expect(screen.getByRole("menuitem", { name: "Cancel processing" })).toHaveAttribute(
+      "data-disabled",
+    );
+    expect(screen.queryByRole("menuitem", { name: "Resume processing" })).toBeNull();
+    await user.click(screen.getByRole("menuitem", { name: "View job progress" }));
+    const dialog = await screen.findByRole("dialog", { name: `Processing ${available.id}` });
+    expect(within(dialog).getByRole("status")).toHaveTextContent(
+      /^Waiting for cancellation capacity$/,
+    );
+    await act(() => {
+      const admitted = { ...job, queued: false, executionSince: null };
+      view.client.setQueryData(["admin-osm-region-update", job.id], admitted);
+      view.client.setQueryData(["admin-osm-regions"], {
+        ...catalog,
+        regions: [{ ...available, status: "Canceling", update: admitted }],
+      });
+    });
+    await waitFor(() =>
+      expect(within(dialog).getByRole("status")).toHaveTextContent(
+        "Canceling processing and cleaning up",
+      ),
+    );
+    expect(screen.getByText("Canceling", { selector: ".osm-regions-status" })).toBeInTheDocument();
+  });
   test.each(["download", "delete"] as const)(
     "queued %s opens progress before it has started",
     async (operation) => {
@@ -1483,7 +1552,7 @@ describe("administrator OSM Regions", () => {
     const cells = within(screen.getByText(available.name).closest("tr")!).getAllByRole("cell");
     for (const index of [1, 2, 3, 4, 5])
       expect(cells[index].querySelector(".tooltip-trigger")).toBeNull();
-    expect(document.querySelector(".osm-regions-section [class*=coverage]")).toBeNull();
+    expect(document.querySelector(".data-table-section [class*=coverage]")).toBeNull();
   });
   test("refresh is a non-clickable status label with cataloged progress and an em dash for partial results", async () => {
     const view = setup({
@@ -1515,7 +1584,9 @@ describe("administrator OSM Regions", () => {
     await screen.findByText(row.name);
     expect(screen.getByRole("heading", { name: "Regions" }).tagName).toBe("H2");
     expect(screen.queryByText("Administration")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Refresh catalogs" })).toHaveClass("text-action");
+    expect(screen.getByRole("button", { name: "Refresh catalogs" })).toHaveClass(
+      "text-action-link",
+    );
     expect(
       screen
         .getAllByRole("columnheader")
@@ -1538,9 +1609,9 @@ describe("administrator OSM Regions", () => {
     expect(screen.getByRole("searchbox", { name: "Search regions" })).toBeVisible();
     expect(screen.getByRole("checkbox", { name: "Show all regions" })).not.toBeChecked();
     expect(tableRows()).toHaveLength(1);
-    expect(document.querySelector(".dialog-table-frame")).toHaveAttribute(
+    expect(document.querySelector(".table-viewport")).toHaveAttribute(
       "style",
-      "--dialog-table-rows: 25;",
+      "--table-viewport-rows: 25;",
     );
     expect(screen.queryByText("Catalog refreshed")).not.toBeInTheDocument();
   });
@@ -1556,7 +1627,7 @@ describe("administrator OSM Regions", () => {
     expect(cells[4]).toHaveTextContent("62");
     expect(cells[5]).toHaveTextContent("2.0 GiB");
     for (const index of [1, 2, 3, 5])
-      expect(cells[index].querySelector(".workout-value-lane[data-width-sample]")).not.toBeNull();
+      expect(cells[index].querySelector(".table-value-lane[data-width-sample]")).not.toBeNull();
     const help = (index: number) =>
       document.getElementById(
         cells[index].querySelector(".tooltip-trigger")!.getAttribute("aria-describedby")!,
@@ -1582,11 +1653,11 @@ describe("administrator OSM Regions", () => {
     await screen.findByText(row.name);
     const absent = screen.getByText(available.name).closest("tr")!;
     expect(within(absent).getAllByText("n/a")).toHaveLength(5);
-    expect([...absent.querySelectorAll(".workout-table-na")]).toHaveLength(5);
+    expect([...absent.querySelectorAll(".data-table-na")]).toHaveLength(5);
     expect(screen.queryByText("Unknown")).not.toBeInTheDocument();
     expect(screen.queryByText("0 B")).not.toBeInTheDocument();
     expect(within(screen.getByText(row.name).closest("tr")!).getByText("n/a")).toHaveClass(
-      "workout-table-na",
+      "data-table-na",
     );
   });
 
@@ -1641,9 +1712,9 @@ describe("administrator OSM Regions", () => {
     setup({ ...initial, regions });
     await screen.findByText("Region 00");
     const first = tableRows()[0],
-      frame = document.querySelector(".dialog-table-frame")!;
+      frame = document.querySelector(".table-viewport")!;
     expect(tableRows()).toHaveLength(25);
-    expect(frame).toHaveAttribute("style", "--dialog-table-rows: 25;");
+    expect(frame).toHaveAttribute("style", "--table-viewport-rows: 25;");
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(tableRows()[0]).toBe(first);
     expect(first).toHaveTextContent("Region 25");
@@ -1652,7 +1723,7 @@ describe("administrator OSM Regions", () => {
     expect(tableRows()[0]).toBe(first);
     expect(first).toHaveTextContent("Region 50");
     expect(document.querySelectorAll(".osm-regions-table tbody tr")).toHaveLength(25);
-    expect(frame).toHaveAttribute("style", "--dialog-table-rows: 25;");
+    expect(frame).toHaveAttribute("style", "--table-viewport-rows: 25;");
     await user.type(screen.getByRole("searchbox"), "r55");
     expect(tableRows()).toHaveLength(1);
     expect(tableRows()[0]).toBe(first);
@@ -1662,6 +1733,46 @@ describe("administrator OSM Regions", () => {
     expect(tableRows()).toHaveLength(0);
     expect(screen.getByText("No regions match this search.")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /Name/ })).toBeInTheDocument();
+  });
+
+  test("caption reservation follows Show all mode while remaining stable through paging and search", async () => {
+    setup(
+      {
+        ...initial,
+        regions: [
+          row,
+          ...Array.from({ length: 574 }, (_, index) => ({
+            ...available,
+            id: `geofabrik:fixture-${index}`,
+            name: `Fixture ${index}`,
+          })),
+        ],
+      },
+      undefined,
+      false,
+    );
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: row.name });
+    const nav = screen.getByRole("navigation", { name: "Region pages" }),
+      caption = nav.querySelector(".pagination-position")!;
+    const all = screen.getByRole("checkbox", { name: "Show all regions" });
+    expect(nav).toHaveTextContent("Page 1 of 1");
+    expect(caption).toHaveAttribute("data-width-sample", "Page 1 of 1");
+    await user.click(all);
+    expect(nav).toHaveTextContent("Page 1 of 23");
+    expect(caption).toHaveAttribute("data-width-sample", "Page 23 of 23");
+    const search = screen.getByPlaceholderText("Search regions");
+    fireEvent.change(search, { target: { value: row.name } });
+    expect(nav).toHaveTextContent("Page 1 of 1");
+    expect(caption).toHaveAttribute("data-width-sample", "Page 23 of 23");
+    fireEvent.change(search, { target: { value: "" } });
+    await user.click(screen.getByRole("button", { name: "Last page" }));
+    expect(nav).toHaveTextContent("Page 23 of 23");
+    expect(caption).toHaveAttribute("data-width-sample", "Page 23 of 23");
+    await user.click(all);
+    expect(nav).toHaveTextContent("Page 1 of 1");
+    expect(caption).toHaveAttribute("data-width-sample", "Page 1 of 1");
+    for (const button of nav.querySelectorAll("button")) expect(button).toBeDisabled();
   });
 
   test("Show all regions hides only Available and preserves status meanings", async () => {
@@ -1903,8 +2014,8 @@ describe("administrator OSM Regions", () => {
       const dialog = await screen.findByRole("dialog", { name: `Processing ${available.id}` });
       expect(dialog.classList.contains("osm-update-progress-dialog--compact")).toBe(count <= 20);
       expect(
-        (dialog.querySelector(".dialog-table-frame") as HTMLElement).style.getPropertyValue(
-          "--dialog-table-rows",
+        (dialog.querySelector(".table-viewport") as HTMLElement).style.getPropertyValue(
+          "--table-viewport-rows",
         ),
       ).toBe(String(Math.min(count, 20)));
       expect(dialog.querySelectorAll("tr[data-task-order]")).toHaveLength(count);

@@ -1,5 +1,59 @@
 # Application Database Migrations
 
+## Announcements
+
+Fold the private announcement, audience, next-sign-in receipt and leased e-mail
+tables plus narrowly scoped commands/readers/claim/finish helpers into032. Preserve
+schema33/minimum32/baseline27 and Goose0-33. New API readiness verifies the private
+table/RLS boundary, function ownership/search path/privileges and exact bodies;
+existing unrelated runtimes retain their contracts.
+
+Already-applied installations use a guarded additive adoption, rehearsed against
+populated data, not replaying032. Reject existing/partial announcement objects,
+snapshot and preserve old routines, relation storage/columns/ACL/RLS, identities,
+sessions, namespace, metadata/ledger and separate processing-admission deployment
+state. The adoption creates no announcement or mail work. Deployment-specific
+receipts belong in development progress or ignored internal notes.
+
+The e-mail draft/edit and first-success completion refinement changes only
+`announcement_json`, `save_announcement` and `finish_announcement_email`, with
+matching readiness body pins. On applied databases, use exact preimage guards and
+atomic replacement rehearsed on populated data. Preserve function identities,
+owners/ACL/settings, all unrelated routines and relation metadata, existing
+announcement/recipient/session data, schema version and ledger. Historical partial
+successes are projected as Sent by the reader without data rewrites.
+
+The rescind-eligibility refinement replaces only `command_announcement` and its
+readiness body pin. Check Posted/banner/future expiration after locking the record;
+ineligible requests change neither revision nor announcement audit history. Apply
+the same exact-preimage, populated-rehearsal and metadata/data preservation guards
+without changing schema version or Goose history.
+
+## Map Label Language
+
+Folded 002 adds the saved owner map-label preference. Folded 016/018 add nullable
+English path/park metadata; the statistics persistence wrapper copies labels only
+after the existing lease/input/cancellation fences succeed. Existing core
+persistence and park-attribution bodies remain unchanged.
+
+Folded 030 adds owner-only bilingual context/entity caches and narrowly scoped API
+preparation/read helpers. They retain both language variants alongside the
+unchanged canonical cache, identity keys and readiness-pinned reader bodies.
+School and state/national-park context translations follow their source identity,
+not a contained road's label or an unrelated administrative place. Foreign
+account/session scopes expose no names. Cache rows cascade with their canonical
+context; folded 032 attaches the existing active-account write guard without
+changing the purge routine's body or adding a separate purge batch.
+
+Applied installations adopt the additive columns, tables, helpers, lifecycle
+guards and metadata triggers under an exact preimage guard after populated native
+rehearsal. Preserve existing user choices and rows, existing column attributes,
+storage/RLS, unrelated routine identities/bodies/ACLs, namespace, schema
+33/minimum 32/baseline 27 and Goose 0-33. Deliberately refresh the affected
+002/016/018/030/032 source and containing-prefix fingerprints. OSM derivation v22
+uses new, normally validated generations; never relabel or rewrite active v21
+geometry/identity in place. Deployment evidence belongs in development progress.
+
 ## Coverage Success Statistics
 
 Folded 006 adds a pure bounded matching-statistics field validator and extends the

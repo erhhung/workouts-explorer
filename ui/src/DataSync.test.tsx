@@ -1509,7 +1509,7 @@ describe("DataSync", () => {
     expect(screen.getByRole("group", { name: "Sources" })).toBeInTheDocument();
     await user.click(
       within(screen.getByRole("group", { name: "Scope" })).getByRole("radio", {
-        name: "Specific date range Import data in inclusive date range.",
+        name: "Specific date range Import data in inclusive date range",
       }),
     );
     const checkbox = screen.getByRole("checkbox", { name });
@@ -1531,6 +1531,65 @@ describe("DataSync", () => {
     expect(screen.queryByRole("checkbox", { name })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Start date")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("End date")).not.toBeInTheDocument();
+  });
+
+  test("enables bounded sync only for two valid ordered dates and revalidates every draft", async () => {
+    const fetchMock = baseFetch();
+    renderDataSync();
+    const user = userEvent.setup();
+    await screen.findByRole("checkbox", { name: /Phone exports/ });
+    await user.click(screen.getByRole("checkbox", { name: /Phone exports/ }));
+    const submit = screen.getByRole("button", { name: "Start sync" });
+    expect(submit).toBeEnabled();
+    await user.click(screen.getByRole("radio", { name: /Specific date range/ }));
+    const start = screen.getByLabelText("Start date"),
+      end = screen.getByLabelText("End date");
+    expect(start).toBeRequired();
+    expect(end).toBeRequired();
+    expect(submit).toBeDisabled();
+    fireEvent.change(end, { target: { value: "2026-08-08" } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(end, { target: { value: "" } });
+    fireEvent.change(start, { target: { value: "2026-08-07" } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(end, { target: { value: "2026-02-30" } });
+    expect(submit).toBeDisabled();
+    expect(end).toHaveAttribute("aria-invalid", "true");
+    fireEvent.change(end, { target: { value: "2026-08-06" } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(end, { target: { value: "2026-08-07" } });
+    expect(submit).toBeEnabled();
+    fireEvent.change(end, { target: { value: "2026-08-08" } });
+    expect(submit).toBeEnabled();
+    fireEvent.change(start, { target: { value: "" } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(start, { target: { value: "2026-02-30" } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(start, { target: { value: "2026-08-09" } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(start, { target: { value: "2026-08-07" } });
+    expect(submit).toBeEnabled();
+    await user.click(
+      within(end.closest(".date-input-control") as HTMLElement).getByRole("button", {
+        name: "Show calendar picker",
+      }),
+    );
+    await user.click(screen.getByRole("gridcell", { name: "Sunday, August 9, 2026" }));
+    expect(submit).toBeEnabled();
+    await user.click(
+      within(end.closest(".date-input-control") as HTMLElement).getByRole("button", {
+        name: "Show calendar picker",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    expect(submit).toBeDisabled();
+    await user.click(screen.getByRole("radio", { name: /New data only/ }));
+    expect(submit).toBeEnabled();
+    await user.click(screen.getByRole("radio", { name: /Specific date range/ }));
+    expect(submit).toBeDisabled();
+    expect(screen.getByLabelText("Start date")).toHaveValue("");
+    expect(screen.getByLabelText("End date")).toHaveValue("");
+    expect(fetchMock.mock.calls.filter(([path]) => path === "/api/ingest")).toHaveLength(0);
   });
 
   test.each([true, false])(
@@ -1607,6 +1666,8 @@ describe("DataSync", () => {
     const user = userEvent.setup();
     await screen.findByRole("checkbox", { name: /Phone exports/ });
     await user.click(screen.getByRole("radio", { name: /Specific date range/ }));
+    fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2026-08-01" } });
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-08-07" } });
     const name = "Reprocess all files in this date range";
     const checkbox = screen.getByRole("checkbox", { name });
     const label = screen.getByText(name).closest("label")!;
@@ -1661,7 +1722,9 @@ describe("DataSync", () => {
     );
     fireEvent.change(screen.getByLabelText("Start date"), { target: { value: start } });
     fireEvent.change(screen.getByLabelText("End date"), { target: { value: end } });
-    await user.click(screen.getByRole("button", { name: "Start sync" }));
+    const submit = screen.getByRole("button", { name: "Start sync" });
+    expect(submit).toBeDisabled();
+    fireEvent.submit(submit.closest("form")!);
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(message);
     await waitFor(() => expect(alert).toHaveFocus());
@@ -1687,10 +1750,12 @@ describe("DataSync", () => {
     await user.type(start, "2026-08-05");
     expect(start).toHaveFocus();
     expect(end).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Start sync" })).toBeDisabled();
     fireEvent.change(start, { target: { value: "2026-08-06" } });
     expect(end).toHaveValue("");
     await user.tab();
     expect(end).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Start sync" })).toBeEnabled();
     expect(end.closest(".date-input-control")!.querySelector("[data-date-canonical]")).toHaveValue(
       "2026-08-06",
     );
@@ -1764,7 +1829,9 @@ describe("DataSync", () => {
     await userEvent.click(screen.getByLabelText("End date"));
     await userEvent.clear(screen.getByLabelText("End date"));
     await userEvent.type(screen.getByLabelText("End date"), "2026-02-30");
-    await userEvent.click(screen.getByRole("button", { name: "Start sync" }));
+    const submit = screen.getByRole("button", { name: "Start sync" });
+    expect(submit).toBeDisabled();
+    fireEvent.submit(submit.closest("form")!);
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("both inclusive dates");
     await waitFor(() => expect(alert).toHaveFocus());
@@ -2069,7 +2136,9 @@ describe("DataSync", () => {
     });
     renderDataSync();
     const cloud = await screen.findByRole("checkbox", { name: /Phone exports/ });
-    expect(cloud).toHaveAccessibleName(/Health Auto Export — iCloud Drive/);
+    expect(cloud).toHaveAccessibleName(
+      /Health Auto Export — iCloud Drive \| Connected, Automated sync/,
+    );
     expect(cloud).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /Old folder/ })).toBeDisabled();
     await userEvent.click(cloud);
@@ -2442,7 +2511,7 @@ describe("DataSync", () => {
     await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(dismissal).toEqual({ body: "{}", csrf: "csrf-data-sync" }));
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(await screen.findByText("No tasks match these filters.")).toBeInTheDocument();
+    expect(await screen.findByText("No tasks to display.")).toBeInTheDocument();
   });
 
   test("retains task rows, table geometry, and scroll position while a new page loads", async () => {
@@ -5327,6 +5396,11 @@ describe("DataSync", () => {
     expect(retry).toBeDisabled();
     expect(retry).toHaveAccessibleDescription(copy);
     expect(screen.queryByText("Superseded")).not.toBeInTheDocument();
+    if (reason === "not_latest") {
+      expect(
+        within(screen.getByRole("note", { name: "Retry availability" })).queryByRole("link"),
+      ).not.toBeInTheDocument();
+    }
   });
 
   test("does not show a retry warning for a normally active run", async () => {
@@ -5343,6 +5417,46 @@ describe("DataSync", () => {
     expect(await screen.findByRole("button", { name: "Cancel run" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Retry run" })).not.toBeInTheDocument();
     expect(screen.queryByRole("note", { name: "Retry availability" })).not.toBeInTheDocument();
+  });
+
+  test("links the not-latest notice to the authoritative latest retry with an uppercase ID", async () => {
+    const latest = "e5abd70f1234567890abcdef12345678";
+    const root = "A".repeat(32);
+    const previous = "B".repeat(32);
+    const fetchMock = baseFetch((path) =>
+      path === `/api/jobs/${JOB_ID}`
+        ? json({
+            ...coverageFailure,
+            retryRootJobId: root,
+            retryOfJobId: previous,
+            retryOrdinal: 3,
+            latestRetryJobId: latest,
+            latestRetryOrdinal: 5,
+            retriedByJobIds: [previous],
+            retryEligibility: {
+              ...eligibleCoverageRetry,
+              canRetry: false,
+              reason: "not_latest",
+              eligibleRouteCount: 0,
+            },
+          })
+        : undefined,
+    );
+    const { navigate } = renderDataSync(JOB_ID);
+    const note = await screen.findByRole("note", { name: "Retry availability" });
+    expect(note).toHaveTextContent(
+      "Retry unavailable—a newer retry exists. Open the latest attempt in this chain: E5ABD70F",
+    );
+    expect(note.querySelector("strong")?.textContent).toBe("Retry unavailable");
+    const link = within(note).getByRole("link", { name: "E5ABD70F" });
+    expect(link).toHaveAttribute("href", `/data-sync/jobs/${latest}`);
+    await userEvent.click(link);
+    expect(navigate).toHaveBeenCalledWith(`/data-sync/jobs/${latest}`);
+    navigate.mockClear();
+    link.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(navigate).toHaveBeenCalledWith(`/data-sync/jobs/${latest}`);
+    expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith("/retry"))).toBe(false);
   });
 
   test("refetches a resolved race into Superseded instead of offering another retry", async () => {
