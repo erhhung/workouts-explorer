@@ -378,7 +378,7 @@ BEGIN
               AND (generation->> 'generation')::bigint = (item->> 'generation')::bigint) THEN
             RAISE EXCEPTION 'coverage match is outside the target generation vector' USING ERRCODE = '22023';
         END IF;
-        IF target.path_policy_version='coverage-path-policy-experimental-v84' AND
+        IF target.path_policy_version IN ('coverage-path-policy-experimental-v84','coverage-path-policy-experimental-v85') AND
            (item->>'displayClass' IS NULL OR item->>'displayClass' NOT IN ('ordinary','shared_road','parking_aisle','connector','legacy')) THEN
             RAISE EXCEPTION 'current matcher display classification is required' USING ERRCODE='22023';
         END IF;
@@ -407,7 +407,7 @@ BEGIN
         VALUES(target.account_id, target.workout_id, (item->> 'physicalSegmentId')::uuid, item->> 'regionId',
             (item->> 'generation')::bigint, (item->> 'logicalPathId')::uuid, (item->> 'firstTraversedAt')::timestamptz,
             (item->> 'firstRouteOrder')::integer, ST_Length(covered_geometry::geography), covered_geometry,
-            CASE WHEN target.path_policy_version='coverage-path-policy-experimental-v84' THEN item->>'displayClass' END);
+            CASE WHEN target.path_policy_version IN ('coverage-path-policy-experimental-v84','coverage-path-policy-experimental-v85') THEN item->>'displayClass' END);
         match_count := match_count + 1;
     END LOOP;
     INSERT INTO app.workout_path_attributions(account_id, workout_id, logical_path_id, first_physical_segment_id,

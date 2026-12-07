@@ -23,20 +23,34 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	if err := run(ctx, os.Args[1:], os.Getenv, os.Stdout, os.Stderr); err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, err)
-		var failure *managedControlError
-		if errors.As(err, &failure) {
-			_ = os.WriteFile("/dev/termination-log", []byte(failure.Error()), 0600)
-		}
-		os.Exit(1)
+	err := run(ctx, os.Args[1:], os.Getenv, os.Stdout, os.Stderr)
+	if code := commandExitCode(err, os.Stderr, func(message string) error {
+		return os.WriteFile("/dev/termination-log", []byte(message), 0600)
+	}); code != 0 {
+		os.Exit(code)
 	}
+}
+
+func commandExitCode(err error, stderr io.Writer, terminationLog func(string) error) int {
+	if err == nil {
+		return 0
+	}
+	_, _ = fmt.Fprintln(stderr, err)
+	var failure *managedControlError
+	if errors.As(err, &failure) {
+		_ = terminationLog(failure.Error())
+	}
+	return 1
 }
 
 func run(ctx context.Context, arguments []string, getenv func(string) string, stdout, stderr io.Writer) error {
 	databaseURL := getenv("OSM_MIGRATION_DATABASE_URL")
 	if databaseURL == "" {
 		return fmt.Errorf("OSM_MIGRATION_DATABASE_URL is required")
+	}
+	databaseURL, err := osm.WriterDatabaseURL(databaseURL)
+	if err != nil {
+		return err
 	}
 	applicationName := "workouts-osm-update"
 	if getenv("OSM_CONTROL_JOB_ID") != "" && getenv("OSM_CONTROL_MODE") == "cleanup-candidate" {
@@ -177,7 +191,10 @@ func runControlledUpdate(ctx context.Context, getenv func(string) string, stdout
 	if regionID == "" || scratch == "" || pipelineRoot == "" || err != nil || maximumBytes < 1 || metricsErr != nil || (monitorStorage && (ageErr != nil || maximumSampleAge <= 0 || settleErr != nil || storageSettleTimeout < 0)) || monitorErr != nil || locationErr != nil {
 		return fmt.Errorf("OSM region, download, scratch, pipeline and enabled storage metrics configuration must be valid")
 	}
-	databaseURL := getenv("OSM_MIGRATION_DATABASE_URL")
+	databaseURL, err := osm.WriterDatabaseURL(getenv("OSM_MIGRATION_DATABASE_URL"))
+	if err != nil {
+		return err
+	}
 	updater := osm.Updater{
 		Store: store, Pipeline: osm.CommandPipeline{DatabaseURL: databaseURL, Root: pipelineRoot, Log: stdout},
 		HTTPClient: &http.Client{Timeout: 2 * time.Hour}, Download: osm.DownloadRegion,

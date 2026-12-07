@@ -563,7 +563,7 @@ func (r *CoverageRunner) claim(ctx context.Context) (coverageClaim, bool, error)
 	claim.leaseID = lease
 	if len(claim.routeDigest) != 32 || claim.rulesVersion != string(coverage.ExperimentalRulesV1) ||
 		claim.samplingVersion != string(coverage.ExperimentalSamplingV1) ||
-		(claim.pathPolicyVersion != string(coverage.ExperimentalPathPolicyV82) && claim.pathPolicyVersion != string(coverage.ExperimentalPathPolicyV83) && claim.pathPolicyVersion != string(coverage.CurrentPathPolicyVersion)) {
+		(claim.pathPolicyVersion != string(coverage.ExperimentalPathPolicyV82) && claim.pathPolicyVersion != string(coverage.ExperimentalPathPolicyV83) && claim.pathPolicyVersion != string(coverage.ExperimentalPathPolicyV84) && claim.pathPolicyVersion != string(coverage.CurrentPathPolicyVersion)) {
 		return claim, true, errors.New("unsupported coverage claim contract")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(generations))

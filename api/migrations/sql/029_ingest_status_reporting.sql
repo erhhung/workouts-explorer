@@ -271,7 +271,7 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
         FROM proof_targets candidate
     ), projected AS MATERIALIZED (
         SELECT candidate.id, candidate.created_at, CASE
-            WHEN eligibility.reason = 'already_current' THEN 'superseded'
+            WHEN eligibility.reason IN ('already_current','superseded') THEN 'superseded'
             ELSE candidate.public_status END AS projected_status
         FROM candidates candidate LEFT JOIN eligibility ON eligibility.id = candidate.id
         WHERE status_filter IN ('failed','partially_succeeded','superseded')
@@ -282,7 +282,7 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
         LIMIT CASE WHEN page_size BETWEEN 1 AND 100 THEN page_size ELSE 0 END OFFSET GREATEST(page_offset,0)
     ), page AS (
         SELECT candidate.id, candidate.created_at, CASE
-            WHEN eligibility.reason = 'already_current' THEN 'superseded'
+            WHEN eligibility.reason IN ('already_current','superseded') THEN 'superseded'
             ELSE candidate.public_status END AS projected_status
         FROM plain_page candidate LEFT JOIN eligibility ON eligibility.id = candidate.id
         UNION ALL
@@ -351,7 +351,7 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
         FROM proof_targets candidate
     ), projected AS MATERIALIZED (
         SELECT candidate.id, candidate.created_at, CASE
-            WHEN eligibility.reason = 'already_current' THEN 'superseded'
+            WHEN eligibility.reason IN ('already_current','superseded') THEN 'superseded'
             ELSE candidate.public_status END AS projected_status
         FROM candidates candidate LEFT JOIN eligibility ON eligibility.id = candidate.id
         WHERE status_filter IN ('failed','partially_succeeded','superseded')
@@ -362,7 +362,7 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
         LIMIT CASE WHEN page_size BETWEEN 1 AND 1000 THEN page_size ELSE 0 END OFFSET GREATEST(page_offset,0)
     ), page AS (
         SELECT candidate.id, candidate.created_at, CASE
-            WHEN eligibility.reason = 'already_current' THEN 'superseded'
+            WHEN eligibility.reason IN ('already_current','superseded') THEN 'superseded'
             ELSE candidate.public_status END AS projected_status
         FROM plain_page candidate LEFT JOIN eligibility ON eligibility.id = candidate.id
         UNION ALL

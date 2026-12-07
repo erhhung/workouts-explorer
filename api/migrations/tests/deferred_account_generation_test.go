@@ -181,8 +181,8 @@ func TestDeferredGenerationActiveInventoryAndImmutableBaseline(t *testing.T) {
 		t.Fatalf("unexpected active migration inventory: %v", active)
 	}
 	for file, expected := range map[string]string{
-		// Folded timeout presentation adds a scoped reader, preserving existing retry helpers.
-		"027_coverage_recovery_baseline.sql": "bcc49c58018bbe7c3dc5cc9c0c0ec6284e20e359a49b0ece0371db7b348385ca",
+		// Approved read-only presentation includes pending supersession; retry helpers stay unchanged.
+		"027_coverage_recovery_baseline.sql": "f0e9e053a2aa243e9515d14913f10a4e44b8ee22a6f22d97540dd9ff4dd0c335",
 	} {
 		raw, err := migrations.Files.ReadFile(file)
 		if err != nil {

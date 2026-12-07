@@ -720,6 +720,7 @@ export interface CoverageRetryEligibility {
     | "not_latest"
     | "retry_limit"
     | "already_current"
+    | "superseded"
     | "no_eligible_routes";
   eligibleRouteCount: number;
   unsuccessfulRouteCount: number;

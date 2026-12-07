@@ -185,7 +185,7 @@ export function elapsedTotal(seconds: number | null | undefined) {
     hours = Math.floor(total / 3600),
     minutes = Math.floor((total % 3600) / 60),
     remainder = total % 60;
-  return `${[hours ? `${hours}h` : null, minutes ? `${minutes}m` : null, `${remainder}s`].filter(Boolean).join(" ")} total`;
+  return `${[hours ? `${hours}h` : null, hours || minutes ? `${minutes}m` : null, `${remainder}s`].filter(Boolean).join(" ")} total`;
 }
 export function updateElapsedLabel(update: RegionUpdate, now: number) {
   if (

@@ -1,12 +1,8 @@
-package api
+package api_test
 
 import (
 	"context"
 	"encoding/json"
-	"github.com/erhhung/workouts-explorer/api/generated"
-	"github.com/erhhung/workouts-explorer/internal/config"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"io"
 	"log/slog"
 	"net/http"
@@ -16,6 +12,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	apiapp "github.com/erhhung/workouts-explorer/api"
+	"github.com/erhhung/workouts-explorer/api/generated"
+	adminsettings "github.com/erhhung/workouts-explorer/api/internal/admin/settings"
+	apicore "github.com/erhhung/workouts-explorer/api/internal/common"
+	apitestutil "github.com/erhhung/workouts-explorer/api/internal/testsupport"
+	"github.com/erhhung/workouts-explorer/internal/config"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestApplicationSettingsAndAdministratorEmailPostgreSQL(t *testing.T) {
@@ -44,7 +49,7 @@ func TestApplicationSettingsAndAdministratorEmailPostgreSQL(t *testing.T) {
 	if err = os.WriteFile(path, []byte("synthetic application settings password"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = BootstrapAdmin(ctx, owner, BootstrapAdminOptions{Username: "admin", Email: "notify-admin@example.test", PasswordFile: path, PasswordMin: 12}); err != nil {
+	if err = apiapp.BootstrapAdmin(ctx, owner, apiapp.BootstrapAdminOptions{Username: "admin", Email: "notify-admin@example.test", PasswordFile: path, PasswordMin: 12}); err != nil {
 		t.Fatal(err)
 	}
 	var administrator uuid.UUID
@@ -54,19 +59,19 @@ func TestApplicationSettingsAndAdministratorEmailPostgreSQL(t *testing.T) {
 	if _, err = owner.Exec(ctx, `UPDATE app.authentication_principals SET full_name='Morgan Administrator' WHERE id=$1`, administrator); err != nil {
 		t.Fatal(err)
 	}
-	cookie := insertTestSession(t, db, administrator, "cookie", "notification-csrf")
-	bearer := insertTestSession(t, db, administrator, "bearer", "")
-	recording := &recordingSender{}
-	server := integrationServer(t, db, recording)
-	server.config.OSMStorageMetricsEnabled = true
-	handler, err := NewHandlerContext(ctx, server.config, db, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	cookie := apitestutil.InsertTestSession(t, db, administrator, "cookie", "notification-csrf")
+	bearer := apitestutil.InsertTestSession(t, db, administrator, "bearer", "")
+	recording := &apitestutil.RecordingSender{}
+	server := apitestutil.IntegrationServer(t, db, recording)
+	server.Config.OSMStorageMetricsEnabled = true
+	handler, err := apiapp.NewHandlerContext(ctx, server.Config, db, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	call := func(method, url, body, csrf string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, url, strings.NewReader(body))
-		r.AddCookie(&http.Cookie{Name: adminSessionCookieName, Value: cookie})
+		r.AddCookie(&http.Cookie{Name: apicore.AdminSessionCookieName, Value: cookie})
 		if body != "" {
 			r.Header.Set("Content-Type", "application/json")
 		}
@@ -77,14 +82,14 @@ func TestApplicationSettingsAndAdministratorEmailPostgreSQL(t *testing.T) {
 		handler.ServeHTTP(w, r)
 		return w
 	}
-	read := func() applicationSettings {
+	read := func() adminsettings.ApplicationSettings {
 		t.Helper()
 		w := call("GET", "/api/admin/application-settings", "", "")
 		if w.Code != 200 {
 			t.Fatal(w.Code, w.Body.String())
 		}
-		validateRecordedResponse(t, "GET", "/api/admin/application-settings", w)
-		var value applicationSettings
+		apitestutil.ValidateRecordedResponse(t, "GET", "/api/admin/application-settings", w)
+		var value adminsettings.ApplicationSettings
 		_ = json.Unmarshal(w.Body.Bytes(), &value)
 		return value
 	}
@@ -92,7 +97,7 @@ func TestApplicationSettingsAndAdministratorEmailPostgreSQL(t *testing.T) {
 	if initial.NotifyOnUserRegistration || initial.NotifyOnOSMCompletion {
 		t.Fatal("notification defaults enabled")
 	}
-	save := func(registration, completion bool) applicationSettings {
+	save := func(registration, completion bool) adminsettings.ApplicationSettings {
 		t.Helper()
 		before := read()
 		raw, _ := json.Marshal(map[string]any{"notifyOnUserRegistration": registration, "notifyOnOSMCompletion": completion, "revision": before.Revision, "osmProcessingRevision": before.OSMProcessingRevision})
@@ -100,8 +105,8 @@ func TestApplicationSettingsAndAdministratorEmailPostgreSQL(t *testing.T) {
 		if w.Code != 200 {
 			t.Fatal(w.Code, w.Body.String())
 		}
-		validateRecordedResponse(t, "PATCH", "/api/admin/application-settings", w)
-		var value applicationSettings
+		apitestutil.ValidateRecordedResponse(t, "PATCH", "/api/admin/application-settings", w)
+		var value adminsettings.ApplicationSettings
 		_ = json.Unmarshal(w.Body.Bytes(), &value)
 		return value
 	}
@@ -125,21 +130,21 @@ func TestApplicationSettingsAndAdministratorEmailPostgreSQL(t *testing.T) {
 	}
 	suffix := strings.ReplaceAll(uuid.NewString(), "-", "")[:8]
 	invitedEmail := "invited.user+" + suffix + "@example.com"
-	invite := callEndpoint(http.MethodPost, "/api/admin/invitations", `{"email":"`+invitedEmail+`"}`, bearer, "")
-	server.CreateInvitation(invite.recorder, invite.request, generated.CreateInvitationParams{})
-	if invite.recorder.Code != 201 {
-		t.Fatal(invite.recorder.Code)
+	invite := apitestutil.CallEndpoint(http.MethodPost, "/api/admin/invitations", `{"email":"`+invitedEmail+`"}`, bearer, "")
+	server.CreateInvitation(invite.Recorder, invite.Request, generated.CreateInvitationParams{})
+	if invite.Recorder.Code != 201 {
+		t.Fatal(invite.Recorder.Code)
 	}
-	token := messageToken(t, recording.last())
-	verifier, _ := tokenVerifier(token)
+	token := apitestutil.MessageToken(t, recording.Last())
+	verifier, _ := apicore.TokenVerifier(token)
 	var sentAt time.Time
 	if err = owner.QueryRow(ctx, `UPDATE app.invitation_tokens SET issued_at=transaction_timestamp()-interval '1 day',expires_at=transaction_timestamp()+interval '29 days' WHERE verifier=$1 RETURNING issued_at`, verifier).Scan(&sentAt); err != nil {
 		t.Fatal(err)
 	}
-	registration := callEndpoint("POST", "/api/registrations", `{"token":"`+token+`","username":"notifynative`+suffix+`","fullName":"Full Name","password":"synthetic registration notification password","passwordConfirmation":"synthetic registration notification password"}`, "", "")
-	server.CreateRegistration(registration.recorder, registration.request)
-	if registration.recorder.Code != 201 {
-		t.Fatal(registration.recorder.Code, registration.recorder.Body.String())
+	registration := apitestutil.CallEndpoint("POST", "/api/registrations", `{"token":"`+token+`","username":"notifynative`+suffix+`","fullName":"Full Name","password":"synthetic registration notification password","passwordConfirmation":"synthetic registration notification password"}`, "", "")
+	server.CreateRegistration(registration.Recorder, registration.Request)
+	if registration.Recorder.Code != 201 {
+		t.Fatal(registration.Recorder.Code, registration.Recorder.Body.String())
 	}
 	var count int
 	if err = owner.QueryRow(ctx, `SELECT count(*) FROM app.administrator_notification_outbox WHERE kind='registration' AND NOT(payload ? 'fullName') AND NOT(payload ? 'email')`).Scan(&count); err != nil || count != 1 {
@@ -147,12 +152,12 @@ func TestApplicationSettingsAndAdministratorEmailPostgreSQL(t *testing.T) {
 	}
 	deliver := func(expected string) {
 		t.Helper()
-		address, transcript := startPlainSMTPServer(t)
-		sender, err := newSMTPSender(config.SMTP{Address: address, FromAddress: "workouts@example.test", AllowInsecureLocal: true})
+		address, transcript := apitestutil.StartPlainSMTPServer(t)
+		sender, err := apicore.NewSMTPSender(config.SMTP{Address: address, FromAddress: "workouts@example.test", AllowInsecureLocal: true})
 		if err != nil {
 			t.Fatal(err)
 		}
-		worked, err := deliverAdministratorNotification(ctx, db, sender, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		worked, err := apiapp.DeliverAdministratorNotification(ctx, db, sender, slog.New(slog.NewTextHandler(io.Discard, nil)))
 		if err != nil || !worked {
 			t.Fatal("notification was not delivered", err)
 		}
@@ -214,7 +219,7 @@ func TestApplicationSettingsAndAdministratorEmailPostgreSQL(t *testing.T) {
 	}
 	save(false, true)
 	seedRegion("geofabrik:retry-notification", "Retry fixture", "failed", 2000, 2, false)
-	worked, err := deliverAdministratorNotification(ctx, db, unavailableMailSender{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	worked, err := apiapp.DeliverAdministratorNotification(ctx, db, apicore.UnavailableMailSender{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil || !worked {
 		t.Fatal("SMTP failure was not retained for retry", err)
 	}

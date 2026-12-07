@@ -1,5 +1,16 @@
-import type { ExactMetric, Preferences } from "../../common/api";
+import type { ExactMetric, Preferences, Workout } from "../../common/api";
 import { numberFormatter } from "../../common/formatters";
+
+export function workoutDurationValues(
+  workout: Pick<Workout, "duration" | "startedAt" | "endedAt">,
+) {
+  const timespan = Math.max(
+    0,
+    (new Date(workout.endedAt).getTime() - new Date(workout.startedAt).getTime()) / 1000,
+  );
+  return { timespan, active: Math.max(0, Math.min(Number(workout.duration), timespan)) };
+}
+
 export function formatDuration(value: string) {
   const totalMinutes = Math.round(Number(value) / 60);
   const hours = Math.floor(totalMinutes / 60);

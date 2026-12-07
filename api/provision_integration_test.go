@@ -1,4 +1,4 @@
-package api
+package api_test
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	apiapp "github.com/erhhung/workouts-explorer/api"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -24,10 +25,10 @@ func TestProvisionRolesIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer provisioner.Close()
-	if err := ProvisionRoles(ctx, provisioner); err != nil {
+	if err := apiapp.ProvisionRoles(ctx, provisioner); err != nil {
 		t.Fatal(err)
 	}
-	if err := ProvisionRoles(ctx, provisioner); err != nil {
+	if err := apiapp.ProvisionRoles(ctx, provisioner); err != nil {
 		t.Fatalf("idempotent provisioning: %v", err)
 	}
 	var login, superuser, createRole, createDB, replication, bypass, member bool
@@ -114,7 +115,7 @@ func TestProvisionRolesIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer runtime.Close()
-	if err := ProvisionRoles(ctx, runtime); err == nil || !strings.Contains(err.Error(), "CREATEROLE") {
+	if err := apiapp.ProvisionRoles(ctx, runtime); err == nil || !strings.Contains(err.Error(), "CREATEROLE") {
 		t.Fatalf("runtime credential provision result=%v", err)
 	}
 
@@ -122,7 +123,7 @@ func TestProvisionRolesIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = provisioner.Exec(context.Background(), `ALTER ROLE workouts_security_owner NOLOGIN`) }()
-	if err := ProvisionRoles(ctx, provisioner); err == nil || !strings.Contains(err.Error(), "unsafe") {
+	if err := apiapp.ProvisionRoles(ctx, provisioner); err == nil || !strings.Contains(err.Error(), "unsafe") {
 		t.Fatalf("unsafe existing role result=%v", err)
 	}
 	var remainsLogin bool

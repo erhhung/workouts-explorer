@@ -99,7 +99,8 @@ func TestAuthorizeMapTileContract(t *testing.T) {
 	canonicalForbid(t, body, "INSERT", "UPDATE", "DELETE", "ST_", "tile_chunks", "workout_segment_matches", "RAISE")
 }
 
-// Approved 001-030 foundation source snapshot, not a database receipt.
+// Approved 001-030 includes v85, complete purge scope and read-only supersession;
+// this is not a database adoption receipt.
 func TestTileMigrationPreservesHistoricalSQL(t *testing.T) {
 	hash := sha256.New()
 	for _, file := range migrationFiles[:30] {
@@ -110,7 +111,7 @@ func TestTileMigrationPreservesHistoricalSQL(t *testing.T) {
 		fmt.Fprintln(hash, file)
 		hash.Write(raw)
 	}
-	const expected = "2221ca450eff90b1572909060c46bafb985b6190be55a3b8df6a7e40f0266066"
+	const expected = "86fdbc028b835efaa23ef5392e7ba70c6c13bd6589ba8b09f5152dc152aa33f9"
 	if got := fmt.Sprintf("%x", hash.Sum(nil)); got != expected {
 		t.Fatalf("approved 001-030 (including lifecycle/source 002/003 and history visibility 029 folds) changed: sha256=%s", got)
 	}

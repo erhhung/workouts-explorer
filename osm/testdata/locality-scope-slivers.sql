@@ -13,6 +13,7 @@ INSERT INTO localities VALUES
  (8,8,ST_Multi(ST_GeomFromText('POLYGON((.00004 -.00004,.00016 -.00004,.00016 .00004,.00004 .00004,.00004 -.00004))',4326))),
  (16,6,ST_Multi(ST_GeomFromText('POLYGON((-.001 .009,.001 .009,.001 .011,-.001 .011,-.001 .009))',4326))),
  (18,8,ST_Multi(ST_GeomFromText('POLYGON((.00004 .00996,.00030 .00996,.00030 .01004,.00004 .01004,.00004 .00996))',4326)));
+ALTER TABLE localities ADD COLUMN tags jsonb NOT NULL DEFAULT '{}';
 CREATE TABLE path_segments(segment_id uuid PRIMARY KEY,source_way_id bigint,source_way_version integer,
  start_node_index integer,end_node_index integer,boundary_piece integer,locality_relation_id bigint,
  normalized_name text,broad_class text,length_m double precision,geom geometry(LineString,4326),tags jsonb);

@@ -22,6 +22,9 @@ func TestCoverageDisplayClassificationIsFencedToCurrentPolicyIntegration(t *test
 		{"current missing", coverage.ExperimentalPathPolicyV84, "", true},
 		{"current invalid", coverage.ExperimentalPathPolicyV84, "untrusted", true},
 		{"current classified", coverage.ExperimentalPathPolicyV84, "ordinary", false},
+		{"roadside missing", coverage.ExperimentalPathPolicyV85, "", true},
+		{"roadside invalid", coverage.ExperimentalPathPolicyV85, "untrusted", true},
+		{"roadside classified", coverage.ExperimentalPathPolicyV85, "ordinary", false},
 		{"legacy cannot change presentation", coverage.ExperimentalPathPolicyV83, "parking_aisle", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -81,7 +84,7 @@ func TestCoverageDisplayClassificationIsFencedToCurrentPolicyIntegration(t *test
 			defer coverageIntegrationRollback(tx)
 			var class *string
 			f.scan(tx, `SELECT display_class FROM app.workout_segment_matches WHERE account_id=$1 AND workout_id=$2`, []any{f.accountID, workout}, &class)
-			if test.policy == coverage.ExperimentalPathPolicyV84 {
+			if test.policy == coverage.ExperimentalPathPolicyV84 || test.policy == coverage.ExperimentalPathPolicyV85 {
 				if class == nil || *class != "ordinary" {
 					t.Fatal("current classification lost")
 				}

@@ -45,6 +45,46 @@ function report(group: ConsistencyGrouping = "week"): ConsistencyReport {
     }),
   };
 }
+
+function emptyBucket(bucket: ConsistencyReport["buckets"][number]) {
+  return {
+    ...bucket,
+    workoutCount: 0,
+    activeDays: 0,
+    duration: "0",
+    distance: { value: "0", unit: "km" },
+    calories: { value: "0", unit: "kcal" },
+    longestDuration: null,
+    longestDistance: null,
+    highestCalories: null,
+  };
+}
+
+function gappedReport(group: ConsistencyGrouping): ConsistencyReport {
+  const data = report(group);
+  const dates =
+    group === "week"
+      ? ["2026-08-10", "2026-08-17", "2026-08-24", "2026-08-31", "2026-09-07", "2026-09-14"]
+      : ["2026-04-01", "2026-05-01", "2026-06-01", "2026-07-01", "2026-08-01", "2026-09-01"];
+  data.buckets = dates.map((bucketStart, index) => {
+    const bucket = {
+      ...data.buckets[index],
+      bucketStart,
+      activeDays: group === "month" && index === 0 ? 30 : 2,
+    };
+    if (index % 2) return emptyBucket(bucket);
+    if (index === 4)
+      return {
+        ...bucket,
+        duration: "0",
+        distance: { value: "0", unit: "km" },
+        calories: null,
+        highestCalories: null,
+      };
+    return bucket;
+  });
+  return data;
+}
 function setup(intercept?: (url: URL) => Promise<Response> | Response | undefined) {
   const requests: URL[] = [];
   const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
@@ -157,6 +197,113 @@ describe("Consistency report", () => {
     Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: "mouse" } });
     fireEvent(element, event);
   }
+  test.each(["week", "month"] as const)(
+    "aligns all %s charts at the last workout and replaces internal gaps with markers",
+    async (group) => {
+      mockChartLayout();
+      const responses: ConsistencyReport[] = [];
+      const { user } = setup((url) => {
+        if (url.pathname !== "/api/stats/consistency") return;
+        const data = gappedReport(
+          (url.searchParams.get("groupBy") ?? "week") as ConsistencyGrouping,
+        );
+        responses.push(data);
+        return Response.json(data);
+      });
+      await screen.findByRole("group", { name: "Active days per week" });
+      if (group === "month") await user.click(screen.getByRole("button", { name: "Month" }));
+      await screen.findByRole("group", { name: `Active days per ${group}` });
+      const period = group === "week" ? "Week of 8/31/2026" : "July 2026";
+      for (const chart of document.querySelectorAll<HTMLElement>(".consistency-chart")) {
+        expect(
+          [...chart.querySelectorAll(".consistency-bar-slot")].map((node) =>
+            node.getAttribute("data-consistency-index"),
+          ),
+        ).toEqual(["0", "1", "2", "3", "4"]);
+        expect(chart.querySelectorAll(".consistency-empty-marker")).toHaveLength(2);
+        const target = chart.querySelector<HTMLElement>(
+          "[data-consistency-index='3'] .consistency-bar-target",
+        )!;
+        expect(target).toHaveClass("is-empty");
+        expect(
+          target.querySelector(".consistency-bar-fill, .consistency-bar-cap"),
+        ).not.toBeInTheDocument();
+        expect(
+          within(target).getByRole("img", { name: `${period} — No workouts` }),
+        ).toBeInTheDocument();
+        expect(
+          chart.querySelector("[data-consistency-index='4'] .consistency-bar-target"),
+        ).not.toHaveClass("is-empty");
+        expect(chart.querySelector("[data-consistency-index='5']")).not.toBeInTheDocument();
+      }
+      const calories = screen.getByRole("group", { name: `Calories burned per ${group}` });
+      expect(
+        calories.querySelector("[data-consistency-index='4'] .consistency-bar-target"),
+      ).toHaveClass("is-missing");
+      expect(
+        calories.querySelector("[data-consistency-index='4'] .consistency-bar-key"),
+      ).toHaveAccessibleName(/n\/a$/);
+      expect(document.querySelectorAll(".consistency-perfect-star")).toHaveLength(
+        group === "month" ? 1 : 0,
+      );
+      expect(responses.every((data) => data.buckets.length === 6)).toBe(true);
+    },
+  );
+  test("the week containing the final imported workout is the final slot in every chart", async () => {
+    mockChartLayout();
+    setup((url) => {
+      if (url.pathname !== "/api/stats/consistency") return;
+      const data = gappedReport("week");
+      data.buckets = data.buckets.map((bucket, index) =>
+        index > 2 ? emptyBucket(bucket) : bucket,
+      );
+      return Response.json(data);
+    });
+    await screen.findByRole("group", { name: "Active days per week" });
+    for (const chart of document.querySelectorAll(".consistency-chart")) {
+      const labels = [...chart.querySelectorAll(".consistency-x-label")].map(
+        (node) => node.textContent,
+      );
+      expect(labels).toEqual(["8/10/26", "8/17/26", "8/24/26"]);
+    }
+    const chart = screen.getByRole("group", { name: "Active days per week" });
+    const empty = within(chart).getByRole("img", { name: "Week of 8/17/2026 — No workouts" });
+    fireEvent.focus(empty);
+    fireEvent.keyDown(empty, { key: "ArrowRight" });
+    await waitFor(() =>
+      expect(
+        chart.querySelector("[data-consistency-index='2'] .consistency-bar-key"),
+      ).toHaveFocus(),
+    );
+    fireEvent.keyDown(document.activeElement!, { key: "Home" });
+    await waitFor(() =>
+      expect(
+        chart.querySelector("[data-consistency-index='0'] .consistency-bar-key"),
+      ).toHaveFocus(),
+    );
+    fireEvent.keyDown(document.activeElement!, { key: "End" });
+    await waitFor(() =>
+      expect(
+        chart.querySelector("[data-consistency-index='2'] .consistency-bar-key"),
+      ).toHaveFocus(),
+    );
+  });
+  test("a wholly empty range has no chart slivers or markers and retains the undated-workout notice", async () => {
+    setup((url) => {
+      if (url.pathname !== "/api/stats/consistency") return;
+      const data = report();
+      data.buckets = data.buckets.map(emptyBucket);
+      data.undatedWorkoutCount = 2;
+      return Response.json(data);
+    });
+    expect(await screen.findAllByText("No workouts in this range.")).toHaveLength(7);
+    expect(
+      document.querySelector(".consistency-bar-slot, .consistency-empty-marker"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("2 workouts without a recorded local date are excluded."),
+    ).toBeVisible();
+  });
   test("starts every chart at the final period and returns there after changing grouping", async () => {
     mockChartLayout();
     const { user } = setup();

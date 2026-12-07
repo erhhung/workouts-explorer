@@ -441,7 +441,7 @@ worker:
 coverageWorker:
   # -- Application image containing /app/coverage-worker.
   image: workouts-worker
-  # -- Number of coverage worker pods; increasing this does not raise database-wide admission limits.
+  # -- Number of coverage worker pods. Set 0 to pause route processing while retaining queued work; increasing this does not raise database-wide admission limits.
   replicas: 1
 
   # -- Existing TLS Secret mounted at /tls/prod-db for coverage database connections; match URL certificate paths.

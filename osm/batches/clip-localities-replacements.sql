@@ -42,8 +42,8 @@ BEGIN
         SELECT count(*), count(*) FILTER (WHERE cursor_id IS NOT NULL AND segment_id <= cursor_id)
         INTO phase_rows, cursor_rows
         FROM locality_clip_candidates;
-        batch_index := (cursor_rows + 7500 - 1) / 7500 + 1;
-        batch_total := (phase_rows + 7500 - 1) / 7500 + 1;
+        batch_index := (cursor_rows + 2000 - 1) / 2000 + 1;
+        batch_total := (phase_rows + 2000 - 1) / 2000 + 1;
     END IF;
 
     CREATE TEMP TABLE clip_replacement_keys ON COMMIT DROP AS
@@ -51,13 +51,14 @@ BEGIN
     FROM locality_clip_candidates
     WHERE cursor_id IS NULL OR segment_id > cursor_id
     ORDER BY segment_id
-    LIMIT 7500;
+    LIMIT 2000;
 
     GET DIAGNOSTICS batch_rows = ROW_COUNT;
+    ANALYZE clip_replacement_keys;
     IF batch_rows = 0 THEN
         PERFORM osm_catalog.complete_generation_stage(
             target_generation, 'clip-replacements', expected_batch,
-            jsonb_build_object('version', 1, 'done', true, 'last_segment_id', cursor_id, 'batch_size', 7500,
+            jsonb_build_object('version', 1, 'done', true, 'last_segment_id', cursor_id, 'batch_size', 2000,
                 'batch_index', batch_index, 'batch_total', batch_total),
             processed
         );
@@ -65,6 +66,20 @@ BEGIN
     END IF;
 
     SELECT segment_id INTO next_cursor FROM clip_replacement_keys ORDER BY segment_id DESC LIMIT 1;
+
+    -- Preserve every source-line occurrence, but index the batch's edge geometry
+    -- instead of comparing each hit with every vertex edge of the same segment.
+    CREATE TEMP TABLE clip_edge_positions ON COMMIT DROP AS
+    WITH lengths AS (
+        SELECT segment.segment_id,edge.path,edge.geom,
+            ST_Length(edge.geom) AS edge_length,ST_Length(segment.geom) AS total_length
+        FROM clip_replacement_keys key JOIN path_segments segment USING(segment_id)
+        CROSS JOIN LATERAL ST_DumpSegments(segment.geom) edge
+    ) SELECT *,coalesce(sum(edge_length) OVER(PARTITION BY segment_id ORDER BY path
+        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0) AS edge_start FROM lengths;
+    CREATE INDEX ON clip_edge_positions USING gist(geom);
+    CREATE INDEX ON clip_edge_positions(segment_id);
+    ANALYZE clip_edge_positions;
 
     INSERT INTO locality_clip_replacements
     WITH boundary_hits AS (
@@ -112,16 +127,6 @@ BEGIN
         SELECT segment_id, ST_EndPoint(line.geom)::geometry(Point, 4326)
         FROM boundary_hits
         CROSS JOIN LATERAL ST_Dump(ST_CollectionExtract(hit, 2)) AS line
-    ), edge_lengths AS (
-        SELECT segment.segment_id, edge.path, edge.geom,
-            ST_Length(edge.geom) edge_length, ST_Length(segment.geom) total_length
-        FROM clip_replacement_keys AS key
-        JOIN path_segments AS segment USING (segment_id)
-        CROSS JOIN LATERAL ST_DumpSegments(segment.geom) AS edge
-    ), edge_positions AS (
-        SELECT *, coalesce(sum(edge_length) OVER (PARTITION BY segment_id ORDER BY path
-            ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0) edge_start
-        FROM edge_lengths
     ), fractions AS (
         SELECT segment_id, 0::double precision AS fraction FROM clip_replacement_keys
         UNION
@@ -133,7 +138,8 @@ BEGIN
         FROM hit_points AS point
         -- Locate every occurrence along the source line, including retraced
         -- boundary crossings; locating on the whole line finds only the first.
-        JOIN edge_positions AS edge USING (segment_id)
+        JOIN clip_edge_positions AS edge ON edge.segment_id=point.segment_id
+            AND edge.geom && ST_Expand(point.geom,1e-12)
         WHERE edge.edge_length > 0 AND ST_DWithin(edge.geom,point.geom,1e-12)
     ), ranges AS (
         SELECT segment_id, fraction AS start_fraction,
@@ -189,7 +195,7 @@ BEGIN
 
     PERFORM osm_catalog.checkpoint_generation_stage(
         target_generation, 'clip-replacements', expected_batch,
-        jsonb_build_object('version', 1, 'done', false, 'last_segment_id', next_cursor, 'batch_size', 7500,
+        jsonb_build_object('version', 1, 'done', false, 'last_segment_id', next_cursor, 'batch_size', 2000,
             'batch_index', batch_index + 1, 'batch_total', batch_total),
         processed + batch_rows
     );

@@ -3,12 +3,10 @@ package api
 import (
 	"context"
 	"errors"
-	"io"
-	"os"
 
+	apicore "github.com/erhhung/workouts-explorer/api/internal/common"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"golang.org/x/sys/unix"
 )
 
 type BootstrapAdminOptions struct {
@@ -24,11 +22,11 @@ func BootstrapAdmin(ctx context.Context, db *pgxpool.Pool, options BootstrapAdmi
 	if options.PasswordMin < 12 || options.PasswordMin > 64 {
 		return errors.New("bootstrap password minimum is invalid")
 	}
-	username, canonicalUsernameValue, err := canonicalUsername(options.Username)
-	if err != nil || canonicalUsernameValue != adminUsername {
+	username, canonicalUsernameValue, err := apicore.CanonicalUsername(options.Username)
+	if err != nil || canonicalUsernameValue != apicore.AdminUsername {
 		return errors.New("bootstrap administrator input is invalid")
 	}
-	username = adminUsername
+	username = apicore.AdminUsername
 	if options.AdoptAdminUsername && options.RotateExistingPassword {
 		return errors.New("identity adoption and password rotation must be separate operations")
 	}
@@ -66,7 +64,7 @@ func BootstrapAdmin(ctx context.Context, db *pgxpool.Pool, options BootstrapAdmi
 		return errors.New("bootstrap administrator does not match existing state")
 	}
 	if len(existing) == 1 && !options.AdoptAdminUsername && !options.RotateExistingPassword {
-		if existing[0].username != adminUsername {
+		if existing[0].username != apicore.AdminUsername {
 			return errors.New("legacy administrator requires explicit identity adoption")
 		}
 		// Bootstrap creates a missing identity; existing credentials are not desired state.
@@ -75,23 +73,23 @@ func BootstrapAdmin(ctx context.Context, db *pgxpool.Pool, options BootstrapAdmi
 		}
 		return nil
 	}
-	email, canonicalEmailValue, err := canonicalEmail(options.Email)
+	email, canonicalEmailValue, err := apicore.CanonicalEmail(options.Email)
 	if err != nil {
 		return errors.New("bootstrap administrator input is invalid")
 	}
-	password, err := readPrivateRegularFile(options.PasswordFile, 512)
+	password, err := apicore.ReadPrivateRegularFile(options.PasswordFile, 512)
 	if err != nil {
 		return errors.New("bootstrap password file must be a private regular file")
 	}
-	hasher := newPasswordHasher(options.PasswordMin)
-	if err := hasher.validate(string(password)); err != nil {
+	hasher := apicore.NewPasswordHasher(options.PasswordMin)
+	if err := hasher.Validate(string(password)); err != nil {
 		return errors.New("bootstrap administrator input is invalid")
 	}
 	if len(existing) == 1 {
 		if !existing[0].active || (existing[0].username != canonicalUsernameValue && !options.AdoptAdminUsername) || existing[0].email != canonicalEmailValue {
 			return errors.New("bootstrap administrator does not match existing state")
 		}
-		verified, _, verifyErr := hasher.verify(ctx, string(password), existing[0].hash)
+		verified, _, verifyErr := hasher.Verify(ctx, string(password), existing[0].hash)
 		if verifyErr != nil {
 			return errors.New("bootstrap administrator could not be verified")
 		}
@@ -111,7 +109,7 @@ func BootstrapAdmin(ctx context.Context, db *pgxpool.Pool, options BootstrapAdmi
 			}
 		}
 		if !verified {
-			hash, err := hasher.hash(ctx, string(password))
+			hash, err := hasher.Hash(ctx, string(password))
 			if err != nil {
 				return errors.New("bootstrap administrator password could not be prepared")
 			}
@@ -131,7 +129,7 @@ func BootstrapAdmin(ctx context.Context, db *pgxpool.Pool, options BootstrapAdmi
 		return errors.New("bootstrap administrator does not match existing state")
 	}
 	id := uuid.Must(uuid.NewV7())
-	hash, err := hasher.hash(ctx, string(password))
+	hash, err := hasher.Hash(ctx, string(password))
 	if err != nil {
 		return errors.New("bootstrap administrator could not be created")
 	}
@@ -148,50 +146,4 @@ func BootstrapAdmin(ctx context.Context, db *pgxpool.Pool, options BootstrapAdmi
 		return errors.New("bootstrap administrator could not be created")
 	}
 	return nil
-}
-
-func readPrivateRegularFile(path string, maximum int64) ([]byte, error) {
-	descriptor, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
-	if err != nil {
-		return nil, err
-	}
-	file := os.NewFile(uintptr(descriptor), path)
-	if file == nil {
-		_ = unix.Close(descriptor)
-		return nil, errors.New("invalid file descriptor")
-	}
-	defer file.Close()
-	var stat unix.Stat_t
-	if err := unix.Fstat(descriptor, &stat); err != nil || stat.Mode&unix.S_IFMT != unix.S_IFREG {
-		return nil, errors.New("file is not private and regular")
-	}
-	groups, err := os.Getgroups()
-	if err != nil {
-		return nil, errors.New("file groups are unavailable")
-	}
-	groups = append(groups, os.Getegid())
-	if !privateFileModeAllowed(&stat, os.Geteuid(), groups) {
-		return nil, errors.New("file is not private to the current user or groups")
-	}
-	value, err := io.ReadAll(io.LimitReader(file, maximum+1))
-	if err != nil || int64(len(value)) > maximum {
-		return nil, errors.New("file exceeds the allowed size")
-	}
-	return value, nil
-}
-
-func privateFileModeAllowed(stat *unix.Stat_t, userID int, groupIDs []int) bool {
-	mode := stat.Mode
-	if int(stat.Uid) == userID {
-		return mode&0o077 == 0
-	}
-	if mode&0o037 != 0 || mode&0o040 == 0 {
-		return false
-	}
-	for _, groupID := range groupIDs {
-		if int(stat.Gid) == groupID {
-			return true
-		}
-	}
-	return false
 }

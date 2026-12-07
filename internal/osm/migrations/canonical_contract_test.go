@@ -7,12 +7,12 @@ import (
 	"testing"
 )
 
-func TestRegionManagementSequenceEndsAtEleven(t *testing.T) {
+func TestRegionManagementSequenceIncludesPrevalidatedPromotion(t *testing.T) {
 	files, err := fs.Glob(Files, "[0-9][0-9][0-9]_*.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 11 || files[len(files)-1] != "011_region_management.sql" {
+	if len(files) != 12 || files[len(files)-1] != "012_prevalidated_promotion.sql" {
 		t.Fatal("unexpected OSM migration sequence", files)
 	}
 	contents, err := Files.ReadFile("011_region_management.sql")
@@ -281,7 +281,7 @@ func TestParkAttributionDerivationContract(t *testing.T) {
 			"workouts-explorer/osm-state-park/v1", "workouts-explorer/osm-national-park/v1", "ORDER BY candidate.type_priority"},
 		"../../../osm/batches/attribute-education-batched.sql": {"ST_Difference(segment.geom,candidate.geom)",
 			"workouts:education_id", "workouts:education_name", "workouts-explorer/osm-education/v1:"},
-		"../../../osm/batches/attribute-slivers-batched.sql": {"county.admin_level=6", "middle.length_m<=25"},
+		"../../../osm/batches/attribute-slivers-batched.sql": {"county.admin_level WHEN 8 THEN 'city' WHEN 6 THEN 'county'", "middle.length_m<=25"},
 		"../../../osm/batches/identity-segments-batched.sql": {"workouts-explorer/osm-attribution-group/v3:", "WHEN segment.normalized_name IS NOT NULL THEN 'named'",
 			"lower(regexp_replace(btrim(segment.name)"},
 		"../../../osm/batches/identity-components.sql":              {"attribution_identity_branch_nodes", "attribution_identity_branch_classes", "AND edge.unnamed", "edge.left_source_way_id<>edge.right_source_way_id"},
@@ -385,7 +385,7 @@ func TestConnectedAttributionValidationUsesRecordedRequiredEdges(t *testing.T) {
 }
 
 func TestNationalParkSelectiveFilterContract(t *testing.T) {
-	contents, err := os.ReadFile("../../../internal/osm/update_pipeline.go")
+	contents, err := os.ReadFile("../internal/processing/update_pipeline.go")
 	if err != nil {
 		t.Fatal(err)
 	}

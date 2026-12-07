@@ -84,6 +84,8 @@ const RETRYABLE_STATUSES = new Set<JobStatus>(["failed", "canceled", "partially_
 const RETRY_EXPLANATIONS = {
   already_current:
     "All unsuccessful routes from this historical run now have current coverage. No action is needed.",
+  superseded:
+    "The unsuccessful routes from this historical run have been replaced by newer Coverage work. Follow the current runs below; matching may still be pending.",
   no_eligible_routes:
     "This run has no current failed or canceled route targets eligible for retry. They may have been replaced or may no longer be ready for matching. Review the current runs or refresh the details.",
   not_latest: "A newer retry exists. Open the latest attempt in this chain.",
@@ -1341,7 +1343,7 @@ function JobDetailCard({
   const policy = jobActionPolicy(job, blockedRetryReason);
   const retryBlocked = policy.retryDisabled;
   const retryReason =
-    blockedRetryReason ?? (superseded ? "already_current" : retryEligibility?.reason);
+    blockedRetryReason ?? retryEligibility?.reason ?? (superseded ? "already_current" : undefined);
   const alreadyCurrent = retryReason === "already_current";
   const latestRetryJobId = retryReason === "not_latest" ? job.latestRetryJobId : undefined;
   const retryExplanationId = useId();
@@ -1489,7 +1491,7 @@ function JobDetailCard({
           id={retryExplanationId}
         >
           <strong>
-            {alreadyCurrent
+            {alreadyCurrent || retryReason === "superseded"
               ? "No retry needed. "
               : retryReason === "not_latest"
                 ? "Retry unavailable"
@@ -1523,7 +1525,7 @@ function JobDetailCard({
       )}
       {retryEligibility && retryEligibility.currentCoverageJobIds.length > 0 && (
         <p className="sync-no-data">
-          Newer runs providing current Coverage (not retry ancestry):{" "}
+          Current Coverage runs for these routes (not retry ancestry):{" "}
           {retryEligibility.currentCoverageJobIds.map((id, index) => (
             <Fragment key={id}>
               {index > 0 ? ", " : ""}

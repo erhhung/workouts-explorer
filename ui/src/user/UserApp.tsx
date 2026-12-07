@@ -487,7 +487,7 @@ export default function UserApp({
           </LazyWorkspace>
         </RetainedTab>
         <RetainedTab id="/map" active={!resetting && mapRoute}>
-          <LazyWorkspace label="Opening your map...">
+          <LazyWorkspace label="Preparing to display your map...">
             <MapPage
               config={config}
               preferences={mapPreferences!}

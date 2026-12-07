@@ -1,13 +1,16 @@
-package api
+package api_test
 
 import (
 	"context"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	apiapp "github.com/erhhung/workouts-explorer/api"
+	apicore "github.com/erhhung/workouts-explorer/api/internal/common"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestBootstrapCreatesMissingAdminAndPreservesExistingCredentialsPostgreSQL(t *testing.T) {
@@ -28,15 +31,15 @@ func TestBootstrapCreatesMissingAdminAndPreservesExistingCredentialsPostgreSQL(t
 	if err = os.WriteFile(file, []byte("initial synthetic bootstrap password"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	options := BootstrapAdminOptions{Username: "admin", Email: "bootstrap-fixture@example.test", PasswordFile: file, PasswordMin: 12}
-	if err = BootstrapAdmin(ctx, db, options); err != nil {
+	options := apiapp.BootstrapAdminOptions{Username: "admin", Email: "bootstrap-fixture@example.test", PasswordFile: file, PasswordMin: 12}
+	if err = apiapp.BootstrapAdmin(ctx, db, options); err != nil {
 		t.Fatal(err)
 	}
 	var id uuid.UUID
 	if err = db.QueryRow(ctx, `SELECT id FROM app.authentication_principals WHERE canonical_username='admin'`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	replacement, err := newPasswordHasher(12).hash(ctx, "changed in the application password")
+	replacement, err := apicore.NewPasswordHasher(12).Hash(ctx, "changed in the application password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +63,7 @@ func TestBootstrapCreatesMissingAdminAndPreservesExistingCredentialsPostgreSQL(t
 	stale.Email = "not an email"
 	stale.PasswordFile = filepath.Join(t.TempDir(), "does-not-exist")
 	stale.PasswordMin = 64
-	if err = BootstrapAdmin(ctx, db, stale); err != nil {
+	if err = apiapp.BootstrapAdmin(ctx, db, stale); err != nil {
 		t.Fatal("existing admin required initialization credentials", err)
 	}
 	if snapshot() != before {
@@ -73,14 +76,14 @@ func TestBootstrapCreatesMissingAdminAndPreservesExistingCredentialsPostgreSQL(t
 	rotate := options
 	rotate.Email = "updated@example.test"
 	rotate.RotateExistingPassword = true
-	if err = BootstrapAdmin(ctx, db, rotate); err != nil {
+	if err = apiapp.BootstrapAdmin(ctx, db, rotate); err != nil {
 		t.Fatal("explicit rotation no longer works", err)
 	}
 	var hash string
 	if err = db.QueryRow(ctx, `SELECT password_hash FROM app.authentication_principals WHERE id=$1`, id).Scan(&hash); err != nil {
 		t.Fatal(err)
 	}
-	valid, _, err := newPasswordHasher(12).verify(ctx, "initial synthetic bootstrap password", hash)
+	valid, _, err := apicore.NewPasswordHasher(12).Verify(ctx, "initial synthetic bootstrap password", hash)
 	if err != nil || !valid {
 		t.Fatal("explicit rotation did not change the database hash", err)
 	}

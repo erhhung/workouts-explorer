@@ -549,7 +549,8 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
         -- Retain children without optional proof so missing/deleted
         -- workouts or contexts can never make "all current" appear true.
         SELECT owned.id AS parent_id, current_parent.id AS current_parent_id, current_parent.created_at AS current_parent_created_at, (
-            state.readiness_state = 'map_data_ready' AND state.processing_state = 'current'
+            current_child.status = 'succeeded'
+            AND state.readiness_state = 'map_data_ready' AND state.processing_state = 'current'
             AND state.applied_route_input_revision = state.route_input_revision
             AND state.applied_route_input_sha256 = state.route_input_sha256
             AND current_context.route_input_revision = state.applied_route_input_revision
@@ -561,7 +562,22 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
             AND current_parent_context.matcher_contract_version = app.current_coverage_matcher_contract()
             AND workout.deletion_requested_at IS NULL AND source.deleted_at IS NULL
             AND workout.id IS NOT NULL AND source.id IS NOT NULL
-        ) AS is_current
+        ) AS is_current, (
+            current_child.id <> child.id AND current_child.status IN ('queued','running')
+            AND current_parent.status IN ('queued','running')
+            AND current_child.cancel_requested_at IS NULL AND current_parent.cancel_requested_at IS NULL
+            AND state.readiness_state = 'map_data_ready' AND state.processing_state IN ('queued','running')
+            AND current_context.route_input_revision = state.route_input_revision
+            AND current_context.route_input_sha256 = state.route_input_sha256
+            AND state.target_revision = current_context.route_input_revision
+            AND app.coverage_generation_vectors_equal(current_context.target_generations,state.target_generations)
+            AND current_parent_context.rules_version = state.target_rules_version
+            AND current_parent_context.sampling_version = state.target_sampling_version
+            AND current_parent_context.path_policy_version = state.target_path_policy_version
+            AND current_parent_context.matcher_contract_version = app.current_coverage_matcher_contract()
+            AND workout.deletion_requested_at IS NULL AND source.deleted_at IS NULL
+            AND workout.id IS NOT NULL AND source.id IS NOT NULL
+        ) AS is_replaced
         FROM owned JOIN app.jobs child ON child.parent_job_id = owned.id AND child.account_id = owned.account_id
         LEFT JOIN app.coverage_route_job_contexts context ON context.job_id = child.id AND context.account_id = child.account_id
         LEFT JOIN app.workout_coverage_states state ON state.workout_id = context.workout_id AND state.account_id = context.account_id
@@ -569,7 +585,7 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
         LEFT JOIN app.sources source ON source.id = workout.source_id AND source.account_id = workout.account_id
         LEFT JOIN app.jobs current_child ON current_child.id = state.target_job_id
             AND current_child.account_id = child.account_id
-            AND current_child.kind = 'coverage_update_route' AND current_child.status = 'succeeded'
+            AND current_child.kind = 'coverage_update_route'
         LEFT JOIN app.coverage_route_job_contexts current_context ON current_context.job_id = current_child.id
             AND current_context.account_id = child.account_id AND current_context.workout_id = context.workout_id
         LEFT JOIN app.jobs current_parent ON current_parent.id = current_child.parent_job_id
@@ -583,9 +599,10 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
             (SELECT count(*) FROM app.coverage_retry_targets(owned.id,owned.account_id)) AS eligible,
             (SELECT count(*) FROM historical WHERE parent_id = owned.id) AS unsuccessful,
             (SELECT count(*) FROM historical WHERE parent_id = owned.id AND is_current) AS current_count,
+            (SELECT count(*) FROM historical WHERE parent_id = owned.id AND (is_current OR is_replaced)) AS resolved_count,
             -- Supersession is per-route current authority, never retry ancestry.
             ARRAY(SELECT current_parent_id FROM historical
-                WHERE parent_id = owned.id AND is_current
+                WHERE parent_id = owned.id AND (is_current OR is_replaced)
                 GROUP BY current_parent_id, current_parent_created_at
                 ORDER BY current_parent_created_at DESC, current_parent_id DESC LIMIT 100) AS current_jobs,
             (SELECT depth FROM app.coverage_retry_root(owned.id)) AS ordinal,
@@ -598,12 +615,18 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
             -- Proven resolution needs no action, even for ancestors or at the limit.
             WHEN eligible = 0 AND unsuccessful > 0 AND current_count = unsuccessful THEN 'already_current'
             WHEN has_successor THEN 'not_latest'
+            WHEN eligible = 0 AND unsuccessful > 0 AND resolved_count = unsuccessful THEN 'superseded'
             WHEN ordinal >= max_ordinal THEN 'retry_limit'
             WHEN eligible > 0 THEN 'eligible'
             ELSE 'no_eligible_routes' END AS reason_code
         FROM counts
     )
-    SELECT reason_code = 'eligible', reason_code, eligible, unsuccessful, current_count, current_jobs FROM decision
+    SELECT reason_code = 'eligible', reason_code, eligible, unsuccessful, current_count,
+        CASE WHEN reason_code='superseded' OR resolved_count=current_count THEN current_jobs
+        ELSE ARRAY(SELECT current_parent_id FROM historical WHERE parent_id=decision.id AND is_current
+            GROUP BY current_parent_id,current_parent_created_at
+            ORDER BY current_parent_created_at DESC,current_parent_id DESC LIMIT 100) END
+    FROM decision
 $function$;
 -- Only derived-status filters require proof before counting/pagination. Other
 -- requests prove page rows only; the sentinel preserves empty-page totals.
@@ -650,7 +673,7 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
         FROM proof_targets candidate
     ), projected AS MATERIALIZED (
         SELECT candidate.id, candidate.created_at, CASE
-            WHEN eligibility.reason = 'already_current' THEN 'superseded'
+            WHEN eligibility.reason IN ('already_current','superseded') THEN 'superseded'
             ELSE candidate.public_status END AS projected_status
         FROM candidates candidate LEFT JOIN eligibility ON eligibility.id = candidate.id
         WHERE status_filter IN ('failed','partially_succeeded','superseded')
@@ -661,7 +684,7 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
         LIMIT CASE WHEN page_size BETWEEN 1 AND 100 THEN page_size ELSE 0 END OFFSET GREATEST(page_offset,0)
     ), page AS (
         SELECT candidate.id, candidate.created_at, CASE
-            WHEN eligibility.reason = 'already_current' THEN 'superseded'
+            WHEN eligibility.reason IN ('already_current','superseded') THEN 'superseded'
             ELSE candidate.public_status END AS projected_status
         FROM plain_page candidate LEFT JOIN eligibility ON eligibility.id = candidate.id
         UNION ALL

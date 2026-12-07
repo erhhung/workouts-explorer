@@ -2,7 +2,13 @@ import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTabActive } from "./RetainedTab";
 
-export function ApplicationLoadingMessage({ children }: { children?: ReactNode }) {
+export function ApplicationLoadingMessage({
+  children,
+  label = "Loading application components...",
+}: {
+  children?: ReactNode;
+  label?: string;
+}) {
   const active = useTabActive();
   if (!active) return null;
   return createPortal(
@@ -10,7 +16,7 @@ export function ApplicationLoadingMessage({ children }: { children?: ReactNode }
       <div className="application-loading-anchor">
         {children && <div className="application-loading-brand">{children}</div>}
         <p className="content-state-message" role="status">
-          Loading application components...
+          {label}
         </p>
       </div>
     </div>,

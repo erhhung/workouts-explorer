@@ -45,6 +45,13 @@ func roadAttributionOffset(mode MovementMode, highway string, raw json.RawMessag
 	if (mode != MovementFoot && mode != MovementBicycle) || !policy.drivableRoad(highway, tags) {
 		return 0
 	}
+	width, _ := estimatedRoadWidth(highway, tags, rules)
+	// The OSM line represents the carriageway center. Extend its estimated edge
+	// by the expected curb-to-sidewalk-center setback, but retain the hard query cap.
+	return math.Min(footRoadDriftSearchRadiusMeters, width/2+rules.SidewalkSetbackMeters)
+}
+
+func estimatedRoadWidth(highway string, tags map[string]string, rules RoadGeometryRules) (float64, bool) {
 	width, ok := taggedWidthMeters(tags["width"])
 	if !ok {
 		lanes, lanesOK := positiveTagNumber(tags["lanes"], 12)
@@ -55,9 +62,7 @@ func roadAttributionOffset(mode MovementMode, highway string, raw json.RawMessag
 		width += float64(taggedBicycleLaneCount(tags)) * rules.BicycleLaneWidthMeters
 		width += float64(taggedParkingLaneCount(tags)) * rules.ParkingLaneWidthMeters
 	}
-	// The OSM line represents the carriageway center. Extend its estimated edge
-	// by the expected curb-to-sidewalk-center setback, but retain the hard query cap.
-	return math.Min(footRoadDriftSearchRadiusMeters, width/2+rules.SidewalkSetbackMeters)
+	return width, ok
 }
 
 func taggedWidthMeters(value string) (float64, bool) {

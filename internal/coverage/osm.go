@@ -97,8 +97,9 @@ func MatchOSM(ctx context.Context, topology osmTopology, input []GeographicObser
 	observations := make([]Observation, len(input))
 	supplied := make([][]Candidate, len(input))
 	physical := make(map[uuid.UUID]physicalSegment)
+	roadsideSegments := make(map[uuid.UUID]bool)
 	policy := pathPolicyForVersion(options.MovementMode, options.PathPolicyVersion).withDecodedTags()
-	if policy.version != ExperimentalPathPolicyV82 && policy.version != ExperimentalPathPolicyV83 && policy.version != ExperimentalPathPolicyV84 {
+	if policy.version != ExperimentalPathPolicyV82 && policy.version != ExperimentalPathPolicyV83 && policy.version != ExperimentalPathPolicyV84 && policy.version != ExperimentalPathPolicyV85 {
 		return Result{}, OSMEvaluationStats{}, fmt.Errorf("unsupported path policy")
 	}
 	stats := OSMEvaluationStats{InputObservationCount: inputCount, SampledObservationCount: len(input)}
@@ -168,7 +169,7 @@ func MatchOSM(ctx context.Context, topology osmTopology, input []GeographicObser
 			}
 			candidates = filtered
 		}
-		preferred, sidewalkSupport, suppressed, err := attributionCandidatesContext(ctx, options.MovementMode, policy, candidates, options.RoadGeometry)
+		preferred, sidewalkSupport, suppressed, err := attributionCandidatesContext(ctx, options.MovementMode, policy, candidates, options.RoadGeometry, roadsideSegments)
 		if err != nil {
 			return Result{}, stats, err
 		}
@@ -243,6 +244,12 @@ func MatchOSM(ctx context.Context, topology osmTopology, input []GeographicObser
 
 	if err := expandOSMGraph(ctx, topology, physical, policy, options, rules.MaxNetworkDistanceMeters, &stats); err != nil {
 		return Result{}, stats, err
+	}
+	for id, inferred := range roadsideSegments {
+		if segment, exists := physical[id]; inferred && exists {
+			segment.transitionOnly, segment.accessoryConnector = true, true
+			physical[id] = segment
+		}
 	}
 	if err := applyDeadEndEndpointAllowanceContext(ctx, options.MovementMode, supplied, physical, options.RoadGeometry, policy); err != nil {
 		return Result{}, stats, err
@@ -419,7 +426,7 @@ func attributionCandidates(mode MovementMode, policy pathPolicy, candidates []os
 	return result, support, suppressed
 }
 
-func attributionCandidatesContext(ctx context.Context, mode MovementMode, policy pathPolicy, candidates []osm.MatcherCandidate, geometry RoadGeometryRules) ([]osm.MatcherCandidate, map[string]float64, int, error) {
+func attributionCandidatesContext(ctx context.Context, mode MovementMode, policy pathPolicy, candidates []osm.MatcherCandidate, geometry RoadGeometryRules, roadsideSegments ...map[uuid.UUID]bool) ([]osm.MatcherCandidate, map[string]float64, int, error) {
 	policy = policy.withDecodedTags()
 	if err := ctx.Err(); err != nil {
 		return nil, nil, 0, err
@@ -429,8 +436,8 @@ func attributionCandidatesContext(ctx context.Context, mode MovementMode, policy
 	roadNearby := make(map[int]bool)
 	sidewalkSupport := make(map[string]float64)
 	nearestCrossing := make(map[int]osm.MatcherCandidate)
+	byObservation := make(map[int][]int)
 	if mode == MovementFoot || mode == MovementBicycle {
-		byObservation := make(map[int][]int)
 		for index, candidate := range candidates {
 			if g.canceled(&checks) {
 				return nil, nil, 0, ctx.Err()
@@ -478,16 +485,37 @@ func attributionCandidatesContext(ctx context.Context, mode MovementMode, policy
 			}
 		}
 	}
+	inferred, err := inferredRoadsideFootways(ctx, policy, candidates, byObservation, geometry)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	for pathIndex, roadIndex := range inferred {
+		key, distance := roadSupportKey(candidates[roadIndex]), candidates[pathIndex].DistanceMeters
+		if previous, exists := sidewalkSupport[key]; !exists || distance < previous {
+			sidewalkSupport[key] = distance
+		}
+	}
 	result := make([]osm.MatcherCandidate, 0, len(candidates))
 	suppressed := 0
-	for _, candidate := range candidates {
+	for index, candidate := range candidates {
 		if g.canceled(&checks) {
 			return nil, nil, 0, ctx.Err()
+		}
+		_, roadside := inferred[index]
+		if policy.version == ExperimentalPathPolicyV85 && candidate.Highway == "footway" {
+			for _, classification := range roadsideSegments {
+				previous, seen := classification[candidate.SegmentID]
+				classification[candidate.SegmentID] = roadside && (!seen || previous)
+			}
 		}
 		if !policy.eligible(candidate.Highway, candidate.Tags) {
 			if (mode == MovementFoot || mode == MovementBicycle) && pedestrianRoadAccessory(candidate.Highway, decodeTags(candidate.Tags)) {
 				suppressed++
 			}
+			continue
+		}
+		if roadside {
+			suppressed++
 			continue
 		}
 		if roadNearby[candidate.ObservationIndex] && pedestrianOnlyPath(candidate.Highway, candidate.Tags) && !independentPedestrianPath(candidate) {
@@ -605,6 +633,9 @@ func (segment physicalSegment) directed(origin GeographicObservation, forward bo
 	displayClass := ""
 	if segment.policy.version != "" {
 		displayClass = DisplayClass(segment.policy.version, segment.policy.mode, segment.highway, segment.tags)
+		if segment.policy.version == ExperimentalPathPolicyV85 && segment.transitionOnly {
+			displayClass = "connector"
+		}
 	}
 	fromNode, toNode := segment.startNode, segment.endNode
 	from := localPoint(origin, segment.startLongitude, segment.startLatitude)

@@ -2,8 +2,9 @@
 MAINTAINERS: This is the public guide for a first-time installer.
 Use short paragraphs, clear steps, Title Case headings, and generic examples.
 Link to technical references rather than copying implementation details here.
-Keep private deployments, dated rollouts, revision receipts, milestone results,
-and change history in development progress or ignored docs/internal/ only.
+Keep dated rollouts, revision receipts, milestone results and change history in
+development progress or ignored docs/internal/. Private hosts and e-mail addresses
+belong only in ignored private notes, never in generated public documentation.
 The same rule applies to values.yaml descriptions: they render into this guide.
 Update group labels when adding settings and regenerate with:
 helm-docs --chart-search-root helm --sort-values-order file
@@ -13,8 +14,8 @@ See AGENTS.md and tests/helm/installer_guide_test.go for maintenance checks.
 
 {{ template "chart.badgesSection" . }}
 
-Install Workouts Explorer on Kubernetes to browse workout routes, synchronize
-workout files, and track road coverage.
+Install Workouts Explorer on Kubernetes to browse workout routes, synchronize workout files, and
+track road coverage.
 
 ## What This Chart Installs
 
@@ -25,25 +26,24 @@ workout files, and track road coverage.
 - **OSM controller and jobs:** download and process map regions.
 - **Helm configuration collector:** publishes sanitized values for administrator inspection.
 
-Database setup jobs and optional monitoring resources are included. PostgreSQL,
-SMTP, container images, and credential Secrets must be supplied separately.
+Database setup jobs and optional monitoring resources are included. PostgreSQL, SMTP, container
+images, and credential Secrets must be supplied separately.
 
 ## Before You Start
 
 Have the following ready:
 
 - A Kubernetes cluster, `kubectl`, and Helm 3.
-- Two reachable PostgreSQL databases with PostGIS: one for application data and
-  one for OpenStreetMap data.
+- Two reachable PostgreSQL databases with PostGIS: one for application data and one for
+  OpenStreetMap data.
 - Database logins with the required permissions. See the
   [database setup reference](../docs/database-migrations.md).
-- A registry containing compatible `workouts-api`, `workouts-ui`,
-  `workouts-worker`, and `workouts-osm` images.
+- A registry containing compatible `workouts-api`, `workouts-ui`, `workouts-worker`, and
+  `workouts-osm` images.
 - An SMTP server for invitations and password recovery.
 - An HTTPS hostname and a map-provider account or compatible map styles.
 
-The chart uses fixed resource names. Install separate instances in separate
-namespaces.
+The chart uses fixed resource names. Install separate instances in separate namespaces.
 
 ## 1. Prepare Your Values
 
@@ -54,8 +54,8 @@ kubectl create namespace workouts-explorer
 cp helm/values.yaml helm/values.local.yaml
 ```
 
-Edit `helm/values.local.yaml` for your installation. It is ignored by Git.
-These are the main settings to replace:
+Edit `helm/values.local.yaml` for your installation. It is ignored by Git. These are the main
+settings to replace:
 
 ```yaml
 image:
@@ -70,22 +70,21 @@ api:
     fromAddress: workouts@example.com
 ```
 
-Use the same application image tag for all four images. Add `image.pullSecrets`
-if your registry requires authentication. Optional `image.digests` pins exact
-image versions.
+Use the same application image tag for all four images. Add `image.pullSecrets` if your registry
+requires authentication. Optional `image.digests` pins exact image versions.
 
-In the copied values, replace `YOUR_MAPTILER_KEY` in all four example style URLs.
-Use a browser-restricted public key. Keep the provider attribution and list every
-required map-service origin in `resourceOrigins`.
+In the copied values, replace `YOUR_MAPTILER_KEY` in all four example style URLs. Use a
+browser-restricted public key. Keep the provider attribution and list every required map-service
+origin in `resourceOrigins`.
 
-Helm replaces arrays rather than merging individual items. When overriding map
-style families or other lists in a smaller values file, supply the complete list.
+Helm replaces arrays rather than merging individual items. When overriding map style families or
+other lists in a smaller values file, supply the complete list.
 
 ## 2. Create The Required Secrets
 
-Create Secrets in `workouts-explorer` before installing, including those used by
-setup jobs. Values contain Secret names and key names; store passwords,
-connection URLs, and encryption keys in the Secrets themselves.
+Create Secrets in `workouts-explorer` before installing, including those used by setup jobs. Values
+contain Secret names and key names; store passwords, connection URLs, and encryption keys in the
+Secrets themselves.
 
 | Default Secret | Contents |
 |----------------|----------|
@@ -111,35 +110,35 @@ The default database Secret uses these keys:
 | `osmExecutorDatabaseUrl` | Region-job progress reporting. |
 | `osmUpdateDatabaseUrl` | OSM imports and region processing. |
 
-Use separate database logins for application services, migrations, OSM readers,
-and OSM writers. Each Secret reference can be changed in the values file.
+Use separate database logins for application services, migrations, OSM readers, and OSM writers.
+Each Secret reference can be changed in the values file.
 
-Database connection URLs must use certificate paths available in their
-containers. Worker and OSM database certificates are mounted at `/tls/prod-db`.
-See [source encryption](../docs/decisions/007-source-configuration-encryption.md)
-for the keyring format.
+Database connection URLs must use certificate paths available in their containers. Worker and OSM
+database certificates are mounted at `/tls/prod-db`. See
+[source encryption](../docs/decisions/007-source-configuration-encryption.md) for the keyring
+format.
 
-If database roles are not already provisioned, `api.roleProvisioning.enabled`
-can run the setup job. Its connection needs permission to create roles, and the
-`workouts_migration` role must already exist.
+If database roles are not already provisioned, `api.roleProvisioning.enabled` can run the setup job.
+Its connection needs permission to create roles, and the `workouts_migration` role must already
+exist.
 
 ## 3. Configure HTTPS Access
 
-The browser URL must match `api.publicUrl`. Route these paths to the named
-services on their `http` ports:
+The browser URL must match `api.publicUrl`. Route these paths to the named services on their `http`
+ports:
 
 | Path | Service |
 |------|---------|
 | `/api` and `/swagger` | `workouts-explorer-api` |
 | `/` | `workouts-explorer-ui` |
 
-For the chart's built-in Ingress, set `ingress.enabled`, `ingress.host`, and your
-ingress class. This also creates a Certificate and requires cert-manager with a
-`StepClusterIssuer` named `step-issuer`.
+For the chart's built-in Ingress, set `ingress.enabled`, `ingress.host`, and your ingress class.
+This also creates a Certificate and requires cert-manager with a `StepClusterIssuer` named
+`step-issuer`.
 
-For an existing HTTPS routing setup, leave the built-in Ingress disabled and use
-the service routes above. Keep `ingress.tlsSecretName` and
-`ingress.certificateSecretName` aligned when using the built-in certificate.
+For an existing HTTPS routing setup, leave the built-in Ingress disabled and use the service routes
+above. Keep `ingress.tlsSecretName` and `ingress.certificateSecretName` aligned when using the
+built-in certificate.
 
 ## 4. Install And Check The Application
 
@@ -157,152 +156,147 @@ kubectl --namespace workouts-explorer get pods,jobs
 helm status workouts --namespace workouts-explorer
 ```
 
-Setup jobs run database migrations and import time-zone boundaries. The administrator
-bootstrap job creates the first administrator on installation. Allow outbound access for the
-time-zone download, or supply that data yourself before disabling the import.
+Setup jobs run database migrations and import time-zone boundaries. The administrator bootstrap job
+creates the first administrator on installation. Allow outbound access for the time-zone download,
+or supply that data yourself before disabling the import.
 
-Open your configured URL and sign in as `admin` using the bootstrap credentials.
-Use **Accounts > Users** to invite people to register.
+Open your configured URL and sign in as `admin` using the bootstrap credentials. Use **Accounts >
+Users** to invite people to register.
 
 Normal Helm upgrades run schema migrations, not administrator bootstrap. A first
-`helm upgrade --install` is an installation and runs the post-install bootstrap
-hook. Reinstalling against an existing administrator preserves its current
-credentials and profile; the original Secret is not continuously synchronized.
+`helm upgrade --install` is an installation and runs the post-install bootstrap hook. Reinstalling
+against an existing administrator preserves its current credentials and profile; the original Secret
+is not continuously synchronized.
 
-For Argo CD, the named normal bootstrap hook retains its completed Job so repeated
-syncs do not recreate it. Explicit rotation uses one-shot recreation and cleanup.
+For Argo CD, the named normal bootstrap hook retains its completed Job so repeated syncs do not
+recreate it. Explicit rotation uses one-shot recreation and cleanup.
 
-If installation fails, inspect the failed pod or job with `kubectl logs`.
-Check database connectivity, Secret names, registry access, and certificate paths.
+If installation fails, inspect the failed pod or job with `kubectl logs`. Check database
+connectivity, Secret names, registry access, and certificate paths.
 
 ## 5. Add Map Regions
 
-In **OSM Maps > Regions**, refresh the catalog and download the regions you need.
-Each region becomes available for Coverage after processing finishes. Map regions
-are selected in the application, not in Helm values.
+In **OSM Maps > Regions**, refresh the catalog and download the regions you need. Each region
+becomes available for Coverage after processing finishes. Map regions are selected in the
+application, not in Helm values.
 
-Large regions may need more memory and temporary storage. Adjust
-`osm.regionUpdates.jobResources` and `scratchSizeLimit` before starting them.
-See the [region update guide](../docs/osm-region-updates.md) for job controls.
+Large regions may need more memory and temporary storage. Adjust `osm.regionUpdates.jobResources`
+and `scratchSizeLimit` before starting them. See the
+[region update guide](../docs/osm-region-updates.md) for job controls.
 
-Completed updater pods are retained for six hours by default so you can read
-their logs. Configure `osm.regionUpdates.ttlSecondsAfterFinished` to change this.
+Completed updater pods are retained for six hours by default so you can read their logs. Configure
+`osm.regionUpdates.ttlSecondsAfterFinished` to change this.
 
 ## User Invitations And Defaults
 
-- `users.invitations.expirationDays` accepts **1-30** whole days; the default is
-  **7**. New invitations and resends use this value.
-- `users.defaultPreferences` sets initial preferences for new users. Existing
-  preferences and invitation expirations retain their saved values.
+- `users.invitations.expirationDays` accepts **1-30** whole days; the default is **7**. New
+  invitations and resends use this value.
+- `users.defaultPreferences` sets initial preferences for new users. Existing preferences and
+  invitation expirations retain their saved values.
 - Registration detects the browser's time zone; there is no Helm time-zone default.
-- The default workout columns are `date`, `type`, `duration`, and `distance`.
-  Additional choices are `pace`, `calories`, `heartRate`, and `elevationGain`.
-- `api.passwordMinimumLength` applies to users and administrators. It defaults to
-  **12**, accepts **12-64**, and does not require a mix of character types.
+- The default workout columns are `date`, `type`, `duration`, and `distance`. Additional choices are
+  `pace`, `calories`, `heartRate`, and `elevationGain`.
+- `api.passwordMinimumLength` applies to users and administrators. It defaults to **12**, accepts
+  **12-64**, and does not require a mix of character types.
 
-All preference choices and limits are listed in [Values](#values).
-The default table page size must not exceed `api.pageSizeMaximum`.
+All preference choices and limits are listed in [Values](#values). The default table page size must
+not exceed `api.pageSizeMaximum`.
 
 ## Data Sync Task History
 
-`ui.dataSync.taskHistory.maxVisible` limits history to the newest **1,000** jobs
-by default. `maxAgeDays` defaults to **180** days since the job started; queued
-jobs use their creation time. Set either value to `0` to disable that limit.
+`ui.dataSync.taskHistory.maxVisible` limits history to the newest **1,000** jobs by default.
+`maxAgeDays` defaults to **180** days since the job started; queued jobs use their creation time.
+Set either value to `0` to disable that limit.
 
-These settings only limit the history view. They never delete stored records.
-Table filters apply within this window, and pagination follows each user's
-preferred page size. **Jobs on this page only** actions affect that displayed
-page. Coverage routes per job are controlled separately by `worker.coverageBatchSize`.
+These settings only limit the history view. They never delete stored records. Table filters apply
+within this window, and pagination follows each user's preferred page size. **Jobs on this page
+only** actions affect that displayed page. Coverage routes per job are controlled separately by
+`worker.coverageBatchSize`.
 
 ## Automated Sync Timing
 
-`worker.autoSyncInterval` controls how often automated sync runs. Both the Data
-Sync panel and source editor describe this interval in words.
+`worker.autoSyncInterval` controls how often automated sync runs. Both the Data Sync panel and
+source editor describe this interval in words.
 
-Whole-day intervals, such as `24h`, `48h`, or `2d`, use the source's chosen time in
-the user's time zone. A `48h` interval runs every two local calendar days at that
-time, including across daylight-saving changes.
+Whole-day intervals, such as `24h`, `48h`, or `2d`, use the source's chosen time in the user's time
+zone. A `48h` interval runs every two local calendar days at that time, including across
+daylight-saving changes.
 
-Other intervals, such as `12h`, disable the time picker. Saving the source starts
-the interval clock; the first run is one interval later. Saving again resets that
-anchor. Late runs skip missed slots and retain the saved timing rather than drifting.
+Other intervals, such as `12h`, disable the time picker. Saving the source starts the interval
+clock; the first run is one interval later. Saving again resets that anchor. Late runs skip missed
+slots and retain the saved timing rather than drifting.
 
 ## Map Styles And Workout Sources
 
-- Map-style defaults use Outdoor for Hiking and Streets for Running.
-  `workoutTypeMappings` matches the exported workout name; `fallbackFamilyId`
-  handles other types. These settings change map appearance, not workout names.
-- `sources.nfs.enabled` mounts an existing NFS share for local workout files.
-  Keep its mount path within `sources.localRoots`.
-- Users configure their own workout sources in the application. Preserve the
-  source encryption keyring so saved credentials remain readable.
+- Map-style defaults use Outdoor for Hiking and Streets for Running. `workoutTypeMappings` matches
+  the exported workout name; `fallbackFamilyId` handles other types. These settings change map
+  appearance, not workout names.
+- `sources.nfs.enabled` mounts an existing NFS share for local workout files. Keep its mount path
+  within `sources.localRoots`.
+- Users configure their own workout sources in the application. Preserve the source encryption
+  keyring so saved credentials remain readable.
 
 ## Optional Monitoring And Tuning
 
-- **Metrics and traces:** enable `otel.enabled` and supply your collector's
-  `otel.endpoint`. The chart does not install a monitoring backend.
-- **Dashboards:** `grafanaDashboards.enabled` creates ConfigMaps for an existing
-  Grafana importer. Pyrra objectives require an installed Pyrra controller.
-- **Storage checks:** enable `osm.regionUpdates.storageMetrics.enabled`, set
-  `prometheusURL`, and set `selectorLabels` for your PostgreSQL filesystem.
-  The Storage Usage dashboard also needs Kubernetes volume and PostgreSQL metrics.
-- **Parallel work:** adjust `worker.fileConcurrency` and
-  `coverageWorker.jobConcurrency` alongside CPU, memory, and database capacity.
-  Shared limits can still restrict how much work runs at once.
-- **Coverage retries:** `coverageWorker.autoRetryCount` controls extra automatic
-  attempts for eligible failed work. Set it to `0` to disable them.
-- **Map tiles:** `api.mapTiles` controls caching and request limits per API pod.
-  Consider the pod's memory limit when increasing cache size.
+- **Metrics and traces:** enable `otel.enabled` and supply your collector's `otel.endpoint`. The
+  chart does not install a monitoring backend.
+- **Dashboards:** `grafanaDashboards.enabled` creates ConfigMaps for an existing Grafana importer.
+  Pyrra objectives require an installed Pyrra controller.
+- **Storage checks:** enable `osm.regionUpdates.storageMetrics.enabled`, set `prometheusURL`, and
+  set `selectorLabels` for your PostgreSQL filesystem. The Storage Usage dashboard also needs
+  Kubernetes volume and PostgreSQL metrics.
+- **Parallel work:** adjust `worker.fileConcurrency` and `coverageWorker.jobConcurrency` alongside
+  CPU, memory, and database capacity. Shared limits can still restrict how much work runs at once.
+- **Coverage retries:** `coverageWorker.autoRetryCount` controls extra automatic attempts for
+  eligible failed work. Set it to `0` to disable them.
+- **Map tiles:** `api.mapTiles` controls caching and request limits per API pod. Consider the pod's
+  memory limit when increasing cache size.
 
 For detailed monitoring setup, see [Telemetry And Monitoring](../docs/telemetry-and-monitoring.md).
 
 ## Upgrading And Administrator Maintenance
 
-Back up both databases and the source encryption keyring before upgrading.
-Use matching application images and review your overrides against the current
-[values file](values.yaml).
+Back up both databases and the source encryption keyring before upgrading. Use matching application
+images and review your overrides against the current [values file](values.yaml).
 
-Repeat the install command with the updated image tag and values. Database
-migrations run before the new application pods. A Helm rollback does not undo
-database changes; see the [migration guide](../docs/database-migrations.md) for
-database-specific upgrade and recovery steps.
+Repeat the install command with the updated image tag and values. Database migrations run before the
+new application pods. A Helm rollback does not undo database changes; see the
+[migration guide](../docs/database-migrations.md) for database-specific upgrade and recovery steps.
 
-Changing the bootstrap Secret does not change an existing administrator password.
-Only explicit `api.bootstrap.rotateExistingPassword=true` requests rotation on
-upgrade. Keep it false during routine upgrades. Remove any obsolete
-`api.bootstrap.enabled` override from older local values files.
-Use the [password rotation procedure](../docs/admin-password-debugging.md#password-rotation).
+Changing the bootstrap Secret does not change an existing administrator password. Only explicit
+`api.bootstrap.rotateExistingPassword=true` requests rotation on upgrade. Keep it false during
+routine upgrades. Remove any obsolete `api.bootstrap.enabled` override from older local values
+files. Use the [password rotation procedure](../docs/admin-password-debugging.md#password-rotation).
 
-Keep `api.allowAdminPassword`, `api.localDevelopment`, and
-`api.smtp.allowInsecureLocal` disabled for public installations.
-`allowAdminPassword` lets an administrator sign in to any user account with the
-administrator password; see the [debugging guide](../docs/admin-password-debugging.md)
+Keep `api.allowAdminPassword`, `api.localDevelopment`, and `api.smtp.allowInsecureLocal` disabled
+for public installations. `allowAdminPassword` lets an administrator sign in to any user account
+with the administrator password; see the [debugging guide](../docs/admin-password-debugging.md)
 before using it in a development environment.
 
 ## Values
 
-The administrator's Helm configuration inspector uses a separate collector with
-access to this release's current Helm Secret. It publishes a sanitized snapshot;
-the API receives no Kubernetes credentials. This requires Helm's Secret storage
-driver. Set `helmConfiguration.enabled=false` to disable the inspector collector.
+The administrator's Helm configuration inspector uses a separate collector with access to this
+release's current Helm Secret. It publishes a sanitized snapshot; the API receives no Kubernetes
+credentials. This requires Helm's Secret storage driver. Set `helmConfiguration.enabled=false` to
+disable the inspector collector.
 
-Values are visible by default. To hide a value in the inspector, add its dotted
-key path to `redactedKeyPaths` in `files/redaction-policy.yaml`; `[]` matches every
-array item, for example `foo.bar[].baz`. Referenced Secret contents are never read.
+Values are visible by default. To hide a value in the inspector, add its dotted key path to
+`redactedKeyPaths` in `files/redaction-policy.yaml`; `[]` matches every array item, for example
+`foo.bar[].baz`. Referenced Secret contents are never read.
 
-Settings are grouped by their top-level values section. Keys are relative to that
-section. Long defaults link to their source in [values.yaml](values.yaml).
+Settings are grouped by their top-level values section. Keys are relative to that section. Long
+defaults link to their source in [values.yaml](values.yaml).
 
 {{ template "chart.valuesTable" . }}
 
 ## Regenerate Documentation
 
-`values.yaml` is the only defaults source. `files/default-values.yaml` is a relative
-symlink to it; Helm resolves the link when loading or packaging the chart. No
-separate reference file needs generation or editing.
+`values.yaml` is the only defaults source. `files/default-values.yaml` is a relative symlink to it;
+Helm resolves the link when loading or packaging the chart. No separate reference file needs
+generation or editing.
 
-Edit `helm/values.yaml` comments and `helm/README.md.gotmpl`, then regenerate with
-**helm-docs v1.14.2**:
+Edit `helm/values.yaml` comments and `helm/README.md.gotmpl`, then regenerate with **helm-docs
+v1.14.2**:
 
 ```sh
 helm-docs --chart-search-root helm --sort-values-order file
@@ -386,4 +380,11 @@ Values under `{{ $group }}`.
 {{- end -}}
 {{- end -}}
 `{{ join "`.<br>`" $lines }}`
+{{- end }}
+{{- define "helm-docs.versionFooter" -}}
+{{ if .HelmDocsVersion }}
+----------------------------------------------
+Autogenerated from chart metadata using
+[helm-docs v{{ .HelmDocsVersion }}](https://github.com/norwoodj/helm-docs/releases/v{{ .HelmDocsVersion }})
+{{- end }}
 {{- end }}

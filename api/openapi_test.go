@@ -1,4 +1,4 @@
-package api
+package api_test
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	apitestutil "github.com/erhhung/workouts-explorer/api/internal/testsupport"
 	"github.com/erhhung/workouts-explorer/internal/config"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
@@ -17,7 +18,7 @@ import (
 )
 
 func TestOpenAPIContract(t *testing.T) {
-	document, err := openapi3.NewLoader().LoadFromData(openAPIDocument)
+	document, err := openapi3.NewLoader().LoadFromData(apitestutil.OpenAPIDocument())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +217,7 @@ func TestOpenAPIContract(t *testing.T) {
 	if len(properties.Properties) != 7 {
 		t.Fatalf("diagnostic evidence exposes %d properties, want 7", len(properties.Properties))
 	}
-	lower := strings.ToLower(string(openAPIDocument))
+	lower := strings.ToLower(string(apitestutil.OpenAPIDocument()))
 	for _, forbidden := range []string{"database_url", "authorization: bearer", "set-cookie: workouts_session=", "configenvelope", "wrappedkeynonce", "payloadnonce"} {
 		if strings.Contains(lower, forbidden) {
 			t.Errorf("public contract contains sensitive example marker %q", forbidden)
@@ -229,7 +230,7 @@ func TestImplementedResponsesMatchOpenAPI(t *testing.T) {
 		value, err := io.ReadAll(body)
 		return string(value), err
 	})
-	document, err := openapi3.NewLoader().LoadFromData(openAPIDocument)
+	document, err := openapi3.NewLoader().LoadFromData(apitestutil.OpenAPIDocument())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +238,7 @@ func TestImplementedResponsesMatchOpenAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := testHandler(t)
+	handler := apitestutil.TestHandler(t)
 	tests := []struct {
 		name, method, path, body, contentType string
 		wantStatus                            int
@@ -284,7 +285,7 @@ func TestImplementedResponsesMatchOpenAPI(t *testing.T) {
 }
 
 func TestCoverageFocusMetadataContract(t *testing.T) {
-	document, err := openapi3.NewLoader().LoadFromData(openAPIDocument)
+	document, err := openapi3.NewLoader().LoadFromData(apitestutil.OpenAPIDocument())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,30 +307,5 @@ func TestCoverageFocusMetadataContract(t *testing.T) {
 	delete(properties, "entityId")
 	if schema.VisitJSON(body) == nil {
 		t.Fatal("focus geometry must carry the canonical identity needed by hover statistics")
-	}
-}
-
-func validateRecordedResponse(t *testing.T, method, path string, response *httptest.ResponseRecorder) {
-	t.Helper()
-	openapi3filter.RegisterBodyDecoder("application/geo+json", openapi3filter.JSONBodyDecoder)
-	document, err := openapi3.NewLoader().LoadFromData(openAPIDocument)
-	if err != nil {
-		t.Fatal(err)
-	}
-	router, err := legacy.NewRouter(document)
-	if err != nil {
-		t.Fatal(err)
-	}
-	request := httptest.NewRequest(method, path, nil)
-	route, pathParams, err := router.FindRoute(request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	input := &openapi3filter.ResponseValidationInput{
-		RequestValidationInput: &openapi3filter.RequestValidationInput{Request: request, PathParams: pathParams, Route: route},
-		Status:                 response.Code, Header: response.Header(), Body: io.NopCloser(strings.NewReader(response.Body.String())),
-	}
-	if err := openapi3filter.ValidateResponse(context.Background(), input); err != nil {
-		t.Fatalf("real response contract validation failed: %v", err)
 	}
 }

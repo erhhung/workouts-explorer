@@ -118,6 +118,9 @@ func TestHeartbeatStopsImmediatelyForIntentAndLostAuthority(t *testing.T) {
 			if intent == "authority" && !strings.Contains(cause.Error(), "SQLSTATE 42501") {
 				t.Fatal("lost execution authority was hidden")
 			}
+			if intent == "pause" && cause != errPausedByAdministrator || intent == "cancel" && cause != errCanceledByAdministrator {
+				t.Fatalf("administrative stop identity was lost: %v", cause)
+			}
 		})
 	}
 }

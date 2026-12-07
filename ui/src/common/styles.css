@@ -767,9 +767,18 @@ h2 {
   margin: 0;
   font-size: clamp(2rem, 7vw, 4rem);
 }
+.center-state .module-load-error-heading {
+  font-size: 2rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
 .center-state p {
   max-width: 32rem;
   color: var(--text-muted);
+}
+.center-state .module-load-error-message {
+  margin-bottom: var(--space-8);
+  max-width: none;
 }
 .workspace-state {
   min-height: 100%;
@@ -1465,7 +1474,8 @@ h2 {
   padding: var(--space-4) 0 0;
 }
 .announcement-status--draft,
-.announcement-status--expired {
+.announcement-status--expired,
+.admin-user-status--expired {
   color: var(--text-muted);
 }
 .announcement-status--posted,
@@ -1493,7 +1503,6 @@ h2 {
 }
 .admin-user-status--disabled,
 .admin-user-status--deleted,
-.admin-user-status--expired,
 .admin-user-status--revoked {
   color: var(--error);
 }
@@ -2078,6 +2087,7 @@ h2 {
   font-size: 0.78rem;
   font-weight: 720;
   cursor: pointer;
+  box-shadow: none;
 }
 .map-mode-controls button + button {
   border-left: 1px solid var(--border-strong);
@@ -2088,10 +2098,6 @@ h2 {
   border-color: var(--accent);
   color: var(--accent-ink);
   background: var(--accent);
-  box-shadow: inset 0 -2px 0 color-mix(in srgb, #000 24%, transparent);
-}
-.map-mode-controls button[aria-pressed="false"] {
-  box-shadow: inset 0 2px 0 color-mix(in srgb, #fff 10%, transparent);
 }
 .map-mode-controls button:disabled {
   color: color-mix(in srgb, var(--text-muted) 68%, transparent);

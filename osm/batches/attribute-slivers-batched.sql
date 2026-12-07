@@ -33,6 +33,17 @@ BEGIN
       AND stage = 'attribute-slivers'
     FOR UPDATE;
 
+    IF to_regclass('locality_scope_sliver_candidates') IS NULL THEN
+        CREATE TABLE locality_scope_sliver_candidates AS
+        SELECT segment_id FROM path_segments
+        WHERE locality_relation_id IS NOT NULL AND broad_class<>'road' AND length_m<=25
+          AND NOT tags ? 'workouts:park_id';
+        ALTER TABLE locality_scope_sliver_candidates ADD PRIMARY KEY(segment_id);
+        ANALYZE locality_scope_sliver_candidates;
+        SELECT count(*) INTO phase_rows FROM locality_scope_sliver_candidates;
+        batch_index:=1;batch_total:=(phase_rows+batch_size-1)/batch_size+1;
+    END IF;
+
     IF batch_index IS NULL OR batch_total IS NULL THEN
         IF phase = 'apply' THEN
             SELECT count(*), count(*) FILTER (WHERE cursor_id IS NOT NULL AND segment_id <= cursor_id)
@@ -41,7 +52,7 @@ BEGIN
         ELSE
             SELECT count(*), count(*) FILTER (WHERE cursor_id IS NOT NULL AND segment_id <= cursor_id)
             INTO phase_rows, cursor_rows
-            FROM path_segments;
+            FROM locality_scope_sliver_candidates;
         END IF;
         batch_index := (cursor_rows + batch_size - 1) / batch_size + 1;
         batch_total := (phase_rows + batch_size - 1) / batch_size + 1;
@@ -50,12 +61,13 @@ BEGIN
     IF phase = 'discover' THEN
         CREATE TEMP TABLE sliver_batch_keys ON COMMIT DROP AS
         SELECT segment_id
-        FROM path_segments
+        FROM locality_scope_sliver_candidates
         WHERE cursor_id IS NULL OR segment_id > cursor_id
         ORDER BY segment_id
         LIMIT batch_size;
 
         GET DIAGNOSTICS batch_rows = ROW_COUNT;
+        ANALYZE sliver_batch_keys;
         IF batch_rows = 0 THEN
             DROP TABLE IF EXISTS attribution_scope_sliver_stats;
 
@@ -105,15 +117,15 @@ BEGIN
               SELECT 1
               FROM localities AS municipality
               WHERE municipality.relation_id = middle.locality_relation_id
-                 AND (municipality.tags->>'workouts:locality_kind'='city' OR
-                  NOT municipality.tags ? 'workouts:locality_kind' AND municipality.admin_level=8)
+                AND CASE WHEN municipality.tags ? 'workouts:locality_kind' THEN municipality.tags->>'workouts:locality_kind'
+                  ELSE CASE municipality.admin_level WHEN 8 THEN 'city' WHEN 6 THEN 'county' END END='city'
           )
           AND EXISTS (
               SELECT 1
               FROM localities AS county
                WHERE county.relation_id = previous.locality_relation_id
-                  AND (county.tags->>'workouts:locality_kind'='county' OR
-                   NOT county.tags ? 'workouts:locality_kind' AND county.admin_level=6)
+                  AND CASE WHEN county.tags ? 'workouts:locality_kind' THEN county.tags->>'workouts:locality_kind'
+                    ELSE CASE county.admin_level WHEN 8 THEN 'city' WHEN 6 THEN 'county' END END='county'
                  -- Administrative levels need not form a geometric containment hierarchy.
                  AND ST_Length(ST_CollectionExtract(ST_Difference(middle.geom, county.geom), 2)::geography) <= 0.01
           )
@@ -151,6 +163,7 @@ BEGIN
     GET DIAGNOSTICS batch_rows = ROW_COUNT;
     IF batch_rows = 0 THEN
         DROP TABLE locality_scope_slivers;
+        DROP TABLE locality_scope_sliver_candidates;
         PERFORM osm_catalog.complete_generation_stage(
             target_generation,
             'attribute-slivers',

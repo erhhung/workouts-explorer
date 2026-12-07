@@ -5347,6 +5347,41 @@ describe("DataSync", () => {
     },
   );
 
+  test("shows queued replacement work as Superseded without claiming completed coverage", async () => {
+    const replacement = "954D4B3C" + "A".repeat(24);
+    const superseded: JobDetail = {
+      ...coverageFailure,
+      displayStatus: "superseded",
+      retryEligibility: {
+        ...eligibleCoverageRetry,
+        canRetry: false,
+        reason: "superseded",
+        eligibleRouteCount: 0,
+        currentRouteCount: 0,
+        currentCoverageJobIds: [replacement],
+      },
+    };
+    const fetchMock = baseFetch((path) =>
+      path === `/api/jobs/${JOB_ID}` ? json(superseded) : undefined,
+    );
+    const { navigate } = renderDataSync(JOB_ID);
+    const region = await screen.findByRole("region", { name: "Selected run" });
+    expect(
+      await within(region).findByText("Superseded", { selector: ".sync-status" }),
+    ).toBeVisible();
+    const note = within(region).getByRole("note", { name: "Retry availability" });
+    expect(note).toHaveTextContent("No retry needed.");
+    expect(note).toHaveTextContent("matching may still be pending");
+    expect(note).not.toHaveTextContent("now have current coverage");
+    const retry = within(region).getByRole("button", { name: "Retry run" });
+    expect(retry).toBeDisabled();
+    await userEvent.click(retry);
+    expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith("/retry"))).toBe(false);
+    const link = within(region).getByRole("link", { name: "View current Coverage run 954D4B3C" });
+    await userEvent.click(link);
+    expect(navigate).toHaveBeenCalledWith(`/data-sync/jobs/${replacement}`);
+  });
+
   test("keeps mixed current and retryable failures actionable without a Superseded parent", async () => {
     const mixed: JobDetail = {
       ...coverageFailure,

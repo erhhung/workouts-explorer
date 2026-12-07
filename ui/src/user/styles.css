@@ -295,13 +295,27 @@
   display: grid;
   place-items: center;
   line-height: 1;
-  width: 22px;
-  height: 22px;
   font-size: 22px;
   color: #f7ca45;
   font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
   pointer-events: none;
   user-select: none;
+}
+.consistency-perfect-star,
+.consistency-empty-marker {
+  width: 22px;
+  height: 22px;
+}
+.consistency-bar-target.is-empty .consistency-bar-key {
+  display: grid;
+  place-items: center;
+}
+.consistency-empty-marker {
+  color: color-mix(in srgb, var(--text-muted) 90%, black);
+  stroke-width: 3px;
+  -webkit-mask-image: linear-gradient(to bottom, #000, rgb(0 0 0 / 60%));
+  mask-image: linear-gradient(to bottom, #000, rgb(0 0 0 / 60%));
+  pointer-events: none;
 }
 .consistency-bar-target.is-missing .consistency-bar-fill {
   background: var(--border-strong);

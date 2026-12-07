@@ -1,19 +1,16 @@
 # Workouts Explorer
 
-Workouts Explorer is a web app for exploring recorded fitness activities
-through workout summaries, GPS routes, and interactive maps. It helps you
-see where you have exercised, understand how your activity changes over
-time, discover which roads and paths you visit most often, and identify
-nearby places you have yet to explore.
+Workouts Explorer is a web app for exploring recorded fitness activities through workout summaries,
+GPS routes, and interactive maps. It helps you see where you have exercised, understand how your
+activity changes over time, discover which roads and paths you visit most often, and identify nearby
+places you have yet to explore.
 
-The app is intended for anyone who records fitness activities, although
-the initial implementation supports only Apple Watch workouts exported
-from Apple Fitness.
+The app is intended for anyone who records fitness activities, although the initial implementation
+supports only Apple Watch workouts exported from Apple Fitness.
 
-The app currently supports secure invited accounts, profile preferences,
-owner-managed Data Sources, and local, network or iCloud Drive Health
-Auto Export imports. Imported workouts appear in a responsive summary
-with consistent details while repeat imports avoid duplicates.
+The app currently supports secure invited accounts, profile preferences, owner-managed Data Sources,
+and local, network or iCloud Drive Health Auto Export imports. Imported workouts appear in a
+responsive summary with consistent details while repeat imports avoid duplicates.
 
 ![Workout history and activity log](images/workout-log1.png)
 
@@ -26,10 +23,11 @@ with consistent details while repeat imports avoid duplicates.
 ![Manual and automated data sync](images/data-sync1.png)
 
 Contributor setup, database verification, and packaging guidance are in
-[CONTRIBUTING.md](CONTRIBUTING.md).
-UI contributors should also follow the [UI style guide](docs/ui-style-guide.md).
+[CONTRIBUTING.md](CONTRIBUTING.md). UI contributors should also follow the
+[UI style guide](docs/ui-style-guide.md).
 
-For development status, see [Development Progress](docs/development-progress.md) _(separate document)_.
+For development status, see [Development Progress](docs/development-progress.md) _(separate
+document)_.
 
 ## Development Progress
 
@@ -44,7 +42,7 @@ For development status, see [Development Progress](docs/development-progress.md)
 | ✅ | 7  | Visited road and trail coverage; distinct workout counts; sortable path coverage table |
 | ✅ | [8](docs/development-progress.md#milestone-8-closeout) | Private iCloud setup; remote workout imports; clear prompts when access expires |
 | ✅ | [9](docs/development-progress.md#milestone-9-closeout) | Stats tab: Consistency bar charts; monthly/yearly New Coverage; searchable visit details and Map actions; fast, state-preserving tab navigation and shortcuts; filter workouts by duration, distance, pace, heart rate |
-| ✅ | [10](docs/admin-ui-spec.md) | Administrator workspace: isolated sign-in, invitations and account lifecycle; OSM region management; database PVC monitoring; banner and e-mail announcements; admin settings and Helm config viewing |
+| ✅ | [10](docs/development-progress.md#milestone-10-closeout) | Administrator workspace: isolated sign-in, invitations and account lifecycle; OSM region management; database PVC monitoring; banner and e-mail announcements; admin settings and Helm config viewing |
 | 🔳 | 11 | Tablet-focused UI/UX for iPad-sized devices and larger; touch, orientation, keyboard, zoom, and accessibility; no iPhone-sized development |
 | 🔳 | 12 | Typical/stress and large-history benchmarks; mixed-workload responsiveness; failure recovery; functional verification and release readiness |
 | 🔳 | [13](docs/implementation-plan.md#milestone-13-github-project-publication) | Public 1.0.0 release; GitHub Actions CI; GHCR images; user/admin docs on GitHub Pages; Helm repository and OCI charts with optional PostgreSQL |

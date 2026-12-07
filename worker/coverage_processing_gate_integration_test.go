@@ -40,15 +40,17 @@ func TestCoveragePolicyWaitsForUpdatedMapPromotionIntegration(t *testing.T) {
 	if f.visible() != old {
 		t.Fatal("waiting for updated maps altered durable Coverage")
 	}
-	blockedTx := f.accountTx(f.ctx, f.adminDB)
 	targets, _ := json.Marshal([]map[string]any{{"jobId": uuid.New(), "workoutId": workout, "routeRevision": 1,
 		"generations": []coverageTargetGeneration{{f.regionID, f.generation}}}})
-	_, admissionErr := blockedTx.Exec(f.ctx, `SELECT * FROM app.enqueue_adopted_coverage_update($1,$2,$3,$4,1,$5,$6,$7,5,$8)`,
-		f.accountID, uuid.New(), f.regionID, f.generation, string(coverage.ExperimentalRulesV1), string(coverage.ExperimentalSamplingV1), string(coverage.ExperimentalPathPolicyV84), targets)
-	coverageIntegrationRollback(blockedTx)
-	var gateError *pgconn.PgError
-	if !errors.As(admissionErr, &gateError) || gateError.Code != "40001" {
-		t.Fatalf("direct admission bypassed map prerequisites: %v", admissionErr)
+	for _, policy := range []coverage.PathPolicyVersion{coverage.ExperimentalPathPolicyV84, coverage.ExperimentalPathPolicyV85} {
+		blockedTx := f.accountTx(f.ctx, f.adminDB)
+		_, admissionErr := blockedTx.Exec(f.ctx, `SELECT * FROM app.enqueue_adopted_coverage_update($1,$2,$3,$4,1,$5,$6,$7,5,$8)`,
+			f.accountID, uuid.New(), f.regionID, f.generation, string(coverage.ExperimentalRulesV1), string(coverage.ExperimentalSamplingV1), string(policy), targets)
+		coverageIntegrationRollback(blockedTx)
+		var gateError *pgconn.PgError
+		if !errors.As(admissionErr, &gateError) || gateError.Code != "40001" {
+			t.Fatalf("policy %s direct admission bypassed map prerequisites: %v", policy, admissionErr)
+		}
 	}
 	r := NewCoverageReconciler(f.coverageDB, f.osmDB, slog.New(slog.NewTextHandler(io.Discard, nil)), CoverageReconcilerOptions{OSMAutoAddRegions: true})
 	if worked, err := r.RunOnce(f.ctx); err != nil || !worked {
@@ -114,7 +116,7 @@ func TestCoveragePolicyWaitsForUpdatedMapPromotionIntegration(t *testing.T) {
 	var current bool
 	f.scan(tx, `SELECT processing_state='current' AND applied_path_policy_version=$2
         AND applied_generations=jsonb_build_array(jsonb_build_object('regionId',$3::text,'generation',$4::bigint))
-        FROM app.workout_coverage_states WHERE workout_id=$1`, []any{workout, string(coverage.ExperimentalPathPolicyV84), f.regionID, next}, &current)
+		FROM app.workout_coverage_states WHERE workout_id=$1`, []any{workout, string(coverage.CurrentPathPolicyVersion), f.regionID, next}, &current)
 	f.commit(tx)
 	if !current {
 		t.Fatal("waiting workout did not rematch against the promoted compatible generation")

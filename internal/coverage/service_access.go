@@ -25,7 +25,8 @@ func (options OSMEvaluationOptions) residentialTags(raw json.RawMessage, generat
 }
 
 func (policy pathPolicy) sharedAccessPolicy() bool {
-	return policy.version == ExperimentalPathPolicyV84 && (policy.mode == MovementFoot || policy.mode == MovementBicycle)
+	return (policy.version == ExperimentalPathPolicyV84 || policy.version == ExperimentalPathPolicyV85) &&
+		(policy.mode == MovementFoot || policy.mode == MovementBicycle)
 }
 
 func (policy pathPolicy) sharedNeighborhoodRoad(tags map[string]string) bool {
@@ -69,7 +70,7 @@ func DisplayClass(version PathPolicyVersion, mode MovementMode, highway string, 
 	if version == "" {
 		version = CurrentPathPolicyVersion
 	}
-	if version != ExperimentalPathPolicyV84 {
+	if version != ExperimentalPathPolicyV84 && version != ExperimentalPathPolicyV85 {
 		return ""
 	}
 	if mode != MovementFoot && mode != MovementBicycle {

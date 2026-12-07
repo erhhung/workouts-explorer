@@ -1,5 +1,5 @@
 .PHONY: all generate check-generated check-ui-artifacts check-version check-dev-postgres \
-				fmt format format-check vet test test-ui build helm verify images publish-dev-images osm-update \
+				fmt format format-check format-docs format-docs-check vet test test-ui build helm verify images publish-dev-images osm-update \
 				migration-test coverage-worker-test vcluster-test compose-up compose-down
 
 SHORT_SHA ?= $(shell git rev-parse HEAD | cut -c1-8)
@@ -27,10 +27,20 @@ fmt: format-check
 format:
 	@gofmt -w api internal worker tests
 	@npm --prefix ui run format
+	@$(MAKE) --no-print-directory format-docs
 
 format-check:
 	@test -z "$$(gofmt -l api internal worker tests)"
 	@npm --prefix ui run format:check
+	@$(MAKE) --no-print-directory format-docs-check
+
+format-docs:
+	@node scripts/format-markdown.mjs --write
+	@node scripts/check-public-docs.mjs
+
+format-docs-check:
+	@node scripts/format-markdown.mjs --check
+	@node scripts/check-public-docs.mjs
 
 vet:
 	@go vet ./...

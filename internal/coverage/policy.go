@@ -18,7 +18,8 @@ type PathPolicyVersion string
 const ExperimentalPathPolicyV82 PathPolicyVersion = "coverage-path-policy-experimental-v82"
 const ExperimentalPathPolicyV83 PathPolicyVersion = "coverage-path-policy-experimental-v83"
 const ExperimentalPathPolicyV84 PathPolicyVersion = "coverage-path-policy-experimental-v84"
-const CurrentPathPolicyVersion = ExperimentalPathPolicyV84
+const ExperimentalPathPolicyV85 PathPolicyVersion = "coverage-path-policy-experimental-v85"
+const CurrentPathPolicyVersion = ExperimentalPathPolicyV85
 
 const footRoadAttributionDistanceMeters = 5.0
 const footRoadCandidateSearchRadiusMeters = 20.0

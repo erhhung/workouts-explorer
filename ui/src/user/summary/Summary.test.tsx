@@ -872,11 +872,11 @@ describe("Summary", () => {
     expect(rowDurationTrigger).not.toHaveAttribute("title");
     expect(
       document.getElementById(rowDurationTrigger.getAttribute("aria-describedby")!),
-    ).toHaveTextContent("1:05:01 | 7:30a - 8:35a (1:05:00)");
+    ).toHaveTextContent("7:30a - 8:35a | 1:05:00 timespan | 1:05:00 active");
     const mobileRow = document.querySelector<HTMLButtonElement>(
       ".mobile-workout-summary > button:first-child",
     )!;
-    expect(mobileRow).toHaveAttribute("title", "1:05:01 | 7:30a - 8:35a (1:05:00)");
+    expect(mobileRow).toHaveAttribute("title", "7:30a - 8:35a | 1:05:00 timespan | 1:05:00 active");
     expect(mobileRow.querySelector(".duration-value")).toHaveTextContent("1h 05m");
     expect(mobileRow.querySelector("[tabindex]")).toBeNull();
     fireEvent.click(mobileRow);
@@ -889,7 +889,40 @@ describe("Summary", () => {
     expect(detailTrigger).toHaveAttribute("tabindex", "0");
     expect(
       document.getElementById(detailTrigger.getAttribute("aria-describedby")!),
-    ).toHaveTextContent("1:05:01 | 7:30a - 8:35a (1:05:00)");
+    ).toHaveTextContent("7:30a - 8:35a | 1:05:00 timespan | 1:05:00 active");
+  });
+
+  test("caps row and mobile active duration before the nearest-minute rounding boundary", async () => {
+    const overreported = {
+      ...workout,
+      duration: "5010",
+      startedAt: "2026-11-24T05:37:00.000Z",
+      endedAt: "2026-11-24T07:00:29.400Z",
+      timezone: "America/Los_Angeles",
+      localStartDate: "2026-11-23",
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+      Promise.resolve(
+        json(String(input).startsWith("/api/summary?") ? summary : workoutPage(1, [overreported])),
+      ),
+    );
+    renderSummary();
+    const table = await screen.findByRole("table");
+    const value = table.querySelector<HTMLElement>("tbody .duration-value .tooltip-trigger")!;
+    expect(value).toHaveTextContent("1h 23m");
+    const detail = "9:37p - 11:00p | 1:23:29 timespan | 1:23:29 active";
+    expect(document.getElementById(value.getAttribute("aria-describedby")!)).toHaveTextContent(
+      detail,
+    );
+    const mobile = document.querySelector<HTMLButtonElement>(
+      ".mobile-workout-summary > button:first-child",
+    )!;
+    expect(mobile.querySelector(".duration-value")).toHaveTextContent("1h 23m");
+    expect(mobile).toHaveAttribute("title", detail);
+    fireEvent.click(mobile);
+    const expanded = document.getElementById(mobile.getAttribute("aria-controls")!)!;
+    expect(expanded.querySelector(".duration-value")).toHaveTextContent("1h 23m");
+    expect(overreported.duration).toBe("5010");
   });
 
   test("persists shortcut and validated custom selections with CSRF while retaining a failed selection", async () => {
@@ -1885,7 +1918,7 @@ describe("Summary", () => {
       (trigger) => document.getElementById(trigger.getAttribute("aria-describedby")!)?.textContent,
     );
     expect(tooltips).toEqual([
-      "9:01:23 | 8:36a - 8:47p (12:11:29)",
+      "8:36a - 8:47p | 12:11:29 timespan | 9:01:23 active",
       "17.09 km",
       "19'05\"/mi fastest | 55'20\"/mi slowest",
       "2,317 kcal total | 1,656 kcal active",

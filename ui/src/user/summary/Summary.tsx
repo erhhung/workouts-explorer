@@ -75,6 +75,7 @@ import {
   formatAggregateDuration,
   formatDuration,
   formatWorkoutMetric as metric,
+  workoutDurationValues,
 } from "./workoutMetrics";
 
 const CANONICAL_COLUMNS = Object.keys(COLUMN_LABELS) as WorkoutColumn[];
@@ -131,23 +132,15 @@ function DurationValue({
 }) {
   const display = aggregate ? formatAggregateDuration(value) : formatDuration(value);
   const exact = detail ?? durationTooltip(value, aggregate);
+  const label = `Duration ${display}; ${detail ?? `rounded to nearest second ${exact}`}`;
   if (!focusable)
     return (
-      <span
-        className="duration-value"
-        title={exact}
-        aria-label={`Duration ${display}; rounded to nearest second ${exact}`}
-      >
+      <span className="duration-value" title={exact} aria-label={label}>
         {display}
       </span>
     );
   return (
-    <Tooltip
-      content={exact}
-      className="duration-value"
-      focusable={focusable}
-      label={`Duration ${display}; rounded to nearest second ${exact}`}
-    >
+    <Tooltip content={exact} className="duration-value" focusable={focusable} label={label}>
       {display}
     </Tooltip>
   );
@@ -317,9 +310,8 @@ function workoutDurationDetail(workout: Workout, preferences: Preferences) {
     workout.originalEndOffsetMinutes,
     preferences,
   );
-  const elapsed =
-    (new Date(workout.endedAt).getTime() - new Date(workout.startedAt).getTime()) / 1000;
-  return `${clockDuration(Number(workout.duration))} | ${start} - ${end} (${clockDuration(elapsed)})`;
+  const { timespan, active } = workoutDurationValues(workout);
+  return `${start} - ${end} | ${clockDuration(timespan)} timespan | ${clockDuration(active)} active`;
 }
 
 function metricTooltip(display: string, detail: string, label: string) {
@@ -437,7 +429,7 @@ function columnValue(column: WorkoutColumn, workout: Workout, preferences: Prefe
   if (column === "duration")
     return (
       <DurationValue
-        value={workout.duration}
+        value={String(workoutDurationValues(workout).active)}
         detail={workoutDurationDetail(workout, preferences)}
       />
     );
@@ -1318,7 +1310,7 @@ function WorkoutTable({
                     <DateTimeValue value={times.start} focusableHelp={false} />
                     <strong>{workout.type.displayName}</strong>
                     <DurationValue
-                      value={workout.duration}
+                      value={String(workoutDurationValues(workout).active)}
                       focusable={false}
                       detail={durationDetail}
                     />
@@ -1352,7 +1344,10 @@ function WorkoutTable({
                         <div>
                           <dt>Duration</dt>
                           <dd>
-                            <DurationValue value={workout.duration} detail={durationDetail} />
+                            <DurationValue
+                              value={String(workoutDurationValues(workout).active)}
+                              detail={durationDetail}
+                            />
                           </dd>
                         </div>
                         {(

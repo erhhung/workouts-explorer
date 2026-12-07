@@ -33,6 +33,11 @@ func TestCoverageRetryEligibilityMigration(t *testing.T) {
 		"current_parent_context.path_policy_version = state.applied_path_policy_version",
 		"current_parent_context.matcher_contract_version = app.current_coverage_matcher_contract()",
 		"current_child.status = 'succeeded'", "GROUP BY current_parent_id, current_parent_created_at",
+		"current_child.id <> child.id AND current_child.status IN ('queued','running')",
+		"current_parent.status IN ('queued','running')", "current_child.cancel_requested_at IS NULL",
+		"current_context.route_input_revision = state.route_input_revision",
+		"current_context.route_input_sha256 = state.route_input_sha256",
+		"resolved_count = unsuccessful THEN 'superseded'",
 		"ORDER BY current_parent_created_at DESC, current_parent_id DESC LIMIT 100",
 	} {
 		if !sqlStrings.Contains(body, required) {
@@ -44,7 +49,7 @@ func TestCoverageRetryEligibilityMigration(t *testing.T) {
 		"LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app",
 		"job.account_id = app.current_account_id()", "account.state = 'active'", "candidates AS MATERIALIZED",
 		"eligibility AS MATERIALIZED", "candidate.status IN ('failed','partially_succeeded')",
-		"app.read_coverage_retry_eligibility(candidate.id,max_ordinal)", "eligibility.reason = 'already_current' THEN 'superseded'",
+		"app.read_coverage_retry_eligibility(candidate.id,max_ordinal)", "eligibility.reason IN ('already_current','superseded') THEN 'superseded'",
 		"projected AS MATERIALIZED", "filtered AS MATERIALIZED", "projected_status = status_filter",
 		"plain_filtered AS MATERIALIZED", "plain_page AS MATERIALIZED", "proof_targets AS MATERIALIZED",
 		"FROM proof_targets candidate", "FROM plain_page candidate", "COALESCE(status_filter,'') NOT IN ('failed','partially_succeeded','superseded')",
@@ -71,7 +76,9 @@ func TestCoverageRetryEligibilityMigration(t *testing.T) {
 	for _, branch := range []string{
 		"WHEN status NOT IN ('failed','partially_succeeded','canceled')",
 		"WHEN eligible = 0 AND unsuccessful > 0 AND current_count = unsuccessful THEN 'already_current'",
-		"WHEN has_successor THEN 'not_latest'", "WHEN ordinal >= max_ordinal THEN 'retry_limit'", "WHEN eligible > 0 THEN 'eligible'",
+		"WHEN has_successor THEN 'not_latest'",
+		"WHEN eligible = 0 AND unsuccessful > 0 AND resolved_count = unsuccessful THEN 'superseded'",
+		"WHEN ordinal >= max_ordinal THEN 'retry_limit'", "WHEN eligible > 0 THEN 'eligible'",
 	} {
 		index := sqlStrings.Index(body, branch)
 		if index <= previous {

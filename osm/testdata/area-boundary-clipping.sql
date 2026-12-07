@@ -29,6 +29,7 @@ CREATE TABLE logical_paths (
 );
 CREATE TABLE localities(relation_id bigint PRIMARY KEY,admin_level integer,name text,geom geometry);
 INSERT INTO localities VALUES(1,8,'Fixture City',ST_GeomFromText('POLYGON((-.002 -1,.004 -1,.004 1,-.002 1,-.002 -1))',4326));
+ALTER TABLE localities ADD COLUMN tags jsonb NOT NULL DEFAULT '{}';
 CREATE TABLE park_areas(source_type text,source_id bigint,version integer,name text,normalized_name text,
     park_kind text,area_m2 double precision,type_priority integer,geom geometry);
 INSERT INTO park_areas VALUES
@@ -38,6 +39,7 @@ INSERT INTO park_areas VALUES
 ('way',4,1,'Inner State Park','inner state park','state_park',50000,1,ST_GeomFromText('POLYGON((.001 .0295,.003 .0295,.003 .0305,.001 .0305,.001 .0295))',4326)),
 ('way',5,1,'Shared Park','shared park','state_park',40000,1,ST_GeomFromText('POLYGON((0 .0695,.003 .0695,.003 .0705,0 .0705,0 .0695))',4326));
 CREATE INDEX ON park_areas USING gist(geom);
+ALTER TABLE park_areas ADD COLUMN tags jsonb NOT NULL DEFAULT '{}';
 CREATE TABLE education_areas(source_type text,source_id bigint,version integer,name text,normalized_name text,
     education_kind text,area_m2 double precision,type_priority integer,geom geometry);
 INSERT INTO education_areas VALUES
@@ -45,6 +47,7 @@ INSERT INTO education_areas VALUES
 ('way',2,1,'Hole School','hole school','school',100000,1,ST_GeomFromText('POLYGON((0 .059,.004 .059,.004 .061,0 .061,0 .059),(.001 .0595,.001 .0605,.003 .0605,.003 .0595,.001 .0595))',4326)),
 ('way',3,1,'Shared School','shared school','school',40000,1,ST_GeomFromText('POLYGON((0 .0695,.003 .0695,.003 .0705,0 .0705,0 .0695))',4326));
 CREATE INDEX ON education_areas USING gist(geom);
+ALTER TABLE education_areas ADD COLUMN tags jsonb NOT NULL DEFAULT '{}';
 
 INSERT INTO path_segments
 SELECT md5(label)::uuid,n,1,21,1,2,1,md5(label||'/start')::uuid,md5(label||'/end')::uuid,

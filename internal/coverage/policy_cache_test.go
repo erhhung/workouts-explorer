@@ -7,7 +7,7 @@ import (
 )
 
 func TestDecodedPolicyCachePreservesEligibilityAndStaysBounded(t *testing.T) {
-	for _, version := range []PathPolicyVersion{ExperimentalPathPolicyV82, ExperimentalPathPolicyV83, ExperimentalPathPolicyV84} {
+	for _, version := range []PathPolicyVersion{ExperimentalPathPolicyV82, ExperimentalPathPolicyV83, ExperimentalPathPolicyV84, ExperimentalPathPolicyV85} {
 		for _, mode := range []MovementMode{MovementFoot, MovementBicycle, MovementSharedPublic} {
 			plain := pathPolicyForVersion(mode, version)
 			cached := plain.withDecodedTags()

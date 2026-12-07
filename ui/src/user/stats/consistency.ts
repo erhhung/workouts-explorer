@@ -32,6 +32,12 @@ export type ConsistencyChartId = ConsistencyChart["id"];
 
 export const CONSISTENCY_BAR_GAP = 12;
 
+export function consistencyPlottedBuckets(buckets: readonly ConsistencyBucket[]) {
+  let end = buckets.length;
+  while (end > 0 && buckets[end - 1].workoutCount === 0) end--;
+  return buckets.slice(0, end);
+}
+
 export function consistencyTitle(chart: ConsistencyChart, group: ConsistencyGrouping) {
   return `${chart.title} per ${group}`;
 }
@@ -142,7 +148,7 @@ export function consistencyTickLabels(
         seconds = value % 60;
       return [
         hours ? `${hours}h` : "",
-        minutes ? `${minutes}m` : "",
+        hours || minutes ? `${minutes}m` : "",
         seconds ? `${precise.format(seconds)}s` : "",
       ]
         .filter(Boolean)

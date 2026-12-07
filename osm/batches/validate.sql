@@ -71,6 +71,7 @@ BEGIN
     END IF;
 
     IF phase = 'init' THEN
+        PERFORM osm_catalog.begin_promotion_validation(target_generation,build_schema);
         TRUNCATE validation_metrics;
         DROP VIEW IF EXISTS validation_ways;
         DROP VIEW IF EXISTS validation_localities;
@@ -288,18 +289,25 @@ BEGIN
             ('invalidEducationAttributions', to_jsonb((SELECT count(*) FROM validation_segments WHERE tags ? 'workouts:education_id' AND (normalized_name IS NOT NULL OR coalesce(tags->>'workouts:education_kind','') NOT IN ('school','college','university','education') OR NULLIF(tags->>'workouts:education_name','') IS NULL OR NULLIF(tags->>'workouts:education_source_type','') IS NULL OR NULLIF(tags->>'workouts:education_source_id','') IS NULL)))),
             ('materialEducationResiduals', to_jsonb((SELECT count(*) FROM validation_segments AS segment JOIN education_areas AS education ON education.source_type=segment.tags->>'workouts:education_source_type' AND education.source_id=(segment.tags->>'workouts:education_source_id')::bigint WHERE ST_Length(ST_CollectionExtract(ST_Difference(segment.geom,education.geom),2)::geography)>0.01)));
         PERFORM osm_catalog.checkpoint_generation_stage(target_generation, 'validate', expected_batch,
-            jsonb_build_object('version', 1, 'phase', 'finalize'), processed);
+            jsonb_build_object('version', 1, 'phase', 'seal'), processed);
         RETURN;
     END IF;
 
-    IF phase = 'finalize' THEN
+    IF phase = 'seal' THEN
         INSERT INTO validation_metrics VALUES ('schemaBytes', to_jsonb((
             SELECT sum(pg_total_relation_size(format('%I.%I', schemaname, tablename)::regclass))
             FROM pg_tables WHERE schemaname = build_schema::text
         )));
+        INSERT INTO validation_metrics VALUES('promotionProofVersion','1');
         SELECT jsonb_object_agg(metric, value) INTO report FROM validation_metrics WHERE metric <> 'report';
+        PERFORM osm_catalog.seal_promotion_validation(target_generation,report);
         INSERT INTO validation_metrics(metric, value) VALUES ('report', report)
         ON CONFLICT (metric) DO UPDATE SET value = excluded.value;
+        PERFORM osm_catalog.checkpoint_generation_stage(target_generation,'validate',expected_batch,
+            jsonb_build_object('version',1,'phase','finalize','batch_index',1,'batch_total',1),processed);
+        RETURN;
+    END IF;
+    IF phase = 'finalize' THEN
         DROP VIEW validation_ways;
         DROP VIEW validation_localities;
         DROP VIEW validation_segments;

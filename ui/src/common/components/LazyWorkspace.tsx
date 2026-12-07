@@ -10,15 +10,31 @@ import { ContentBackground } from "./ContentBackground";
 import { Mark } from "./Mark";
 import { useTabActive } from "./RetainedTab";
 import { ApplicationLoadingMessage } from "./ApplicationLoadingState";
+import { hasNewerApplicationBuild, isApplicationModuleError } from "../applicationModuleUpdate";
 
 export class ModuleLoadBoundary extends Component<
   { children: ReactNode; workspace?: boolean },
-  { failed: boolean }
+  { failed: boolean; newerBuild: boolean }
 > {
-  state = { failed: false };
+  state = { failed: false, newerBuild: false };
+  private updateCheck?: AbortController;
 
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    if (!isApplicationModuleError(error)) return;
+    this.updateCheck?.abort();
+    const check = new AbortController();
+    this.updateCheck = check;
+    void hasNewerApplicationBuild(check.signal).then((newerBuild) => {
+      if (!check.signal.aborted) this.setState({ newerBuild });
+    });
+  }
+
+  componentWillUnmount() {
+    this.updateCheck?.abort();
   }
 
   render() {
@@ -30,8 +46,12 @@ export class ModuleLoadBoundary extends Component<
         tabIndex={-1}
       >
         {this.props.workspace && <ContentBackground />}
-        <h1>Application components could not be loaded.</h1>
-        <p role="alert">Check your connection, then reload to try again.</p>
+        <h1 className="module-load-error-heading">Application components could not be loaded.</h1>
+        <p className="module-load-error-message" role="alert">
+          {this.state.newerBuild
+            ? "The application has been updated. Please reload your browser to use the new version."
+            : "Check your connection, then reload to try again."}
+        </p>
         <button className="secondary" onClick={() => window.location.reload()}>
           Reload application
         </button>
@@ -80,18 +100,9 @@ export function LazyWorkspace({ children, label }: { children: ReactNode; label?
             onFocus={() => (restoreFocus.current = true)}
           >
             <ContentBackground />
-            {label ? (
-              <>
-                <Mark />
-                <p className="content-state-message" role="status">
-                  {label}
-                </p>
-              </>
-            ) : (
-              <ApplicationLoadingMessage>
-                <Mark />
-              </ApplicationLoadingMessage>
-            )}
+            <ApplicationLoadingMessage label={label}>
+              <Mark />
+            </ApplicationLoadingMessage>
           </main>
         }
       >

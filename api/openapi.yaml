@@ -2519,7 +2519,8 @@ components:
         Successful files, skips, and unchanged workouts alone do not count as imported data.
         Succeeded ingest jobs, including empty syncs, and queued, running, or canceled jobs keep their execution status.
         Superseded applies only to top-level failed or partially succeeded coverage attempts whose retry eligibility
-        reason is already_current; route attempts keep their execution status. Workout deletion is unchanged.
+         reason is already_current or superseded; the latter proves that newer queued/running targets own every
+         unresolved route. Route attempts keep their execution status. Workout deletion is unchanged.
       enum: [queued, running, succeeded, partially_succeeded, failed, canceled, superseded]
     JobTrigger:
       type: string
@@ -2754,7 +2755,10 @@ components:
       required: [canRetry, reason, eligibleRouteCount, unsuccessfulRouteCount, currentRouteCount, currentCoverageJobIds]
       properties:
         canRetry: {type: boolean}
-        reason: {type: string, enum: [eligible, not_terminal, not_latest, retry_limit, already_current, no_eligible_routes]}
+        reason:
+          type: string
+          enum: [eligible, not_terminal, not_latest, retry_limit, already_current, superseded, no_eligible_routes]
+          x-enum-varnames: [Eligible, NotTerminal, NotLatest, RetryLimit, AlreadyCurrent, CoverageRetrySuperseded, NoEligibleRoutes]
         eligibleRouteCount: {type: integer, format: int64, minimum: 0}
         unsuccessfulRouteCount: {type: integer, format: int64, minimum: 0}
         currentRouteCount:
@@ -2767,7 +2771,7 @@ components:
           maxItems: 100
           uniqueItems: true
           items: {$ref: '#/components/schemas/CompactUUID'}
-          description: Distinct owned coverage parents providing the same proven per-route current successes counted by currentRouteCount, newest creation time then ID first. Only the current route child must have succeeded; its parent may still be running or partially succeeded because of other routes. Advisory supersession links, not retryOfJobId or retriedByJobIds ancestry; may cover newer input, generations or matcher contracts in separate parents, including when other routes remain retryable. Empty when no current coverage can be proven.
+          description: Distinct owned coverage parents providing proven current successes, newest creation time then ID first. When reason is superseded, also includes authoritative queued/running replacement targets. Pending replacements are not included in currentRouteCount and do not claim completed coverage. Successful route children may belong to running or partially succeeded parents because of other routes. Advisory supersession links, not retryOfJobId or retriedByJobIds ancestry; may cover newer input, generations or matcher contracts in separate parents, including when other routes remain retryable. Empty when no success is proven unless a complete superseded replacement set is proven.
     JobList:
       type: object
       additionalProperties: false

@@ -4,6 +4,7 @@ import {
   CONSISTENCY_CHARTS,
   consistencyBucketLabel,
   consistencyChartSlots,
+  consistencyPlottedBuckets,
   consistencyScale,
   consistencyTickLabels,
   consistencyTooltipLabel,
@@ -12,6 +13,31 @@ import {
 } from "./consistency";
 
 describe("Consistency chart contracts", () => {
+  test("duration ticks retain zero minutes with hours at minute and second precision", () => {
+    expect(consistencyTickLabels([3600, 10800], CONSISTENCY_CHARTS[1], "imperial")).toEqual([
+      "1h 00m",
+      "3h 00m",
+    ]);
+    expect(
+      consistencyTickLabels([3600.5, 10835, 10860.5], CONSISTENCY_CHARTS[1], "imperial"),
+    ).toEqual(["1h 0m 0.5s", "3h 0m 35s", "3h 1m 0.5s"]);
+    expect(formatConsistencyValue(10800, CONSISTENCY_CHARTS[1], "imperial")).toBe("3h 00m");
+  });
+  test("trims only trailing workout-free buckets, keeping leading/internal gaps and missing metrics", () => {
+    const buckets = [0, 2, 0, 1, 0, 0].map((workoutCount, index) => ({
+      bucketStart: `2026-0${index + 1}-01`,
+      workoutCount,
+      duration: "0",
+      distance: null,
+      calories: null,
+    })) as ConsistencyBucket[];
+    const plotted = consistencyPlottedBuckets(buckets);
+    expect(plotted.map((bucket) => bucket.workoutCount)).toEqual([0, 2, 0, 1]);
+    expect(plotted.at(-1)).toBe(buckets[3]);
+    expect(buckets).toHaveLength(6);
+    expect(consistencyPlottedBuckets(buckets.slice(4))).toEqual([]);
+    expect(consistencyPlottedBuckets([])).toEqual([]);
+  });
   test("keeps the requested fixed active-day scales", () => {
     expect(consistencyScale([0, 1, 6], CONSISTENCY_CHARTS[0], "week")).toEqual({
       max: 7,

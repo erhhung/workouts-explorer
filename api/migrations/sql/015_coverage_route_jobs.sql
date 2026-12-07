@@ -644,7 +644,8 @@ CREATE FUNCTION app.coverage_processing_ready(vector jsonb,policy text) RETURNS 
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
 DECLARE selected jsonb;
 BEGIN
-    IF policy IS DISTINCT FROM 'coverage-path-policy-experimental-v84' THEN RETURN true; END IF;
+    IF policy IS DISTINCT FROM 'coverage-path-policy-experimental-v84'
+       AND policy IS DISTINCT FROM 'coverage-path-policy-experimental-v85' THEN RETURN true; END IF;
     IF jsonb_typeof(vector) IS DISTINCT FROM 'array' OR jsonb_array_length(vector)=0 THEN RETURN false; END IF;
     FOR selected IN SELECT value FROM jsonb_array_elements(vector) LOOP
         IF selected->>'regionId' IS NULL OR selected->>'generation' IS NULL

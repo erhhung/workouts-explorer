@@ -1,52 +1,28 @@
-package api
+package api_test
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
 
+	apiapp "github.com/erhhung/workouts-explorer/api"
 	"github.com/erhhung/workouts-explorer/api/generated"
+	apicore "github.com/erhhung/workouts-explorer/api/internal/common"
+	apitestutil "github.com/erhhung/workouts-explorer/api/internal/testsupport"
 	"github.com/erhhung/workouts-explorer/internal/config"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
 
-func testHandler(t *testing.T) http.Handler {
-	t.Helper()
-	db, err := pgxpool.New(context.Background(), "postgresql://127.0.0.1:1/unavailable?connect_timeout=1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(db.Close)
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	handler, err := NewHandlerContext(ctx, testAPIConfig(t), db, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return handler
-}
-
-func testAPIConfig(t *testing.T) config.API {
-	t.Helper()
-	keyring := t.TempDir() + "/keyring.json"
-	if err := os.WriteFile(keyring, []byte(`{"activeKeyId":"test","keys":{"test":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return config.API{Common: config.Common{SourceKeyringFile: keyring, LocalSourceRoots: []string{"/data/workouts"}}, PollingIntervalSeconds: 30, MapFitPaddingPixels: 48}
-}
-
 func TestPublicEndpoints(t *testing.T) {
-	handler := testHandler(t)
+	handler := apitestutil.TestHandler(t)
 	for _, test := range []struct {
 		path        string
 		contentType string
@@ -75,7 +51,7 @@ func TestPublicEndpoints(t *testing.T) {
 
 func TestPublicConfigExposesEffectiveValidationPolicy(t *testing.T) {
 	response := httptest.NewRecorder()
-	testHandler(t).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/config", nil))
+	apitestutil.TestHandler(t).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/config", nil))
 	var public generated.PublicConfig
 	if err := json.Unmarshal(response.Body.Bytes(), &public); err != nil {
 		t.Fatal(err)
@@ -86,7 +62,7 @@ func TestPublicConfigExposesEffectiveValidationPolicy(t *testing.T) {
 }
 
 func TestSwaggerAssetsAreEmbeddedWithCSP(t *testing.T) {
-	handler := testHandler(t)
+	handler := apitestutil.TestHandler(t)
 	index := httptest.NewRecorder()
 	handler.ServeHTTP(index, httptest.NewRequest(http.MethodGet, "/swagger", nil))
 	if index.Code != http.StatusOK || strings.Contains(index.Body.String(), "unpkg.com") || strings.Contains(index.Body.String(), `src="http`) || strings.Contains(index.Body.String(), `href="http`) {
@@ -97,7 +73,7 @@ func TestSwaggerAssetsAreEmbeddedWithCSP(t *testing.T) {
 		t.Fatal("Swagger response is missing restrictive CSP")
 	}
 	for _, expression := range []string{`(?s)<script>(.*?)</script>`, `(?s)<style>(.*?)</style>`} {
-		for _, hash := range inlineHashes(index.Body.Bytes(), regexp.MustCompile(expression)) {
+		for _, hash := range apicore.InlineHashes(index.Body.Bytes(), regexp.MustCompile(expression)) {
 			if !strings.Contains(csp, hash) {
 				t.Fatalf("Swagger CSP does not authorize inline asset %s", hash)
 			}
@@ -111,7 +87,7 @@ func TestSwaggerAssetsAreEmbeddedWithCSP(t *testing.T) {
 }
 
 func TestUnavailableAuthenticationUsesProblemDetails(t *testing.T) {
-	handler := testHandler(t)
+	handler := apitestutil.TestHandler(t)
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/session-tokens", strings.NewReader(`{"username":"someone","password":"not-a-real-password"}`))
 	request.Header.Set("Content-Type", "application/json")
@@ -126,7 +102,7 @@ func TestUnavailableAuthenticationUsesProblemDetails(t *testing.T) {
 }
 
 func TestRequestValidationUsesProblemDetails(t *testing.T) {
-	handler := testHandler(t)
+	handler := apitestutil.TestHandler(t)
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/session-tokens", strings.NewReader(`{"username":"someone","password":"not-a-real-password","unexpected":true}`))
 	request.Header.Set("Content-Type", "application/json")
@@ -137,7 +113,7 @@ func TestRequestValidationUsesProblemDetails(t *testing.T) {
 }
 
 func TestOversizedRequestUsesProblemDetails(t *testing.T) {
-	handler := testHandler(t)
+	handler := apitestutil.TestHandler(t)
 	for _, chunked := range []bool{false, true} {
 		response := httptest.NewRecorder()
 		request := httptest.NewRequest(http.MethodPost, "/api/session-tokens", strings.NewReader(strings.Repeat("x", int(config.MaxRequestBodyBytes)+1)))
@@ -158,7 +134,7 @@ func TestOversizedRequestUsesProblemDetails(t *testing.T) {
 
 func TestReadinessFailsClosedWithoutDatabase(t *testing.T) {
 	response := httptest.NewRecorder()
-	testHandler(t).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/health/ready", nil))
+	apitestutil.TestHandler(t).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/health/ready", nil))
 	if response.Code != http.StatusServiceUnavailable || response.Header().Get("Content-Type") != "application/problem+json" {
 		t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
 	}
@@ -178,7 +154,7 @@ func TestRequestLogsContainCorrelationButNoSensitiveInput(t *testing.T) {
 	t.Cleanup(func() { otel.SetTracerProvider(prior); _ = provider.Shutdown(context.Background()) })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	handler, err := NewHandlerContext(ctx, testAPIConfig(t), db, logger)
+	handler, err := apiapp.NewHandlerContext(ctx, apitestutil.TestAPIConfig(t), db, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +182,7 @@ func TestAccessLogSuppressesSuccessfulHealthRequests(t *testing.T) {
 	} {
 		t.Run(test.path, func(t *testing.T) {
 			var output bytes.Buffer
-			handler := accessLog(slog.New(slog.NewJSONHandler(&output, nil)))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			handler := apicore.AccessLog(slog.New(slog.NewJSONHandler(&output, nil)))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(test.status)
 			}))
 
@@ -222,7 +198,7 @@ func TestAccessLogImplicitWriteUsesOKAndSuppressesExactHealth(t *testing.T) {
 	for _, path := range []string{"/health/live", "/health/ready"} {
 		t.Run(path, func(t *testing.T) {
 			var output bytes.Buffer
-			handler := accessLog(slog.New(slog.NewJSONHandler(&output, nil)))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			handler := apicore.AccessLog(slog.New(slog.NewJSONHandler(&output, nil)))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte("ok"))
 				w.WriteHeader(http.StatusServiceUnavailable)
 			}))
@@ -241,14 +217,14 @@ func TestAccessLogImplicitWriteUsesOKAndSuppressesExactHealth(t *testing.T) {
 
 func TestStatusRecorderImplicitWriteAndUnwrap(t *testing.T) {
 	response := httptest.NewRecorder()
-	recorder := &statusRecorder{ResponseWriter: response, status: http.StatusOK}
+	recorder := &apicore.StatusRecorder{ResponseWriter: response, Status: http.StatusOK}
 	if _, err := recorder.Write([]byte("body")); err != nil {
 		t.Fatal(err)
 	}
 	recorder.WriteHeader(http.StatusServiceUnavailable)
 
-	if recorder.status != http.StatusOK || !recorder.wroteHeader {
-		t.Fatalf("recorded status=%d wroteHeader=%t", recorder.status, recorder.wroteHeader)
+	if recorder.Status != http.StatusOK || !recorder.WroteHeader {
+		t.Fatalf("recorded status=%d wroteHeader=%t", recorder.Status, recorder.WroteHeader)
 	}
 	if response.Code != http.StatusOK || response.Body.String() != "body" {
 		t.Fatalf("response status=%d body=%q", response.Code, response.Body.String())
@@ -262,7 +238,7 @@ func TestStatusRecorderImplicitWriteAndUnwrap(t *testing.T) {
 }
 
 func TestAccessLogLogsFailedReadinessWithRequestFields(t *testing.T) {
-	record := captureAccessLog(t, "/health/ready", http.StatusServiceUnavailable)
+	record := apitestutil.CaptureAccessLog(t, "/health/ready", http.StatusServiceUnavailable)
 	if record["msg"] != "request completed" || record["request_id"] != "request-id" || record["method"] != http.MethodGet || record["path"] != "/health/ready" || record["status"] != float64(http.StatusServiceUnavailable) {
 		t.Fatalf("unexpected readiness access log: %#v", record)
 	}
@@ -274,27 +250,10 @@ func TestAccessLogLogsFailedReadinessWithRequestFields(t *testing.T) {
 func TestAccessLogLogsNormalAndHealthPrefixRequests(t *testing.T) {
 	for _, path := range []string{"/api/config", "/health/live/details"} {
 		t.Run(path, func(t *testing.T) {
-			record := captureAccessLog(t, path, http.StatusOK)
+			record := apitestutil.CaptureAccessLog(t, path, http.StatusOK)
 			if record["path"] != path || record["status"] != float64(http.StatusOK) {
 				t.Fatalf("unexpected access log: %#v", record)
 			}
 		})
 	}
-}
-
-func captureAccessLog(t *testing.T, path string, status int) map[string]any {
-	t.Helper()
-	var output bytes.Buffer
-	handler := accessLog(slog.New(slog.NewJSONHandler(&output, nil)))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(status)
-	}))
-	request := httptest.NewRequest(http.MethodGet, path, nil)
-	request = request.WithContext(context.WithValue(request.Context(), requestIDKey{}, "request-id"))
-	handler.ServeHTTP(httptest.NewRecorder(), request)
-
-	var record map[string]any
-	if err := json.Unmarshal(output.Bytes(), &record); err != nil {
-		t.Fatalf("decode access log: %v; output=%q", err, output.String())
-	}
-	return record
 }

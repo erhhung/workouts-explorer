@@ -438,11 +438,10 @@ BEGIN
         definition:=replace(pg_get_functiondef(item.oid),item.prosrc,body);
         EXECUTE definition;
     END LOOP;
-    -- Language caches cascade with their canonical context, but share the
-    -- lifecycle guard even though they need no separate purge batch.
-    FOREACH table_name IN ARRAY app.account_purge_tables() || ARRAY['coverage_language_contexts','coverage_language_entities'] LOOP
+    FOREACH table_name IN ARRAY app.account_purge_tables() LOOP
         EXECUTE format('GRANT SELECT,DELETE ON app.%I TO workouts_security_owner',table_name);
-        IF table_name<>'coverage_retry_attempts' THEN
+        -- Source schedules already install this guard in 006.
+        IF table_name NOT IN('coverage_retry_attempts','source_sync_schedules') THEN
             EXECUTE format('CREATE TRIGGER account_active_api_write BEFORE INSERT OR UPDATE ON app.%I FOR EACH ROW EXECUTE FUNCTION app.require_active_api_account()',table_name);
         END IF;
     END LOOP;

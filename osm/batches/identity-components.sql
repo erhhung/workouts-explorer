@@ -205,7 +205,7 @@ BEGIN
         DROP TABLE attribution_identity_branch_classes;
         DROP TABLE attribution_identity_branch_nodes;
         DROP TABLE attribution_identity_named_roads;
-        ALTER TABLE attribution_identity_edges DROP CONSTRAINT attribution_identity_edges_pkey;
+        -- Propagation's bounded hook-discovery cursor uses this edge ordering.
         DROP INDEX IF EXISTS attribution_identity_segments_end_idx;
         PERFORM osm_catalog.complete_generation_stage(target_generation, 'identity-components', expected_batch,
             jsonb_build_object('version', 2, 'phase', 'done'), processed);

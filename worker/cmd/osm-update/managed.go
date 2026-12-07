@@ -184,13 +184,50 @@ func runManaged(ctx context.Context, getenv func(string) string, stdout io.Write
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return errors.Join(updateErr, errors.New("could not verify updater outcome"))
 	}
-	if err = control.Report(finish, osm.UpdateProgress{Type: "finish", Outcome: outcome, Resumable: resumable, Promoted: promoted, ElapsedIncomplete: errors.Is(updateErr, errControlUnavailable)}); err != nil {
+	return reportManagedFinish(finish, control, osm.UpdateProgress{Type: "finish", Outcome: outcome, Resumable: resumable, Promoted: promoted, ElapsedIncomplete: errors.Is(updateErr, errControlUnavailable)}, updateErr, stdout)
+}
+
+func reportManagedFinish(ctx context.Context, control osm.UpdateReporter, event osm.UpdateProgress, updateErr error, log io.Writer) error {
+	if err := control.Report(ctx, event); err != nil {
 		return errors.Join(updateErr, err)
 	}
+	stop := errPausedByAdministrator
+	if event.Outcome == "canceled" {
+		stop = errCanceledByAdministrator
+	}
+	// Kubernetes success means the executor fulfilled the administrative request,
+	// not that it promoted a region. The acknowledged application outcome is kept.
+	if (event.Outcome == "paused" || event.Outcome == "canceled") && !errors.Is(updateErr, errControlUnavailable) && onlyAdministrativeStop(updateErr, stop) {
+		_, _ = fmt.Fprintln(log, stop)
+		_, _ = fmt.Fprintln(log, "Controlled updater stopped cleanly; durable progress retained.")
+		return nil
+	}
 	if updateErr != nil {
-		_, _ = fmt.Fprintln(stdout, "Controlled updater stopped; durable progress retained.")
+		_, _ = fmt.Fprintln(log, "Controlled updater stopped; durable progress retained.")
 	}
 	return updateErr
+}
+
+func onlyAdministrativeStop(err, expected error) bool {
+	if err == expected {
+		return true
+	}
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		causes := joined.Unwrap()
+		if len(causes) == 0 {
+			return false
+		}
+		for _, cause := range causes {
+			if !onlyAdministrativeStop(cause, expected) {
+				return false
+			}
+		}
+		return true
+	}
+	if wrapped := errors.Unwrap(err); wrapped != nil {
+		return onlyAdministrativeStop(wrapped, expected)
+	}
+	return false
 }
 
 func finishPromotedMaintenance(ctx context.Context, control osm.UpdateReporter, store interface {

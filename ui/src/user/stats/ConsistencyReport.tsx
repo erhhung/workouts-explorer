@@ -20,6 +20,7 @@ import {
   type ConsistencyReport as ReportData,
 } from "../../common/api";
 import { useDateFormat } from "../../common/components/DateFormat";
+import { CircledIcon } from "../../common/components/CircledIcon";
 import { useTabActive } from "../../common/components/RetainedTab";
 import { dismissActivePortalTooltip, Tooltip } from "../../common/components/Tooltip";
 import { useKeyboardShortcut } from "../../common/keyboardShortcuts";
@@ -30,6 +31,7 @@ import {
   consistencyBucketLabel,
   consistencyChartSlots,
   consistencyCount,
+  consistencyPlottedBuckets,
   consistencyScale,
   consistencyTickLabels,
   consistencyTitle,
@@ -352,12 +354,21 @@ function BarChart({
             {indices
               .sort((a, b) => a - b)
               .map((index) => {
+                const empty = data.buckets[index].workoutCount === 0;
                 const value = values[index],
                   capped = value !== null && value > scale.max;
                 const ratio = value === null ? 0 : Math.max(0, Math.min(1, value / scale.max));
                 const formatted = formatConsistencyValue(value, chart, preferences.units, true);
-                const description = `${consistencyTooltipLabel(data.buckets[index].bucketStart, data.groupBy, dateFormat)} \u00a0━\u00a0 ${formatted}${value === null && data.buckets[index].workoutCount === 0 ? " (no workouts)" : ""}`;
-                const perfect = isPerfectConsistencyMonth(data.buckets[index], data.groupBy, chart);
+                const period = consistencyTooltipLabel(
+                  data.buckets[index].bucketStart,
+                  data.groupBy,
+                  dateFormat,
+                );
+                const description = empty
+                  ? `${period} — No workouts`
+                  : `${period} \u00a0━\u00a0 ${formatted}`;
+                const perfect =
+                  !empty && isPerfectConsistencyMonth(data.buckets[index], data.groupBy, chart);
                 return (
                   <div
                     className="consistency-bar-slot"
@@ -366,10 +377,14 @@ function BarChart({
                     style={{ left: leading + index * slots.slot, width: labelWidth }}
                   >
                     <div
-                      className={`consistency-bar-target${value === null ? " is-missing" : ""}`}
+                      className={`consistency-bar-target${empty ? " is-empty" : value === null ? " is-missing" : ""}`}
                       style={
                         {
-                          height: capped ? "calc(100% + 0.5rem)" : `${ratio * 100}%`,
+                          height: empty
+                            ? `${(scale.ticks[0] / scale.max) * 100}%`
+                            : capped
+                              ? "calc(100% + 0.5rem)"
+                              : `${ratio * 100}%`,
                           "--consistency-cap": capped ? "0.5rem" : "0px",
                         } as CSSProperties
                       }
@@ -409,8 +424,20 @@ function BarChart({
                             }
                           }}
                         >
-                          <span className="consistency-bar-fill" aria-hidden="true" />
-                          {capped && <span className="consistency-bar-cap" aria-hidden="true" />}
+                          {empty ? (
+                            <CircledIcon
+                              kind="unavailable"
+                              className="consistency-empty-marker"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <>
+                              <span className="consistency-bar-fill" aria-hidden="true" />
+                              {capped && (
+                                <span className="consistency-bar-cap" aria-hidden="true" />
+                              )}
+                            </>
+                          )}
                           {perfect && (
                             <span
                               className="consistency-perfect-star"
@@ -488,6 +515,10 @@ export function ConsistencyReport({
   const data =
     query.data ??
     (query.isError && accepted.current?.scope === scope ? accepted.current.data : undefined);
+  const plottedData = useMemo(
+    () => (data ? { ...data, buckets: consistencyPlottedBuckets(data.buckets) } : undefined),
+    [data],
+  );
   const group = data?.groupBy ?? state.groupBy;
   const closed = new Set(state.closed);
   useEffect(() => {
@@ -621,17 +652,21 @@ export function ConsistencyReport({
                   inert={!open}
                   className="consistency-section-body"
                 >
-                  {data ? (
+                  {plottedData?.buckets.length ? (
                     <BarChart
                       key={`${scope}:${group}`}
-                      data={data}
+                      data={plottedData}
                       chart={chart}
                       preferences={preferences}
                       active={enabled && open}
                     />
                   ) : (
                     <div className="consistency-chart consistency-placeholder content-state-message">
-                      {query.isError ? "Report unavailable." : "Loading chart..."}
+                      {plottedData
+                        ? "No workouts in this range."
+                        : query.isError
+                          ? "Report unavailable."
+                          : "Loading chart..."}
                     </div>
                   )}
                 </div>

@@ -20,7 +20,8 @@ ui/vite.config.d.ts
 /docs/internal/
 **/exports/
 
-# Only JS/JSX/CJS/MJS, TS/TSX, and CSS source belongs to this formatter.
+# The JS/TS/CSS command excludes other formats. Markdown has a prose-only command
+# that preserves tables/code and regenerates the Helm guide from its template.
 **/*.json
 **/*.jsonl
 **/*.geojson

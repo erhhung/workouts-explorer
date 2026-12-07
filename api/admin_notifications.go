@@ -13,14 +13,14 @@ import (
 	"time"
 	"unicode"
 
+	apicore "github.com/erhhung/workouts-explorer/api/internal/common"
 	"github.com/erhhung/workouts-explorer/internal/config"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type notificationMessageID struct{}
-type administratorNotification struct {
+type AdministratorNotification struct {
 	FullName            string     `json:"fullName"`
 	Email               string     `json:"email"`
 	InvitationIssuedAt  *time.Time `json:"invitationIssuedAt"`
@@ -37,7 +37,7 @@ type administratorNotification struct {
 	Error               string     `json:"error"`
 }
 
-func notificationText(value string) string {
+func NotificationText(value string) string {
 	return strings.Join(strings.Fields(strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return ' '
@@ -55,13 +55,13 @@ func notificationDuration(milliseconds *float64) string {
 	if hours > 0 {
 		parts = append(parts, fmt.Sprintf("%dh", hours))
 	}
-	if minutes > 0 {
+	if hours > 0 || minutes > 0 {
 		parts = append(parts, fmt.Sprintf("%dm", minutes))
 	}
 	parts = append(parts, fmt.Sprintf("%ds", seconds%60))
 	return strings.Join(parts, " ")
 }
-func notificationDate(value time.Time, zone, order string) string {
+func NotificationDate(value time.Time, zone, order string) string {
 	location, err := time.LoadLocation(zone)
 	if err != nil {
 		location = time.UTC
@@ -76,23 +76,23 @@ func notificationDate(value time.Time, zone, order string) string {
 		return value.Format("Jan 2, 2006")
 	}
 }
-func formatAdministratorNotification(kind string, raw []byte) (string, string, error) {
-	var message administratorNotification
+func FormatAdministratorNotification(kind string, raw []byte) (string, string, error) {
+	var message AdministratorNotification
 	if err := json.Unmarshal(raw, &message); err != nil {
 		return "", "", err
 	}
 	switch kind {
 	case "registration":
-		if message.InvitationIssuedAt == nil || notificationText(message.FullName) == "" {
+		if message.InvitationIssuedAt == nil || NotificationText(message.FullName) == "" {
 			return "", "", errors.New("registration notification is incomplete")
 		}
-		email, _, err := canonicalEmail(message.Email)
+		email, _, err := apicore.CanonicalEmail(message.Email)
 		if err != nil {
 			return "", "", errors.New("registration notification email is invalid")
 		}
-		return "Workouts Explorer: new account registered", fmt.Sprintf("%s <%s> has registered an account using the invitation link sent on %s.", notificationText(message.FullName), email, notificationDate(*message.InvitationIssuedAt, message.Timezone, message.DateFormat)), nil
+		return "Workouts Explorer: new account registered", fmt.Sprintf("%s <%s> has registered an account using the invitation link sent on %s.", NotificationText(message.FullName), email, NotificationDate(*message.InvitationIssuedAt, message.Timezone, message.DateFormat)), nil
 	case "osm":
-		region := notificationText(message.RegionName)
+		region := NotificationText(message.RegionName)
 		if parts := strings.Split(region, "/"); len(parts) > 0 {
 			region = strings.TrimSpace(parts[len(parts)-1])
 		}
@@ -120,7 +120,7 @@ func formatAdministratorNotification(kind string, raw []byte) (string, string, e
 			if message.Step > 0 {
 				step = fmt.Sprintf("at step %d of %d", message.Step, message.Steps)
 			}
-			detail := notificationText(message.Error)
+			detail := NotificationText(message.Error)
 			if detail == "" {
 				detail = "No additional error details were recorded."
 			}
@@ -130,7 +130,7 @@ func formatAdministratorNotification(kind string, raw []byte) (string, string, e
 	return "", "", errors.New("unsupported administrator notification")
 }
 
-func deliverAdministratorNotification(ctx context.Context, db *pgxpool.Pool, sender mailSender, logger *slog.Logger) (bool, error) {
+func DeliverAdministratorNotification(ctx context.Context, db *pgxpool.Pool, sender apicore.MailSender, logger *slog.Logger) (bool, error) {
 	claim := uuid.New()
 	var id uuid.UUID
 	var kind string
@@ -145,12 +145,12 @@ func deliverAdministratorNotification(ctx context.Context, db *pgxpool.Pool, sen
 	if err != nil {
 		return false, err
 	}
-	subject, body, formatErr := formatAdministratorNotification(kind, payload)
+	subject, body, formatErr := FormatAdministratorNotification(kind, payload)
 	category := "invalid"
 	if formatErr == nil {
 		category = ""
-		if err = sender.Send(context.WithValue(ctx, notificationMessageID{}, id), recipient, subject, body); err != nil {
-			category = smtpCategory(err)
+		if err = sender.Send(context.WithValue(ctx, apicore.NotificationMessageID{}, id), recipient, subject, body); err != nil {
+			category = apicore.SmtpCategory(err)
 		}
 	}
 	ack, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -175,7 +175,7 @@ func deliverAdministratorNotification(ctx context.Context, db *pgxpool.Pool, sen
 }
 
 func StartAdministratorNotifications(ctx context.Context, cfg config.API, db *pgxpool.Pool, logger *slog.Logger) (func(), error) {
-	sender, err := newSMTPSender(cfg.SMTP)
+	sender, err := apicore.NewSMTPSender(cfg.SMTP)
 	if err != nil {
 		return nil, err
 	}
@@ -193,9 +193,9 @@ func StartAdministratorNotifications(ctx context.Context, cfg config.API, db *pg
 				return
 			case <-ticker.C:
 				for range 10 {
-					worked, err := deliverAdministratorNotification(background, db, sender, logger)
+					worked, err := DeliverAdministratorNotification(background, db, sender, logger)
 					if err == nil {
-						announcementWorked, announcementErr := deliverAnnouncementEmail(background, db, sender, logger)
+						announcementWorked, announcementErr := apicore.DeliverAnnouncementEmail(background, db, sender, logger)
 						worked = worked || announcementWorked
 						err = announcementErr
 					}

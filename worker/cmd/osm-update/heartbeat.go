@@ -16,6 +16,11 @@ import (
 
 const defaultHeartbeatFailureThreshold = 3
 
+var (
+	errPausedByAdministrator   = errors.New("Region update paused by administrator.")
+	errCanceledByAdministrator = errors.New("Region update canceled by administrator.")
+)
+
 func heartbeatFailureThreshold(getenv func(string) string) (int, error) {
 	value := getenv("OSM_HEARTBEAT_FAILURE_THRESHOLD")
 	if value == "" {
@@ -96,10 +101,10 @@ func (c *managedControl) monitorHeartbeat(ctx context.Context, ticks <-chan time
 			if stopOnIntent {
 				switch c.intent.Load() {
 				case "pause":
-					cancel(errors.New("Region update paused by administrator."))
+					cancel(errPausedByAdministrator)
 					return
 				case "cancel":
-					cancel(errors.New("Region update canceled by administrator."))
+					cancel(errCanceledByAdministrator)
 					return
 				}
 			}
