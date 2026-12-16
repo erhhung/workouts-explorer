@@ -32,6 +32,7 @@ remain in their original documents.
 | Map path opacity and provider/private overlay stacking | [mapPresentation](../ui/src/user/map/mapPresentation.ts) and the [layer contract](functional-spec.md#map-layer-stack-and-opacity) |
 | Report sidebar, grouped table replacement and table-to-Map navigation | [StatsPage](../ui/src/user/stats/StatsPage.tsx) |
 | Administrator tab/category hierarchy | Reuse [StatsPage](../ui/src/user/stats/StatsPage.tsx) left navigation and shared shell/workspace behavior; feature contracts live in the [admin UI specification](admin-ui-spec.md) |
+| Collapsible navigation and automatic Map controls | [NavigationPane](../ui/src/common/components/NavigationPane.tsx) owns clipped reveal, rail and hover/touch preview; report/admin panes use saved pinned state, while Map uses width-driven automatic mode |
 | Editable application settings pages | [AdminApplicationSettings](../ui/src/admin/settings/AdminApplicationSettings.tsx): shared section caption, Preferences-width/padding/category headings, intrinsically aligned checkbox frames and delayed multiline help |
 | Timeline bar charts, outlier scales and report disclosures | [ConsistencyReport](../ui/src/user/stats/ConsistencyReport.tsx), [chart helpers](../ui/src/user/stats/consistency.ts) and the [Consistency contract](functional-spec.md#consistency-report) |
 | Session-owned tab retention, visibility and scroll ownership | [RetainedTab](../ui/src/common/components/RetainedTab.tsx) and the [workspace contract](functional-spec.md#feature-retain-tab-workspaces) |
@@ -50,6 +51,7 @@ remain in their original documents.
 | Delayed help and truncated table values | [Tooltip](../ui/src/common/components/Tooltip.tsx), [TableCellValue](../ui/src/common/components/TableCellValue.tsx) |
 | Independently fitted aggregate value lines | [FittedAggregateValue](../ui/src/common/components/FittedAggregateValue.tsx), used for every Range totals value and both paired counts |
 | Frozen table viewport and centered empty/loading feedback | [TableViewport](../ui/src/common/components/TableViewport.tsx) |
+| Centered page-level unavailable or not-yet-implemented notices | [NoContentNotice](../ui/src/common/components/NoContentNotice.tsx): caller-provided content with shared info/error framing |
 | Table row context menus | [TableActionMenuContent](../ui/src/common/components/TableActionMenuContent.tsx): reuse shared anchoring, offsets, collision padding and side-aware positioning rather than page-specific placement |
 | Date display, shared typography, spacing, states and themes | [Date helpers](../ui/src/common/date.ts), [shared Intl formatters](../ui/src/common/formatters.ts), [Summary formatters](../ui/src/user/summary/Summary.tsx), [product stylesheet](../ui/src/common/styles.css) |
 
@@ -86,9 +88,22 @@ keyboard navigation.
 
 ## Theme, Typography And Visual Hierarchy
 
+Public authentication frames use a single-line Workouts Explorer brand lockup, vertically centered
+with its mark. Keep concentric contours circular with uniform transforms when a portrait column
+narrows. The privacy caption reserves 1.5rem left/bottom panel insets independently of responsive
+form padding, with an approved 4px downward optical offset at every size. Keep it in flow so short
+screens cannot overlay form controls. Use the tight caption line box and relative positioning to
+preserve the form's existing spacing while applying that offset. Left-align the story kicker and
+supporting paragraph to the icon edge of the brand lockup, not to the inset product-name text, with
+the approved 2px rightward optical correction at every two-column breakpoint.
+
 - Use the bundled application font and established heading, body, table and numeric treatments. A
   sidebar section heading should look like the equivalent section heading elsewhere; report titles
   should use the existing title hierarchy.
+- Shared data tables use the same semantic colors on every device. Touch-capable screens use body
+  weight 450 and heading weight 750 for dense-table legibility; desktop pointer-only tables retain
+  weights 400/700. Keep the variable face loaded and avoid opacity/filter or palette changes to
+  compensate for platform glyph rasterization.
 - Consume shared semantic theme and spacing tokens. Avoid isolated hardcoded colors, font stacks,
   offsets or dimensions copied from a single screenshot.
 - Success text in every table uses `--status-success-text`, shared with the Map's circular
@@ -105,6 +120,14 @@ keyboard navigation.
   background reply move another tab. Preserve intentional sidebar/card surfaces, and keep decorative
   layers clipped, noninteractive and hidden from assistive technology. Verify consistency in both
   themes and at desktop/mobile sizes.
+- On iOS, install the shared held-scroll release policy once for every tab's native vertical scroll
+  surfaces, including nested lists, sidebars and dialogs. A drag held still for 250ms stops at
+  release; short flicks and a drag resumed before release keep native momentum. Measure physical
+  touch-event timestamps so delayed delivery on a busy page does not shorten the hold. Preserve
+  scroll offsets and original overflow declarations after WebKit settles, and let a new gesture
+  interrupt that settling immediately. Keep taps, text editing/selection, horizontal/custom pans and
+  pinch zoom native; Map canvas and the existing Helm gesture owner retain their own motion
+  handling.
 - Align owner-tab content's initial top inset with the Map/Stats control sidebars: Summary's Date
   range control and Data sync's first panels share that inset. Keep that same gap below Summary's
   control and between Data sync's primary panels, including selected-run, history and notification
@@ -199,21 +222,105 @@ keyboard navigation.
 - Shared two-choice segmented controls use flat selected/unselected fills without bevels or inset
   shadows. Preserve their existing theme colors, rounded outer frame, divider and keyboard-focus
   outlines across Map, Stats and administrator settings.
+- Inline labeled segmented fields reuse `SegmentedField`: one accessible labeled group, vertically
+  centered text and controls, and `--space-4` between the label and control frame. Keep the buttons
+  beside their label at tablet sizes, allowing the strip to shrink within the available row. Avoid a
+  floated `legend` inside a flex `fieldset`, whose special layout places it above the controls in
+  Safari. Preserve each feature's selection, arrow-key handlers and retained state.
+- Perfect-month Consistency stars use a decorative, font-independent SVG at the established 22px
+  size. Preserve directional gold lighting, gently rounded lower tips and the existing marker
+  placement. Each instance has unique gradient IDs; the owning bar supplies the accessible meaning.
+- Map provider credits reuse `MapAttribution`: preserve the configured attribution wording, link
+  matching labels in place and append only unmatched configured links with ` | ` separators. Reuse
+  the same renderer in the owner Map and administrator boundary preview.
 - Shared sortable-table headers use the same cell-wide inset focus treatment across tabs and
   dialogs, including tables whose frames would permit an outward outline. Keep the indicator inside
   the cell borders.
+- Use the shared [SortIndicator](../ui/src/common/components/SortIndicator.tsx) for sort arrows in
+  every table and future composition. Its reflected SVG triangles share one vertical center and
+  inherit the heading color, with a stable lane for unsorted, ascending and descending states. Do
+  not use font triangles or platform-specific baseline corrections. Preserve the narrower approved
+  triangle proportions in the shared primitive, including select-menu scroll controls.
+- Consistency and Storage Usage reuse `DisclosureChevron` with its shared bounded dimensions and
+  open/closed orientation. Do not leave an unclassified SVG that can expand to its intrinsic size or
+  apply disclosure sizing to unrelated title/filter icons.
+- Files, Events and Logs use the same orange `DisclosureChevron` with its compact 24px variant in
+  their 48px headers. Consistency/Storage retain the default 28px size. Orientation follows the same
+  open/closed state, the glyph is hidden from assistive technology, and the whole header remains the
+  action target. Do not use font-dependent plus/minus characters.
+- Checkbox-popup heading actions reuse `CheckboxPickerHeading` and `CheckboxPickerHeadingAction`,
+  including their shared typography, right alignment and dismissible styled help. Map workout types
+  and Workout Log checkbox filters show None only when every draft option is checked; otherwise they
+  show All. Bulk changes remain drafts until Apply. Map's type popup starts 2px below its route-list
+  anchor.
+- Workout-type Apply buttons in Summary and Stats require at least one checked, available type. None
+  may clear the draft, but Apply stays disabled until a type is selected or All is restored. Map's
+  route-visibility picker permits applying None to hide every route.
+- Workout-type options reuse `CheckboxPickerOptionList` touch ownership. Touch/pen activation
+  belongs to the completed physical press, not Safari's compatibility click, which may be retargeted
+  to the previous option with its old coordinates during rapid taps. Use native checkbox activation
+  once for the owning option and consume its compatibility click. Preserve scrolling,
+  movement/cancel rejection, multi-touch, element-focus handoffs, real mouse clicks and
+  keyboard/assistive activation.
+- Consistency title filters reuse `CheckboxPickerOptions` and the same multicolumn composition as
+  Workout Log filters. Only expanded titles own hold/help behavior; the full header remains a
+  nonselectable disclosure target. Use a fixed 18px below-title gap for every chart. Above-title
+  placement retains half the title-to-top-labeled-gridline gap plus 6px. Preserve the left anchor on
+  both sides and include both gaps in collision handling through the virtual anchor. A header click
+  dismisses an open chart picker without toggling either its own or another section. Use the shared
+  `FilterIcon` and semantic filter color for active title filters rather than copying the funnel
+  path. Keep the hand cursor through the title's tooltip wrapper, and raise the title-sized
+  indicator by 1px for optical alignment.
+- Summary and Stats type pickers adapt the shared column layout to the popup's available height.
+  Subtract heading/footer space and scrollbar allowance, preserve the existing row height and
+  eight-row ceiling, and add columns instead of vertically clipping a taller list. Balance column
+  lengths to differ by at most one while keeping top-to-bottom item order. Restore fewer columns
+  when space returns, and retain checkbox selections and logical keyboard focus across reflows.
+- Hover follows the global input policy, not a permanent touch-device classification. Touch/pen
+  input disables hover; compatibility mouseover/mousemove/click events cannot restore it. Genuine
+  mouse/trackpad pointer movement or press restores hover, including on a tablet whose primary
+  capability media still report touch. Keep keyboard-focus modality independent.
+- Author ordinary `:hover` styles. The shared CSS build policy gates every hover pseudo-class across
+  public, user, administrator and bundled vendor styles, including nested/mixed selector branches.
+  Do not add component-specific hover-media workarounds. JavaScript hover-only callbacks use
+  `allowsHover` and the same global policy; clear passive hover hints when touch takes over.
+- Touch tooltips are explicit tap/pinned interactions, not hover. Preserve the shared Workout Log
+  value-tap handling, real press/`:active` feedback, sorted/checked/selected/open states and
+  keyboard focus. Never cancel compatibility clicks as hover suppression or hide legitimate state to
+  suppress a phantom hover under a newly mounted popup. `check:hover-policy` verifies every compiled
+  hover branch.
+- Passive values outside tables, such as Consistency bars, explicitly opt into the same tap/pinned
+  help owner. This is separate from hover; claiming a pan cancels the pending value tap, and action
+  controls retain their own click behavior.
+- Workout header controls that own a long-press filter suppress text selection and Safari touch
+  callouts on the trigger and its label/sort-icon descendants. Keep this scoped to the header rather
+  than disabling selection in table data or popup controls. A consumed hold's compatibility mouse
+  press must not refocus the header and dismiss its newly opened filter.
+- Fixed-frame tables separate page size from visible capacity: preference 10 uses a 10-row cap;
+  preferences 25/50/75/100 use a 25-row cap. Reuse the shared table-layout helpers and keep larger
+  page records available inside the scrolling frame. Road Coverage headers have hard intrinsic
+  minima including their sort-arrow lane; constrained layouts must not ellipsize those labels.
+- Workout numeric-filter sliders use a native square thumb hit box matching the 2.25rem comparison
+  control. Transparent borders enlarge that box while the painted padding box remains 1.5rem by 1rem
+  with its existing color/outline. Native range keyboard, disabled and touch behavior remain intact;
+  forced-colors uses system-color track/thumb fills.
 - Distinguish visibility, selection, focus and activation. For example, a route checkbox changes
   visibility; it must not silently focus, fit or change the map.
 - Essential actions cannot depend on mouse hover or a long press alone. Preserve the equivalent
   keyboard/touch route and its accessible selected/expanded state.
+- Synchronized Consistency charts reserve the first cancelable horizontal touch move, even below
+  their drag threshold. Keep gesture ownership separate from drag activation: tiny movement must not
+  pan the charts or suppress click handling, while vertical movement and pinch zoom stay native.
+  Exercise repeated source-chart changes with small initial movements in both directions.
 - Route application accelerators through the shared guarded keyboard dispatcher. Preserve text-entry
   visibility, native widget/menu keys, modal ownership and committed state. Follow the feature's
   focus handoff and discovery contract; invisible accelerators do not imply extra visual legends or
   sequential stops.
 - A searchable table dialog can page with arrow shortcuts while its search field is visible but
   unfocused. Focused text entry keeps caret/selection keys; paging affects only the active dialog.
-  Keep the separate number/letter shortcut guard for displayed editing surfaces and preserve
-  Tab-only focus-ring activation.
+  Road Coverage also owns its guarded `U` checkbox toggle while search is unfocused. Keep the
+  separate number/letter shortcut guard for other displayed editing surfaces and preserve Tab-only
+  focus-ring activation. Declare the checkbox's shortcut accessibly without adding visual hints.
 - A persistent read-only table filter may explicitly opt into navigation while unfocused, as Regions
   does. Its visible input must not disable tab/page commands elsewhere in that workspace; focused
   editing and modal/menu ownership retain their normal guards. Keep this exception scoped rather
@@ -231,6 +338,10 @@ keyboard navigation.
   pointer region, reset on focus/visibility loss, and preserve ordinary keyboard navigation.
   Expanded click areas delegate to the owning action without duplicate activation or extra Tab
   stops. Row hover emphasis reuses theme colors and keeps both labels and muted values readable.
+- Aggregate-card touch activation requires an originating card press. Safari can retarget a gap
+  touch's compatibility click and coordinates into a nearby button; that must not fall through to
+  desktop mode toggling. Preserve real card taps/holds, genuine mouse clicks and detail-zero
+  keyboard/assistive activation.
 - Hover state must recover when OS window switching omits leave or modifier-keyup events. Reconcile
   the live pointer against the allowed region rather than relying on a cached hover chain, and
   preserve genuine keyboard-only previews. OS/browser switching shortcuts must remain unconsumed and
@@ -269,9 +380,30 @@ keyboard navigation.
   hover/lookup timing where specified rather than inventing another independent delay.
 - Make supplemental help available through the supported keyboard-focus path without adding
   redundant tab stops. Essential instructions/actions must remain available without a tooltip.
+- Circled question-mark `InfoTip` help uses the button center for touch, keyboard and pinned
+  placement outside mouse hover, keeping the same pointer-gap token as desktop help. Genuine mouse
+  hover still follows the cursor. Do not use the top edge of the larger hit box or a stale mouse
+  point for touch placement. Follow anchor translations and dialog/validation reflow even when no
+  scroll/resize event or anchor-size change occurs; track only the active portal and avoid React
+  position updates when coordinates are unchanged.
 - Respect active interaction: pressing a control dismisses or suppresses its pending help where
   established, and opening its menu must not reveal a delayed tooltip over that menu. Cancel pending
   reveals on dismissal or context changes.
+- Table cell values share touch/pen tap-to-pin help through `Tooltip`. A short tap directly on a
+  value with enabled help opens it immediately; another tap toggles it off, and another value
+  transfers the sole tooltip owner. Consume that tap before the value's link/button or row action.
+  Include a touch-only cushion of 12px above/below/right and 4px left of visible text/icons, bounded
+  by the owning cell. Resolve overlapping cushions to the nearest eligible value and never take taps
+  from neighboring controls/cells. Shared cell-level delegation handles padding outside the original
+  trigger without changing layout. Space outside that padded target, including unused width inside a
+  block-sized trigger, and values without help retain the table's default action. This includes HTML
+  table cells and semantic grid cells. Keep explicit `InfoTip` buttons' own pinning behavior and
+  desktop mouse/keyboard actions intact.
+- Preserve native text selection: do not prevent pointer-down/up or context-menu defaults, disable
+  selection/callouts, or clear the user's selection. Holds, drags, cancellation and multiple
+  pointers cannot become tooltip taps or accidental row actions. Selection, outside press, Escape,
+  scrolling/resizing, hidden/recycled anchors and context loss dismiss pinned cell help. Headers
+  retain their sorting/filtering gestures.
 - Dismissible message frames share `dismissible-notice`: equal top/right/bottom inset around the
   action, with natural height around the compact X rather than retaining the larger text-button
   height. Text-labelled notice dismissal uses `NoticeDismissButton`, sharing the existing map notice
@@ -300,25 +432,129 @@ keyboard navigation.
 
 ## Tables, Sorting And Pagination
 
+- **Never shrink a column below its complete header label plus the full directional-sort control,
+  padding and borders.** Headers must not ellipsize. Measure with the actual font and recheck after
+  font loading, column changes and resizing. If the minimum widths exceed the viewport, scroll the
+  table internally rather than hiding header text or reducing typography.
+- `DataTable` owns column-width floors and optional `pinnedColumns` left/right groups. Headers and
+  body cells use the same measured tracks and cumulative offsets; do not implement independent
+  header/body scrollers. Pin identity columns on the left and status/actions on the right where
+  specified by the feature. The non-pinned middle scrolls beneath opaque pinned cells including
+  their normal padding. **Do not add vertical divider lines or shadows at pinned boundaries.**
+  Preserve normal hover/selected surfaces, sticky-header stacking, keyboard focus, portal menus and
+  cell tooltip ownership. Explicit column-content fitting prevents value ellipses where required;
+  exempt fields such as long Audience or fixed-width region Name keep their established help.
+
+| Table | Pinned Left | Pinned Right |
+|---|---|---|
+| Users | Username | Status, actions |
+| Regions | Name: 13rem when constrained; restored wider desktop preference when the full frame fits | Status, actions |
+| Announcements | Created | Status, actions |
+| Workout log | Date, Type, when enabled | Actions |
+| Road Coverage | Workouts, Road/Path/Park, City/County/Region | None |
+
+Users and Workout log fit all displayed values. Regions fit every other column's values while Name
+retains its consistent width. Announcements fit all values except Audience. All retain complete
+headers. Summary uses standard 16px inline insets, respecting larger safe areas, so the log can fill
+the available screen before any table scrolling is needed.
+
+Road Coverage's Road/Path/Park track receives an additional 2.25rem in touch-tablet portrait only.
+Responsive `--table-column-extra-width` additions are applied after normal sizing so other tracks
+retain their widths and all pinned offsets use the final geometry. Landscape keeps its prior sizing.
+
+In that same portrait scope, Workouts uses the accepted 12.287109375px start inset and the normal
+8px end inset for its header control. Its visible label starts about 14.28px inside the table edge,
+matching the search icon's visible inset. The earlier width reductions are superseded. Preserve the
+complete label and sort arrow. Intrinsic probes must retain each cell's actual column position so
+nth-child sizing never leaks to other tracks.
+
+Regions restores its pre-pinning Name/Status proportions only at the full preferred frame width. The
+narrow Name stays at 13rem; Status uses its actual label/value minimum instead of absorbing spare
+width. New Coverage keeps a fixed 45rem preferred table/heading width, clamped to available space
+rather than calculated as half of each viewport.
+
+Data Sync uses the same standard 16px safe-area-aware inline insets. Its operational, run-detail and
+history sections share the 90rem preferred maximum and consume the available pane before shrinking.
+Badges such as schedule state and Stale keep intrinsic single-line dimensions, with nowrap text and
+non-stretching flex alignment, even when their adjacent source name wraps. All status pills must use
+the shared `StatusBadge` component, including job states, schedule state and Stale. The component
+owns single-line layout, regular/compact sizing, flex/grid centering, semantic tone colors and
+forced-colors behavior; feature wrappers only supply labels and state-to-tone mapping. Do not
+reimplement badge shapes with feature-specific spans/CSS. Existing flat table status text and status
+icons retain their established visual compositions.
+
+Badge sizing does not dictate placement: sync-card header badges align to the top at the panel
+inset, including Automated sync and Run detail. Freshness heading rows center the source name and
+Stale badge together, retaining standard space above/below the badge; without Stale the name uses
+its normal top inset. Do not let shared badge centering move header badges down beside a two-line
+kicker/title block.
+
+The Automated sync Next run value keeps its time and time-zone badge in one non-wrapping group, with
+the badge immediately following AM/PM in 12-hour format or the time in 24-hour format. This whole
+group may wrap after the date onto a second line. Center the badge beside the time, then raise its
+entire rounded frame by 1px for the Next run field only. Keep its internal lettering offset and
+Summary time-zone badges unchanged; do not pin the badge beside the first date line.
+
+Side-by-side sync panels reserve a fixed preferred 496px for Automated sync, retaining its normal
+two-column metadata, and give the remaining width to Manual sync. Only narrow touch-tablet portrait
+stacks the Scope radio frames with the standard 8px label/frame gap. The group starts at half the
+form width and grows intrinsically only as far as necessary for the widest one-line subtext, bounded
+by the form. All Scope frames share that width, just like Sources frames. Desktop and iPad landscape
+retain side-by-side Scope choices. Start/End date fields retain their two-column layout. Size
+Sources and Scope option-grid rows with `max-content`, so Safari does not retain stretched
+automatic-row heights after rotation. Preserve the balanced outer panels and native form state.
+
 - Shared table primitives own surfaces, sort states, outlines and sticky-header painting. Reuse
   `TableViewport`'s sticky-header mode for scrolling table dialogs; feature styles set
   dimensions/columns rather than duplicating that chrome. Keep the stationary outline outside the
   scrolling paint layer so opaque headers and rows cannot erase it.
+- PageNavigation reserves the caption slot using the total on both sides (`Page N of N`) so paging
+  within that total cannot move the controls. Keep the shared 16px gaps between this slot and both
+  three-button groups; do not add per-dialog label padding. Road Coverage may reserve placeholder
+  capacity while loading, but must release it when its displayed total becomes known, independently
+  of any preserved table-row capacity.
 - Pair stationary outlines with an opaque backing surface. A translucent fill must blend against its
   intended base, not neighboring content beneath it. Verify adjacent paint layers as well as the
   outline itself, especially at fractional device scales.
-- Width-limited table sections stay horizontally centered within their content pane. Check wide
-  desktop layouts where the width limit leaves visible space on both sides, as well as narrow
-  layouts where the section fills its container.
+- Keep each TableViewport's sticky cells, header and stationary outline inside its own stacking
+  context. Summary aggregate overlays occupy the foreground section layer, including during their
+  reveal animation. The table outline must never overpaint the outer Workouts/Energy preview border
+  where they share the same horizontal edge.
+- Width-limited content beside shared navigation aims for the full page's horizontal midpoint, so
+  report titles and their tables/charts share the application's horizontal center. Reuse
+  `page-centered` inside the report scroll container; clamp at the padded content edge when that
+  centered position cannot fit beside pinned navigation. Narrow content remains bounded to the
+  available pane width. Check wide desktop layouts and constrained tablet layouts with navigation
+  pinned or collapsed.
 - When a section caption is followed directly by a table without a search field, use the shared
   caption-to-table gap so its top edge sits where the search field would begin. Do not attach the
   table to the heading divider or reserve a blank search-row height.
+- Main-page table frames use their preferred maximum width when it fits and otherwise fill the
+  available pane inside standard margins. Do not shrink a preferred width by a viewport percentage
+  before clamping it. Users prefers 64rem, narrow sections such as Announcements prefer 72rem, and
+  wider sections retain their established maxima. Keep column minimums and internal horizontal
+  scrolling where the table genuinely cannot fit.
+- New Coverage's frame is 1rem narrower than its prior responsive width at every size. Keep its
+  heading, grouping controls and footer aligned. Take that reduction from Month/Year only, using
+  compact right/trailing sort-lane space so the header stays readable even at its minimum; retain
+  the standard left inset shared with Workout Log Date and Road Coverage Workouts, and keep both
+  visit columns' prior widths. Use the shared measured-column policy for this allocation.
 - Keep the final visible data-row divider when reserved empty space follows it. Use
   `useTableRowDividers` for native table scroll frames; never infer the painted edge from the last
   DOM child, because retained hidden rows change that identity. Only blend the final visible row's
   divider/corners into the frame outline when the content actually fills the frame. Preserve the
   one-pixel border width so measurement rows, full pages and filtered/partial pages use consistent
   heights.
+- Height-constrained table dialogs can opt into `TableViewport`'s whole-row dialog fitting. Measure
+  real row heights after data arrives, falling back to the sample during loading. Reserve the
+  dialog's actual non-table chrome, scrollbar/borders, requested partial-row preview and established
+  bottom gap, then choose the largest whole-row count up to the requested limit. Region progress
+  restores the exact legacy 8.875px empty partial-row height on desktop and tablet whenever more
+  rows remain. Keep the next row's icon/text out of view at Home; do not approximate this with a row
+  fraction or device-pixel rounding. Do not replace the preview with the outside bottom margin or
+  add blank preview space when the complete history already fits. Do not use a viewport-height guess
+  or trim a few pixels from the row reservation. Preserve the shared sticky-header and pixel
+  alignment flow; other tables retain their existing sizing unless they opt in.
 - Begin with an existing semantic table, scoped headers, accessible sort state and the standard sort
   indicators. Use documented initial directions, stable tie-breaks and the established handling of
   unavailable values.
@@ -350,6 +586,10 @@ keyboard navigation.
   its new total; preserve intentional unfiltered reservations within that scope during search. Keep
   symmetric caption-side gaps at twice the inter-button gap, regardless of whether the footer has a
   left-side control.
+- The six pagination buttons, their SVG descendants, and the complete Page x of y caption suppress
+  text selection and native WebKit touch callouts. Include caption descendants and hidden width
+  samples so rapid repeated paging taps cannot select the label. Preserve the live-region text,
+  stable caption width, normal taps and keyboard paging behavior.
 - **Keep the current rows mounted during compatible paging, sorting and incremental search.** Fetch
   first, then replace cell values in place; do not erase/repopulate the body, flash loading rows or
   unnecessarily dim already displayed content. After an accepted partial result, hide surplus row
@@ -366,6 +606,28 @@ keyboard navigation.
 - Reserve a full page of row space when the result spans multiple pages. Previous and Next must stay
   in the same position on the last partial page too. A short unfiltered result can establish a
   shorter initial frame. Preserve document and internal table scroll during replacement.
+- Summary, Regions and Announcements opt into `TableViewport`'s page fitting. Keep all six page
+  controls and their bottom insets visible inside the current viewport, including short desktop
+  windows. Cap visible capacity at 25 full rows (or the smaller preferred page size), but keep the
+  full fetched page scrollable inside the table. Reserve the actual footer, caption/search chrome
+  and ancestor insets; shrink by any needed pixel amount rather than dialog-style row increments.
+  Sticky headers keep the 25-row ceiling consistent while scrolling. Busy minimum-height locks must
+  obey the same viewport limit. Refit on resizing, wrapping and navigation-width changes.
+- The Helm configuration tree follows the same visible-height fitting rule with its fixed header
+  outside the scrolling rows. Keep its frame 16px above the visible bottom edge and retain 16px
+  internal clipping margins. Its 35-row ceiling remains, but a 15-row fallback must not become a
+  minimum that forces outer scrolling on short landscape screens. Preserve view/expansion/search and
+  internal scrolling through resize and navigation changes.
+- The Helm tree never drops Source at a viewport breakpoint. Fit all three columns against the
+  actual available width; pin Key left and tightly sized Source right, scrolling only Value. Measure
+  expansion/search-visible value content rather than squeezing nominal tracks or measuring closed
+  descendants. Keep widths stable during vertical scrolling, but refit after expansion/search
+  changes and clamp old pan offsets. Preserve 20px clipping gutters and align VALUE with the value
+  text. Reuse shared `data-table-pin` paint rules, keep pinned row padding opaque, and avoid
+  divider/shadow accents. The fixed header and body share tracks and horizontal offsets, including
+  measured scrollbar compensation. Touch highlight follows the pressed row identity through both
+  axes, not stationary pointer coordinates. iOS table-scoped momentum must be interruptible by a new
+  press.
 - Verify reserved height against the natural full-page table, not just stability between results.
   Measurement rows must match real cell padding, borders and controls after the complete stylesheet
   cascade is applied. Account for the clipping frame's own padding in reserved height and
@@ -403,6 +665,50 @@ keyboard navigation.
   samples once per table render rather than once per cell.
 
 ## Dialogs And Confirmation Flows
+
+All dimmed app dialogs retain at least 16px above and below when their preferred height is reduced.
+Shared dialog positioning uses the visual viewport, including keyboard/accessory offsets, and
+publishes a common available-height limit to each modal variant. Entry animation stays centered
+inside that boundary. Keep dialog chrome visible and let the existing designated body scroll.
+
+Keep the original layout-centered position when a keyboard accessory changes only the visual
+viewport and the dialog still fits. Do not recenter on every accessory resize/scroll event. Clamp
+only when a visible edge would genuinely violate the 16px inset, so an anchored calendar that still
+fits remains stationary with its dialog through multi-step iOS keyboard-menu appearance.
+
+Expanded Range totals previews likewise stop 16px above the visual viewport bottom. Cap and scroll
+only the breakout list, preserving the original totals card above and the existing hover/Shift,
+keyboard and touch ownership. The expanded card may overlay the pager. Keep fixed top/bottom
+clipping insets of 12px; remove the first row's top padding and the last row's bottom padding so
+those gaps are not doubled. Closed panels have zero block size/padding and clipped descendants, so
+invisible lists cannot extend the page's scroll range. Do not let the expanded list increase page
+height or scroll the original card out of place.
+
+Tablet page tables reuse `TableViewport` with page fitting and a measured `TableFooter`. Limit the
+visible row area to the screen's usable layout/scroll-container space after reserving the heading,
+controls, pager and standard outer insets, subject to the established visible-row ceiling. Fetch and
+retain the full preferred rows-per-page count; scroll those rows inside the table when they do not
+all fit. Never reduce the API page size or discard rows to match the visible capacity. Retain the
+fitted frame on short final pages without adding a preferred-page-sized blank scroll region.
+
+Page fitting derives its budget from layout/container geometry, normalizing both root-page panning
+and the content owner's scroll offset. Neither page bounce nor content-area bounce may resize the
+frame while screen/layout and scroll-container sizes stay unchanged, including elastic negative
+scroll offsets. This generic behavior applies to Workout Log, New Coverage and other shared page
+tables, with no touch-origin, direction or gesture-timer dependency. Recompute normally for real
+screen/layout/container changes and flow chrome; keyboard editing and pinch zoom retain
+visual-viewport clipping. Preserve native gestures rather than disabling bounce to enforce the fit.
+
+Workout log header-filter popups and comparison menus stay 16px inside the visible content area's
+edges. Give Radix the content scroll owner as its collision boundary and express preferred anchor
+offsets through its placement options. A CSS translation after placement must not undo collision
+correction. Bound wide type pickers to the available width and scroll their options internally.
+
+Ordinary user Preferences in touch-tablet portrait fits its scroll area to just before the Prefer
+map labels in English checkbox row. Preserve the desktop composition and clamp only to the actual
+viewport when necessary, rather than stopping at the older fixed height cap. Do not apply this
+content-boundary fitting to administrator Preferences. Retain draft, focus and scroll state through
+rotation and dynamic font/viewport changes.
 
 - Use the established modal primitives, required title/description, overlay, viewport containment
   and explicit dismissal path. Do not create bespoke focus traps or a different close-button
@@ -486,6 +792,54 @@ keyboard navigation.
 
 ## State, Navigation And Background Refresh
 
+- Center the header's primary/admin tabs as a group on the full page, independently of the branding
+  and account control widths. Use equal flexible side tracks around the tab group's intrinsic width,
+  with symmetric safe-area insets. Side text may truncate within its own track but must not push,
+  overlap or resize the tabs. Preserve existing branding/profile breakpoints and touch targets.
+- Stats, Accounts, OSM Maps, Operations and Settings share the same collapsible navigation pane.
+  Preserve heading insets, selected-item treatment and mounted controls. A 300 ms width transition
+  clips full-width navigation contents. Only pinned-state changes resize the reserved navigation
+  column; temporary previews slide above content without changing its width or position. Hide the
+  original controls after closing. The collapsed rail uses right chevrons at the heading's original
+  height and bottom-to-top text beneath them. Its width is the heading line height plus the standard
+  inline insets, the divider and a 1px optical inset to the left of the sideways title. Retain the
+  owner's strip SVG `translate: 1px 0` tweak and open-pane SVG `translate: 0.25rem 0`; their larger
+  hit targets stay within the pane. Content snaps directly to its final position and size on
+  collapse or pin-open; the reserved column never transitions. Reduced motion removes the navigation
+  surface's transition.
+- Default navigation to pinned open. Store only the global collapsed/open preference in local
+  storage, shared across these tabs and independent between browsers. Hover preview is temporary;
+  right chevrons pin it open. Touch/keyboard can open the same preview from the rail; outside press,
+  Escape or leaving the active tab dismisses it without changing the saved preference. Portaled
+  date-range menus retain ownership. Date range, report/category selection and retained content do
+  not reset when a pane collapses.
+- On touch, the outside activation that dismisses an unpinned preview belongs to dismissal only.
+  Consume its pointer/touch/compatibility-click sequence even after the pane closes, so the content
+  action, table tooltip or Map under that point cannot activate. The next gesture is normal. Real
+  mouse presses, pinned panes, explicit keep-open holds and owned portaled menus retain their
+  existing ownership. Use the shared activation consumer and clear pending value-tap ownership.
+  Focus handoffs within the document must not release that consumer; only actual window blur does.
+- Map uses the same strip, typography, chevrons and 300ms clipped overlay transition in automatic
+  mode, with no manual collapse/pin control or saved preference. Collapse when the nominal canvas
+  beside the full 21rem pane is 696px wide or less (1032px total with the current root font), in any
+  device/orientation. Reserve only the strip; previews overlay the stable canvas without resize or
+  refit. Right chevrons are centered on the original Workout Routes legend, with sideways
+  `WORKOUT ROUTES` below. On wider hosts the pane remains open. Keep controls mounted/inert while
+  hidden, and retain hover/tap ownership through linked portaled menus, Show workout types and the
+  Custom date range dialog. Outside pointer movement/tap dismisses a preview; merely interacting
+  with its popup or returning from its dialog does not. The old narrow bottom-sheet control is
+  superseded by this shared pane. The automatic pane shell and its fixed-width content use
+  non-scrolling `overflow: clip`; only the route list owns vertical scrolling. Centering a
+  focused/deep-linked route must update that list's scrollTop directly, never call
+  ancestor-scrolling `scrollIntoView` on hidden pane content. The collapsed rail/title must remain
+  inside the pane after asynchronous route loading.
+- All administrator navigation headings share the same top inset, including the one-pixel caption
+  alignment allowance. Do not make it conditional on the current report type: pinned headings and
+  collapsed chevrons must stay level across Accounts, OSM Maps, Operations and Settings.
+- Shift+Up/Down cycles the active tab's sections even when its navigation controls are collapsed and
+  inert, without opening the pane or focusing hidden items. Register against the visible pane and
+  preserve ordinary menu selection, wraparound and shortcut ownership; inactive tabs, focused text
+  editing, modifiers, composition, dialogs and popup menus retain their existing guards.
 - Keep visited tab workspaces mounted in the signed-in frame. Hide and make inactive content inert
   without disposing expensive renderers or rebuilding unchanged tables. Unvisited tabs stay lazy.
   Pause inactive polling and global interactions, close transient portals, and restore the active
@@ -496,9 +850,21 @@ keyboard navigation.
   select the first encompassing preset. Stats drill-downs preserve the report range; out-of-range
   Previous visit dates remain noninteractive even though range-aware navigation is available
   elsewhere.
+- Prepare Range totals at 30% opacity and wait for responsive frames before beginning the complete
+  500ms stepped reveal. Use `scheduleSummaryReveal` rather than a fixed sleep or forced layout read;
+  honor available idle budget without depending on that API in Safari. Pending preparation disables
+  opacity transitions, preserves mounted cards/focus and cancels on scope/result/tab changes.
+  Reduced motion bypasses both preparation and animation. Keep the Workout log fully opaque.
 - Reuse the existing Map focus, fit, exact-geometry blink and list-scroll flows. A report view must
   not mount a map, fetch geometry or run matching merely to display a table. Theme/style changes
   preserve applicable camera/layer state.
+- Map touch previews are explicit actions, separate from global hover. In raw Routes, a quick tap
+  briefly highlights the picked route in magenta and shows workout information without focusing,
+  fitting or changing checked routes. A 500ms hold uses the existing route-focus action once; its
+  release cannot also preview or replay a click. Production Coverage taps show road information
+  without route focus. Reuse the existing popup/cache/picking policy, bypass mouse dwell for a tap,
+  and expire the touch preview using the shared five-second help lifetime. New interaction,
+  pan/zoom, blur or context invalidation dismisses it. Drags, pinch and cancellation remain native.
 - All entry points to the same identity highlight share one camera/detail/blink flow. Restore the
   previous owner-scoped camera when returning to Map and avoid fallback, all-routes or flight-arc
   detours while an explicit target is pending. Fit the authoritative target once; a cold map can
@@ -526,6 +892,46 @@ keyboard navigation.
   and user-safe errors, not raw private/internal diagnostics.
 
 ## Responsive Behavior, Motion And Review
+
+Large Map route lists render a measured visible row window with a small overscan, retaining the full
+list scroll range, route identities, checked state and ARIA set positions. This prevents thousands
+of offscreen route controls from adding visibility/inert processing to pane transitions.
+Focused-route centering uses the full ordered data and measured row stride, including after fonts
+load; never trade away route selection or canvas retention for animation speed.
+
+- Circular map actions use shared `MapCircleButton` for zoom in/out and the selected-route hold
+  action. Keep 44px controls, 2px accent SVG symbols, and a mouse-pointer-only outline highlight.
+  Touch must not latch hover. Every press immediately shows the Fit-surface-colored inner circle
+  with radius 4px smaller than the outline; release/cancel/blur/visibility/scope cleanup removes it.
+  Keep zoom gaps at 8px and the route-action gap at three times that value. Hide the route action
+  without a focused route; its hold follows the same visibility state as Space, not Shift+Space.
+  Road coverage legend labels never wrap. Its overlay is fixed at 269px in all layouts, with a 23px
+  legend column gap. The route symbol is scaled to 75% about the control center while preserving its
+  2px path stroke.
+- Shared NavigationPane prepares visible retained content before beginning its 300ms width reveal,
+  then transfers keyboard focus after the reveal. Apply this to Stats, administrator and automatic
+  Map panes alike. Keep closing content mounted through the transition and never steal focus from a
+  control the user already reached outside the pane when closing finishes. Hand off to the collapsed
+  heading at the measured strip-width boundary or width-transition end; do not leave clipped
+  full-pane content visible while waiting for a delayed timer.
+
+- Noneditable Map-stage overlays suppress standard/WebKit text selection and iOS touch callouts,
+  including cards, labels, button captions, popups, circular zoom controls and attribution text.
+  Restore normal selection/callouts for editable fields. Attribution hyperlinks keep real hrefs and
+  native `-webkit-touch-callout: default`, allowing Safari link preview without selecting labels.
+  Never prevent contextmenu/touch events globally to implement this behavior.
+
+- The large centered report-title style uses the shared `--report-heading-gap: 19px` above and below
+  the heading. Pair `.stats-heading` with its `.stats-report--titled` content pane. Current users
+  are Consistency, New Coverage, Storage Usage and Applied Chart Values; future pages may opt into
+  that composition. Table captions, application-setting captions and other title styles retain their
+  own spacing, including when a retained titled page is hidden.
+
+- All non-Map administrator and user content areas use the shared 16px horizontal content inset,
+  with larger device safe areas taking precedence. This applies to Summary, Stats, Data Sync and all
+  administrator report/table/settings panes at every breakpoint. Keep preferred content maxima and
+  page-centering behavior; do not apply viewport-dependent 20/32/48px outer insets. Map's
+  established edge-to-edge/sidebar layout and internal panel/dialog paddings remain independent.
 
 - Follow the current [responsive scope](functional-spec.md#feature-use-the-responsive-interface)
   rather than inferring new device support from an old ADR or a narrow screenshot. Preserve semantic

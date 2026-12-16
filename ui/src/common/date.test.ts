@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import * as formatters from "./formatters";
 import {
   formatDateEntry,
   formatDateOnly,
@@ -79,6 +80,52 @@ describe("English preference-aware dates", () => {
       );
     }
   });
+  test.each([
+    ["mm/dd/yyyy", "Dec 6, 2026"],
+    ["dd/mm/yyyy", "6 Dec 2026"],
+    ["yyyy/mm/dd", "2026 Dec 6"],
+  ] as const)("date/time comma respects %s and either clock preference", (order, expected) => {
+    const instant = new Date("2026-12-07T04:05:00Z");
+    for (const hour12 of [true, false]) {
+      const result = formatEnglishDate(
+        instant,
+        { dateStyle: "medium", timeStyle: "short", timeZone: "America/Los_Angeles", hour12 },
+        order,
+      );
+      expect(result).toBe(`${expected}, ${hour12 ? "8:05 PM" : "20:05"}`);
+    }
+  });
+  test.each([" at ", ", "])(
+    "normalizes an Intl date/time join %j without altering fields",
+    (separator) => {
+      const mock = vi.spyOn(formatters, "dateTimeFormatter").mockReturnValue({
+        format: () => `Dec 6, 2026${separator}8:05 PM`,
+        formatToParts: () => [
+          { type: "month", value: "Dec" },
+          { type: "literal", value: " " },
+          { type: "day", value: "6" },
+          { type: "literal", value: ", " },
+          { type: "year", value: "2026" },
+          { type: "literal", value: separator },
+          { type: "hour", value: "8" },
+          { type: "literal", value: ":" },
+          { type: "minute", value: "05" },
+          { type: "literal", value: " " },
+          { type: "dayPeriod", value: "PM" },
+        ],
+      } as unknown as Intl.DateTimeFormat);
+      try {
+        expect(
+          formatEnglishDate(new Date(), { dateStyle: "medium", timeStyle: "short" }, "mm/dd/yyyy"),
+        ).toBe("Dec 6, 2026, 8:05 PM");
+        expect(
+          formatEnglishDate(new Date(), { dateStyle: "medium", timeStyle: "short" }, "yyyy/mm/dd"),
+        ).toBe("2026 Dec 6, 8:05 PM");
+      } finally {
+        mock.mockRestore();
+      }
+    },
+  );
   test.each(["mm/dd/yyyy", "dd/mm/yyyy", "yyyy/mm/dd"] as DateFormat[])(
     "rejects impossible dates without guessing in %s",
     (order) => {

@@ -25,7 +25,7 @@ const extents = {
   heartRate: { value: "167", unit: "count/min" },
   elevationGain: { value: "3300", unit: "m" },
 };
-function setup(column: WorkoutColumn = "date", prefs = preferences) {
+function setup(column: WorkoutColumn = "date", prefs = preferences, availableTypes = types) {
   const onSort = vi.fn(),
     onApply = vi.fn();
   function Harness() {
@@ -38,7 +38,7 @@ function setup(column: WorkoutColumn = "date", prefs = preferences) {
           column={column}
           filters={filters}
           extents={extents}
-          types={types}
+          types={availableTypes}
           preferences={prefs}
           open={open}
           onOpenChange={setOpen}
@@ -57,6 +57,40 @@ function setup(column: WorkoutColumn = "date", prefs = preferences) {
 }
 
 describe("Workout column filters", () => {
+  test("type Apply requires a selected type after None or unchecking the last option", async () => {
+    const { header, user, onApply } = setup("type");
+    header.focus();
+    await user.keyboard("{ArrowDown}");
+    const picker = screen.getByRole("dialog", { name: "Show workout types" });
+    const apply = within(picker).getByRole("button", { name: "Apply" });
+    expect(apply).toBeEnabled();
+    await user.click(within(picker).getByRole("button", { name: "None" }));
+    expect(apply).toBeDisabled();
+    await user.click(apply);
+    expect(onApply).not.toHaveBeenCalled();
+    expect(picker).toBeInTheDocument();
+    const type = within(picker).getByRole("checkbox", { name: "Workout type 01" });
+    await user.click(type);
+    expect(apply).toBeEnabled();
+    await user.click(type);
+    expect(apply).toBeDisabled();
+    await user.click(within(picker).getByRole("button", { name: "All" }));
+    expect(apply).toBeEnabled();
+    await user.click(within(picker).getByRole("button", { name: "None" }));
+    await user.click(type);
+    await user.click(apply);
+    expect(onApply).toHaveBeenCalledExactlyOnceWith(["0"]);
+  });
+
+  test("type Apply stays disabled when no types are available", async () => {
+    const { header, user, onApply } = setup("type", preferences, []);
+    header.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
   test.each(["date", "duration"] as const)(
     "%s link help dismisses on pointer exit despite popup autofocus",
     async (column) => {
@@ -112,6 +146,13 @@ describe("Workout column filters", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     act(() => vi.advanceTimersByTime(1));
     expect(screen.getByRole("dialog", { name: "Show days of week" })).toBeInTheDocument();
+    const compatibilityPress = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+    });
+    fireEvent(header, compatibilityPress);
+    expect(compatibilityPress.defaultPrevented).toBe(true);
     fireEvent(header, new MouseEvent("pointerup", { bubbles: true, button: 0 }));
     fireEvent.click(header);
     expect(onSort).toHaveBeenCalledTimes(1);
@@ -172,13 +213,13 @@ describe("Workout column filters", () => {
     },
   );
 
-  test("distributes type choices into 7,7,5 and keeps the complete unfiltered list", async () => {
+  test("distributes type choices into 7,6,6 and keeps the complete unfiltered list", async () => {
     const { header, user } = setup("type");
     header.focus();
     await user.keyboard("{ArrowDown}");
-    const columns = document.querySelectorAll(".workout-filter-checkbox-column");
+    const columns = document.querySelectorAll(".checkbox-picker-column");
     expect([...columns].map((column) => column.querySelectorAll("input").length)).toEqual([
-      7, 7, 5,
+      7, 6, 6,
     ]);
     expect(screen.getAllByRole("checkbox")).toHaveLength(19);
     await user.click(screen.getByRole("button", { name: "None" }));

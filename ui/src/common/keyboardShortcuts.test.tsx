@@ -67,7 +67,75 @@ function BaseMapCommands({
   );
 }
 
+function RoadCoverageCommands({
+  run,
+  children,
+  hidden = false,
+}: {
+  run: () => void;
+  children?: ReactNode;
+  hidden?: boolean;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useKeyboardShortcut("road-coverage", ref, () => {
+    run();
+    return true;
+  });
+  return (
+    <div role="dialog" hidden={hidden}>
+      <button>Coverage control</button>
+      <input type="search" aria-label="Coverage search" />
+      <input type="checkbox" ref={ref} />
+      {children}
+    </div>
+  );
+}
+
 describe("keyboard shortcuts", () => {
+  test("Road Coverage U ignores the unfocused search, protects typing and suppresses repeats", async () => {
+    const run = vi.fn();
+    render(<RoadCoverageCommands run={run} />);
+    const control = screen.getByRole("button"),
+      search = screen.getByRole("searchbox");
+    control.focus();
+    for (const key of ["u", "U"]) expect(fireEvent.keyDown(control, { key })).toBe(false);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(fireEvent.keyDown(control, { key: "u", repeat: true })).toBe(false);
+    for (const flags of [
+      { ctrlKey: true },
+      { metaKey: true },
+      { altKey: true },
+      { isComposing: true },
+      { keyCode: 229 },
+    ]) {
+      expect(fireEvent.keyDown(control, { key: "u", ...flags })).toBe(true);
+    }
+    search.focus();
+    await userEvent.keyboard("uU");
+    expect(search).toHaveValue("uU");
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(search).toHaveFocus();
+  });
+
+  test("Road Coverage U respects hidden scopes, menus and the topmost dialog", () => {
+    const run = vi.fn();
+    const view = render(<RoadCoverageCommands run={run} hidden />);
+    expect(fireEvent.keyDown(document, { key: "u" })).toBe(true);
+    for (const role of ["dialog", "menu", "listbox"]) {
+      view.rerender(
+        <RoadCoverageCommands run={run}>
+          <div role={role}>
+            <button>Overlay control</button>
+          </div>
+        </RoadCoverageCommands>,
+      );
+      const control = screen.getByRole("button", { name: "Overlay control" });
+      control.focus();
+      expect(fireEvent.keyDown(control, { key: "u" })).toBe(true);
+    }
+    expect(run).not.toHaveBeenCalled();
+  });
+
   test("base-map initials are fallbacks, never overrides for assigned or reserved keys", () => {
     const base = vi.fn(),
       permanent = vi.fn(() => false);
@@ -77,10 +145,10 @@ describe("keyboard shortcuts", () => {
     fireEvent.keyDown(document, { key: "m" });
     expect(permanent).toHaveBeenCalledOnce();
     expect(base).not.toHaveBeenCalled();
-    for (const key of ["a", "o", "s"]) fireEvent.keyDown(document, { key });
-    expect(base.mock.calls.map(([key]) => key)).toEqual(["a", "o", "s"]);
+    for (const key of ["a", "o", "s", "u"]) fireEvent.keyDown(document, { key });
+    expect(base.mock.calls.map(([key]) => key)).toEqual(["a", "o", "s", "u"]);
     fireEvent.keyDown(document, { key: "s", repeat: true });
-    expect(base).toHaveBeenCalledTimes(3);
+    expect(base).toHaveBeenCalledTimes(4);
   });
 
   test("slash focuses the page search without typing it, while a focused search accepts slash", async () => {
@@ -233,6 +301,7 @@ describe("keyboard shortcuts", () => {
     ["f", false, { kind: "map", action: "fit" }],
     ["a", false, { kind: "osm-regions", action: "show-all" }],
     ["A", true, { kind: "osm-regions", action: "show-all" }],
+    ["U", true, { kind: "road-coverage", action: "show-unnamed" }],
     ["/", false, { kind: "search" }],
     ["M", true, { kind: "stats", group: "month" }],
     ["y", false, { kind: "stats", group: "year" }],

@@ -16,12 +16,15 @@ import { NoticeDismissButton } from "../../common/components/NoticeDismissButton
 import { PageNavigation } from "../../common/components/PageNavigation";
 import { useTabActive } from "../../common/components/RetainedTab";
 import { SearchField } from "../../common/components/SearchField";
+import { SortIndicator } from "../../common/components/SortIndicator";
 import { TableActionMenuContent } from "../../common/components/TableActionMenuContent";
 import { TableViewport } from "../../common/components/TableViewport";
 import { TextAction } from "../../common/components/TextAction";
 import { Tooltip, dismissActivePortalTooltip } from "../../common/components/Tooltip";
 import { useKeyboardShortcut } from "../../common/keyboardShortcuts";
 import { tableEmptyMessage } from "../../common/tableMessages";
+import { tableVisibleRowLimit } from "../../common/tableLayout";
+import { regionPinnedColumnWidths } from "./regionTableLayout";
 import { useAdminPreferences } from "../AdminPreferences";
 import {
   clearBoundaryView,
@@ -93,54 +96,6 @@ const NUMERIC = [
   "databaseBytes",
   "workoutCount",
 ] as const;
-function useNameColumnWidth(table: RefObject<HTMLTableElement | null>) {
-  useLayoutEffect(() => {
-    const element = table.current;
-    if (!element) return;
-    const update = () => {
-      const section = element.closest<HTMLElement>(".data-table-section"),
-        parent = section?.parentElement,
-        rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      let width = element.getBoundingClientRect().width - 7 * rem;
-      if (parent) {
-        const style = getComputedStyle(parent);
-        const available =
-          parent.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-        const inset = section!.getBoundingClientRect().width - element.parentElement!.clientWidth;
-        width = Math.max(64 * rem, Math.min(available, 80 * rem) - inset);
-        element.style.width = `${width + 7 * rem}px`;
-        const columns = element.querySelectorAll("col");
-        [26.6, 14, 14, 14.4, 11, 15].forEach((track, index) => {
-          if (index > 0)
-            columns[index].style.width =
-              `${((track / 107) * 94 * width) / 100 - (index === 2 ? rem : 0)}px`;
-        });
-      }
-      if (width <= 0) return;
-      const actions = element
-        .querySelector("th.data-table-actions-heading")!
-        .getBoundingClientRect().width;
-      const unit = (width * 0.94) / 107;
-      const previousStatus = width - 95 * unit - actions;
-      // Transfer a tenth of both original tracks; Status remains the flexible
-      // last track so the fixed ellipsis boundary cannot develop spare space.
-      element.style.setProperty(
-        "--osm-regions-name-width",
-        `${25 * unit + 1.6 * unit + 0.1 * previousStatus}px`,
-      );
-    };
-    update();
-    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : undefined;
-    observer?.observe(element);
-    if (element.closest(".data-table-section")?.parentElement)
-      observer?.observe(element.closest(".data-table-section")!.parentElement!);
-    window.addEventListener("resize", update);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", update);
-    };
-  }, [table]);
-}
 type Numeric = (typeof NUMERIC)[number];
 function useExtents(regions: OSMRegion[], table: RefObject<HTMLTableElement | null>) {
   const display = useAdminPreferences();
@@ -390,7 +345,10 @@ function RegionActions({
             </DropdownMenu.Item>
           )}
           {update && (status === "Failed" || status === "Canceled") && (
-            <DropdownMenu.Item disabled={!updatesEnabled} onSelect={() => onCommand("clear")}>
+            <DropdownMenu.Item
+              disabled={!updatesEnabled || Boolean(update.promoted)}
+              onSelect={() => onCommand("clear")}
+            >
               Clear job status
             </DropdownMenu.Item>
           )}
@@ -628,12 +586,11 @@ export function AdminOSMRegions({
   const pages = Math.ceil(rows.length / display.pageSize),
     currentPage = Math.max(1, Math.min(page, Math.max(1, pages))),
     visible = rows.slice((currentPage - 1) * display.pageSize, currentPage * display.pageSize);
-  const slots = display.pageSize;
+  const slots = tableVisibleRowLimit(display.pageSize);
   useEffect(() => setPage(1), [display.pageSize]);
   const pool = useRef<OSMRegion[]>([]);
   if (visible.length) pool.current = visible.concat(pool.current.slice(visible.length));
   const samples = useExtents(regions, table);
-  useNameColumnWidth(table);
   useEffect(() => {
     if (page !== currentPage) setPage(currentPage);
   }, [page, currentPage]);
@@ -685,7 +642,11 @@ export function AdminOSMRegions({
       ? `${job.progress.failed ?? 0} metadata lookups unavailable — cached values retained`
       : "Refresh configured provider catalogs";
   return (
-    <section className="data-table-section" aria-labelledby={headingId} data-paging-region>
+    <section
+      className="data-table-section page-centered"
+      aria-labelledby={headingId}
+      data-paging-region
+    >
       {query.data?.updatesEnabled === false && noticeDismissedFor !== session.id && (
         <article
           className="sync-notification sync-notification--warning osm-regions-disabled-notice dismissible-notice"
@@ -746,6 +707,8 @@ export function AdminOSMRegions({
         placeholder="Search regions"
       />
       <TableViewport
+        fitPageRows
+        scrollLabel="Region rows"
         flush
         stickyHeader
         scrollRef={scroll}
@@ -764,18 +727,16 @@ export function AdminOSMRegions({
                 : undefined
         }
       >
-        <DataTable ref={table} className="osm-regions-table">
+        <DataTable
+          ref={table}
+          className="osm-regions-table"
+          pinnedColumns={{ left: [0], right: [7, 8] }}
+          fixedColumnWidths={regionPinnedColumnWidths}
+          fitContentColumns={[1, 2, 3, 4, 5, 6, 7, 8]}
+        >
           <colgroup>
-            {[26.6, 14, 14, 14.4, 11, 15].map((width, i) => (
-              <col
-                key={i}
-                style={{
-                  width:
-                    i === 0
-                      ? `var(--osm-regions-name-width, ${(width / 107) * 94}%)`
-                      : `${(width / 107) * 94}%`,
-                }}
-              />
+            {["13rem", "11rem", "9rem", "12rem", "8rem", "11rem"].map((width, index) => (
+              <col key={index} style={{ width }} />
             ))}
             <col style={{ width: "9rem" }} />
             <col />
@@ -814,17 +775,9 @@ export function AdminOSMRegions({
                       }}
                     >
                       <span className="column-label">{column.label}</span>
-                      <span className="sort-indicator" aria-hidden="true">
-                        {sort.field === column.field ? (
-                          sort.direction === "asc" ? (
-                            <>&#9650;</>
-                          ) : (
-                            <>&#9660;</>
-                          )
-                        ) : (
-                          <>&#9650; &#9660;</>
-                        )}
-                      </span>
+                      <SortIndicator
+                        direction={sort.field === column.field ? sort.direction : undefined}
+                      />
                     </button>
                   ) : (
                     <span className="table-heading-label">{column.label}</span>

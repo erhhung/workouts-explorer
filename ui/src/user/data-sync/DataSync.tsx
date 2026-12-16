@@ -1,4 +1,8 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import {
+  StatusBadge as SharedStatusBadge,
+  type StatusBadgeTone,
+} from "../../common/components/StatusBadge";
 import * as Popover from "@radix-ui/react-popover";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -38,6 +42,7 @@ import {
 } from "../../common/api";
 import { ContentBackground } from "../../common/components/ContentBackground";
 import { DateInput } from "../../common/components/DateInput";
+import { DisclosureChevron } from "../../common/components/DisclosureChevron";
 import { NoticeDismissButton } from "../../common/components/NoticeDismissButton";
 import { PageNavigation } from "../../common/components/PageNavigation";
 import { useTabActive } from "../../common/components/RetainedTab";
@@ -57,6 +62,7 @@ import {
 } from "../../common/date";
 import { autoSyncIntervalLabel } from "../../common/formatters";
 import { tableEmptyMessage } from "../../common/tableMessages";
+import { tableVisibleRowLimit } from "../../common/tableLayout";
 import { completeDateRangeOnBlur } from "../dateRange";
 import type { MapWorkoutTarget } from "../map/routeNavigation";
 
@@ -156,7 +162,6 @@ const STATUS_LABELS: Record<JobDisplayStatus, string> = {
   canceled: "Canceled",
   superseded: "Superseded",
 };
-const PAGE_SIZE = 25;
 const STATUS_OPTIONS = Object.entries(STATUS_LABELS) as Array<[JobDisplayStatus, string]>;
 const OPERATION_OPTIONS = [
   ["manual_sync", "Manual sync"],
@@ -187,7 +192,7 @@ function dateTime(
   } catch {
     return formatEnglishDate(
       date,
-      { dateStyle: "medium", timeStyle: "short" },
+      { dateStyle: "medium", timeStyle: "short", hour12: preferences.clockFormat === "12h" },
       preferences.dateFormat,
     );
   }
@@ -275,19 +280,32 @@ function NextRun({ value, preferences }: { value?: string; preferences: Preferen
   const instant = new Date(value);
   if (Number.isNaN(instant.getTime())) return <>Unavailable</>;
   const zone = instantZone(preferences.timezone, instant);
-  if (zone.label === "TZ unavailable") {
-    const title = `${preferences.timezone} unavailable; displayed in UTC (UTC+0:00)`;
-    return (
-      <span className="next-run-value">
-        <span>{dateTime(value, preferences, "UTC")}</span>
-        <ZoneBadge label="UTC" title={title} />
-      </span>
-    );
-  }
+  const unavailable = zone.label === "TZ unavailable";
+  const timeZone = unavailable ? "UTC" : preferences.timezone;
+  const date = formatEnglishDate(
+    instant,
+    { dateStyle: "medium", timeZone },
+    preferences.dateFormat,
+  );
+  const time = formatEnglishDate(
+    instant,
+    { timeStyle: "short", timeZone, hour12: preferences.clockFormat === "12h" },
+    preferences.dateFormat,
+  );
   return (
     <span className="next-run-value">
-      <span>{dateTime(value, preferences)}</span>
-      <ZoneBadge label={zone.label} title={zone.title} />
+      <span className="next-run-date">{date},</span>{" "}
+      <span className="next-run-time">
+        <span className="next-run-time-text">{time}</span>
+        <ZoneBadge
+          label={unavailable ? "UTC" : zone.label}
+          title={
+            unavailable
+              ? `${preferences.timezone} unavailable; displayed in UTC (UTC+0:00)`
+              : zone.title
+          }
+        />
+      </span>
     </span>
   );
 }
@@ -309,13 +327,23 @@ function StatusBadge({
   style?: CSSProperties;
 }) {
   const cancellationRequested = cancelRequested && ACTIVE_STATUSES.has(status);
+  const tones: Record<JobDisplayStatus, StatusBadgeTone> = {
+    queued: "info",
+    running: "running",
+    succeeded: "success",
+    partially_succeeded: "partial",
+    failed: "error",
+    canceled: "neutral",
+    superseded: "success",
+  };
   return (
-    <span
+    <SharedStatusBadge
+      tone={cancellationRequested ? "warning" : tones[displayStatus ?? status]}
       className={`sync-status sync-status--${cancellationRequested ? "cancellation" : (displayStatus ?? status)}`}
       style={style}
     >
       {cancellationRequested ? "Cancellation requested" : STATUS_LABELS[displayStatus ?? status]}
-    </span>
+    </SharedStatusBadge>
   );
 }
 
@@ -644,12 +672,16 @@ function ArtifactDisclosure({
   const tabActive = tabVisible && active;
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [page, setPage] = useState(1);
+  const artifactPageSize = tableVisibleRowLimit(preferences.pageSize);
+  const [paging, setPaging] = useState({ page: 1, pageSize: artifactPageSize });
+  const page = paging.pageSize === artifactPageSize ? paging.page : 1;
+  const setPage = (next: number) => setPaging({ page: next, pageSize: artifactPageSize });
   const [showFailuresOnly, setShowFailuresOnly] = useState(false);
   const failuresOnly = kind === "files" && filesFailed > 0 && showFailuresOnly;
   const [retainedPage, setRetainedPage] = useState<{
     page: number;
     failuresOnly: boolean;
+    pageSize: number;
     data: JobFileList | JobEventList | JobLogList;
   }>();
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -659,14 +691,26 @@ function ArtifactDisclosure({
     (ContentScrollPosition & { page: number; paginationTop?: number; restore: boolean }) | undefined
   >(undefined);
   const [resultsMinHeight, setResultsMinHeight] = useState<number>();
+  useLayoutEffect(() => {
+    setPaging((previous) =>
+      previous.pageSize === artifactPageSize ? previous : { page: 1, pageSize: artifactPageSize },
+    );
+    fullPageHeight.current = 0;
+    pendingScroll.current = undefined;
+    setResultsMinHeight(undefined);
+    setRetainedPage(undefined);
+  }, [artifactPageSize]);
   const label = kind[0].toUpperCase() + kind.slice(1);
   const query = useQuery({
-    queryKey: failuresOnly
-      ? ["job-artifacts", jobId, kind, page, "failures-only"]
-      : ["job-artifacts", jobId, kind, page],
+    queryKey: [
+      ...(failuresOnly
+        ? ["job-artifacts", jobId, kind, page, "failures-only"]
+        : ["job-artifacts", jobId, kind, page]),
+      ...(artifactPageSize === 10 ? ["rows-10"] : []),
+    ],
     queryFn: ({ signal }) =>
       api<JobFileList | JobEventList | JobLogList>(
-        `/api/jobs/${encodeURIComponent(jobId)}/${kind}?page=${page}&pageSize=${PAGE_SIZE}${failuresOnly ? "&failuresOnly=true" : ""}`,
+        `/api/jobs/${encodeURIComponent(jobId)}/${kind}?page=${page}&pageSize=${artifactPageSize}${failuresOnly ? "&failuresOnly=true" : ""}`,
         { signal },
       ),
     enabled: tabActive && open,
@@ -675,6 +719,7 @@ function ArtifactDisclosure({
       return key?.[0] === "job-artifacts" &&
         key[1] === jobId &&
         key[2] === kind &&
+        key.includes("rows-10") === (artifactPageSize === 10) &&
         key[3] !== page &&
         (key[4] === "failures-only") === failuresOnly
         ? previousData
@@ -682,7 +727,9 @@ function ArtifactDisclosure({
     },
   });
   const retainedData =
-    retainedPage?.page === page && retainedPage.failuresOnly === failuresOnly
+    retainedPage?.page === page &&
+    retainedPage.failuresOnly === failuresOnly &&
+    retainedPage.pageSize === artifactPageSize
       ? retainedPage.data
       : undefined;
   // Keep visible rows until a cached final page can shrink and anchor together.
@@ -750,7 +797,7 @@ function ArtifactDisclosure({
       restore: true,
     };
     reserveHeight();
-    if (data) setRetainedPage({ page: nextPage, failuresOnly, data });
+    if (data) setRetainedPage({ page: nextPage, failuresOnly, data, pageSize: artifactPageSize });
     setPage(nextPage);
     refreshActiveRun();
   }
@@ -838,7 +885,7 @@ function ArtifactDisclosure({
         }}
       >
         {label}
-        <span aria-hidden="true">{open ? "-" : "+"}</span>
+        <DisclosureChevron open={open} size="compact" />
       </button>
       {open && (
         <div className="artifact-panel" aria-busy={query.isFetching}>
@@ -2524,7 +2571,9 @@ export function DataSync({
         </div>
       )}
 
-      <div className="sync-operational-grid">
+      <div
+        className={`sync-operational-grid${snapshot.data?.sources.length === 1 && rangeMode === "incremental" ? " is-balanced" : ""}`}
+      >
         <section className="sync-card manual-card" aria-labelledby="manual-sync-heading">
           <div className="sync-card-heading">
             <div>
@@ -2710,11 +2759,13 @@ export function DataSync({
               <h2 id="schedule-heading">Schedule & freshness</h2>
             </div>
             {snapshot.data && (
-              <span
+              <SharedStatusBadge
+                tone={snapshot.data.schedule.enabled ? "success" : "neutral"}
+                size="compact"
                 className={`schedule-state schedule-state--${snapshot.data.schedule.enabled ? "enabled" : "disabled"}`}
               >
                 {snapshot.data.schedule.enabled ? "Enabled" : "Disabled"}
-              </span>
+              </SharedStatusBadge>
             )}
           </div>
           {snapshot.isPending && (
@@ -2790,7 +2841,11 @@ export function DataSync({
                   >
                     <div>
                       <strong>{source.displayName}</strong>
-                      {source.freshness.staleSince && <span className="stale-flag">Stale</span>}
+                      {source.freshness.staleSince && (
+                        <SharedStatusBadge tone="stale" size="compact" className="stale-flag">
+                          Stale
+                        </SharedStatusBadge>
+                      )}
                     </div>
                     <dl>
                       <div>

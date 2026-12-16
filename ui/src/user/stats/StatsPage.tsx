@@ -21,19 +21,16 @@ import {
   type StatsReportScope,
 } from "../../common/api";
 import { ContentBackground } from "../../common/components/ContentBackground";
-import {
-  DataTable,
-  TableDialogContent,
-  TableEmptyMessage,
-  TableFooter,
-} from "../../common/components/DataTable";
+import { DataTable, TableDialogContent, TableFooter } from "../../common/components/DataTable";
 import { useDateFormat } from "../../common/components/DateFormat";
 import * as Dialog from "../../common/components/Dialog";
 import { NoticeDismissButton } from "../../common/components/NoticeDismissButton";
+import { NavigationPane } from "../../common/components/NavigationPane";
 import { PageNavigation } from "../../common/components/PageNavigation";
 import { useTabActive } from "../../common/components/RetainedTab";
 import { SearchField } from "../../common/components/SearchField";
-import { SidebarNavigation } from "../../common/components/SidebarNavigation";
+import { SegmentedField } from "../../common/components/SegmentedField";
+import { SortIndicator } from "../../common/components/SortIndicator";
 import { TableCellValue } from "../../common/components/TableCellValue";
 import { TableViewport } from "../../common/components/TableViewport";
 import { Tooltip } from "../../common/components/Tooltip";
@@ -54,6 +51,7 @@ import { dateRangeRequest } from "../dateRanges";
 import { preferredName } from "../map/mapLabelLanguage";
 import { ConsistencyReport } from "./ConsistencyReport";
 import { DEFAULT_STATS_STATE, STATS_REPORTS, type Sort, type StatsViewState } from "./statsState";
+import { newCoverageTableWidths } from "./newCoverageTableLayout";
 
 type VisitField = "name" | "place" | "newVisit" | "previousVisit";
 
@@ -100,9 +98,7 @@ function SortHeader<F extends string>({
   const button = (
     <button type="button" onClick={() => onSort(field)}>
       <span className="column-label">{label}</span>
-      <span className="sort-indicator" aria-hidden="true">
-        {selected ? sort.direction === "asc" ? <>&#9650;</> : <>&#9660;</> : <>&#9650; &#9660;</>}
-      </span>
+      <SortIndicator direction={selected ? sort.direction : undefined} />
     </button>
   );
   return (
@@ -187,28 +183,6 @@ function useReportRead<T extends { scope: StatsReportScope }>(
     current: compatible && state.valuePath === path && state.value?.scope.id === scope?.id,
     error: compatible && state.path === path ? state.error : undefined,
   };
-}
-
-function PageSpacer({
-  pagination,
-  items,
-  columns,
-  capacity,
-}: {
-  pagination: Pagination;
-  items: number;
-  columns: number;
-  capacity?: number;
-}) {
-  const missing = Math.max(
-    0,
-    (capacity ?? Math.min(pagination.totalItems, pagination.pageSize)) - items,
-  );
-  return missing ? (
-    <tr className="table-page-spacer" aria-hidden="true">
-      <td colSpan={columns} style={{ height: `${missing * 3}rem` }} />
-    </tr>
-  ) : null;
 }
 
 function usePagingScroll(value: unknown, pending: boolean, current: boolean) {
@@ -767,6 +741,7 @@ export function StatsPage({
       : undefined;
   const result = useReportRead<NewCoverageBucketList>(scope, path, refresh, renewScope, scopeKey);
   const data = result.value;
+  const reportRowSlots = tableRowSlots(data?.pagination.totalItems, preferences.pageSize);
   const displayedGroup = data?.groupBy ?? current.groupBy;
   const reportError = prepareError || result.error;
   const [visibleReportError, setVisibleReportError] = useState<string>();
@@ -850,43 +825,45 @@ export function StatsPage({
   });
   return (
     <main className="stats-page">
-      <aside className="stats-sidebar" aria-label="Stats controls" data-app-scroll>
-        <DateRangePicker
-          range={dateRange}
-          recent={recent.history}
-          onSelect={(next) => void selectRange(next)}
-          onCustom={() => setCustomOpen(true)}
-        />
-        <SidebarNavigation className="stats-report-nav" aria-label="Reports">
-          <h2>Reports</h2>
-          {STATS_REPORTS.map((report) => (
-            <button
-              key={report.id}
-              type="button"
-              aria-current={active.id === report.id ? "page" : undefined}
-              onClick={() => {
-                if (report.id === active.id) return;
-                setDialog(undefined);
-                setPrepared(undefined);
-                onStateChange((old) => ({ ...old, activeReport: report.id }));
-              }}
-            >
-              {report.id === "new-coverage" ? "New coverage" : report.title}
-            </button>
-          ))}
-        </SidebarNavigation>
-      </aside>
+      <NavigationPane
+        title="Reports"
+        label="Reports"
+        controls={
+          <DateRangePicker
+            range={dateRange}
+            recent={recent.history}
+            onSelect={(next) => void selectRange(next)}
+            onCustom={() => setCustomOpen(true)}
+          />
+        }
+      >
+        {STATS_REPORTS.map((report) => (
+          <button
+            key={report.id}
+            type="button"
+            aria-current={active.id === report.id ? "page" : undefined}
+            onClick={() => {
+              if (report.id === active.id) return;
+              setDialog(undefined);
+              setPrepared(undefined);
+              onStateChange((old) => ({ ...old, activeReport: report.id }));
+            }}
+          >
+            {report.id === "new-coverage" ? "New coverage" : report.title}
+          </button>
+        ))}
+      </NavigationPane>
       <div className="stats-report-viewport content-background">
         <ContentBackground />
         <section
           ref={reportRef}
-          className="stats-report"
+          className={`stats-report stats-report--titled${coverageSelected ? " stats-report--coverage" : ""}`}
           data-app-content
           data-app-scroll
           tabIndex={-1}
           aria-labelledby="stats-report-heading"
         >
-          <header className="stats-heading">
+          <header className="stats-heading page-centered">
             <h1 id="stats-report-heading" ref={heading} tabIndex={-1}>
               {active.title}
             </h1>
@@ -916,28 +893,39 @@ export function StatsPage({
             </div>
           )}
           <div hidden={!coverageSelected} inert={!coverageSelected} className="new-coverage-report">
-            <div className="stats-table-frame" data-paging-region>
-              <fieldset className="stats-grouping">
-                <legend>Show new visits by</legend>
-                <div className="map-mode-controls stats-group-buttons">
-                  {(["month", "year"] as const).map((group) => (
-                    <button
-                      key={group}
-                      type="button"
-                      aria-pressed={current.groupBy === group}
-                      onClick={() => selectGrouping(group)}
-                    >
-                      {group === "month" ? "Month" : "Year"}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              <div
-                ref={paging.ref}
-                className="data-table-scroll data-table-scroll--natural"
-                aria-busy={(!scope && !prepareError) || result.pending}
+            <div className="stats-table-frame page-centered" data-paging-region>
+              <SegmentedField label="Show new visits by">
+                {(["month", "year"] as const).map((group) => (
+                  <button
+                    key={group}
+                    type="button"
+                    aria-pressed={current.groupBy === group}
+                    onClick={() => selectGrouping(group)}
+                  >
+                    {group === "month" ? "Month" : "Year"}
+                  </button>
+                ))}
+              </SegmentedField>
+              <TableViewport
+                stickyHeader
+                flush
+                scrollRef={paging.ref}
+                className="data-table-scroll"
+                busy={(!scope && !prepareError) || result.pending}
+                fitPageRows
+                rowSlots={reportRowSlots}
+                rowClassName="data-table-row-metric"
+                rowSample={<span className="table-cell-value">{"\u00a0"}</span>}
+                scrollLabel="New Coverage results"
+                message={
+                  data && !data.items.length ? tableEmptyMessage("coverage results") : undefined
+                }
               >
-                <DataTable fixedRows className="stats-table">
+                <DataTable
+                  fixedRows
+                  className="stats-table"
+                  fixedColumnWidths={newCoverageTableWidths}
+                >
                   <thead>
                     <tr>
                       <SortHeader
@@ -972,11 +960,13 @@ export function StatsPage({
                     {data?.items.map((bucket, index) => (
                       <tr key={index}>
                         <td>
-                          {statsBucketLabel(
-                            bucket.bucketStart,
-                            displayedGroup,
-                            preferences.dateFormat,
-                          )}
+                          <TableCellValue
+                            text={statsBucketLabel(
+                              bucket.bucketStart,
+                              displayedGroup,
+                              preferences.dateFormat,
+                            )}
+                          />
                         </td>
                         {(["all_time", "past_year"] as const).map((metric) => {
                           const count = metric === "all_time" ? bucket.allTime : bucket.pastYear;
@@ -1007,13 +997,6 @@ export function StatsPage({
                         })}
                       </tr>
                     ))}
-                    {data && (
-                      <PageSpacer
-                        pagination={data.pagination}
-                        items={data.items.length}
-                        columns={3}
-                      />
-                    )}
                     {!data && (
                       <tr className="table-state-row">
                         <td
@@ -1029,23 +1012,20 @@ export function StatsPage({
                     )}
                   </tbody>
                 </DataTable>
-                {data && !data.items.length && (
-                  <TableEmptyMessage>{tableEmptyMessage("coverage results")}</TableEmptyMessage>
-                )}
-              </div>
-              {data && (
+              </TableViewport>
+              <TableFooter flush>
                 <PageNavigation
-                  value={data.pagination}
+                  value={data?.pagination ?? { page: 1, totalPages: 0 }}
                   label="New Coverage pages"
                   keyboardDefault
-                  busy={result.pending || !result.current}
+                  busy={!data || result.pending || !result.current}
                   unavailable={Boolean(result.error) && !result.current}
                   onPage={(page) => {
                     paging.capture();
                     updateReport({ page });
                   }}
                 />
-              )}
+              </TableFooter>
             </div>
             {visibleReportError && visibleReportError === reportError && (
               <div className="map-banner stats-report-feedback" role="alert">

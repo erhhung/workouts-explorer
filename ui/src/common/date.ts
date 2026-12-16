@@ -11,12 +11,27 @@ export function formatEnglishDate(
   options: Intl.DateTimeFormatOptions = {},
   order: DateFormat = DEFAULT_DATE_FORMAT,
 ) {
-  const formatter = dateTimeFormatter("en-US", options),
-    original = formatter.format(value);
+  const formatter = dateTimeFormatter("en-US", options);
+  let original = formatter.format(value);
   const parts = formatter.formatToParts(value);
   const fields = parts
     .map((part, index) => ({ part, index }))
     .filter(({ part }) => ["year", "month", "day"].includes(part.type));
+  if (fields.length) {
+    const end = fields[fields.length - 1].index;
+    const time = parts.findIndex(
+      (part, index) => index > end && ["hour", "minute", "second"].includes(part.type),
+    );
+    const gap = time > end ? parts.slice(end + 1, time) : [];
+    if (time > end && gap.every((part) => part.type === "literal")) {
+      const date = parts
+        .slice(fields[0].index, end + 1)
+        .map((part) => part.value)
+        .join("");
+      const separator = gap.map((part) => part.value).join("");
+      original = original.replace(date + separator, date + ", ");
+    }
+  }
   if (fields.length < 2) return original;
   const byType = new Map(fields.map(({ part }) => [part.type, part.value]));
   if (options.year === "numeric" || ["medium", "long", "full"].includes(options.dateStyle ?? "")) {

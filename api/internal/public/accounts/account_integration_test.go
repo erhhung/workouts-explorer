@@ -77,6 +77,9 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	adminToken := apitestutil.InsertTestSession(t, db, adminID, "bearer", "")
+	if _, err := adminDB.Exec(context.Background(), `INSERT INTO app.administrator_preferences(principal_id,timezone,clock_format,date_format) VALUES($1,'America/Los_Angeles','24h','dd/mm/yyyy') ON CONFLICT(principal_id) DO UPDATE SET timezone=EXCLUDED.timezone,clock_format=EXCLUDED.clock_format,date_format=EXCLUDED.date_format`, adminID); err != nil {
+		t.Fatal(err)
+	}
 
 	email := "owner" + suffix + "@example.test"
 	response := apitestutil.CallEndpoint(http.MethodPost, "/api/admin/invitations", `{"email":"`+email+`"}`, adminToken, "")
@@ -85,6 +88,15 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 		t.Fatalf("invitation: %d %s", response.Recorder.Code, response.Recorder.Body.String())
 	}
 	invitationToken := apitestutil.MessageToken(t, sender.Last())
+	invitationVerifier, _ := apicore.TokenVerifier(invitationToken)
+	var invitationExpiry time.Time
+	if err := adminDB.QueryRow(context.Background(), `SELECT expires_at FROM app.invitation_tokens WHERE verifier=$1`, invitationVerifier).Scan(&invitationExpiry); err != nil {
+		t.Fatal(err)
+	}
+	inviterZone, _ := time.LoadLocation("America/Los_Angeles")
+	if body := sender.Last(); len(strings.Split(body, "\n\n")) != 3 || !strings.HasSuffix(body, "Note that this link will expire at "+invitationExpiry.In(inviterZone).Format("2 Jan 2006, 15:04 MST")+".") {
+		t.Fatalf("invitation did not use inviter preferences and recorded expiry: %q", body)
+	}
 	if recipient := sender.RecipientSnapshot()[0]; recipient.Address != email || recipient.Name != "" {
 		t.Fatal("invitation without a known name must retain the bare recipient address", recipient)
 	}
@@ -401,6 +413,34 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	emailPreferences := apitestutil.IntegrationAccountTransaction(t, adminDB, userAccountID)
+	if _, err := emailPreferences.Exec(context.Background(), `UPDATE app.preferences SET timezone='Asia/Tokyo',clock_format='12h',date_format='yyyy/mm/dd' WHERE account_id=$1`, userAccountID); err != nil {
+		t.Fatal(err)
+	}
+	if err := emailPreferences.Commit(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	adminRecovery := apitestutil.CallEndpoint(http.MethodPost, "/api/password-reset-requests", `{"username":"admin"}`, "", "")
+	beforeAdminMail := sender.Count()
+	server.CreatePasswordResetRequest(adminRecovery.Recorder, adminRecovery.Request)
+	if adminRecovery.Recorder.Code != http.StatusAccepted {
+		t.Fatal("administrator recovery failed")
+	}
+	for deadline := time.Now().Add(2 * time.Second); sender.Count() == beforeAdminMail && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
+	if sender.Count() == beforeAdminMail {
+		t.Fatal("administrator recovery email was not delivered")
+	}
+	adminResetToken := apitestutil.MessageToken(t, sender.Last())
+	adminResetVerifier, _ := apicore.TokenVerifier(adminResetToken)
+	var adminResetExpiry time.Time
+	if err := adminDB.QueryRow(context.Background(), `SELECT expires_at FROM app.password_resets WHERE verifier=$1`, adminResetVerifier).Scan(&adminResetExpiry); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(sender.Last(), "Note that this link will expire at "+adminResetExpiry.In(inviterZone).Format("2 Jan 2006, 15:04 MST")+".") {
+		t.Fatal("administrator reset did not use administrator preferences")
+	}
 	beforeMissing := sender.Count()
 	missingRecovery := apitestutil.CallEndpoint(http.MethodPost, "/api/password-reset-requests", `{"username":"missing`+suffix+`@example.test"}`, "", "")
 	server.CreatePasswordResetRequest(missingRecovery.Recorder, missingRecovery.Request)
@@ -443,6 +483,14 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 	for _, message := range messages[beforeMissing:] {
 		candidate := apitestutil.MessageToken(t, message)
 		candidateVerifier, _ := apicore.TokenVerifier(candidate)
+		var resetExpiry time.Time
+		if err := adminDB.QueryRow(context.Background(), `SELECT expires_at FROM app.password_resets WHERE verifier=$1`, candidateVerifier).Scan(&resetExpiry); err != nil {
+			t.Fatal(err)
+		}
+		recipientZone, _ := time.LoadLocation("Asia/Tokyo")
+		if len(strings.Split(message, "\n\n")) != 3 || !strings.HasSuffix(message, "Note that this link will expire at "+resetExpiry.In(recipientZone).Format("2006 Jan 2, 3:04 PM MST")+".") {
+			t.Fatalf("reset did not use recipient preferences and recorded expiry: %q", message)
+		}
 		var live bool
 		if err := db.QueryRow(context.Background(), `SELECT revoked_at IS NULL AND used_at IS NULL FROM app.password_resets WHERE verifier=$1`, candidateVerifier).Scan(&live); err != nil {
 			t.Fatal(err)
@@ -454,6 +502,38 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 	if resetToken == "" {
 		t.Fatal("concurrent recovery left no live reset")
 	}
+	t.Run("reset email preferences remain verifier scoped and restore RLS context", func(t *testing.T) {
+		tx, err := db.Begin(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(context.Background())
+		originalAccount := uuid.NewString()
+		if _, err := tx.Exec(context.Background(), `SELECT set_config('app.account_id',$1,true)`, originalAccount); err != nil {
+			t.Fatal(err)
+		}
+		verifier, _ := apicore.TokenVerifier(resetToken)
+		var expires time.Time
+		var zone, clock, date string
+		if err := tx.QueryRow(context.Background(), `SELECT * FROM app.read_password_reset_email_preferences($1)`, verifier).Scan(&expires, &zone, &clock, &date); err != nil {
+			t.Fatal(err)
+		}
+		if zone != "Asia/Tokyo" || clock != "12h" || date != "yyyy/mm/dd" {
+			t.Fatal("wrong recipient preferences", zone, clock, date)
+		}
+		var restored string
+		var visible, unknown int
+		if err := tx.QueryRow(context.Background(), `SELECT current_setting('app.account_id'),(SELECT count(*) FROM app.preferences),(SELECT count(*) FROM app.read_password_reset_email_preferences($1))`, make([]byte, 32)).Scan(&restored, &visible, &unknown); err != nil {
+			t.Fatal(err)
+		}
+		if restored != originalAccount || visible != 0 || unknown != 0 {
+			t.Fatal("email metadata leaked tenant context or accepted an unknown verifier", restored, visible, unknown)
+		}
+		var workerCanRead bool
+		if err := tx.QueryRow(context.Background(), `SELECT has_function_privilege('workouts_worker','app.read_password_reset_email_preferences(bytea)','EXECUTE')`).Scan(&workerCanRead); err != nil || workerCanRead {
+			t.Fatal("worker can read reset preferences", err)
+		}
+	})
 	reset := apitestutil.CallEndpoint(http.MethodPost, "/api/password-resets", `{"token":"`+resetToken+`","password":"replacement password","passwordConfirmation":"replacement password"}`, "", "")
 	server.CreatePasswordReset(reset.Recorder, reset.Request)
 	if reset.Recorder.Code != http.StatusOK {

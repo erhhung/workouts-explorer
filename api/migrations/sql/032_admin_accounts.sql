@@ -6,7 +6,7 @@ CREATE TABLE app.administrator_preferences (
     timezone text NOT NULL DEFAULT 'UTC' CHECK(length(timezone) BETWEEN 1 AND 64),
     clock_format text NOT NULL DEFAULT '12h' CHECK(clock_format IN ('12h','24h')),
     date_format text NOT NULL DEFAULT 'mm/dd/yyyy' CHECK(date_format IN ('mm/dd/yyyy','dd/mm/yyyy','yyyy/mm/dd')),
-    page_size integer NOT NULL DEFAULT 25 CHECK(page_size IN (25,50,75,100)),
+    page_size integer NOT NULL DEFAULT 25 CHECK(page_size IN (10,25,50,75,100)),
     initialized_at timestamptz,
     updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()
 );
@@ -58,7 +58,7 @@ BEGIN
     merged:=merged||requested;
     IF (merged->>'theme' IN ('dark','light') AND merged->>'units' IN ('imperial','metric')
         AND merged->>'clockFormat' IN ('12h','24h') AND merged->>'dateFormat' IN ('mm/dd/yyyy','dd/mm/yyyy','yyyy/mm/dd')
-        AND merged->>'pageSize' IN ('25','50','75','100')
+        AND merged->>'pageSize' IN ('10','25','50','75','100')
         AND EXISTS(SELECT 1 FROM pg_timezone_names WHERE name=merged->>'timezone')) IS DISTINCT FROM true THEN
         RAISE EXCEPTION 'invalid administrator preferences' USING ERRCODE='22023';
     END IF;

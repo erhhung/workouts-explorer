@@ -65,7 +65,7 @@ CREATE TABLE app.coverage_diagnostic_evidence (
     ),
     source_to_fraction double precision NOT NULL CHECK (source_to_fraction <= 1),
     traversed_meters double precision NOT NULL CHECK (traversed_meters > 0),
-    evidence_class text NOT NULL CHECK (evidence_class IN ('matched', 'ambiguous')),
+    evidence_class text NOT NULL CHECK (evidence_class IN ('matched', 'ambiguous', 'rejected')),
     geom geometry (LineString, 4326) NOT NULL CHECK (
         NOT ST_IsEmpty (geom)
         AND ST_IsValid (geom)
@@ -208,7 +208,7 @@ BEGIN
             (item->> 'importerVersion')::integer, (item->> 'derivationVersion')::integer, (item->> 'promotedAt')::timestamptz);
     END LOOP;
     FOR item IN SELECT value FROM jsonb_array_elements(target_evidence) LOOP
-        evidence_count := evidence_count + 1;
+        IF item->>'evidenceClass' <> 'rejected' THEN evidence_count := evidence_count + 1; END IF;
         INSERT INTO app.coverage_diagnostic_evidence(id, account_id, run_id, portion_ordinal, physical_segment_id, direction,
             region_id, generation_id, derivation_version, logical_path_id, locality_relation_id, source_way_id, source_way_version,
             source_from_fraction, source_to_fraction, traversed_meters, evidence_class, geom)

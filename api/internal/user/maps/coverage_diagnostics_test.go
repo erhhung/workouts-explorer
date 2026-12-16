@@ -392,10 +392,30 @@ func TestDiagnosticMatchesProductionPipelineWithSameRulesAndLimits(t *testing.T)
 			t.Fatalf("evidence %d differs", i)
 		}
 	}
+	workout.IncludeRejected = true
+	withRejected, err := server.EvaluateCoverageDiagnostic(ctx, workout, time.Now(), uuid.Nil, uuid.Nil, uuid.Nil)
+	if err != nil || len(withRejected.Evidence) != len(got.Evidence) {
+		t.Fatalf("selected candidates were also rejected: evidence=%d err=%v", len(withRejected.Evidence), err)
+	}
+	for i, evidence := range withRejected.Evidence {
+		if !reflect.DeepEqual(evidence.Clipped, got.Evidence[i].Clipped) || evidence.Class != got.Evidence[i].Class {
+			t.Fatal("candidate observation changed selected evidence")
+		}
+	}
 	server.Diagnostics.MinimumTraversalMeters = 100
+	workout.IncludeRejected = false
 	custom, err := server.EvaluateCoverageDiagnostic(ctx, workout, time.Now(), uuid.Nil, uuid.Nil, uuid.Nil)
 	if err != nil || len(custom.Evidence) != 0 || mapsapi.DiagnosticResponse(custom).MinimumTraversalMeters != 100 {
 		t.Fatalf("what-if minimum was lost: evidence=%d minimum=%g err=%v", len(custom.Evidence), custom.MinimumTraversalMeters, err)
+	}
+	workout.IncludeRejected = true
+	rejected, err := server.EvaluateCoverageDiagnostic(ctx, workout, time.Now(), uuid.Nil, uuid.Nil, uuid.Nil)
+	if err != nil || len(rejected.Evidence) != 1 || rejected.Evidence[0].Class != "rejected" || rejected.Counts.Portions != 0 || rejected.Counts.UniqueSegments != 0 {
+		t.Fatalf("rejected candidate missing or counted as selected: %+v err=%v", rejected, err)
+	}
+	response := mapsapi.DiagnosticResponse(rejected)
+	if response.Outcome != generated.CoverageDiagnosticRunOutcomeNoEvidence || response.Overlay.Features[0].Properties.PortionOrdinal != 0 || response.Overlay.Features[0].Properties.EvidenceClass != "rejected" {
+		t.Fatalf("rejected review ordinal/outcome lost: %+v", response)
 	}
 }
 

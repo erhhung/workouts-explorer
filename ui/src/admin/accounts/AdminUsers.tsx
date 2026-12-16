@@ -6,6 +6,7 @@ import { DataTable, TableCaption, TableEmptyMessage } from "../../common/compone
 import * as Dialog from "../../common/components/Dialog";
 import { PageNavigation } from "../../common/components/PageNavigation";
 import { useTabActive } from "../../common/components/RetainedTab";
+import { SortIndicator } from "../../common/components/SortIndicator";
 import { TableActionMenuContent } from "../../common/components/TableActionMenuContent";
 import { TableCellValue } from "../../common/components/TableCellValue";
 import { TextAction } from "../../common/components/TextAction";
@@ -538,7 +539,10 @@ export function AdminUsers({
     !revokeSessions.isPending &&
     !remove.isPending;
   return (
-    <section className="data-table-section data-table-section--narrow" aria-labelledby={headingId}>
+    <section
+      className="data-table-section data-table-section--narrow users-table-section page-centered"
+      aria-labelledby={headingId}
+    >
       <TableCaption title="Users" id={headingId}>
         <TextAction
           ref={trigger}
@@ -557,7 +561,11 @@ export function AdminUsers({
         style={resultsMinHeight ? { minHeight: resultsMinHeight } : undefined}
         aria-busy={directory.isFetching}
       >
-        <DataTable className="admin-users">
+        <DataTable
+          className="admin-users"
+          pinnedColumns={{ left: [0], right: [4, 5] }}
+          fitContentColumns
+        >
           <colgroup>
             <col style={{ width: "19%" }} />
             <col style={{ width: "21%" }} />
@@ -597,17 +605,7 @@ export function AdminUsers({
                     }
                   >
                     <span className="column-label">{label}</span>
-                    <span className="sort-indicator" aria-hidden="true">
-                      {sort.field === field ? (
-                        sort.direction === "asc" ? (
-                          <>&#9650;</>
-                        ) : (
-                          <>&#9660;</>
-                        )
-                      ) : (
-                        <>&#9650; &#9660;</>
-                      )}
-                    </span>
+                    <SortIndicator direction={sort.field === field ? sort.direction : undefined} />
                   </button>
                 </th>
               ))}

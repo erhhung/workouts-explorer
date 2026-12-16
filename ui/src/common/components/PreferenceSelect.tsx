@@ -1,5 +1,6 @@
 import * as Select from "@radix-ui/react-select";
 import { useRef, useState } from "react";
+import { TriangleIcon } from "./TriangleIcon";
 
 export function PreferenceSelect({
   label,
@@ -68,7 +69,7 @@ export function PreferenceSelect({
               className="preference-select-scroll"
               aria-label="Scroll options up"
             >
-              &#9650;
+              <TriangleIcon direction="up" />
             </Select.ScrollUpButton>
             <Select.Viewport className="preference-select-options">
               {options.map((option) => (
@@ -88,7 +89,7 @@ export function PreferenceSelect({
               className="preference-select-scroll"
               aria-label="Scroll options down"
             >
-              &#9660;
+              <TriangleIcon direction="down" />
             </Select.ScrollDownButton>
           </Select.Content>
         </Select.Portal>

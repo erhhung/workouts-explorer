@@ -1,4 +1,7 @@
+import { installHoverInput } from "./hoverInput";
+
 export function installFocusVisibility(document: Document = window.document) {
+  const disposeHover = installHoverInput(document);
   const root = document.documentElement;
   const previous = root.dataset.inputModality;
   root.dataset.inputModality = "pointer";
@@ -15,6 +18,7 @@ export function installFocusVisibility(document: Document = window.document) {
   document.addEventListener("keydown", keyboard, true);
   document.addEventListener("pointerdown", pointer, true);
   return () => {
+    disposeHover();
     document.removeEventListener("keydown", keyboard, true);
     document.removeEventListener("pointerdown", pointer, true);
     if (previous === undefined) delete root.dataset.inputModality;

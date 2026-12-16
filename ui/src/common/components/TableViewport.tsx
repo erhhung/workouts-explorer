@@ -1,5 +1,8 @@
 import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { DIALOG_PIXEL_ALIGNMENT_EVENT } from "../dialogPixelAlignment";
+import { fitTableRowSlots } from "../tableLayout";
+import { pageTableContext, pageTableMaximumHeight } from "../pageTableLayout";
+import { createPageTableViewport } from "../pageTableViewport";
 import { useTableRowDividers } from "../useTableRowDividers";
 import { DataTable } from "./DataTable";
 
@@ -12,6 +15,9 @@ export function TableViewport({
   message,
   busy,
   stickyHeader = false,
+  fitDialogRows = false,
+  fitPageRows = false,
+  previewPixels = 0,
   flush = false,
   scrollLabel,
   style,
@@ -25,6 +31,9 @@ export function TableViewport({
   message?: string;
   busy: boolean;
   stickyHeader?: boolean;
+  fitDialogRows?: boolean;
+  fitPageRows?: boolean;
+  previewPixels?: number;
   flush?: boolean;
   scrollLabel?: string;
   style?: CSSProperties;
@@ -44,9 +53,30 @@ export function TableViewport({
     let scheduled: number | undefined;
     const update = () => {
       if (!active) return;
-      // Dialog entry transforms must not scale the reserved layout dimensions.
-      const headerHeight = parseFloat(getComputedStyle(header).height) || header.offsetHeight,
-        rowHeight = parseFloat(getComputedStyle(row).height) || row.offsetHeight;
+      // Use real rows for exact fits; sample baselines can differ slightly between engines.
+      // Computed heights also avoid scaling reserved dimensions during dialog entry.
+      const actualRows =
+          fitDialogRows || fitPageRows
+            ? scroll.querySelectorAll<HTMLElement>(
+                "tbody tr:not([hidden]):not(.table-state-row):not(.table-page-spacer):not(.table-loading-row)",
+              )
+            : null,
+        measuredRow = actualRows?.[0] ?? row,
+        headerHeight = parseFloat(getComputedStyle(header).height) || header.offsetHeight,
+        sampleHeight = parseFloat(getComputedStyle(row).height) || row.offsetHeight,
+        pageHeights =
+          fitPageRows && actualRows
+            ? [...actualRows]
+                .map(
+                  (element) => parseFloat(getComputedStyle(element).height) || element.offsetHeight,
+                )
+                .filter((height) => height > 0)
+            : [],
+        rowHeight = pageHeights.length
+          ? Math.min(sampleHeight || Infinity, ...pageHeights)
+          : measuredRow === row
+            ? sampleHeight
+            : parseFloat(getComputedStyle(measuredRow).height) || measuredRow.offsetHeight;
       if (!headerHeight || !rowHeight) return;
       const css = getComputedStyle(scroll),
         px = (name: string) => parseFloat(css.getPropertyValue(name)) || 0,
@@ -55,16 +85,89 @@ export function TableViewport({
         frameBottom = parseFloat(frameCSS.paddingBottom) || 0;
       const top = frameTop + px("border-top-width") + px("padding-top"),
         bottom = frameBottom + px("border-bottom-width") + px("padding-bottom");
+      let fittedRows = fitPageRows ? Math.min(25, rowSlots) : rowSlots,
+        scrollbarHeight = 0,
+        previewHeight = 0;
+      if (fitPageRows || fitDialogRows)
+        scrollbarHeight = Math.max(
+          0,
+          scroll.offsetHeight -
+            scroll.clientHeight -
+            px("border-top-width") -
+            px("border-bottom-width"),
+        );
+      if (fitDialogRows && dialog) {
+        const dialogCSS = getComputedStyle(dialog),
+          number = (value: string) => parseFloat(value) || 0,
+          maximum = parseFloat(dialogCSS.maxHeight);
+        let chrome =
+            number(dialogCSS.paddingTop) +
+            number(dialogCSS.paddingBottom) +
+            number(dialogCSS.borderTopWidth) +
+            number(dialogCSS.borderBottomWidth) +
+            number(frameCSS.marginTop) +
+            number(frameCSS.marginBottom),
+          inFlow = 1;
+        // Sum unscaled sibling boxes: a capped dialog's own height can hide overflowing chrome.
+        for (const child of dialog.children) {
+          if (child === root || !(child instanceof HTMLElement)) continue;
+          const style = getComputedStyle(child);
+          if (
+            style.display === "none" ||
+            style.position === "absolute" ||
+            style.position === "fixed"
+          )
+            continue;
+          const resolved = parseFloat(style.height);
+          let height = Number.isFinite(resolved) ? resolved : child.offsetHeight;
+          if (Number.isFinite(resolved) && style.boxSizing !== "border-box")
+            height +=
+              number(style.paddingTop) +
+              number(style.paddingBottom) +
+              number(style.borderTopWidth) +
+              number(style.borderBottomWidth);
+          chrome += height + number(style.marginTop) + number(style.marginBottom);
+          inFlow++;
+        }
+        chrome += (inFlow - 1) * number(dialogCSS.rowGap);
+        const available = Number.isFinite(maximum) ? maximum - chrome : Infinity,
+          nonRowHeight = headerHeight + top + bottom + scrollbarHeight;
+        fittedRows = fitTableRowSlots(rowSlots, available, nonRowHeight, rowHeight);
+        if (previewPixels > 0 && actualRows && actualRows.length > fittedRows) {
+          previewHeight = Math.min(previewPixels, rowHeight);
+          fittedRows = fitTableRowSlots(
+            rowSlots,
+            available,
+            nonRowHeight + previewHeight,
+            rowHeight,
+          );
+        }
+      }
+      const pageMaximum = fitPageRows
+          ? (pageViewport?.maximum() ?? pageTableMaximumHeight(root))
+          : undefined,
+        naturalHeight =
+          headerHeight + fittedRows * rowHeight + previewHeight + top + bottom + scrollbarHeight;
+      if (pageMaximum !== undefined) {
+        const scope = pageTableContext(root)?.scope;
+        scope?.style.setProperty("--page-table-max-height", `${pageMaximum}px`);
+      }
       const values: Record<string, number> = {
-        "--table-viewport-height": headerHeight + rowSlots * rowHeight + top + bottom,
+        "--table-viewport-height":
+          pageMaximum === undefined ? naturalHeight : Math.min(naturalHeight, pageMaximum),
         "--table-viewport-header": headerHeight + top,
         "--table-viewport-left": px("border-left-width"),
         "--table-viewport-right": scroll.offsetWidth - scroll.clientWidth - px("border-left-width"),
         "--table-viewport-bottom":
           frameBottom + scroll.offsetHeight - scroll.clientHeight - px("border-top-width"),
       };
+      if (fitDialogRows || fitPageRows) {
+        values["--table-viewport-fitted-rows"] = fittedRows;
+        values["--table-viewport-row-height"] = rowHeight;
+        values["--table-viewport-preview-height"] = previewHeight;
+      }
       for (const [name, value] of Object.entries(values)) {
-        const next = `${value}px`;
+        const next = name === "--table-viewport-fitted-rows" ? String(value) : `${value}px`;
         if (root.style.getPropertyValue(name) !== next) root.style.setProperty(name, next);
       }
       if (stickyHeader) {
@@ -101,28 +204,90 @@ export function TableViewport({
         update();
       });
     };
+    const pageViewport = fitPageRows ? createPageTableViewport(root, schedule) : undefined;
     update();
     const observer =
       typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedule);
     observer?.observe(header);
     observer?.observe(row);
     observer?.observe(scroll);
+    if ((fitDialogRows || fitPageRows) && scroll.querySelector("table"))
+      observer?.observe(scroll.querySelector("table")!);
+    const chromeNodes = new Set<Element>();
+    const observeChrome = () => {
+      if (!active || !observer) return;
+      const next = new Set<Element>();
+      if (fitDialogRows && dialog)
+        for (const child of dialog.children) if (child !== root) next.add(child);
+      if (fitPageRows) {
+        const owner = pageTableContext(root)?.owner;
+        for (
+          let parent = owner ? root.parentElement : null;
+          parent;
+          parent = parent.parentElement
+        ) {
+          next.add(parent);
+          for (const child of parent.children) if (child !== root) next.add(child);
+          if (parent === owner) break;
+        }
+      }
+      for (const child of chromeNodes)
+        if (!next.has(child)) {
+          observer.unobserve(child);
+          chromeNodes.delete(child);
+        }
+      for (const child of next)
+        if (!chromeNodes.has(child)) {
+          observer.observe(child);
+          chromeNodes.add(child);
+        }
+    };
+    if (fitDialogRows && dialog) observer?.observe(dialog);
+    observeChrome();
+    const mutations =
+      ((fitDialogRows && dialog) || fitPageRows) && typeof MutationObserver !== "undefined"
+        ? new MutationObserver(() => {
+            observeChrome();
+            schedule();
+          })
+        : undefined;
+    if (dialog) mutations?.observe(dialog, { childList: true });
+    if (fitPageRows) {
+      const context = pageTableContext(root);
+      if (context) {
+        mutations?.observe(context.scope, { childList: true, subtree: true });
+        for (let parent = context.scope.parentElement; parent; parent = parent.parentElement) {
+          mutations?.observe(parent, { childList: true });
+          if (parent === context.owner) break;
+        }
+      }
+    }
     window.addEventListener("resize", schedule);
     dialog?.addEventListener(DIALOG_PIXEL_ALIGNMENT_EVENT, schedule);
     void document.fonts?.ready.then(update);
+    if (fitDialogRows || fitPageRows) {
+      document.fonts?.addEventListener("loadingdone", schedule);
+      window.visualViewport?.addEventListener("resize", schedule);
+    }
     return () => {
       active = false;
+      pageViewport?.dispose();
       if (scheduled !== undefined) cancelAnimationFrame(scheduled);
       observer?.disconnect();
+      mutations?.disconnect();
       window.removeEventListener("resize", schedule);
       dialog?.removeEventListener(DIALOG_PIXEL_ALIGNMENT_EVENT, schedule);
+      if (fitDialogRows || fitPageRows) {
+        document.fonts?.removeEventListener("loadingdone", schedule);
+        window.visualViewport?.removeEventListener("resize", schedule);
+      }
     };
-  }, [rowSlots, rowClassName, scrollRef, stickyHeader]);
+  }, [rowSlots, rowClassName, scrollRef, stickyHeader, fitDialogRows, fitPageRows, previewPixels]);
   useTableRowDividers(scrollRef);
   return (
     <div
       ref={frame}
-      className={`table-viewport${stickyHeader ? " table-viewport--sticky" : ""}${flush ? " table-viewport--flush" : ""}`}
+      className={`table-viewport${stickyHeader ? " table-viewport--sticky" : ""}${flush ? " table-viewport--flush" : ""}${fitPageRows ? " table-viewport--page-fit" : ""}`}
       style={{ "--table-viewport-rows": rowSlots } as CSSProperties}
     >
       <div

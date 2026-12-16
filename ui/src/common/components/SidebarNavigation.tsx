@@ -1,8 +1,15 @@
-import { type HTMLAttributes, useLayoutEffect, useRef } from "react";
+import { type HTMLAttributes, type RefObject, useLayoutEffect, useRef } from "react";
 import { isShortcutElementVisible, useKeyboardShortcut } from "../keyboardShortcuts";
 import { useTabActive } from "./RetainedTab";
 
-export function SidebarNavigation(props: HTMLAttributes<HTMLElement>) {
+export function SidebarNavigation({
+  shortcutScope,
+  collapsed = false,
+  ...props
+}: HTMLAttributes<HTMLElement> & {
+  shortcutScope?: RefObject<HTMLElement | null>;
+  collapsed?: boolean;
+}) {
   const root = useRef<HTMLElement>(null);
   const pending = useRef<HTMLElement | undefined>(undefined);
   const active = useTabActive();
@@ -10,13 +17,17 @@ export function SidebarNavigation(props: HTMLAttributes<HTMLElement>) {
     if (!active || pending.current?.getAttribute("aria-current") === "page")
       pending.current = undefined;
   });
-  useKeyboardShortcut("sidebar", root, (shortcut) => {
-    if (shortcut.kind !== "sidebar") return false;
+  useKeyboardShortcut("sidebar", shortcutScope ?? root, (shortcut) => {
+    if (!active || shortcut.kind !== "sidebar") return false;
     const items = Array.from(
       root.current?.querySelectorAll<HTMLElement>(":scope > button, :scope > a[href]") ?? [],
     ).filter(
       (item) =>
-        !item.matches(":disabled, [aria-disabled='true']") && isShortcutElementVisible(item),
+        !item.matches(":disabled, [aria-disabled='true']") &&
+        (collapsed
+          ? !item.matches("[hidden], [inert], [aria-hidden='true']") &&
+            getComputedStyle(item).display !== "none"
+          : isShortcutElementVisible(item)),
     );
     if (!items.length) return false;
     if (items.length === 1) return true;

@@ -1,14 +1,30 @@
-import type { ComponentPropsWithRef, ReactNode, Ref } from "react";
+import {
+  useRef,
+  useImperativeHandle,
+  type ComponentPropsWithRef,
+  type ReactNode,
+  type Ref,
+} from "react";
+import { useTableColumns } from "../useTableColumns";
+import type { TableColumnOptions } from "../tableColumns";
 import * as Dialog from "./Dialog";
 
 export function DataTable({
   className = "",
   fixedRows = false,
+  pinnedColumns,
+  fitContentColumns,
+  fixedColumnWidths,
+  ref,
   ...props
-}: ComponentPropsWithRef<"table"> & { fixedRows?: boolean }) {
+}: ComponentPropsWithRef<"table"> & TableColumnOptions & { fixedRows?: boolean }) {
+  const table = useRef<HTMLTableElement>(null);
+  useImperativeHandle(ref, () => table.current!, []);
+  useTableColumns(table, { pinnedColumns, fitContentColumns, fixedColumnWidths });
   return (
     <table
       {...props}
+      ref={table}
       className={`data-table${fixedRows ? " data-table--fixed-rows" : ""}${className ? ` ${className}` : ""}`}
     />
   );

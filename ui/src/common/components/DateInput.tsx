@@ -227,7 +227,7 @@ export const DateInput = forwardRef<
             side="bottom"
             align="end"
             sideOffset={FIELD_POPUP_OFFSET}
-            collisionPadding={12}
+            collisionPadding={8}
             onOpenAutoFocus={(event) => event.preventDefault()}
             onCloseAutoFocus={(event) => {
               event.preventDefault();

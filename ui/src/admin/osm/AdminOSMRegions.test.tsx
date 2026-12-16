@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { BaseMapsConfig, Session } from "../../common/api";
 import { RetainedTab } from "../../common/components/RetainedTab";
+import { AdminPreferencesProvider } from "../AdminPreferences";
 import {
   AdminOSMRegions,
   type CatalogRefresh,
@@ -16,12 +17,14 @@ import type { RegionUpdate } from "./osmRegions";
 import { regionDate, regionExactTime } from "./osmRegions";
 
 const maps = vi.hoisted(() => ({
+  viewport: { width: 900, height: 600 },
   instances: [] as Array<{
     options: { container: HTMLElement; style: string };
     canvas: HTMLCanvasElement;
     layers: { id: string; type: string; paint?: Record<string, unknown> }[];
     sources: Map<string, { data: unknown; setData: ReturnType<typeof vi.fn> }>;
     fitBounds: ReturnType<typeof vi.fn>;
+    resize: ReturnType<typeof vi.fn>;
     remove: ReturnType<typeof vi.fn>;
     setStyle: ReturnType<typeof vi.fn>;
   }>,
@@ -193,6 +196,7 @@ function setup(
   post?: (init: RequestInit) => Response | Promise<Response>,
   showAllForTest = true,
   currentSession = session,
+  pageSize = 25,
 ) {
   let snapshot = structuredClone(value),
     boundaryFailure = false;
@@ -220,14 +224,26 @@ function setup(
   client.setQueryData(["admin-session"], currentSession);
   const tree = (active: boolean) => (
     <QueryClientProvider client={client}>
-      <RetainedTab id="/admin/osm/regions" active={active}>
-        <AdminOSMRegions
-          session={currentSession}
-          baseMaps={baseMaps}
-          polling={30}
-          headingId="region-heading"
-        />
-      </RetainedTab>
+      <AdminPreferencesProvider
+        value={{
+          theme: "dark",
+          units: "imperial",
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+          clockFormat: "12h",
+          dateFormat: "mm/dd/yyyy",
+          pageSize,
+          initialized: false,
+        }}
+      >
+        <RetainedTab id="/admin/osm/regions" active={active}>
+          <AdminOSMRegions
+            session={currentSession}
+            baseMaps={baseMaps}
+            polling={30}
+            headingId="region-heading"
+          />
+        </RetainedTab>
+      </AdminPreferencesProvider>
     </QueryClientProvider>
   );
   const view = render(tree(true));
@@ -248,17 +264,128 @@ function setup(
     },
   };
 }
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.classList.contains("osm-regions-boundary-host") ? maps.viewport.width : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.classList.contains("osm-regions-boundary-host") ? maps.viewport.height : 0;
+  });
+});
 afterEach(() => {
   cleanup();
   clearBoundaryView();
   sessionStorage.removeItem("workouts:admin:region-updates-disabled-notice");
   maps.instances.length = 0;
+  maps.viewport = { width: 900, height: 600 };
   document.documentElement.dataset.theme = "dark";
   vi.unstubAllGlobals();
 });
 const tableRows = () => screen.getByRole("table").querySelectorAll("tbody tr:not([hidden])");
 
 describe("administrator OSM Regions", () => {
+  test("touching Name/Workouts text pins help while empty name space and values without help open boundaries", async () => {
+    setup();
+    await screen.findByRole("button", { name: row.name });
+    const ready = document.querySelector<HTMLTableRowElement>(`tr[data-region-id="${row.id}"]`)!,
+      name = ready.querySelector<HTMLElement>(".osm-regions-name-value")!,
+      workouts = ready.cells[6].querySelector<HTMLElement>(".tooltip-trigger")!,
+      originalRange = document.createRange.bind(document),
+      box = {
+        x: 10,
+        y: 10,
+        left: 10,
+        top: 10,
+        right: 210,
+        bottom: 50,
+        width: 200,
+        height: 40,
+        toJSON() {},
+      };
+    vi.spyOn(document, "createRange").mockImplementation(() => {
+      const range = originalRange();
+      range.getClientRects = () =>
+        [
+          { ...box, left: 20, top: 20, right: 60, bottom: 38, width: 40, height: 18 },
+        ] as unknown as DOMRectList;
+      return range;
+    });
+    for (const element of [name.closest<HTMLElement>(".tooltip-trigger")!, workouts])
+      vi.spyOn(element, "getBoundingClientRect").mockReturnValue(box);
+    for (const cell of ready.cells) vi.spyOn(cell, "getBoundingClientRect").mockReturnValue(box);
+    for (const bubble of document.querySelectorAll<HTMLElement>(".tooltip-content"))
+      vi.spyOn(bubble, "getBoundingClientRect").mockReturnValue({
+        ...box,
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 100,
+        bottom: 30,
+        width: 100,
+        height: 30,
+      });
+    const tap = (element: Element, x = 30, y = 25) => {
+      for (const type of ["pointerdown", "pointerup"]) {
+        const event = new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX: x,
+          clientY: y,
+        });
+        Object.defineProperties(event, {
+          pointerType: { value: "touch" },
+          pointerId: { value: 1 },
+          isPrimary: { value: true },
+        });
+        fireEvent(element, event);
+      }
+      fireEvent(
+        element,
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          detail: 1,
+          clientX: x,
+          clientY: y,
+        }),
+      );
+    };
+    tap(name);
+    expect(document.querySelectorAll(".tooltip-content.is-open.is-pinned")).toHaveLength(1);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    tap(workouts);
+    expect(document.querySelector(".tooltip-content.is-open.is-pinned")).toHaveTextContent(
+      "0 coverage routes",
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    for (const y of [14, 44]) {
+      tap(ready.cells[0], 30, y);
+      expect(document.querySelector(".tooltip-content.is-open.is-pinned")).toHaveTextContent(
+        row.id,
+      );
+      tap(ready.cells[0], 30, y);
+      expect(document.querySelector(".tooltip-content.is-open.is-pinned")).not.toBeInTheDocument();
+    }
+    tap(ready.cells[6], 68);
+    expect(document.querySelector(".tooltip-content.is-open.is-pinned")).toHaveTextContent(
+      "0 coverage routes",
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    tap(name, 150);
+    const dialog = await screen.findByRole("dialog", { name: row.name });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close region boundaries" }));
+    const withoutHelp = document.querySelector<HTMLTableRowElement>(
+      `tr[data-region-id="${available.id}"]`,
+    )!.cells[6];
+    expect(withoutHelp.querySelector(".tooltip-trigger")).not.toBeInTheDocument();
+    tap(withoutHelp);
+    expect(await screen.findByRole("dialog", { name: available.name })).toBeVisible();
+  });
   test("an empty selected mode only mentions a search when terms are entered", async () => {
     setup({ ...initial, regions: [available] }, undefined, false);
     await screen.findByText("No regions to display.");
@@ -1507,6 +1634,14 @@ describe("administrator OSM Regions", () => {
     });
     await user.click(await screen.findByRole("button", { name: `Actions for ${available.name}` }));
     expect(screen.queryByRole("menuitem", { name: "Cancel processing" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Resume processing" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.getByRole("menuitem", { name: "Clear job status" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
   test("paused work can resume into Waiting and stopped runs retain View job progress", async () => {
     const user = userEvent.setup(),
@@ -1587,11 +1722,7 @@ describe("administrator OSM Regions", () => {
     expect(screen.getByRole("button", { name: "Refresh catalogs" })).toHaveClass(
       "text-action-link",
     );
-    expect(
-      screen
-        .getAllByRole("columnheader")
-        .map((cell) => cell.textContent?.replace(/[▲▼]/g, "").trim()),
-    ).toEqual([
+    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent?.trim())).toEqual([
       "Name",
       "Date",
       "PBF size",
@@ -1702,6 +1833,25 @@ describe("administrator OSM Regions", () => {
     expect(tableRows()[2]).toHaveTextContent(available.name);
   });
 
+  test.each([10, 50, 75, 100])(
+    "keeps the %i-record page independent of its 10/25-row visible frame",
+    async (pageSize) => {
+      const regions = Array.from({ length: 130 }, (_, i) => ({
+        ...available,
+        id: `geofabrik:s${i}`,
+        name: `Size ${String(i).padStart(3, "0")}`,
+      }));
+      setup({ ...initial, regions }, undefined, true, session, pageSize);
+      await screen.findByText("Size 000");
+      expect(tableRows()).toHaveLength(pageSize);
+      expect(document.querySelector(".table-viewport")).toHaveAttribute(
+        "style",
+        `--table-viewport-rows: ${pageSize === 10 ? 10 : 25};`,
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Next" }));
+      expect(tableRows()[0]).toHaveTextContent(`Size ${String(pageSize).padStart(3, "0")}`);
+    },
+  );
   test("keeps 25 page slots and replaces row contents in place on short final pages/search", async () => {
     const user = userEvent.setup();
     const regions = Array.from({ length: 56 }, (_, i) => ({
@@ -2093,6 +2243,55 @@ describe("administrator OSM Regions", () => {
     );
     await waitFor(() => expect(instance.sources.has("admin-region-boundary")).toBe(true));
     expect(instance.fitBounds).toHaveBeenCalledTimes(1);
+    expect(instance.remove).not.toHaveBeenCalled();
+    expect(maps.instances).toHaveLength(1);
+  });
+
+  test("waits for a measurable host and refits on viewport changes without replacing the canvas", async () => {
+    const observers: Array<{ callback: () => void; node?: Element }> = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        record: (typeof observers)[number];
+        constructor(callback: () => void) {
+          this.record = { callback };
+          observers.push(this.record);
+        }
+        observe(node: Element) {
+          this.record.node = node;
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    maps.viewport = { width: 0, height: 0 };
+    const user = userEvent.setup();
+    setup();
+    await user.click(await screen.findByRole("button", { name: row.name }));
+    await waitFor(() => expect(maps.instances).toHaveLength(1));
+    const instance = maps.instances[0],
+      canvas = instance.canvas;
+    expect(instance.fitBounds).not.toHaveBeenCalled();
+    const observer = observers.find((item) =>
+      item.node?.classList.contains("osm-regions-boundary-host"),
+    )!;
+    maps.viewport = { width: 1120, height: 820 };
+    act(() => observer.callback());
+    await waitFor(() => expect(instance.fitBounds).toHaveBeenCalledTimes(1));
+    expect(instance.resize.mock.invocationCallOrder[0]).toBeLessThan(
+      instance.fitBounds.mock.invocationCallOrder[0],
+    );
+    act(() => observer.callback());
+    await waitFor(() => expect(instance.resize).toHaveBeenCalledTimes(2));
+    expect(instance.fitBounds).toHaveBeenCalledTimes(1);
+    maps.viewport = { width: 800, height: 800 };
+    act(() => observer.callback());
+    await waitFor(() => expect(instance.fitBounds).toHaveBeenCalledTimes(2));
+    expect(instance.fitBounds).toHaveBeenLastCalledWith(boundaryBounds(geometry as never), {
+      padding: 40,
+      duration: 0,
+    });
+    expect(document.querySelector("[role=dialog] canvas")).toBe(canvas);
     expect(instance.remove).not.toHaveBeenCalled();
     expect(maps.instances).toHaveLength(1);
   });

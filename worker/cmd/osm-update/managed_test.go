@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/erhhung/workouts-explorer/internal/osm"
 )
@@ -105,8 +106,19 @@ func (s maintenanceStore) check(timing string) error {
 	return nil
 }
 
-func (s maintenanceStore) ProcessStorageGC(context.Context) error  { return s.check("cleanup") }
-func (s maintenanceStore) RefreshStatistics(context.Context) error { return s.check("statistics") }
+func (s maintenanceStore) ProcessStorageGC(ctx context.Context) error {
+	return s.checkContext(ctx, "cleanup")
+}
+func (s maintenanceStore) RefreshStatistics(ctx context.Context) error {
+	return s.checkContext(ctx, "statistics")
+}
+func (s maintenanceStore) checkContext(ctx context.Context, phase string) error {
+	deadline, ok := ctx.Deadline()
+	if !ok || time.Until(deadline) < 89*time.Minute || time.Until(deadline) > 90*time.Minute {
+		return errors.New("retry finalization did not receive an independent bounded maintenance budget")
+	}
+	return s.check(phase)
+}
 
 func TestPromotedMaintenanceReopensFinalTaskAndCompletesOnlyOnSuccess(t *testing.T) {
 	for _, failure := range []string{"", "cleanup", "statistics"} {

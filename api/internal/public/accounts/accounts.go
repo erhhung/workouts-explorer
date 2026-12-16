@@ -282,7 +282,7 @@ func (s *Handlers) CreateInvitation(w http.ResponseWriter, r *http.Request, para
 		}
 		return
 	}
-	s.SendInvitation(w, r, id, email, token, verifier, issuedAt, expiresAt, http.StatusCreated)
+	s.SendInvitation(w, r, id, email, token, verifier, issuedAt, expiresAt, session.SessionID, http.StatusCreated)
 }
 
 func (s *Handlers) GetInvitation(w http.ResponseWriter, r *http.Request, token generated.Token) {
@@ -427,8 +427,20 @@ func (s *Handlers) CreatePasswordResetRequest(w http.ResponseWriter, r *http.Req
 	 FROM app.issue_password_reset($1,$2,$3) issued LEFT JOIN app.authentication_principals principal
 	 ON principal.id=issued.result_principal_id AND principal.email=issued.result_email`, canonical, strings.Contains(input.Username, "@"), verifier).Scan(&principalID, &recipient.Address, &recipient.Name)
 	if lookupErr == nil {
-		work := apicore.DeliveryWork{To: recipient, Subject: "Reset your Workouts Explorer password", Body: "Reset at " + strings.TrimRight(s.Config.PublicURL, "/") + "/reset-password?token=" + url.QueryEscape(token), Done: func(category string) bool { return s.RecordDelivery("password_resets", verifier, category) }}
-		_ = s.Delivery.Enqueue(work)
+		var expiresAt time.Time
+		var preferences apicore.AccountEmailPreferences
+		err := s.DB.QueryRow(r.Context(), `SELECT expires_at,timezone,clock_format,date_format FROM app.read_password_reset_email_preferences($1)`, verifier).Scan(&expiresAt, &preferences.Timezone, &preferences.ClockFormat, &preferences.DateFormat)
+		if err == nil {
+			var body string
+			body, err = apicore.PasswordResetEmailBody(s.Config.PublicURL, token, expiresAt, preferences)
+			if err == nil {
+				work := apicore.DeliveryWork{To: recipient, Subject: "Reset your Workouts Explorer password", Body: body, Done: func(category string) bool { return s.RecordDelivery("password_resets", verifier, category) }}
+				_ = s.Delivery.Enqueue(work)
+			}
+		}
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			_ = s.RecordDelivery("password_resets", verifier, "interrupted")
+		}
 	} else if !errors.Is(lookupErr, pgx.ErrNoRows) {
 		apicore.WriteProblem(w, r, http.StatusServiceUnavailable, "Service Unavailable", "recovery service is temporarily unavailable")
 		return

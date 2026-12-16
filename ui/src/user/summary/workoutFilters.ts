@@ -127,10 +127,4 @@ export function workoutFilterParams(filters: ColumnFilters): WorkoutFilters {
   return result;
 }
 
-export function checkboxColumns<T>(items: T[]) {
-  const rows = Math.ceil(items.length / Math.max(1, Math.ceil(items.length / 8)));
-  if (!rows) return [];
-  return Array.from({ length: Math.ceil(items.length / rows) }, (_, index) =>
-    items.slice(index * rows, (index + 1) * rows),
-  );
-}
+export { checkboxColumns } from "../../common/checkboxPicker";

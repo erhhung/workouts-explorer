@@ -3,6 +3,7 @@ package processing
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 
@@ -73,6 +74,7 @@ type CatalogRegion struct {
 	Update                   *RegionUpdate    `json:"update,omitempty"`
 	Status                   string           `json:"status,omitempty"`
 	ReprocessingRequired     bool             `json:"reprocessingRequired"`
+	Finalizing               bool             `json:"-"`
 	WorkoutCount             int64            `json:"workoutCount"`
 	CoverageRouteCount       int64            `json:"coverageRouteCount"`
 	MissingRegionRouteCount  int64            `json:"missingRegionRouteCount"`
@@ -113,6 +115,12 @@ func catalogRegions(ctx context.Context, pool *pgxpool.Pool, provider, id string
         'metadataCheckedAt',r.metadata_checked_at,'metadataAttemptedAt',r.metadata_attempted_at,'metadataErrorCode',r.metadata_error_code,
         'buildId',g.id,'generation',CASE WHEN g.id IS NOT NULL THEN `+regionalGenerationSQL+` END,
         'importerVersion',g.importer_version,'derivationVersion',g.derivation_version,
+        'finalizationComplete',g.id IS NULL OR (
+            EXISTS(SELECT 1 FROM osm_catalog.statistics_maintenance maintenance
+                WHERE maintenance.singleton AND maintenance.policy_version=1
+                    AND maintenance.analyzed_generations @> jsonb_build_object(r.id,g.id))
+            AND NOT EXISTS(SELECT 1 FROM osm_catalog.storage_gc garbage
+                WHERE garbage.region_id=r.id AND garbage.state IN('queued','dropping','failed'))),
         'promotionNumbers',(SELECT COALESCE(jsonb_object_agg(history.id::text,history.promotion_number),'{}'::jsonb)
             FROM osm_catalog.generations history WHERE history.region_id=r.id AND history.promoted_at IS NOT NULL
             AND history.promotion_number IS NOT NULL),
@@ -141,14 +149,22 @@ func catalogRegions(ctx context.Context, pool *pgxpool.Pool, provider, id string
 		var region CatalogRegion
 		wire := struct {
 			*CatalogRegion
-			ImporterVersion   int `json:"importerVersion"`
-			DerivationVersion int `json:"derivationVersion"`
+			ImporterVersion      int  `json:"importerVersion"`
+			DerivationVersion    int  `json:"derivationVersion"`
+			FinalizationComplete bool `json:"finalizationComplete"`
 		}{CatalogRegion: &region}
 		if err = json.Unmarshal(raw, &wire); err != nil {
 			return nil, err
 		}
 		region.Name = catalogimpl.DisplayRegionName(region.Name)
 		region.Status = RegionProcessingStatus(region.Generation != nil, wire.ImporterVersion, wire.DerivationVersion)
+		if region.BuildID != nil && !wire.FinalizationComplete {
+			region.Finalizing = true
+			region.Status = "Processing"
+			region.Generation, region.PromotedAt = nil, nil
+			region.DatabaseBytes, region.DatabaseMeasuredAt = nil, nil
+			delete(region.PromotionNumbers, strconv.FormatInt(*region.BuildID, 10))
+		}
 		region.ReprocessingRequired = region.Status == "Stale"
 		result = append(result, region)
 	}

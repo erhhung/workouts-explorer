@@ -72,7 +72,7 @@ func (s *Handlers) CreateAdminOSMRegionUpdate(w http.ResponseWriter, r *http.Req
 	var existing uuid.UUID
 	var state, operation string
 	err = tx.QueryRow(r.Context(), `SELECT id,state,operation FROM app.osm_region_updates WHERE region_id=$1 AND (slot_held OR state IN('waiting','downloading','processing','pausing','canceling','paused','deleting') OR state='failed' AND(resumable OR promoted))
-        AND NOT EXISTS(SELECT 1 FROM app.osm_region_update_events cleared WHERE cleared.update_id=app.osm_region_updates.id AND cleared.event_type='osm.region_update_clear') ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, command.RegionID).Scan(&existing, &state, &operation)
+        AND NOT (`+osm.RegionUpdateClearedSQL+`) ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, command.RegionID).Scan(&existing, &state, &operation)
 	if err == nil {
 		if command.Action == "delete" && (state == "paused" || state == "failed") {
 			var held bool
@@ -267,13 +267,17 @@ func (s *Handlers) CommandAdminOSMRegionUpdate(w http.ResponseWriter, r *http.Re
 		return
 	}
 	var cleared bool
-	if err = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM app.osm_region_update_events WHERE update_id=$1 AND event_type='osm.region_update_clear')`, id).Scan(&cleared); err != nil {
+	if err = tx.QueryRow(r.Context(), `SELECT `+osm.RegionUpdateClearedSQL+` FROM app.osm_region_updates WHERE id=$1`, id).Scan(&cleared); err != nil {
 		apicore.WriteAdminUnavailable(w, r)
 		return
 	}
 	if command.Action == "clear" {
 		if slot || (state != "failed" && state != "canceled") {
 			apicore.WriteProblem(w, r, 409, "Conflict", "only stopped failed or canceled updates can be cleared")
+			return
+		}
+		if promoted && state == "failed" {
+			apicore.WriteProblem(w, r, 409, "Conflict", "resume processing to finish region finalization before clearing its status")
 			return
 		}
 		if !cleared {

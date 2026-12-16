@@ -11,12 +11,15 @@ import type {
 import {
   CheckboxPickerActions,
   CheckboxPickerHeading,
+  CheckboxPickerHeadingAction,
+  CheckboxPickerOptions,
 } from "../../common/components/CheckboxPicker";
+import { FilterIcon } from "../../common/components/FilterIcon";
 import { useTabActive } from "../../common/components/RetainedTab";
+import { SortIndicator } from "../../common/components/SortIndicator";
 import { Tooltip } from "../../common/components/Tooltip";
 import { LONG_PRESS_DELAY } from "../../common/interaction";
 import {
-  checkboxColumns,
   columnFilterEnabled,
   numericFilterScale,
   WORKOUT_COLUMN_LABELS,
@@ -34,11 +37,13 @@ function ComparisonSelect({
   onChange,
   disabled,
   pace,
+  collisionBoundary,
 }: {
   value: WorkoutComparison;
   onChange: (value: WorkoutComparison) => void;
   disabled: boolean;
   pace: boolean;
+  collisionBoundary: HTMLElement | null;
 }) {
   const choices: WorkoutComparison[] = pace
     ? ["lt", "lte", "gt", "gte"]
@@ -58,7 +63,8 @@ function ComparisonSelect({
           className="menu-content history-filter-menu workout-comparison-menu"
           align="start"
           sideOffset={4}
-          collisionPadding={12}
+          collisionPadding={16}
+          collisionBoundary={collisionBoundary}
         >
           <DropdownMenu.RadioGroup
             value={value}
@@ -111,6 +117,9 @@ export function WorkoutColumnFilter({
   const tabActive = useTabActive();
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
+  const [anchorOffset, setAnchorOffset] = useState(11.2);
+  const collisionBoundary =
+    trigger.current?.closest<HTMLElement>("[data-app-scroll], .tab-workspace") ?? null;
   const outside = useRef(false);
   const focusPolicy = useRef({ tabActive, canRestoreFocus });
   focusPolicy.current = { tabActive, canRestoreFocus };
@@ -147,6 +156,7 @@ export function WorkoutColumnFilter({
   }
   function openPicker() {
     cancelPress();
+    setAnchorOffset((parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) * 0.7);
     outside.current = false;
     const { filters: saved, options: available, scale: limits } = current.current;
     if (column === "date" || column === "type")
@@ -228,6 +238,9 @@ export function WorkoutColumnFilter({
               }, LONG_PRESS_DELAY);
             }}
             onPointerLeave={cancelPress}
+            onMouseDown={(event) => {
+              if (suppressClick.current) event.preventDefault();
+            }}
             onContextMenu={(event) => {
               if (open || pressTimer.current !== undefined) event.preventDefault();
             }}
@@ -248,23 +261,13 @@ export function WorkoutColumnFilter({
             }}
           >
             {columnFilterEnabled(filters, column) && (
-              <svg
-                className="workout-filter-indicator"
-                aria-hidden="true"
-                focusable="false"
-                viewBox="0 0 640 640"
-                fill="currentColor"
-              >
-                <path d="M96 128C83.1 128 71.4 135.8 66.4 147.8C61.4 159.8 64.2 173.5 73.4 182.6L256 365.3L256 480C256 488.5 259.4 496.6 265.4 502.6L329.4 566.6C338.6 575.8 352.3 578.5 364.3 573.5C376.3 568.5 384 556.9 384 544L384 365.3L566.6 182.7C575.8 173.5 578.5 159.8 573.5 147.8C568.5 135.8 556.9 128 544 128L96 128z" />
-              </svg>
+              <FilterIcon className="workout-filter-indicator" />
             )}
             <span className="column-label">{WORKOUT_COLUMN_LABELS[column]}</span>
             {columnFilterEnabled(filters, column) && (
               <span className="visually-hidden"> (filtered)</span>
             )}
-            <span className="sort-indicator" aria-hidden="true">
-              {direction ? direction === "asc" ? <>&#9650;</> : <>&#9660;</> : <>&#9650; &#9660;</>}
-            </span>
+            <SortIndicator direction={direction} />
           </button>
         </Popover.Anchor>
       </Tooltip>
@@ -275,8 +278,10 @@ export function WorkoutColumnFilter({
           className={`menu-content checkbox-picker workout-column-menu${selection ? "" : " workout-numeric-menu"}`}
           align="start"
           side="bottom"
-          sideOffset={4}
-          collisionPadding={12}
+          alignOffset={anchorOffset}
+          sideOffset={4 + anchorOffset}
+          collisionPadding={16}
+          collisionBoundary={collisionBoundary}
           onInteractOutside={() => {
             outside.current = true;
           }}
@@ -290,70 +295,42 @@ export function WorkoutColumnFilter({
               trigger.current?.focus({ preventScroll: true });
           }}
         >
-          <CheckboxPickerHeading className="workout-column-filter-heading">
-            <span id={`${id}-heading`}>{title}</span>
-            <Tooltip
-              content={
-                selection
-                  ? allChecked
-                    ? "Deselect all"
-                    : "Select all"
-                  : numeric.enabled
-                    ? "Disable filter"
-                    : "Enable filter"
-              }
-              portal
-              focusable={false}
-              keyboardFocusOnly
-              dismissOnPointerDown
-              dismissOnPointerLeave
-            >
-              <button
-                type="button"
-                className="text-action"
+          <CheckboxPickerHeading
+            action={
+              <CheckboxPickerHeadingAction
+                help={
+                  selection
+                    ? allChecked
+                      ? "Deselect all"
+                      : "Select all"
+                    : numeric.enabled
+                      ? "Disable filter"
+                      : "Enable filter"
+                }
+                label={
+                  selection ? (allChecked ? "None" : "All") : numeric.enabled ? "Disable" : "Enable"
+                }
                 onClick={() => {
                   if (selection) setChecked(allChecked ? [] : options.map((item) => item.id));
                   else setNumeric((previous) => ({ ...previous, enabled: !previous.enabled }));
                 }}
-              >
-                {selection ? (allChecked ? "None" : "All") : numeric.enabled ? "Disable" : "Enable"}
-              </button>
-            </Tooltip>
+              />
+            }
+          >
+            <span id={`${id}-heading`}>{title}</span>
           </CheckboxPickerHeading>
           {selection ? (
-            <div className="checkbox-picker-options workout-filter-columns">
-              {checkboxColumns(options).map((items, index) => (
-                <div className="workout-filter-checkbox-column" key={index}>
-                  {items.map((item) => (
-                    <label className="checkbox-picker-option" key={item.id}>
-                      <input
-                        type="checkbox"
-                        checked={checked.includes(item.id)}
-                        onChange={(event) => {
-                          const selected = event.currentTarget.checked;
-                          setChecked((previous) =>
-                            selected
-                              ? [...previous, item.id]
-                              : previous.filter((id) => id !== item.id),
-                          );
-                        }}
-                      />
-                      <span>{item.displayName}</span>
-                      <span className="checkbox-picker-checkmark" aria-hidden="true">
-                        {checked.includes(item.id) && <>&#10003;</>}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              ))}
-              {options.length === 0 && (
-                <p className="workout-filter-no-types">No workout types in this range.</p>
-              )}
-            </div>
+            <CheckboxPickerOptions
+              options={options}
+              checked={checked}
+              onChange={setChecked}
+              adaptive={column === "type"}
+            />
           ) : (
             scale && (
               <div className="workout-numeric-controls">
                 <ComparisonSelect
+                  collisionBoundary={collisionBoundary}
                   value={numeric.operator}
                   pace={column === "pace"}
                   disabled={!numeric.enabled}
@@ -399,6 +376,7 @@ export function WorkoutColumnFilter({
             <button
               type="button"
               className="primary"
+              disabled={column === "type" && !options.some((item) => checked.includes(item.id))}
               onClick={() => {
                 onApply(
                   selection

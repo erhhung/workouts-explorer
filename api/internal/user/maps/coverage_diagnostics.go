@@ -36,6 +36,7 @@ type DiagnosticWorkout struct {
 	Mode              coverage.MovementMode            `json:"-"`
 	RegionIDs         []string                         `json:"-"`
 	TargetGenerations []osm.MatcherGeneration          `json:"-"`
+	IncludeRejected   bool                             `json:"-"`
 }
 
 type DiagnosticEvidence struct {
@@ -82,6 +83,7 @@ func (s *Handlers) CreateCoverageDiagnosticRun(w http.ResponseWriter, r *http.Re
 	defer cancel()
 	started := time.Now()
 	workout, status := s.LoadDiagnosticWorkout(ctx, *session.AccountID, id)
+	workout.IncludeRejected = params.IncludeRejected != nil && *params.IncludeRejected
 	if status != 0 {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			status = http.StatusGatewayTimeout
@@ -367,10 +369,16 @@ func (s *Handlers) EvaluateCoverageDiagnostic(ctx context.Context, workout Diagn
 		}
 	}()
 	result = DiagnosticResult{RunID: uuid.Must(uuid.NewV7()), Workout: workout, MinimumTraversalMeters: rules.MinTraversalLengthMeters}
+	var candidates diagnosticCandidates
+	var observe func([]osm.MatcherObservation, []osm.MatcherCandidate)
+	if workout.IncludeRejected {
+		observe = candidates.observe
+	}
 	evaluated, err := routepipeline.Evaluate(ctx, snapshot, workout.Points, routepipeline.Config{
 		Rules: rules, Sampling: coverage.ExperimentalSamplingRules(), RoadGeometry: s.Diagnostics.RoadGeometry,
 		MovementMode: workout.Mode, Limits: routepipeline.DefaultLimits(),
 		RecoverProcessingLimits: true, MemoizeSnapshot: true,
+		ObserveCandidates: observe,
 	})
 	if err != nil {
 		return DiagnosticResult{}, err
@@ -385,6 +393,11 @@ func (s *Handlers) EvaluateCoverageDiagnostic(ctx context.Context, workout Diagn
 	result.Generations, result.UnavailableRegions = evaluated.Generations, evaluated.UnavailableRegions
 	for _, evidence := range evaluated.Evidence {
 		result.Evidence = append(result.Evidence, DiagnosticEvidence{ID: uuid.Must(uuid.NewV7()), Portion: evidence.Portion, Class: evidence.Class, Clipped: evidence.Clipped})
+	}
+	if workout.IncludeRejected {
+		if err := candidates.appendRejected(ctx, snapshot, &result); err != nil {
+			return DiagnosticResult{}, err
+		}
 	}
 	slog.Info("coverage diagnostic evaluation summary",
 		"movement_mode", workout.Mode, "windows", evaluated.Stats.Windows,
@@ -473,7 +486,7 @@ func (s *Handlers) PersistCoverageDiagnostic(ctx context.Context, accountID uuid
 	}
 	defer tx.Rollback(ctx)
 	outcome := "evaluated"
-	if len(result.Evidence) == 0 {
+	if !hasSelectedDiagnosticEvidence(result.Evidence) {
 		outcome = "no_evidence"
 	}
 	var persisted bool
@@ -503,7 +516,7 @@ func DiagnosticResponse(result DiagnosticResult) generated.CoverageDiagnosticRun
 		Labels:      generated.CoverageDiagnosticLabels{Segments: []generated.CoverageDiagnosticSegmentLabel{}}, UnavailableRegions: []generated.CoverageDiagnosticUnavailableRegion{},
 	}
 	response.Outcome = generated.CoverageDiagnosticRunOutcomeEvaluated
-	if len(result.Evidence) == 0 {
+	if !hasSelectedDiagnosticEvidence(result.Evidence) {
 		response.Outcome = generated.CoverageDiagnosticRunOutcomeNoEvidence
 	}
 	for _, generation := range result.Generations {
@@ -523,12 +536,17 @@ func DiagnosticResponse(result DiagnosticResult) generated.CoverageDiagnosticRun
 	for ordinal, item := range result.Evidence {
 		var geometry generated.GeoJSONLineString
 		_ = json.Unmarshal(item.Clipped.GeoJSON, &geometry)
+		properties := generated.CoverageDiagnosticEvidenceProperties{PortionOrdinal: ordinal, PhysicalSegmentId: apicore.CompactUUID(item.Clipped.SegmentID),
+			Direction: generated.CoverageDiagnosticEvidencePropertiesDirection(item.Clipped.Direction), RegionId: item.Clipped.RegionID,
+			Generation: item.Clipped.GenerationID, TraversedMeters: item.Clipped.LengthMeters,
+			EvidenceClass: generated.CoverageDiagnosticEvidencePropertiesEvidenceClass(item.Class)}
+		var tags map[string]string
+		if json.Unmarshal(item.Clipped.Tags, &tags) == nil && len(tags) > 0 {
+			properties.Tags = &tags
+		}
 		response.Overlay.Features = append(response.Overlay.Features, generated.CoverageDiagnosticEvidenceFeature{
 			Type: generated.CoverageDiagnosticEvidenceFeatureTypeFeature, Geometry: geometry,
-			Properties: generated.CoverageDiagnosticEvidenceProperties{PortionOrdinal: ordinal, PhysicalSegmentId: apicore.CompactUUID(item.Clipped.SegmentID),
-				Direction: generated.CoverageDiagnosticEvidencePropertiesDirection(item.Clipped.Direction), RegionId: item.Clipped.RegionID,
-				Generation: item.Clipped.GenerationID, TraversedMeters: item.Clipped.LengthMeters,
-				EvidenceClass: generated.CoverageDiagnosticEvidencePropertiesEvidenceClass(item.Class)},
+			Properties: properties,
 		})
 	}
 	return response

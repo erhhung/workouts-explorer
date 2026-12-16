@@ -166,6 +166,13 @@ SELECT true,CASE WHEN catalog.active_generations='{}'::jsonb OR NOT EXISTS(
         SELECT max(promoted_at) FROM osm_catalog.generations WHERE state='active'),'-infinity'::timestamptz)
 ) THEN catalog.active_generations END,clock_timestamp()
 FROM osm_catalog.route_region_catalog_state catalog WHERE singleton;
+-- +goose StatementBegin
+DO $grant$ BEGIN
+    IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='workouts_osm_catalog') THEN
+        GRANT SELECT ON osm_catalog.statistics_maintenance TO workouts_osm_catalog;
+    END IF;
+END; $grant$;
+-- +goose StatementEnd
 UPDATE osm_catalog.schema_metadata SET schema_version=11 WHERE singleton;
 
 -- +goose Down

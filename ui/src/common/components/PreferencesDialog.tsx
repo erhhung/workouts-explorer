@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useId, useMemo, useRef, useState, useLayoutEffect, type FormEvent } from "react";
 import { api, type Preferences, type Profile } from "../api";
 import { browserTimeZone } from "../browserTimeZone";
 import { DATE_FORMATS, DEFAULT_DATE_FORMAT } from "../date";
@@ -6,7 +6,7 @@ import { applyTheme } from "../theme";
 import * as Dialog from "./Dialog";
 import { ErrorSummary, focusSummary, TextField } from "./FormFields";
 import { PreferenceSelect } from "./PreferenceSelect";
-const PAGE_SIZE_CHOICES = [25, 50, 75, 100];
+const PAGE_SIZE_CHOICES = [10, 25, 50, 75, 100];
 const WORKOUT_COLUMN_CHOICES = [
   ["date", "Date"],
   ["type", "Type"],
@@ -114,6 +114,59 @@ export function PreferencesDialog({
   const id = useId();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [dialogElement, setDialogElement] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (!dialogElement || administrator || !open || typeof window.matchMedia !== "function") return;
+    const body = dialogElement.querySelector<HTMLElement>(".preferences-body"),
+      boundary = dialogElement
+        .querySelector<HTMLElement>('[name="preferEnglishMapLabels"]')
+        ?.closest<HTMLElement>(".field");
+    if (!body || !boundary) return;
+    const portrait = window.matchMedia(
+      "(orientation: portrait) and (any-pointer: coarse) and (min-width: 46.5rem)",
+    );
+    let frame = 0,
+      disposed = false;
+    const measure = () => {
+      frame = 0;
+      if (disposed) return;
+      if (!portrait.matches) {
+        dialogElement.style.removeProperty("--preferences-portrait-height");
+        return;
+      }
+      const scale = dialogElement.getBoundingClientRect().height / dialogElement.offsetHeight || 1;
+      const offset =
+        (boundary.getBoundingClientRect().top - body.getBoundingClientRect().top) / scale +
+        body.scrollTop;
+      const chrome =
+        (dialogElement.getBoundingClientRect().height - body.getBoundingClientRect().height) /
+        scale;
+      dialogElement.style.setProperty("--preferences-portrait-height", offset + chrome + "px");
+    };
+    const schedule = () => {
+      if (!disposed && !frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    const observer =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedule);
+    observer?.observe(body);
+    observer?.observe(boundary);
+    const mutations = new MutationObserver(schedule);
+    mutations.observe(body, { childList: true, subtree: true, characterData: true });
+    portrait.addEventListener("change", schedule);
+    window.addEventListener("resize", schedule);
+    document.fonts?.addEventListener("loadingdone", schedule);
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      mutations.disconnect();
+      portrait.removeEventListener("change", schedule);
+      window.removeEventListener("resize", schedule);
+      document.fonts?.removeEventListener("loadingdone", schedule);
+      dialogElement.style.removeProperty("--preferences-portrait-height");
+    };
+  }, [dialogElement, administrator, open]);
   const initialTimeZone = preferences.initialized ? preferences.timezone : browserTimeZone();
   const timeZoneOptions = useMemo(
     () => (open ? sortedTimeZoneOptions(initialTimeZone) : []),
@@ -199,6 +252,7 @@ export function PreferencesDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
         <Dialog.Content
+          ref={setDialogElement}
           className={`dialog-content compact-dialog preferences-dialog${administrator ? " preferences-dialog--administrator" : ""}`}
           aria-describedby={undefined}
           onCloseAutoFocus={(event) => {

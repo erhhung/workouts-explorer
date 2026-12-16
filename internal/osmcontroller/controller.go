@@ -491,7 +491,10 @@ func (c *Controller) reconcile(ctx context.Context, e execution) error {
 			}
 			return nil
 		}
-		if job.Status.Failed > 0 && e.Intent == "run" && e.Outcome != "succeeded" {
+		if job.Status.Failed > 0 && job.Status.Succeeded == 0 && e.Outcome == "succeeded" {
+			e.Outcome = "failed"
+		}
+		if job.Status.Failed > 0 && job.Status.Succeeded == 0 && e.Intent == "run" && e.Outcome != "succeeded" {
 			failure, failureErr := c.Jobs.Failure(ctx, strings.ReplaceAll(e.ID.String(), "-", ""), uid)
 			if failureErr != nil {
 				return failureErr
@@ -585,6 +588,12 @@ func (c *Controller) reconcile(ctx context.Context, e execution) error {
 	}
 	for _, region := range regions {
 		if region.ID == e.Region {
+			if promoted && outcome == "succeeded" && region.Finalizing {
+				outcome = "failed"
+				if _, err = c.DB.Exec(ctx, `UPDATE app.osm_region_updates SET error_summary='Region finalization is incomplete. Retry the operation.' WHERE id=$1`, e.ID); err != nil {
+					return err
+				}
+			}
 			raw, _ := json.Marshal(region)
 			if _, err = c.DB.Exec(ctx, `INSERT INTO app.osm_region_catalog(id,provider,payload) VALUES($1,$2,$3::jsonb) ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload`, region.ID, region.Provider, raw); err != nil {
 				return err

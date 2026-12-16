@@ -995,7 +995,49 @@ SET
     schema_version = 2,
     minimum_runtime_version = 1;
 
+GRANT CREATE ON SCHEMA app TO workouts_security_owner;
+GRANT SELECT(account_id,timezone,clock_format,date_format) ON app.preferences TO workouts_security_owner;
+SET LOCAL ROLE workouts_security_owner;
+
+-- +goose StatementBegin
+CREATE FUNCTION app.read_password_reset_email_preferences(verifier_value bytea)
+RETURNS TABLE(expires_at timestamptz,timezone text,clock_format text,date_format text)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE target_principal uuid; target_account uuid; target_role text; previous_account text;
+BEGIN
+    IF octet_length(verifier_value) <> 32 THEN RETURN; END IF;
+    SELECT reset.principal_id,reset.expires_at,principal.role,owner.account_id
+      INTO target_principal,expires_at,target_role,target_account
+      FROM app.password_resets reset
+      JOIN app.authentication_principals principal ON principal.id=reset.principal_id
+      LEFT JOIN app.users owner ON owner.principal_id=principal.id
+      WHERE reset.verifier=verifier_value;
+    IF NOT FOUND THEN RETURN; END IF;
+    IF target_role='administrator' THEN
+        SELECT COALESCE(pref.timezone,'UTC'),COALESCE(pref.clock_format,'12h'),COALESCE(pref.date_format,'mm/dd/yyyy')
+          INTO timezone,clock_format,date_format
+          FROM (VALUES(1)) seed(value) LEFT JOIN app.administrator_preferences pref ON pref.principal_id=target_principal;
+    ELSE
+        previous_account:=current_setting('app.account_id',true);
+        PERFORM set_config('app.account_id',target_account::text,true);
+        SELECT COALESCE(pref.timezone,'UTC'),COALESCE(pref.clock_format,'12h'),COALESCE(pref.date_format,'mm/dd/yyyy')
+          INTO timezone,clock_format,date_format
+          FROM (VALUES(1)) seed(value) LEFT JOIN app.preferences pref ON pref.account_id=target_account;
+        PERFORM set_config('app.account_id',COALESCE(previous_account,''),true);
+    END IF;
+    RETURN NEXT;
+END;
+$function$;
+-- +goose StatementEnd
+
+REVOKE ALL ON FUNCTION app.read_password_reset_email_preferences(bytea) FROM PUBLIC,workouts_api,workouts_worker,workouts_coverage_worker,workouts_tiles;
+GRANT EXECUTE ON FUNCTION app.read_password_reset_email_preferences(bytea) TO workouts_api;
+RESET ROLE;
+REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;
+
 -- +goose Down
+DROP FUNCTION app.read_password_reset_email_preferences(bytea);
+REVOKE SELECT(account_id,timezone,clock_format,date_format) ON app.preferences FROM workouts_security_owner;
 UPDATE app.schema_metadata
 SET
     schema_version = 1,

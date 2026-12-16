@@ -54,6 +54,58 @@ function surface() {
 }
 
 describe("shared dialog pixel alignment", () => {
+  it("keeps the layout-centered position through two accessory resizes when the dialog fits", () => {
+    const viewport = Object.assign(new EventTarget(), { height: 1290, offsetTop: 0 });
+    vi.stubGlobal("visualViewport", viewport);
+    vi.stubGlobal("innerHeight", 1290);
+    vi.stubGlobal("devicePixelRatio", 2);
+    const { dialog, flush } = surface();
+    dialog.className = "dialog-content";
+    vi.mocked(dialog.getBoundingClientRect).mockReturnValue({ width: 670, height: 305 } as DOMRect);
+    const dispose = installDialogPixelAlignment(dialog);
+    expect(dialog.style.getPropertyValue("--dialog-pixel-top")).toBe("492.5px");
+    for (const height of [1224, 1219, 1290]) {
+      viewport.height = height;
+      viewport.dispatchEvent(new Event("resize"));
+      flush();
+      expect(dialog.style.getPropertyValue("--dialog-pixel-top")).toBe("492.5px");
+    }
+    viewport.height = 780;
+    viewport.dispatchEvent(new Event("resize"));
+    flush();
+    expect(dialog.style.getPropertyValue("--dialog-pixel-top")).toBe("459px");
+    dispose();
+    dialog.remove();
+  });
+  it("keeps constrained modals 16px inside the visual viewport", () => {
+    const viewport = Object.assign(new EventTarget(), { height: 500, offsetTop: 40 });
+    vi.stubGlobal("visualViewport", viewport);
+    vi.stubGlobal("devicePixelRatio", 1);
+    const { dialog, flush } = surface();
+    dialog.className = "dialog-content";
+    vi.mocked(dialog.getBoundingClientRect).mockImplementation(
+      () =>
+        ({
+          width: 600,
+          height: Math.min(
+            900,
+            parseFloat(dialog.style.getPropertyValue("--dialog-available-height")) || 900,
+          ),
+        }) as DOMRect,
+    );
+    const dispose = installDialogPixelAlignment(dialog);
+    expect(dialog.style.getPropertyValue("--dialog-available-height")).toBe("468px");
+    expect(dialog.style.getPropertyValue("--dialog-pixel-top")).toBe("56px");
+    viewport.height = 700;
+    viewport.offsetTop = 0;
+    viewport.dispatchEvent(new Event("resize"));
+    flush();
+    expect(dialog.style.getPropertyValue("--dialog-available-height")).toBe("668px");
+    expect(dialog.style.getPropertyValue("--dialog-pixel-top")).toBe("16px");
+    dispose();
+    expect(dialog.style.length).toBe(0);
+    dialog.remove();
+  });
   it("centers resized content in the resize delivery instead of a later animation frame", () => {
     vi.stubGlobal("devicePixelRatio", 1);
     vi.stubGlobal("innerWidth", 1200);

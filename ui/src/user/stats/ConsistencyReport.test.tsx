@@ -3,7 +3,12 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, test, vi } from "vitest";
-import type { ConsistencyGrouping, ConsistencyReport, Preferences } from "../../common/api";
+import type {
+  ConsistencyGrouping,
+  ConsistencyReport,
+  Preferences,
+  WorkoutType,
+} from "../../common/api";
 import { RetainedTab } from "../../common/components/RetainedTab";
 import { StatsPage } from "./StatsPage";
 import { DEFAULT_STATS_STATE, type StatsViewState } from "./statsState";
@@ -21,12 +26,18 @@ const preferences: Preferences = {
   coverageDiagnosticsEnabled: false,
   initialized: true,
 };
+const workoutTypes: WorkoutType[] = [
+  { id: "A".repeat(32), key: "running", displayName: "Running" },
+  { id: "B".repeat(32), key: "cycling", displayName: "Cycling" },
+  { id: "C".repeat(32), key: "cardio_dance", displayName: "Cardio dance" },
+];
 function report(group: ConsistencyGrouping = "week"): ConsistencyReport {
   return {
     range: { startDate: "2024-01-01", endDate: "2026-12-31", timezone: preferences.timezone },
     groupBy: group,
     firstWeekday: "monday",
     undatedWorkoutCount: 0,
+    filterOptions: { types: workoutTypes, distanceTypes: workoutTypes.slice(0, 2) },
     buckets: Array.from({ length: group === "week" ? 156 : 36 }, (_, index) => {
       const date = new Date("2024-01-01T00:00:00Z");
       if (group === "week") date.setUTCDate(1 + index * 7);
@@ -164,6 +175,225 @@ function setup(intercept?: (url: URL) => Promise<Response> | Response | undefine
 }
 
 describe("Consistency report", () => {
+  async function openTypes(user: ReturnType<typeof userEvent.setup>, label: RegExp) {
+    const header = await screen.findByRole("button", { name: label });
+    header.focus();
+    await user.keyboard("{ArrowDown}");
+    return screen.getByRole("dialog", { name: "Aggregate by workout types" });
+  }
+
+  test("chart Apply requires at least one current type and cannot send an empty selection", async () => {
+    const { user, requests } = setup();
+    const picker = await openTypes(user, /^Distance covered per week/);
+    const apply = within(picker).getByRole("button", { name: "Apply" });
+    expect(apply).toBeEnabled();
+    await user.click(within(picker).getByRole("button", { name: "None" }));
+    expect(apply).toBeDisabled();
+    await user.click(apply);
+    expect(picker).toBeInTheDocument();
+    expect(requests.filter((url) => url.searchParams.has("typeIds"))).toHaveLength(0);
+    const running = within(picker).getByRole("checkbox", { name: "Running" });
+    await user.click(running);
+    expect(apply).toBeEnabled();
+    await user.click(running);
+    expect(apply).toBeDisabled();
+    await user.click(within(picker).getByRole("button", { name: "All" }));
+    expect(apply).toBeEnabled();
+    await user.click(within(picker).getByRole("checkbox", { name: "Cycling" }));
+    await user.click(apply);
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (url) => url.searchParams.get("typeIds") === JSON.stringify([workoutTypes[0].id]),
+        ),
+      ).toBe(true),
+    );
+    expect(requests.some((url) => url.searchParams.get("typeIds") === "[]")).toBe(false);
+  });
+
+  test("a chart without available types cannot apply an empty draft", async () => {
+    const empty = report();
+    empty.buckets = [];
+    empty.filterOptions = { types: [], distanceTypes: [] };
+    const { user, requests } = setup(() => Response.json(empty));
+    const picker = await openTypes(user, /^Distance covered per week/);
+    expect(within(picker).getByRole("button", { name: "Apply" })).toBeDisabled();
+    await user.click(within(picker).getByRole("button", { name: "Cancel" }));
+    expect(requests.some((url) => url.searchParams.has("typeIds"))).toBe(false);
+  });
+
+  test("distance choices use eligible types while other charts include every in-range type", async () => {
+    const { user, requests } = setup();
+    let picker = await openTypes(user, /^Distance covered per week/);
+    expect(
+      within(picker)
+        .getAllByRole("checkbox")
+        .map((node) => node.closest("label")?.textContent?.replace("\u2713", "")),
+    ).toEqual(["Running", "Cycling"]);
+    expect(
+      within(picker).queryByRole("checkbox", { name: "Cardio dance" }),
+    ).not.toBeInTheDocument();
+    await user.click(within(picker).getByRole("button", { name: "Cancel" }));
+    picker = await openTypes(user, /^Calories burned per week/);
+    expect(within(picker).getByRole("checkbox", { name: "Cardio dance" })).toBeChecked();
+    expect(within(picker).getByRole("button", { name: "None" })).toBeInTheDocument();
+    await user.click(within(picker).getByRole("checkbox", { name: "Running" }));
+    await user.click(within(picker).getByRole("button", { name: "Cancel" }));
+    expect(requests.filter((url) => url.searchParams.has("typeIds"))).toHaveLength(0);
+  });
+
+  test("per-chart selections survive grouping, collapse and retained tabs, and reset with the date range", async () => {
+    const { user, requests } = setup();
+    let picker = await openTypes(user, /^Distance covered per week/);
+    await user.click(within(picker).getByRole("checkbox", { name: "Cycling" }));
+    await user.click(within(picker).getByRole("button", { name: "Apply" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (url) => url.searchParams.get("typeIds") === JSON.stringify([workoutTypes[0].id]),
+        ),
+      ).toBe(true),
+    );
+    picker = await openTypes(user, /^Calories burned per week/);
+    await user.click(within(picker).getByRole("button", { name: "None" }));
+    await user.click(within(picker).getByRole("checkbox", { name: "Cardio dance" }));
+    await user.click(within(picker).getByRole("button", { name: "Apply" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (url) => url.searchParams.get("typeIds") === JSON.stringify([workoutTypes[2].id]),
+        ),
+      ).toBe(true),
+    );
+    expect(document.querySelectorAll(".consistency-filter-indicator")).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Month" }));
+    for (const item of [workoutTypes[0], workoutTypes[2]])
+      await waitFor(() =>
+        expect(
+          requests.some(
+            (url) =>
+              url.searchParams.get("groupBy") === "month" &&
+              url.searchParams.get("typeIds") === JSON.stringify([item.id]),
+          ),
+        ).toBe(true),
+      );
+    await user.click(screen.getByRole("button", { name: /^Distance covered per month/ }));
+    await user.click(screen.getByRole("button", { name: /^Distance covered per month/ }));
+    await user.click(screen.getByRole("button", { name: "Leave Stats" }));
+    await user.click(screen.getByRole("button", { name: "Return to Stats" }));
+    picker = await openTypes(user, /^Distance covered per month/);
+    expect(within(picker).getByRole("checkbox", { name: "Running" })).toBeChecked();
+    expect(within(picker).getByRole("checkbox", { name: "Cycling" })).not.toBeChecked();
+    await user.click(within(picker).getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Change range" }));
+    await waitFor(() =>
+      expect(document.querySelectorAll(".consistency-filter-indicator")).toHaveLength(0),
+    );
+    picker = await openTypes(user, /^Distance covered per month/);
+    for (const checkbox of within(picker).getAllByRole("checkbox")) expect(checkbox).toBeChecked();
+    expect(
+      requests
+        .filter((url) => url.searchParams.get("dateRangeEnum") === "last7Days")
+        .every((url) => !url.searchParams.has("typeIds")),
+    ).toBe(true);
+  });
+
+  test("only title text owns the shared hold, and a closed section has neither help nor a hold action", async () => {
+    const { user } = setup();
+    const header = await screen.findByRole("button", { name: "Distance covered per week" });
+    const title = header.querySelector(".consistency-filter-title")!;
+    vi.useFakeTimers();
+    fireEvent(header, new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    act(() => vi.advanceTimersByTime(500));
+    expect(
+      screen.queryByRole("dialog", { name: "Aggregate by workout types" }),
+    ).not.toBeInTheDocument();
+    fireEvent(title, new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    act(() => vi.advanceTimersByTime(499));
+    expect(
+      screen.queryByRole("dialog", { name: "Aggregate by workout types" }),
+    ).not.toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByRole("dialog", { name: "Aggregate by workout types" })).toBeInTheDocument();
+    fireEvent.mouseDown(header);
+    fireEvent.click(header);
+    expect(header).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(header);
+    expect(header).toHaveAttribute("aria-expanded", "false");
+    expect(title.closest(".tooltip")?.querySelector(".tooltip-trigger")).not.toHaveAttribute(
+      "aria-describedby",
+    );
+    fireEvent(title, new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    act(() => vi.advanceTimersByTime(750));
+    expect(
+      screen.queryByRole("dialog", { name: "Aggregate by workout types" }),
+    ).not.toBeInTheDocument();
+    vi.useRealTimers();
+    await user.click(header);
+    const picker = await openTypes(user, /^Distance covered per week/);
+    expect(picker).toBeInTheDocument();
+  });
+
+  test("restoring All omits the filter and a late filtered reply cannot replace unfiltered values", async () => {
+    let resolve!: (response: Response) => void;
+    const pending = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    const { user } = setup((url) => (url.searchParams.has("typeIds") ? pending : undefined));
+    let picker = await openTypes(user, /^Distance covered per week/);
+    await user.click(within(picker).getByRole("checkbox", { name: "Cycling" }));
+    await user.click(within(picker).getByRole("button", { name: "Apply" }));
+    picker = await openTypes(user, /^Distance covered per week/);
+    await user.click(within(picker).getByRole("button", { name: "All" }));
+    await user.click(within(picker).getByRole("button", { name: "Apply" }));
+    const filtered = report();
+    filtered.buckets = filtered.buckets.map((bucket) => ({
+      ...bucket,
+      distance: { value: "9999", unit: "km" },
+    }));
+    await act(async () => resolve(Response.json(filtered)));
+    expect(
+      screen
+        .getByRole("button", { name: "Distance covered per week" })
+        .querySelector(".filter-icon"),
+    ).toBeNull();
+    expect(
+      screen.getByRole("group", { name: "Distance covered per week" }).textContent,
+    ).not.toContain("6,213");
+  });
+
+  test.each(["title", "empty header", "chevron", "another chart"])(
+    "clicking %s dismisses a picker without toggling a section or applying its draft",
+    async (target) => {
+      const { user, requests } = setup();
+      const picker = await openTypes(user, /^Distance covered per week/);
+      const header = screen.getByRole("button", { name: "Distance covered per week" });
+      const other = screen.getByRole("button", { name: "Calories burned per week" });
+      await user.click(within(picker).getByRole("checkbox", { name: "Cycling" }));
+      const clickTarget =
+        target === "title"
+          ? header.querySelector(".consistency-filter-title")!
+          : target === "chevron"
+            ? header.querySelector(".disclosure-chevron path")!
+            : target === "another chart"
+              ? other
+              : header;
+      await user.click(clickTarget);
+      expect(
+        screen.queryByRole("dialog", { name: "Aggregate by workout types" }),
+      ).not.toBeInTheDocument();
+      expect(header).toHaveAttribute("aria-expanded", "true");
+      expect(other).toHaveAttribute("aria-expanded", "true");
+      expect(requests.filter((url) => url.searchParams.has("typeIds"))).toHaveLength(0);
+      const reopened = await openTypes(user, /^Distance covered per week/);
+      expect(within(reopened).getByRole("checkbox", { name: "Cycling" })).toBeChecked();
+      await user.click(within(reopened).getByRole("button", { name: "Cancel" }));
+      await user.click(clickTarget);
+      expect(target === "another chart" ? other : header).toHaveAttribute("aria-expanded", "false");
+    },
+  );
+
   function mockChartLayout() {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
       this: HTMLElement,
@@ -185,17 +415,31 @@ describe("Consistency report", () => {
       return new DOMRect(0, 0, this.classList.contains("consistency-date-measure") ? 64 : 0, 0);
     });
   }
-  function pointer(element: Element, type: string, x: number) {
+  function pointer(element: Element, type: string, x: number, pointerType = "mouse", y = 100) {
     const event = new MouseEvent(type, {
       bubbles: true,
       cancelable: true,
       button: 0,
       buttons: type === "pointerup" ? 0 : 1,
       clientX: x,
-      clientY: 100,
+      clientY: y,
     });
-    Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: "mouse" } });
+    Object.defineProperties(event, {
+      pointerId: { value: 1 },
+      pointerType: { value: pointerType },
+    });
     fireEvent(element, event);
+    return event;
+  }
+  function touch(
+    element: Element,
+    type: string,
+    points: { identifier: number; clientX: number; clientY: number }[],
+  ) {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "touches", { value: points });
+    fireEvent(element, event);
+    return event;
   }
   test.each(["week", "month"] as const)(
     "aligns all %s charts at the last workout and replaces internal gaps with markers",
@@ -349,6 +593,22 @@ describe("Consistency report", () => {
     await waitFor(() =>
       expect(document.querySelectorAll(".consistency-perfect-star")).toHaveLength(3),
     );
+    const gradients = new Set<string>();
+    for (const star of document.querySelectorAll(".consistency-perfect-star")) {
+      expect(star.tagName.toLowerCase()).toBe("svg");
+      expect(star).toHaveAttribute("aria-hidden", "true");
+      expect(star).toHaveAttribute("focusable", "false");
+      expect(star.textContent).toBe("");
+      const gradient = star.querySelector("linearGradient")!;
+      gradients.add(gradient.id);
+      expect(star.querySelector("path")).toHaveAttribute("fill", `url(#${gradient.id})`);
+      expect(
+        new Set(
+          [...gradient.querySelectorAll("stop")].map((stop) => stop.getAttribute("stop-color")),
+        ).size,
+      ).toBeGreaterThan(2);
+    }
+    expect(gradients.size).toBe(3);
     expect(
       document.querySelectorAll(".consistency-section:not(:first-child) .consistency-perfect-star"),
     ).toHaveLength(0);
@@ -375,19 +635,166 @@ describe("Consistency report", () => {
     await user.click(screen.getByRole("button", { name: "Return to Stats" }));
     expect(pane.scrollLeft).toBe(saved);
   });
+  test("claims horizontal touch movement and advances every chart in the same event, leaving vertical/pinch gestures native", async () => {
+    mockChartLayout();
+    setup();
+    await screen.findByRole("group", { name: "Active days per week" });
+    const panes = [...document.querySelectorAll<HTMLElement>(".consistency-chart-scroll")];
+    const pane = panes[0];
+    await waitFor(() => expect(pane.scrollLeft).toBeGreaterThan(0));
+    const end = pane.scrollLeft;
+    Object.defineProperty(pane, "setPointerCapture", { value: vi.fn(), configurable: true });
+    const start = pointer(pane, "pointerdown", 200, "touch");
+    expect(start.defaultPrevented).toBe(false);
+    expect(pane.setPointerCapture).not.toHaveBeenCalled();
+    expect(
+      touch(pane, "touchstart", [{ identifier: 1, clientX: 200, clientY: 100 }]).defaultPrevented,
+    ).toBe(false);
+    const move = touch(pane, "touchmove", [{ identifier: 1, clientX: 280, clientY: 100 }]);
+    expect(move.defaultPrevented).toBe(true);
+    expect(panes.every((node) => node.scrollLeft === end - 80)).toBe(true);
+    touch(pane, "touchend", []);
+    expect(pane).not.toHaveClass("is-dragging");
+    const next = panes[2];
+    touch(next, "touchstart", [{ identifier: 1, clientX: 200, clientY: 100 }]);
+    expect(
+      touch(next, "touchmove", [{ identifier: 1, clientX: 202, clientY: 150 }]).defaultPrevented,
+    ).toBe(false);
+    expect(panes.every((node) => node.scrollLeft === end - 80)).toBe(true);
+    touch(next, "touchstart", [{ identifier: 1, clientX: 200, clientY: 100 }]);
+    expect(
+      touch(next, "touchmove", [
+        { identifier: 1, clientX: 240, clientY: 100 },
+        { identifier: 2, clientX: 300, clientY: 100 },
+      ]).defaultPrevented,
+    ).toBe(false);
+    expect(panes.every((node) => node.scrollLeft === end - 80)).toBe(true);
+  });
+  test.each(["week", "month"] as const)(
+    "claims the first subthreshold horizontal move when switching %s chart sources",
+    async (group) => {
+      mockChartLayout();
+      const { user } = setup();
+      await screen.findByRole("group", { name: "Active days per week" });
+      if (group === "month") {
+        await user.click(screen.getByRole("button", { name: "Month" }));
+        await screen.findByRole("group", { name: "Active days per month" });
+      }
+      const panes = [...document.querySelectorAll<HTMLElement>(".consistency-chart-scroll")];
+      await waitFor(() => expect(panes[0].scrollLeft).toBeGreaterThan(500));
+      panes[0].scrollLeft -= 500;
+      fireEvent.scroll(panes[0]);
+      for (const [index, source] of [0, 1, 2, 0, 6, 4].entries()) {
+        const pane = panes[source],
+          before = pane.scrollLeft,
+          direction = index % 2 ? 1 : -1;
+        touch(pane, "touchstart", [{ identifier: index, clientX: 200, clientY: 100 }]);
+        const first = touch(pane, "touchmove", [
+          { identifier: index, clientX: 200 + direction * 3, clientY: 100.5 },
+        ]);
+        expect(first.defaultPrevented).toBe(true);
+        expect(pane).not.toHaveClass("is-dragging");
+        expect(panes.every((node) => node.scrollLeft === before)).toBe(true);
+        touch(pane, "touchmove", [
+          { identifier: index, clientX: 200 + direction * 80, clientY: 102 },
+        ]);
+        expect(panes.every((node) => node.scrollLeft === before - direction * 80)).toBe(true);
+        expect(pane).toHaveClass("is-dragging");
+        touch(pane, "touchend", []);
+        expect(pane).not.toHaveClass("is-dragging");
+      }
+    },
+  );
+  test("leaves initial vertical jitter native and does not turn tiny horizontal jitter into a drag", async () => {
+    mockChartLayout();
+    setup();
+    await screen.findByRole("group", { name: "Active days per week" });
+    const pane = document.querySelector<HTMLElement>(".consistency-chart-scroll")!;
+    await waitFor(() => expect(pane.scrollLeft).toBeGreaterThan(0));
+    const before = pane.scrollLeft;
+    touch(pane, "touchstart", [{ identifier: 1, clientX: 200, clientY: 100 }]);
+    for (const y of [103, 150]) {
+      expect(
+        touch(pane, "touchmove", [{ identifier: 1, clientX: 200.5, clientY: y }]).defaultPrevented,
+      ).toBe(false);
+    }
+    touch(pane, "touchend", []);
+    touch(pane, "touchstart", [{ identifier: 2, clientX: 200, clientY: 100 }]);
+    touch(pane, "touchmove", [{ identifier: 2, clientX: 203, clientY: 100 }]);
+    expect(pane.scrollLeft).toBe(before);
+    expect(pane).not.toHaveClass("is-dragging");
+    touch(pane, "touchend", []);
+    expect(fireEvent.click(pane)).toBe(true);
+  });
+  test("keeps the touch-start bar mounted through virtualization until the gesture ends", async () => {
+    mockChartLayout();
+    setup();
+    await screen.findByRole("group", { name: "Active days per week" });
+    const pane = document.querySelector<HTMLElement>(".consistency-chart-scroll")!;
+    await waitFor(() => expect(pane.scrollLeft).toBeGreaterThan(0));
+    const bar = pane.querySelector<HTMLElement>(
+      '[data-consistency-index="154"] .consistency-bar-key',
+    )!;
+    expect(bar).toBeInTheDocument();
+    touch(bar, "touchstart", [{ identifier: 1, clientX: 200, clientY: 100 }]);
+    touch(bar, "touchmove", [{ identifier: 1, clientX: 1600, clientY: 100 }]);
+    expect(bar).toBeInTheDocument();
+    touch(bar, "touchend", []);
+    await waitFor(() => expect(bar).not.toBeInTheDocument());
+  });
+  test("short drags reuse the pre-rendered runway instead of rebuilding it at each bar boundary", async () => {
+    mockChartLayout();
+    setup();
+    await screen.findByRole("group", { name: "Active days per week" });
+    const pane = document.querySelector<HTMLElement>(".consistency-chart-scroll")!;
+    await waitFor(() => expect(pane.scrollLeft).toBeGreaterThan(0));
+    const nodes = [...pane.querySelectorAll(".consistency-bar-slot")];
+    const before = pane.scrollLeft;
+    touch(pane, "touchstart", [{ identifier: 1, clientX: 200, clientY: 100 }]);
+    touch(pane, "touchmove", [{ identifier: 1, clientX: 400, clientY: 100 }]);
+    expect(pane.scrollLeft).toBe(before - 200);
+    const after = [...pane.querySelectorAll(".consistency-bar-slot")];
+    expect(after.length).toBe(nodes.length);
+    expect(after.every((node, index) => node === nodes[index])).toBe(true);
+    touch(pane, "touchend", []);
+  });
+  test("moves horizontal wheel/trackpad input as one sheet without taking vertical scrolling or browser zoom", async () => {
+    mockChartLayout();
+    setup();
+    await screen.findByRole("group", { name: "Active days per week" });
+    const panes = [...document.querySelectorAll<HTMLElement>(".consistency-chart-scroll")],
+      pane = panes[0];
+    await waitFor(() => expect(pane.scrollLeft).toBeGreaterThan(0));
+    const end = pane.scrollLeft;
+    const horizontal = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: -120 });
+    fireEvent(pane, horizontal);
+    expect(horizontal.defaultPrevented).toBe(true);
+    expect(panes.every((node) => node.scrollLeft === end - 120)).toBe(true);
+    for (const options of [{ deltaY: 80 }, { deltaX: -80, ctrlKey: true }]) {
+      const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, ...options });
+      fireEvent(pane, event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(panes.every((node) => node.scrollLeft === end - 120)).toBe(true);
+    }
+  });
   test("is the first/default report and opens seven sections without preparing Coverage", async () => {
     const { requests } = setup();
     await screen.findByRole("group", { name: "Active days per week" });
-    const links = within(screen.getByRole("navigation", { name: "Reports" })).getAllByRole(
-      "button",
-    );
+    const navigation = screen.getByRole("navigation", { name: "Reports" }),
+      links = within(navigation)
+        .getAllByRole("button")
+        .filter((button) => button.parentElement === navigation);
     expect(links.map((link) => link.textContent)).toEqual(["Consistency", "New coverage"]);
     expect(links[0]).toHaveAttribute("aria-current", "page");
-    expect(screen.getAllByRole("button", { expanded: true })).toHaveLength(7);
+    expect(
+      within(document.querySelector(".consistency-report") as HTMLElement).getAllByRole("button", {
+        expanded: true,
+      }),
+    ).toHaveLength(7);
     expect(screen.getByRole("button", { name: "Week", pressed: true })).toBeInTheDocument();
     expect(requests.filter((url) => url.pathname === "/api/stats/report-scopes")).toHaveLength(0);
     expect(document.querySelectorAll(".consistency-chart")).toHaveLength(7);
-    expect(document.querySelectorAll(".consistency-bar-slot").length).toBeLessThan(100);
+    expect(document.querySelectorAll(".consistency-bar-slot").length).toBeLessThan(250);
     expect(
       [
         ...document

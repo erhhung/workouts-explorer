@@ -4,6 +4,8 @@ import type { MapSelectionWorkout } from "../../common/api";
 import {
   CheckboxPickerActions,
   CheckboxPickerHeading,
+  CheckboxPickerHeadingAction,
+  CheckboxPickerOptionList,
 } from "../../common/components/CheckboxPicker";
 import { Tooltip } from "../../common/components/Tooltip";
 import { LONG_PRESS_DELAY } from "../../common/interaction";
@@ -52,6 +54,7 @@ export function WorkoutTypeSelection({
     return [...grouped].sort((a, b) => a[1].localeCompare(b[1]));
   }, [workouts]);
   const membership = workouts.map((workout) => `${workout.id}:${workout.type.id}`).join(",");
+  const allTypesChecked = types.every(([id]) => draft.has(id));
 
   function cancelPress() {
     window.clearTimeout(pressTimer.current);
@@ -157,7 +160,7 @@ export function WorkoutTypeSelection({
           className="menu-content checkbox-picker"
           side="bottom"
           align="start"
-          sideOffset={0}
+          sideOffset={2}
           avoidCollisions={false}
           collisionPadding={12}
           aria-labelledby={headingId}
@@ -169,8 +172,18 @@ export function WorkoutTypeSelection({
             if (!outsideInteraction.current) checkbox.current?.focus({ preventScroll: true });
           }}
         >
-          <CheckboxPickerHeading id={headingId}>Show workout types</CheckboxPickerHeading>
-          <div className="checkbox-picker-options">
+          <CheckboxPickerHeading
+            action={
+              <CheckboxPickerHeadingAction
+                label={allTypesChecked ? "None" : "All"}
+                help={allTypesChecked ? "Deselect all" : "Select all"}
+                onClick={() => setDraft(new Set(allTypesChecked ? [] : types.map(([id]) => id)))}
+              />
+            }
+          >
+            <span id={headingId}>Show workout types</span>
+          </CheckboxPickerHeading>
+          <CheckboxPickerOptionList>
             {types.map(([id, name]) => (
               <label key={id} className="checkbox-picker-option">
                 <input
@@ -192,7 +205,7 @@ export function WorkoutTypeSelection({
                 </span>
               </label>
             ))}
-          </div>
+          </CheckboxPickerOptionList>
           <CheckboxPickerActions>
             <button type="button" className="secondary" onClick={() => setOpen(false)}>
               Cancel

@@ -198,6 +198,20 @@ all cluster or private networks merely for convenience.
 
 ### Email delivery
 
+Invitation and password-reset bodies have exactly three paragraphs separated by one blank line: the
+fixed introduction, the generated registration/reset URL on its own line, and the expiration
+warning. Subjects remain `Your Workouts Explorer invitation` and
+`Reset your Workouts Explorer password`.
+
+Format the recorded token expiry using the inviter's administrator preferences for invitations and
+the recipient's preferences for password resets, including administrator recovery. Follow the
+application's English date ordering, selected 12/24-hour clock and time zone. Append the zone's
+abbreviation at the expiration instant, including daylight-saving changes, and omit seconds. The
+display does not change the recorded instant or token lifetime. A verifier-scoped database lookup
+reads recovery preferences without granting the API direct administrator-preference access, and
+restores owner RLS context before returning. Metadata/formatting failures retain the generic
+recovery response and record delivery failure.
+
 Invitation or recovery state commits before SMTP starts. SMTP uses authenticated STARTTLS with
 certificate and hostname verification; plaintext fallback is prohibited. One attempt has a 10-second
 total deadline covering DNS, connect, STARTTLS, authentication, envelope, message transfer, and

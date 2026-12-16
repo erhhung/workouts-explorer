@@ -571,6 +571,13 @@ func (u Updater) Run(ctx context.Context, regionID string) (generation Generatio
 				defer done()
 				err = u.report(finish, UpdateProgress{Type: "settled", Task: len(UpdateTasks), Completed: true})
 				if err == nil {
+					if versions, ok := u.Store.(interface {
+						PromotedGenerationNumber(context.Context, int64, string) (int64, error)
+					}); ok && promoted {
+						if number, versionErr := versions.PromotedGenerationNumber(finish, generation.ID, generation.RegionID); versionErr == nil {
+							u.logBanner("Promoted %s generation #%d for job #%d", generation.RegionID, number, generation.ID)
+						}
+					}
 					u.logCompletionBanner("Job #%d (generation #%d, ruleset v%d) completed in %s", generation.ID, generation.RegionalGeneration, DerivationVersion, u.now().Sub(updateStarted).Round(time.Second))
 				}
 			}
@@ -900,31 +907,29 @@ func (u Updater) Run(ctx context.Context, regionID string) (generation Generatio
 		return generation, fmt.Errorf("promote OSM generation: %w", err)
 	}
 	promoted = true
-	if versions, ok := u.Store.(interface {
-		PromotedGenerationNumber(context.Context, int64, string) (int64, error)
-	}); ok {
-		number, versionErr := versions.PromotedGenerationNumber(ctx, generation.ID, generation.RegionID)
-		if versionErr == nil {
-			u.logBanner("Promoted %s generation #%d for job #%d", generation.RegionID, number, generation.ID)
-		}
-	}
-	finish, done := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Minute)
-	defer done()
-	if err = u.reportElapsed(finish, UpdateProgress{Type: "promoted", Promoted: true, Task: len(UpdateTasks)}, time.Since(promotionStarted)); err != nil {
+	acknowledge, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	err = u.reportElapsed(acknowledge, UpdateProgress{Type: "promoted", Promoted: true, Task: len(UpdateTasks)}, time.Since(promotionStarted))
+	done()
+	if err != nil {
 		return generation, err
 	}
+	u.logBanner("Finalizing job #%d: reclaiming retired storage", generation.ID)
 	cleanupStarted := time.Now()
-	if err := u.Store.ProcessStorageGC(finish); err != nil {
-		return generation, fmt.Errorf("processing attempt %d promoted; storage GC remains retryable: %w", generation.ID, err)
+	cleanup, cleanupDone := context.WithTimeout(ctx, 30*time.Minute)
+	cleanupErr := u.Store.ProcessStorageGC(cleanup)
+	cleanupDone()
+	if cleanupErr != nil {
+		return generation, fmt.Errorf("processing attempt %d activated; finalization remains retryable: storage GC: %w", generation.ID, cleanupErr)
 	}
-	if err := u.reportElapsed(finish, UpdateProgress{Type: "elapsed", Task: len(UpdateTasks)}, time.Since(cleanupStarted)); err != nil {
+	if err := u.reportElapsed(ctx, UpdateProgress{Type: "elapsed", Task: len(UpdateTasks)}, time.Since(cleanupStarted)); err != nil {
 		return generation, err
 	}
+	u.logBanner("Finalizing job #%d: refreshing PostgreSQL statistics", generation.ID)
 	statisticsStarted := time.Now()
-	if err := u.Store.RefreshStatistics(finish); err != nil {
-		return generation, fmt.Errorf("processing attempt %d promoted; statistics refresh remains retryable: %w", generation.ID, err)
+	if err := u.Store.RefreshStatistics(ctx); err != nil {
+		return generation, fmt.Errorf("processing attempt %d activated; finalization remains retryable: statistics refresh: %w", generation.ID, err)
 	}
-	if err := u.reportElapsed(finish, UpdateProgress{Type: "elapsed", Task: len(UpdateTasks)}, time.Since(statisticsStarted)); err != nil {
+	if err := u.reportElapsed(ctx, UpdateProgress{Type: "elapsed", Task: len(UpdateTasks)}, time.Since(statisticsStarted)); err != nil {
 		return generation, err
 	}
 	return generation, nil

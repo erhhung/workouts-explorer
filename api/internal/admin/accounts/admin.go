@@ -511,7 +511,7 @@ func (s *Handlers) ResendAdminInvitation(w http.ResponseWriter, r *http.Request,
 		apicore.WriteAdminUnavailable(w, r)
 		return
 	}
-	s.SendInvitation(w, r, id, email, token, verifier, issuedAt, expiresAt, http.StatusOK)
+	s.SendInvitation(w, r, id, email, token, verifier, issuedAt, expiresAt, session.SessionID, http.StatusOK)
 }
 
 func (s *Handlers) RevokeAdminInvitation(w http.ResponseWriter, r *http.Request, invitationID generated.CompactUUID, params generated.RevokeAdminInvitationParams) {

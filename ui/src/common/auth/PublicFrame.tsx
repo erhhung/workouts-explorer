@@ -19,12 +19,8 @@ export function PublicFrame({
       <section className="public-story" aria-label="Workouts Explorer">
         <div className="contours" aria-hidden="true" />
         <div className="public-brand">
-          <Mark />{" "}
-          <span>
-            Workouts
-            <br />
-            Explorer
-          </span>
+          <Mark />
+          <span>Workouts Explorer</span>
         </div>
         <div className="story-copy">
           <p className="kicker">A lifetime, in motion</p>

@@ -31,7 +31,7 @@ func TestSourceCheckReadinessIntegration(t *testing.T) {
 	owner, api, worker, coverage := pools[0], pools[1], pools[2], pools[3]
 	for _, pool := range []*pgxpool.Pool{api, worker, coverage} {
 		if !readinessimpl.Ready(ctx, pool) {
-			t.Fatal("fresh additive schema33 runtime contract is not ready")
+			t.Fatal("fresh canonical schema33 runtime contract is not ready")
 		}
 	}
 	for _, pool := range []*pgxpool.Pool{api, coverage} {

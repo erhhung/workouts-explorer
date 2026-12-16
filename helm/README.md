@@ -110,6 +110,11 @@ If database roles are not already provisioned, `api.roleProvisioning.enabled` ca
 Its connection needs permission to create roles, and the `workouts_migration` role must already
 exist.
 
+Prepare the OSM catalog login with [`scripts/osm-catalog-role.sql`](../scripts/osm-catalog-role.sql)
+before installing. When upgrading an existing OSM database, rerun that idempotent script so the
+catalog service can read finalization receipts. Required database maintenance uses the separate OSM
+writer login.
+
 ## 3. Configure HTTPS Access
 
 The browser URL must match `api.publicUrl`. Route these paths to the named services on their `http`
@@ -316,7 +321,7 @@ Values under `users`.
 | `defaultPreferences.dateFormat`<br>_(string)_ | Initial English date order: mm/dd/yyyy, dd/mm/yyyy or yyyy/mm/dd. | `"mm/dd/yyyy"` |
 | `defaultPreferences`.<br>`firstWeekday`<br>_(string)_ | Initial first weekday: monday or sunday. | `"monday"` |
 | `defaultPreferences`.<br>`customDateRanges`<br>_(int)_ | Number of recent custom date ranges retained (1..5). | `5` |
-| `defaultPreferences`.<br>`tableRowsPerPage`<br>_(int)_ | Initial table rows per page: 25, 50, 75 or 100; cannot exceed api.pageSizeMaximum. | `25` |
+| `defaultPreferences`.<br>`tableRowsPerPage`<br>_(int)_ | Initial table rows per page: 10, 25, 50, 75 or 100; cannot exceed api.pageSizeMaximum. | `25` |
 | `defaultPreferences`.<br>`workoutColumns`<br>_(list)_ | Initially visible workout columns; unique values include: date, type, duration, distance, pace, calories, heartRate and elevationGain. If empty, date, type and duration columns will be shown. | `["date","type","duration","distance"]` |
 | `defaultPreferences`.<br>`preferEnglishMapLabels`<br>_(bool)_ | Initial map/entity label preference. When true, prefer English names with native-name fallback where available. | `false` |
 

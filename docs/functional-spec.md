@@ -49,20 +49,20 @@ directory/invitation/configuration screens and remaining workflows.
    shortcuts and a Stats-style left navigation panel for each tab's second-level categories. Reuse
    existing themes, tables, menus, dialogs, paging, focus and scroll behavior.
 5. Accounts combines users and persisted invitations in the sortable, unpaged **Users** table,
-   reusing Workout log at 80% width. Its same-line **Invite a user** action opens the validated
-   Cancel/Send email dialog; successful invitations appear as yellow bold **Invited** rows and
-   become green **Active** owners after signup. There is no separate Invitations category, search
-   field or pager. Registered dates and the bounded View usage dialog use local dates/time. Resend
-   grants a fresh period from `users.invitations.expirationDays` (default7, allowed1..30 whole
-   days); normal-style Revoke removes the row and permits re-invitation. Successful email delivery
-   shows no extra message; title and error gaps are balanced. See the
-   [Users composition](admin-ui-spec.md#users) for status/actions and fetch/sort/focus behavior.
-   Disable/Enable is implemented with session revocation, cancellation without revival and retained
-   user data. Accounts also provides delivery recovery, Revoke sessions before Disable user for
-   every Active user (disabled when no live sessions exist, hidden for Disabled users), and
-   asynchronous account deletion/progress/retry. Password recovery is the self-service login flow,
-   not an administrator action. Suspension is reversible; accepted deletion cannot be undone or
-   reactivated.
+   reusing Workout log's composition at a preferred width of 64rem, clamped to all available width
+   inside standard margins. Its same-line **Invite a user** action opens the validated Cancel/Send
+   email dialog; successful invitations appear as yellow bold **Invited** rows and become green
+   **Active** owners after signup. There is no separate Invitations category, search field or pager.
+   Registered dates and the bounded View usage dialog use local dates/time. Resend grants a fresh
+   period from `users.invitations.expirationDays` (default7, allowed1..30 whole days); normal-style
+   Revoke removes the row and permits re-invitation. Successful email delivery shows no extra
+   message; title and error gaps are balanced. See the [Users composition](admin-ui-spec.md#users)
+   for status/actions and fetch/sort/focus behavior. Disable/Enable is implemented with session
+   revocation, cancellation without revival and retained user data. Accounts also provides delivery
+   recovery, Revoke sessions before Disable user for every Active user (disabled when no live
+   sessions exist, hidden for Disabled users), and asynchronous account deletion/progress/retry.
+   Password recovery is the self-service login flow, not an administrator action. Suspension is
+   reversible; accepted deletion cannot be undone or reactivated.
 6. OSM Maps provides supported-region selection and initial preparation, refresh,
    stage/history/readiness, resume/retry, storage inspection/unblock, candidate abort and cleanup
    recovery through the existing resumable updater.
@@ -239,9 +239,14 @@ data.
 1. The Preferences dialog allows changing full display name, theme, units, default time zone, date
    format, first weekday, clock format, workout columns, and table rows per page. The row preference
    applies to Summary, Road Coverage, Stats report tables and their detail dialogs, and Data Sync
-   Task history.
+   Task history. Choices are 10, 25, 50, 75 and 100; the Helm chart default remains 25. Fixed-frame
+   tables reserve at most 10 visible rows when the preference is 10, otherwise at most 25. Page
+   retrieval still honors the selected page size; larger pages scroll within that frame.
 2. Dark theme is the default; light theme is available.
-3. Imperial units, Monday week start, and 12-hour time are defaults.
+3. Imperial units, Monday week start, and 12-hour time are defaults. A combined date/time display
+   joins the preference-formatted date and time with exactly `, `. Normalize the browser's date/time
+   join only; retain date order, 12/24-hour clock, precision, time-zone conversion and weekday/zone
+   badges. Date-only and time-only displays are unchanged.
 4. The last-used date-range preference is restored on a later session.
 5. Username and email are visible but immutable.
 6. **Custom date ranges** sets the per-account recent-range limit to 1, 2, 3, 4, or 5 (new-user
@@ -513,11 +518,12 @@ workouts can be synchronized.
   full-width three-visible-line textarea; Trust token is a full-width single-line input. Existing
   field help belongs to a small muted circled question mark beside each label, reusing Automated
   sync's `InfoTip`. Its help cursor and shared 750ms hover delay reveal a portaled tooltip centered
-  above the pointer; hovering/focusing the input itself does not reveal help. Keep the field linked
-  to its description and retain keyboard access, click-to-pin, and dismissal. Escape dismisses
-  active help before closing the editor. Never use native `title` attributes. The last visible
-  fields and footer actions have equal standard spacing above/below the divider, without a blank
-  reserved area.
+  above the pointer during mouse hover. Touch, keyboard and pinned help outside hover use the
+  question button's center with the same gap, following any subsequent field/dialog movement;
+  hovering/focusing the input itself does not reveal help. Keep the field linked to its description
+  and retain keyboard access, click-to-pin, and dismissal. Escape dismisses active help before
+  closing the editor. Never use native `title` attributes. The last visible fields and footer
+  actions have equal standard spacing above/below the divider, without a blank reserved area.
 - Editing leaves every write-only input empty with dimmed placeholder exactly **existing value
   retained unless provided**. Only placeholder glyphs use scoped proportional italic text; entered
   values stay normal fixed-width at unchanged size. Omit empty credential fields from PATCH,
@@ -700,9 +706,11 @@ As a data owner, I want new workout exports imported automatically without daily
     it; the next fresh incremental job after source deletion rereads it even with identical
     metadata/bytes. Adoption and cookie/auth generation changes do not advance this epoch.
 14. Automated sync's circled question-mark help uses the shared delayed, cursor-centered portal.
-    Preserve click-to-pin and keyboard access. Stale after help contains exactly two explicit lines:
-    **Show a warning after this period if no new** and **workouts have been imported by auto-sync**,
-    without changing its wording.
+    Touch/keyboard and pinned placement outside mouse hover use the button center, not its top edge,
+    and follow anchor movement without depending on scroll/resize events. Preserve click-to-pin and
+    keyboard access. Stale after help contains exactly two explicit lines: **Show a warning after
+    this period if no new** and **workouts have been imported by auto-sync**, without changing its
+    wording.
 
 ### Validation
 
@@ -782,6 +790,17 @@ As a data owner, I want to synchronize selected sources and historical periods o
     source-child ancestor path regardless of initial force; non-forced retry may additionally use
     valid source inventory. Frozen same-job actions and terminal checkpoints remain unchanged. See
     [Ingest Reprocessing](ingest-reprocessing.md) for receipts, legacy proof and v2 coalescing.
+14. Manual sync source frames share one aligned column and one common width. At tablet/desktop
+    widths, retain the existing half-width Scope-frame size as their minimum and grow only enough to
+    fit the widest source type/status subtext on one line. Long display names and supplementary
+    failure messages wrap within that width rather than widening every frame. Bound the column to
+    the available panel width; the compact layout retains full-width frames. Scope radio frames keep
+    their existing sizing.
+15. With exactly one source and New data only selected, the side-by-side Manual and Automated panels
+    have equal intrinsic height. Put balancing space above Start sync and retain its normal bottom
+    inset. Explicit shared typography normalizes Safari/Chromium line boxes; use block-level flex
+    schedule labels to avoid inline-baseline differences. Date-range and multi-source layouts keep
+    independent sizing, with no fixed panel height or browser-specific spacer.
 
 ### Validation
 
@@ -1185,8 +1204,14 @@ returning to the retained Summary tab with ready totals. Start the effect only w
 visible and its totals request has settled successfully; do not consume it while hidden or depend on
 a painted loading frame. Retain the card DOM and focus during refreshes. Cards fade from 30% to full
 opacity over 500ms using ten equal 50ms steps (`steps(10, end)`, seven percentage points per step).
-It does not delay requests or interactions, does not dim the Workout log, and becomes immediate
-under the reduced-motion preference.
+Hold the cards at 30% while initial activation/layout work settles; start the full animation only
+after four consecutive responsive frame intervals of at most 34ms. Measure callback arrival time,
+not just animation-frame timestamps. Where available, also require at least 5ms of idle budget;
+browsers without an idle-callback API use the responsive-frame gate. A delayed frame restarts the
+gate, and hiding Summary or replacing its result cancels pending work. Do not force synchronous
+layout merely to restart the effect or spend the fade duration during activation. It does not delay
+requests or interactions, does not dim the Workout log, and becomes immediate under the
+reduced-motion preference.
 
 ### User story
 
@@ -1265,6 +1290,28 @@ As a user, I want a concise statistical and tabular summary of workouts in a sel
     previews; pressing Alt, Command/Meta or Ctrl alone does not. OS/browser shortcuts remain
     unconsumed; modified Tab does not count as fresh card-navigation intent. Keyboard-only previews
     keep their focus-based behavior.
+18. On touch or pen input, tapping an aggregate toggles its workout-type breakdown without switching
+    totals/averages. The breakdown overlays the Workout log below the card, matching desktop preview
+    placement without moving the table, and remains open while its rows are touched. Tapping another
+    card transfers the single preview owner; tapping outside dismisses it. A deep press uses the
+    shared 500 ms hold threshold and switches all cards between totals and averages once, retaining
+    the pressed card's breakdown. Releasing that hold must not toggle again or collapse the
+    breakdown. Movement, scrolling, cancellation, another pointer, window blur, hiding, resize or
+    retained-tab exit cancels an unfinished hold. Preserve native scrolling and pinch zoom, desktop
+    hover/Shift/click and keyboard Enter/Space behavior. Gaps between cards are not activation
+    targets. Ignore Safari's adjusted compatibility click when its touch did not originate on that
+    card, even if Safari changes both the target and click coordinates into the button.
+19. Workout-type breakdown dividers appear only between adjacent rows, never after the last type.
+    Preserve the panel's outer border in both themes and input modes. Closed panels contribute no
+    vertical scroll overflow. Expanded cards may overlay the pager and extend to 16px above the
+    visual viewport bottom. Their inner list scrolls inside fixed 12px top/bottom clipping insets;
+    the first row has no top padding and the last row has no bottom padding.
+20. Page-table fitting depends on layout viewport and scroll-container geometry, not the origin or
+    direction of a pull. Safari visual-viewport contraction, panning and rebound alone must not
+    refit the table when those layout dimensions remain unchanged. Normalize root-page movement
+    before calculating the visible layout budget. Real layout/rotation/container and flow-chrome
+    changes refit normally; editable keyboard focus and pinch zoom retain visual-viewport clipping.
+    Do not prevent native gestures. Other page-fitted tables share this behavior.
 
 ### Validation
 
@@ -1280,6 +1327,9 @@ As a user, I want a concise statistical and tabular summary of workouts in a sel
 ### Acceptance criteria
 
 - Given workouts of several types, when an aggregate is hovered, then its type breakdown is shown.
+- Given touch input, a tap extends the selected card with its type breakdown without changing mode;
+  a 500 ms hold switches totals/averages once, and release retains that breakdown. Tapping or
+  scrolling breakdown rows does not dismiss it or change mode.
 - Given an open breakdown and Shift held, moving into a row keeps it open and highlights that row;
   expanded clicks toggle mode once. Releasing Shift outside the original card or leaving the
   expanded boundary closes it.
@@ -1319,25 +1369,51 @@ As a user, I want a concise statistical and tabular summary of workouts in a sel
   popup without sorting. Space or Arrow Down opens it from the focused header. The styled three-line
   help reads: `Click to sort or toggle sort direction; click`,
   `and hold to apply custom filter (use space`, `and down keys in keyboard mode)`.
+- Workout filter headers and their label/sort glyphs are nonselectable and suppress the iOS touch
+  callout, so a hold opens only the application filter without Copy/Look Up text-selection controls.
+  Suppress the consumed hold's compatibility mouse-down focus action so release keeps the popup open
+  without sorting. Preserve ordinary click/Enter sorting, Space/Down filter access, popup controls
+  and selectable table data.
+- Numeric filter sliders have a native square thumb hit box matching the 2.25rem comparison
+  operator's height. Keep the painted handle 1.5rem wide by 1rem tall; the transparent border around
+  it is draggable too. The range row and operator share their height across Chromium/WebKit, and
+  native range steps, keyboard operation, enabled/disabled states and Apply/Cancel semantics remain
+  unchanged.
 - At most one column popup is open. It uses the Map workout-type popup's themed composition and
   explicit Cancel/Apply footer. Outside interaction, Escape, Cancel and retained-tab exit discard
   the draft. A superseded popup cannot restore focus over its replacement. Only Apply changes the
-  committed filters. All column popups sit 0.7rem lower and to the right of their normal placement.
+  committed filters. Prefer the existing 0.7rem below/right offset, expressed through
+  collision-aware placement rather than a post-placement CSS translation. Shift, flip or constrain
+  the popup to remain 16px inside all edges of the visible content area, including after long
+  presses. Apply that boundary to nested comparison menus as well; wide type lists scroll within the
+  popup.
 - Date lists all seven weekdays, beginning with the First weekday preference. Type lists only types
   represented anywhere in the complete selected date range, alphabetically, including workouts
   without routes. Both initially check every item. The heading's None link (Deselect all help)
   appears only when all items are checked; otherwise All (Select all help) selects every item. Empty
-  selections match nothing. A fully checked selection disables that filter. All/None and
-  Enable/Disable links use plain themed orange text and a hand cursor, without hover underlining.
-  Their styled help dismisses when the pointer leaves, even if popup autofocus or earlier keyboard
-  navigation keeps the button focused. Genuine keyboard focus still provides help until pointer
-  interaction supersedes it. These links have a 3rem-wide, 1rem-tall clickable area with
-  right-aligned text on the title's original baseline. Tooltip wrappers match the button's exact
-  bounds and use the hand cursor; there is no extra help-cursor strip above or below it.
-- Type choices use `ceil(count / 8)` columns and `ceil(count / columns)` rows, filling top-to-bottom
-  before the next column: 12 becomes 6/6, 16 becomes 8/8 and 19 becomes 7/7/5. Checkbox columns are
-  equal-width and at least 16rem wide; the same minimum applies to the weekday column. Wide lists
-  scroll inside the viewport-contained popup.
+  weekday selections match nothing. Type Apply is disabled when no available type is checked,
+  including when the range has no available types; checking a type or restoring All enables it. A
+  fully checked selection disables that filter. All/None and Enable/Disable links use plain themed
+  orange text and a hand cursor, without hover underlining. Their styled help dismisses when the
+  pointer leaves, even if popup autofocus or earlier keyboard navigation keeps the button focused.
+  Genuine keyboard focus still provides help until pointer interaction supersedes it. These links
+  have a 3rem-wide, 1rem-tall clickable area with right-aligned text on the title's original
+  baseline. Tooltip wrappers match the button's exact bounds and use the hand cursor; there is no
+  extra help-cursor strip above or below it.
+- Type choices initially allow at most eight rows per column, filling top-to-bottom before the next
+  column. Distribute the items evenly, with column lengths differing by at most one: 12 becomes 6/6,
+  16 becomes 8/8 and 19 becomes 7/6/6. When the popup's available height decreases, derive a smaller
+  row capacity after subtracting its heading, actions and scrollbar space, then create more balanced
+  columns. For example, 16 choices at a six-row capacity become 6/5/5 instead of a vertically
+  scrolling 8/8 list. Restore fewer columns when space returns, retaining selection and keyboard
+  focus by option identity. Checkbox columns are equal-width and at least 16rem wide; the same
+  minimum applies to the weekday column. Wide lists scroll inside the viewport-contained popup.
+- All application hover feedback follows a shared input-modality policy. Touch/pen disables hover
+  and compatibility mouse events cannot restore it; actual mouse/trackpad pointer motion or press
+  restores it even on tablets. This includes table rows/cell actions, checkbox options, buttons and
+  hover-only tooltips. A previous tap must not highlight newly mounted dialog content. Explicit
+  value-tap/pinned tooltips, activation clicks, real press feedback and selected/focused states
+  remain separate and available. Per-popup hover-media suppression is replaced by the global rule.
 - Numeric popups have a Show duration/distance/pace/calorie/heart rate/elevation gain range title,
   with enough space before the heading's Enable/Disable link (Enable filter/Disable filter help).
   Disabled filters retain their draft operator/value; enabling, disabling and moving a slider commit
@@ -1417,6 +1493,13 @@ nonblank search uses `No [items] match this search.`; an active filter can use
 failure wording distinct across owner and administrator tables, including Announcements before its
 first record.
 
+On iOS, native vertical scroll surfaces across all application tabs share a held-drag release rule:
+after at least 250ms without meaningful finger movement, release keeps the dragged scroll chain
+stationary rather than starting another coast. Ordinary flicks and movement resumed before release
+retain native momentum. Use touch-event timestamps, not delayed handler delivery times. Preserve
+offsets, nested ownership, taps, keyboard/editing, text selection, horizontal/custom gestures and
+pinch zoom; Map canvas motion and the existing Helm gesture owner remain independently controlled.
+
 Use the shared pager in Workout log, Road Coverage, Stats reports and visit dialogs, Task history,
 and run-detail Files, Events and Logs.
 
@@ -1466,6 +1549,7 @@ case-insensitive.
 | `C` on Map | Select Coverage mode if available |
 | `R` on Map | Select Routes mode |
 | `F` on Map | Fit only the visible, persistently focused workout in the current mode |
+| `U` in Road Coverage | Toggle Show unnamed roads and paths while its search field is unfocused |
 | Base-map display-name initial on Map | Select the first configured matching base map when no permanent Map shortcut owns the key |
 | `M` on Stats | Select Month grouping |
 | `W` on Stats / Consistency | Select Week grouping |
@@ -1489,17 +1573,20 @@ case-insensitive.
    selects/comboboxes and widgets with their own editing keys keep native behavior; open
    menu/listbox typeahead is not intercepted. Shared DateInput fields explicitly allow application
    shortcuts while visible but unfocused, including after Data sync's Specific date range selection.
-   Focused date entry and an open calendar retain their own keyboard scope. Modal table paging is
-   the exception described next: only focused editing controls reserve its arrow keys; an unfocused
-   visible search field does not. Sidebar cycling likewise ignores unfocused editors, allowing
-   Settings category navigation, but preserves focused editing, native select/combobox behavior and
-   open menus/listboxes/dialogs.
+   Focused date entry and an open calendar retain their own keyboard scope. Modal table paging and
+   Road Coverage's unnamed toggle are the exceptions described next: only focused editing controls
+   reserve those keys; an unfocused visible search field does not. Sidebar cycling likewise ignores
+   unfocused editors, allowing Settings category navigation, but preserves focused editing, native
+   select/combobox behavior and open menus/listboxes/dialogs.
 4. A modal keeps ownership of its keyboard scope: application-tab and Map/Stats mode commands do not
    navigate behind it. Left/Right and Shift+Left/Right may target the modal's pager while its search
    field is visible but unfocused. When that field (or another editing widget) has focus, arrows
    retain native caret/selection behavior and never page either modal or background tables. Headers,
    pagination buttons, non-editing controls and dialog content can own modal paging. The exception
-   applies only to paging; visible text entry still suppresses number/letter application shortcuts.
+   applies to paging and Road Coverage's dialog-local `U` checkbox toggle; visible text entry still
+   suppresses other number/letter application shortcuts. `U` uses the checkbox's normal action,
+   resets paging to page 1, preserves focus and does not repeat while held. It cannot act behind
+   another dialog or an open menu, or while the search field has focus.
 5. Page commands affect exactly one owner. Prefer the deepest table/list region containing focus,
    then the last interacted eligible region still on screen, then the tab's primary pager. Task
    history is Data Sync's primary pager; Files/Events/Logs use independent regions. Reuse normal
@@ -1582,6 +1669,41 @@ when I explored new places or returned after a long absence.
   resolved preferred time zone as the upper limit for dates and bucket generation, including the
   current partial week/month. Preserve the selected range itself; entirely future ranges have no
   plotted periods.
+- Each chart has an independent, session-only workout-type selection, initially All. Week/Month,
+  section collapse and retained tab/report returns preserve it. Changing the current date range
+  resets every chart to All. These selections are independent of Workout Log filters.
+- An open section's title text supports the same 500ms hold as the Workout Log Type header. Ordinary
+  title/header clicks still toggle the section; holding the remaining header area does not open a
+  filter. Closed sections have no filter help or hold action. Open title help reads **Click and hold
+  to select workout types** using the shared styled tooltip. Arrow Down on the section button
+  provides keyboard access. Suppress text selection and iOS callouts throughout the entire section
+  header.
+- While any Consistency type picker is open, clicking a chart header dismisses the picker and
+  discards its draft without toggling that section. The next ordinary header click toggles normally.
+- The shared checkbox popup is headed **Aggregate by workout types**, with one or more columns,
+  None/All, styled Deselect all/Select all help, and transactional Cancel/Apply. Show only types
+  used by nondeleted, dated imported workouts in the current visible date range. Both distance
+  charts further require an in-range recorded distance measurement; zero distance is valid. Other
+  charts offer every used type. Available choices are independent of the applied selection.
+- Rapid touch/pen taps toggle each physically pressed option exactly once. Safari may redirect a
+  compatibility double-click to the preceding option; it must not toggle that option again or
+  replace the current tap. Share this ownership with Workout Log and Map type options while
+  preserving native scrolling, mouse/keyboard activation and transactional draft behavior.
+- Use the same height-aware balanced columns as the Workout Log type picker. A reduced popup height
+  increases the column count instead of making a taller two-column list scroll vertically.
+- Left-align the popup with its title and place it below with a fixed 18px gap for every chart,
+  including Active days. If it cannot fit below, preserve the above-title placement at half the
+  measured title-to-top-labeled Y-gridline gap plus 6px. Include both optical offsets in collision
+  calculations. Bound its width from that anchor to the viewport's right inset, scrolling columns as
+  needed instead of moving its left edge. Preserve shared viewport collision margins and option
+  scrolling.
+- A partial selection sends its workout type IDs to the API; All omits the filter. None clears the
+  draft, but Apply is disabled until at least one available type is checked. An empty options list
+  also disables Apply. Filter before summing, taking maxima or counting distinct active days, and
+  recompute each chart's scale independently. Filtered charts retain the shared unfiltered calendar
+  extent and synchronized timeline. A partial selection adds the shared blue filter SVG immediately
+  after the title at the title's font size. Grouping/filter request identities isolate late
+  responses; a pending or failed filter must not display another selection's values.
 - Display the same bucket sequence in all seven sections, ending at the last bucket with at least
   one workout in the selected range. Omit trailing workout-free weeks/months even when the API
   includes those calendar periods. Keep earlier empty buckets, including gaps between populated
@@ -1600,7 +1722,16 @@ when I explored new places or returned after a long absence.
   Offset only the bar/date-label tracks to compensate for variable axis widths, keeping
   corresponding periods at the same screen X coordinates without changing Y-label/gridline origins.
   Dragging, trackpad and keyboard scrolling any chart updates the others; reopening a section joins
-  the current shared position.
+  the current shared position. Horizontal touch, mouse and wheel drags move the open charts as one
+  sheet. Prepare newly exposed bar windows before changing offsets; keep a bounded
+  viewport-plus-runway window and preserve the touch-start node through release. Reuse mounted bars
+  until nearing the buffer edge and refill after release. Cache pane dimensions between layout
+  changes instead of measuring axes/fonts on every scroll. Vertical touch movement and pinch zoom
+  remain native; context changes or blur cancel unfinished gestures. Programmed peer-scroll events
+  cannot take ownership from the active input. Claim the first cancelable horizontal touch move,
+  including movement below the 4px drag-activation threshold, so Safari cannot take over before
+  dragging begins. Subthreshold movement alone does not move the sheet or suppress its click;
+  vertically dominant movement and pinch gestures retain native ownership.
 - Weekly active days uses domain 0-7, ticks/lines **2, 4, 6**, with no top line for 7 or 8. Monthly
   uses domain 0-31, ticks **7, 14, 21, 28**, with no top line at 31. Other charts have four equally
   spaced nonzero ticks. Their highest non-outlier value occupies 75%-100% of the top labeled value;
@@ -1626,6 +1757,9 @@ when I explored new places or returned after a long absence.
   month with a gold star inside the top of its bar. Active days must equal that month's actual day
   count, including Gregorian leap-year rules. The star is 22px square; its equal left/top/right
   margins are half the remaining bar width. Partial months and weekly bars do not receive a star.
+  Render it as an SVG with unique per-instance gradients, directional gold lighting, subtly rounded
+  lower tips and slightly darker lower shading. Do not depend on an installed emoji font. Keep it
+  decorative because the owning bar's accessible label already identifies a perfect month.
 - A displayed bucket with no workouts has no bar or overflow cap. Instead, show the theme's muted
   gray darkened by 10%, using a 90% muted-color / 10% black sRGB mix, on a circle-slash SVG with a
   3px stroke in a 22px square, matching the perfect-month star. Its opacity decreases from 100% at
@@ -1655,9 +1789,13 @@ when I explored new places or returned after a long absence.
 3. Follow Summary's Workout log styling, sortable headers, sort indicators, pagination and the
    shared rows-per-page preference. All columns are sortable; the default is bucket date descending,
    using chronological dates rather than alphabetic month labels. Tied count sorts use bucket date
-   descending. Center the table at one-half of Summary's shared Workout log content width, capped by
-   available Stats content width; narrow layouts scroll inside the table. Month/Year receives 38% of
-   the table width. Use the shared `.pagination` margin above page controls, without adding the
+   descending. Center the table at its prior responsive width minus 1rem at every screen size: a
+   44rem preferred width with current tokens, capped 1rem short of available Stats content width.
+   Take the reduction from Month/Year's prior 38% allocation and unused right/trailing sort-lane
+   space, retaining the shared left inset used by Workout Log Date and Road Coverage Workouts.
+   Preserve both visit columns' prior widths and readable header minima. Align the heading, grouping
+   controls and pager with the narrower frame. Narrow layouts scroll internally if column floors
+   require it. Use the shared flush `TableFooter` spacing above page controls, without adding the
    report's section gap to that spacing.
 4. Generate every calendar bucket intersecting the inclusive selected dates, retaining empty
    past/current periods. Omit a future month/year when it has no in-range workouts, including custom
@@ -1687,9 +1825,13 @@ when I explored new places or returned after a long absence.
    "Past year" is relative to each candidate visit, not today, the beginning of the selected range,
    or the Last year shortcut. Do not use native HTML title help.
 8. Paging retains the current rows at full opacity while fetching, swaps in the new rows only when
-   ready, and preserves scroll position. Reserve `min(totalItems, pageSize)` row slots so the
-   Previous/Next controls do not move on a short last page, including when restoring that page after
-   a Map visit. Shorten the report table only when its total result fits less than one full page.
+   ready, and preserves scroll position. Use shared page-table fitting to reserve the usable
+   screen/container height after the heading, grouping controls and footer. The visible ceiling is
+   10 rows for preference 10 and 25 otherwise, further limited by available height; retain every
+   fetched preferred-page row for internal scrolling. Keep the fitted frame on a short final page
+   without inserting blank scrollable spacer rows, so End still exposes the last real bucket.
+   Preserve page/content-area bounce geometry and refit only for real layout changes under the
+   shared tablet-table policy.
 9. Month/Year changes retain the currently displayed rows and their matching bucket header/labels
    until replacement data arrives. Update those positional rows in place, then shrink/grow to the
    new grouping's result size. Disable old count actions during the request and ignore superseded
@@ -1701,10 +1843,10 @@ when I explored new places or returned after a long absence.
     the dialog/search line. Reserve the unfiltered pagination caption width so footer wrapping stays
     fixed. Retry feedback floats without adding layout height. Filtering resets internal vertical
     scroll to show the first matching rows, not the padding below them. Preserve the viewport
-    containment limit; neither scope security nor result paging/count semantics change. The 25-row
-    bound limits visible capacity, not page size: preferences of 50, 75 or 100 load and render that
-    full page inside the scrolling frame. Native CJK text uses the same fixed row height as Latin
-    text.
+    containment limit; neither scope security nor result paging/count semantics change. The visible
+    bound is 10 rows for preference 10 and 25 otherwise, not a page-size cap: preferences of 50, 75
+    or 100 load and render that full page inside the scrolling frame. Native CJK text uses the same
+    fixed row height as Latin text.
 11. Incremental New visits searches retain the existing row/cell nodes and full opacity while
     debouncing/fetching. Admit only the latest compatible response, update values in place, and hide
     surplus rows for a partial result. Block old row actions without changing their text appearance;
@@ -1990,7 +2132,13 @@ As a user, I want to compare the exact recorded paths of selected workouts.
     removing the map or public base style.
 16. Hovering a route highlights the full route and matching visible list row. After the standard
     tooltip delay, an auto-sized two-line popup shows workout type and distance, then the start date
-    and compact start/end times.
+    and compact start/end times. On touch, a quick canvas-route tap explicitly previews that
+    information and the magenta route immediately, without changing focus, camera or checked routes.
+    The preview expires after five seconds or dismisses on new interaction, camera movement, blur or
+    selection-context changes. A 500ms hold invokes the existing mouse-click route
+    focus/fit/list-centering action once; its release cannot trigger a second action.
+    Movement/pinch/cancellation abort the pending tap/hold. These actions do not enable global hover
+    or synthesize mouse events.
 17. Workout-log sort column and direction survive Summary, Map, Stats and Data Sync tab changes for
     the current date range. Changing the range resets sorting to Date descending, and Map orders its
     workout-route list with the same active sort. Stats report sorting is separate and does not
@@ -2013,22 +2161,24 @@ As a user, I want to compare the exact recorded paths of selected workouts.
     range, workout subset, sort, base map and camera when the mode changes. Changing modes does not
     automatically refit, including when diagnostic results arrive. 19a. A normal bulk-checkbox click
     still toggles all routes. Holding the primary pointer for 500ms opens **Show workout types**
-    without toggling routes; Arrow Down provides keyboard access. The panel's top edge aligns with
-    the scrolling routes list's top edge and its left edge and width match the full Workout routes
-    frame. Other dropdowns retain their 12px gap. The checkbox uses the shared styled tooltip, with
-    larger text and three lines: `Toggle checkboxes to show or hide all routes;`,
+    without toggling routes; Arrow Down provides keyboard access. The panel's top edge sits 2px
+    below the scrolling routes list's top edge and its left edge and width match the full Workout
+    routes frame. Other dropdowns retain their 12px gap. The checkbox uses the shared styled
+    tooltip, with larger text and three lines: `Toggle checkboxes to show or hide all routes;`,
     `click and hold to filter routes by workout types`, and
     `(use space and down keys in keyboard mode)`. The tooltip is linked to the checkbox, adds no
     extra tab stop, and hides while the picker is open. The popup includes only types in the
     complete current route list. A type starts checked only when every route of that type is
-    checked. Compact **Cancel** and **Apply** actions use equal 12px top/bottom/right insets and a
-    12px gap, and discard or atomically apply the draft: all routes of checked types become checked,
-    and all others become unchecked. Outside click and Escape dismiss without applying. Hiding the
-    focused route clears its focus; changing the route catalog closes an obsolete popup. 19b. The
-    focused route-item frame has equal inner horizontal gaps from its left border to the checkbox
-    and from the date text's right edge to the right border. Derive the date inset from the shared
-    checkbox/toggle track, keeping bulk and individual checkboxes aligned without changing route
-    actions.
+    checked. The upper-right heading link uses the shared Workout Log filter control: **None** with
+    **Deselect all** styled help only when every type is checked, otherwise **All** with **Select
+    all** help. It changes only the draft checkboxes until Apply. Compact **Cancel** and **Apply**
+    actions use equal 12px top/bottom/right insets and a 12px gap, and discard or atomically apply
+    the draft: all routes of checked types become checked, and all others become unchecked. Outside
+    click and Escape dismiss without applying. Hiding the focused route clears its focus; changing
+    the route catalog closes an obsolete popup. 19b. The focused route-item frame has equal inner
+    horizontal gaps from its left border to the checkbox and from the date text's right edge to the
+    right border. Derive the date inset from the shared checkbox/toggle track, keeping bulk and
+    individual checkboxes aligned without changing route actions.
 20. The panel legend is Workouts. Coverage stats is always available beside Fit on map regardless of
     the active rendering mode.
 21. When Summary accepts a workout deletion, Map removes that entry from its cached list and checked
@@ -2078,6 +2228,14 @@ As a user, I want to compare the exact recorded paths of selected workouts.
 
 ### Space-Key Layer Visibility
 
+The map's selected-route circular hold button uses the same temporary visibility rule as Space. Show
+it only with a focused route, beneath zoom out at three times the normal zoom-control gap.
+Mouse/touch press begins immediately and release/cancel restores; simultaneous keyboard/pointer
+holds remain active until both sources release. Shared circular zoom/route controls use hover
+highlight only for mouse input, plus an inset theme-aware gray circle for all presses. The route
+symbol uses an orange 2px curved path with round endpoint caps. Road coverage legend labels remain
+on one line.
+
 With a workout focused and keyboard focus on the map, holding Space temporarily isolates the
 relevant route or Coverage evidence. Releasing Space restores the hidden layers; losing window focus
 also restores them. The shortcut does not intercept typing or activation in inputs, buttons, links,
@@ -2088,6 +2246,14 @@ or other editable controls, and does not change the camera, selected workouts, o
 | Routes | Non-focused raw routes, including dots representing zero-length segments | Focused magenta route, directional markers, and start/finish markers |
 | Production Coverage | Non-focused coverage layers, including park coverage | Focused coverage and the current coverage highlight |
 | Diagnostic Coverage | Raw route, directional markers, and start/finish markers | Diagnostic evidence overlay, including selected traversal evidence |
+
+In Diagnostic Coverage, holding Shift+Space additionally hides the rejected-segment layer and its
+hit targets. Hidden rejected segments cannot be hovered, highlighted or clicked. Their red paint and
+gray highlight fade together with the raw route using the same 400ms transition, while hit targets
+and picking are disabled immediately. Chosen evidence stays visible and interactive. Releasing Shift
+while still holding Space restores rejected segments but keeps the raw route hidden. Space release,
+window blur, document hiding or a mode/workspace exit restores the temporary state. These rejected
+layers use paint opacity rather than disappearing ahead of the raw-route fade.
 
 Zero-length route segments have no drawable line length, so they render as small dots in the
 workout-type color. These dots are not markers for every GPS sample and are distinct from
@@ -2154,6 +2320,16 @@ failed tiles as loaded. [Verification](coverage-acceptance-results.md#tile-deliv
 keeps the scoped error-free completeness result separate from slow dense raw completion,
 compression-latency improvement and time-to-usable-render/capacity acceptance.
 
+### Provider Credits
+
+Start with the configured attribution text for the current base map. Replace matching configured
+link labels with clickable links inside that text, preserving its wording and punctuation. Append
+unmatched configured links as ` | label` in their configured order. Keep every configured
+destination reachable without nested links. Use this composition in Map and the administrator
+boundary preview; family/theme changes update the current credits. For Alidade Smooth, the
+configured Stadia Maps, OpenMapTiles and OpenStreetMap labels are embedded in the attribution
+sentence without repeating a separate link list.
+
 ### Validation
 
 - A map selection belongs to one session and account.
@@ -2215,6 +2391,7 @@ behavior.
 | 2 | Aggregate road/path Coverage and park-boundary Coverage | Production Coverage | 90% while visible; 0% when non-focused Coverage is hidden |
 | 3 | Focused/hovered magenta raw paths and stationary dots | Routes | 90% when the focused/hover geometry is ready |
 | 3 | Focused road/path and park-boundary Coverage | Production Coverage | 90%, above aggregate Coverage |
+| 3 | Rejected diagnostic segments, below chosen evidence | Diagnostic | Pure red `#FF0000` at 75%; Shift+Space fades paint/highlights with raw routes and immediately disables picking |
 | 3 | Diagnostic focused raw path, matched/ambiguous evidence and selected/hovered evidence portion | Diagnostic | 90%; selected evidence remains above other focused path geometry |
 | 3 — interaction only | Diagnostic wide hit-target path | Diagnostic | Always 0%; retains pointer lookup without visible paint |
 | 4 | Directional arrows, directly above the focused path group | Routes and Diagnostic when focused route geometry/camera are ready | 95% while visible; existing hide/readiness transitions remain |
@@ -2422,7 +2599,11 @@ As a user, I want to see which roads, trails, and other paths I have visited and
     missing-name fallback. The road name stays on one line and truncates with an ellipsis when
     needed. Metric labels always occupy the left column and their values the right;
     alternate-language lines never shift that grid. Table-cell alternate-language help remains
-    available.
+    available. 14d. On touch, a quick production-Coverage canvas tap explicitly requests/reuses
+    these same statistics without hover dwell, showing the popup when ready. It does not focus a
+    workout, fit the map or blink geometry. The passive preview expires after five seconds from
+    display and dismisses on new interaction, camera movement or context invalidation. Touch does
+    not enable global hover; genuine mouse hover retains its existing dwell/cache behavior.
 15. Road Coverage rows show the same four dates and retain the earliest workout on a tied date as
     their navigation target.
 16. Unnamed entities display a type-specific fallback while retaining locality and stable identity:
@@ -2446,7 +2627,8 @@ As a user, I want to see which roads, trails, and other paths I have visited and
     navigation, and ordinary reopen do not reload unchanged data; same-range refresh preserves
     search, unnamed visibility, sort, and a clamped current page. A resolved date-range change
     clears search, unchecks unnamed visibility, and returns to page 1. **Show unnamed roads and
-    paths** defaults off; when enabled, type-specific fallback names participate in search.
+    paths** defaults off; when enabled, type-specific fallback names participate in search. `U`
+    toggles this checkbox while search is unfocused, with the same page reset as clicking it.
     Pagination displays at least `Page 1 of 1`. A load longer than half a second shows
     `Loading coverage...` in the framed table body; a failed load replaces the table dialog with a
     compact Retry/Close error dialog. 18a. Bulk delivery evaluates coverage once and is limited to
@@ -2458,29 +2640,36 @@ As a user, I want to see which roads, trails, and other paths I have visited and
     page/pageSize inputs do not slice bulk results; server search/sort remain supported. Non-bulk
     API clients retain ordinary pagination capped at 100 rows. 18b. Every column value stays within
     its padded content width and fixed row height, including native CJK names. Overflow uses an
-    ellipsis and shared styled help. A differing alternate-language name also enables help when the
-    visible value fits; truncated bilingual values expose both complete names. Help is portaled
-    above the modal dialog, not clipped by the scrolling table or hidden below its overlay/content.
-    Resizing, font loading and changed text update truncation without replacing focused buttons. No
-    native HTML title duplicates this help. 18c. Only one portaled tooltip owns an active
-    hover/focus at a time. Wheel scrolling rechecks the element under the pointer: a disabled route
-    row that moves away loses its tooltip before another row activates one. Merely repositioning or
-    resizing a superseded tooltip cannot reopen it. Keyboard focus remains intact, while clipped or
-    departed anchors do not leave floating help behind. 18d. Freeze table capacity from the complete
-    **unfiltered** result set, including unnamed roads and paths even when their display checkbox is
-    off. Use up to `min(preferredPageSize,25)` rows; a short unfiltered set can establish a shorter
-    initial dialog. Search, unnamed visibility, zero matches and partial pages retain blank row
-    space and cannot shrink/recenter the dialog or move its input. Reopening with a saved
-    filter/page derives size from the full cached membership, so clearing that filter does not
-    enlarge it. Reserve initial loading capacity until membership is known; if the user has already
-    focused/edited the search or changed controls, retain that reservation for the open session.
-    Keep the footer present and reserve its unfiltered caption width too. Smaller viewports retain a
-    scrollable table with reachable heading, search and footer controls. 18e. Reserve viewport
-    height independently of result rows. A zero-result Road Coverage or New visits table retains its
-    header and an empty body, with slightly larger muted status text centered in the visible empty
-    viewport. Do not render the message as the first row or add spacer result rows. Unused slots in
-    a nonempty partial result are hidden. Viewport measurement uses untransformed layout metrics so
-    dialog entry animations cannot alter its reserved size.
+    ellipsis and shared styled help. Headers are different: keep the complete column name and its
+    reserved up/down sort-arrow lane visible, with that intrinsic width as the absolute minimum.
+    When the preferred Road Coverage table overflows a constrained dialog, reduce City/County/Region
+    and the four visit-date widths by 0.5rem, then assign remaining space to Road/Path/Park, bounded
+    by its header minimum. Preserve the existing widths at full dialog size and restore them when it
+    expands. If the name reaches its minimum and the requested supporting widths still do not fit,
+    retain horizontal scrolling rather than clipping a header. A differing alternate-language name
+    also enables help when the visible value fits; truncated bilingual values expose both complete
+    names. Help is portaled above the modal dialog, not clipped by the scrolling table or hidden
+    below its overlay/content. Resizing, font loading and changed text update truncation without
+    replacing focused buttons. No native HTML title duplicates this help. 18c. Only one portaled
+    tooltip owns an active hover/focus at a time. Wheel scrolling rechecks the element under the
+    pointer: a disabled route row that moves away loses its tooltip before another row activates
+    one. Merely repositioning or resizing a superseded tooltip cannot reopen it. Keyboard focus
+    remains intact, while clipped or departed anchors do not leave floating help behind. 18d. Freeze
+    table capacity from the complete **unfiltered** result set, including unnamed roads and paths
+    even when their display checkbox is off. Use up to 10 visible rows for preference 10, otherwise
+    up to 25; a short unfiltered set can establish a shorter initial dialog. Search, unnamed
+    visibility, zero matches and partial pages retain blank row space and cannot shrink/recenter the
+    dialog or move its input. Reopening with a saved filter/page derives size from the full cached
+    membership, so clearing that filter does not enlarge it. Reserve initial loading capacity until
+    membership is known; if the user has already focused/edited the search or changed controls,
+    retain that reservation for the open session. Keep the footer present and reserve its unfiltered
+    caption width too. Smaller viewports retain a scrollable table with reachable heading, search
+    and footer controls. 18e. Reserve viewport height independently of result rows. A zero-result
+    Road Coverage or New visits table retains its header and an empty body, with slightly larger
+    muted status text centered in the visible empty viewport. Do not render the message as the first
+    row or add spacer result rows. Unused slots in a nonempty partial result are hidden. Viewport
+    measurement uses untransformed layout metrics so dialog entry animations cannot alter its
+    reserved size.
 19. Closing Road Coverage reveals the existing mounted map. The X button or Escape dismisses it.
 20. Clicking an entity name closes the dialog, fits its date-range geometry with a minimum 500-meter
     extent, and starts blinking it white immediately. The three-second highlight duration begins
@@ -2502,7 +2691,18 @@ As a user, I want to see which roads, trails, and other paths I have visited and
     checked-route coverage, and overlays only the focused workout's attributed coverage.
 24. With coverage diagnostics enabled, the Coverage button retains the route-review workflow: it
     computes and displays diagnostic evidence for only the selected route and exposes the diagnostic
-    labeling controls.
+    labeling controls. Considered physical segments absent from chosen evidence appear in a separate
+    `#FF0000` layer at 75% opacity immediately below chosen segments. Clip each candidate to the
+    union of the actual nearby observation search areas; touching one part of a long sidewalk must
+    not reveal the entire OSM way. Keep disjoint nearby portions separate with the same physical
+    segment ID and independent review ordinals, without bridging remote geometry between them. Each
+    rejected portion has a stable review traversal ordinal and can be hovered or selected. Its
+    highlight is theme-adjusted light gray rather than the bright-white chosen-evidence highlight.
+    Rejected selections enable Expected and Uncertain, disabling Unexpected; chosen selections
+    enable Unexpected and Uncertain, disabling Expected. Use the standard disabled palette and
+    blocked cursor. Candidate length is not labeled as distance traveled. Rejected evidence does not
+    inflate selected traversal/portion/segment counts or expand the chosen-evidence fit; a
+    rejected-only review fits the focused raw route.
 25. Ingested workouts and raw routes become available without waiting for asynchronous coverage
     matching. Production Coverage uses current durable results, identifies checked routes omitted as
     pending, failed, or unavailable, and refreshes after a committed coverage generation rather than
@@ -2660,6 +2860,47 @@ policy/revision.
    Close** feedback. Retry refreshes the map capability; the user then reopens Road Coverage and
    chooses again. It must not silently refresh and replay the stale click. Other failures/timeouts
    allow a manual detail retry.
+
+### Coverage Diagnostics Overlay
+
+Use `Coverage diagnostics | vNN` as the diagnostic card's sole heading; omit the redundant Coverage
+review title. Keep equal standard top and bottom gaps around the Matched/Ambiguous/Unmatched/Runtime
+cards. Separate distance, evidence class and direction with ` | `. Emphasize the numeric distance
+and unit, class and direction with the normal foreground color (white in the dark theme). Show
+`OSM segment ID` as muted explanatory text followed by the ID as an orange text-action link with a
+hand cursor. Clicking copies only the ID, with the shared styled `Copy segment ID` tooltip and no
+native title, copy icon or post-click Copied substitution.
+
+The non-diagnostic overlay has a single compact uppercase `Road coverage` heading centered on Fit.
+Remove the former Checked routes eyebrow and large duplicate Road coverage title. The first legend
+color bars retain the owner-selected legend top margin and wider inter-column gap.
+
+All noneditable Map overlay surfaces suppress iOS text selection, magnifier/selection affordances
+and touch callouts, including labels, action captions, zoom controls and attribution text. Preserve
+real attribution links with native link callouts enabled so Safari can show its page preview.
+Editable fields retain normal text selection; explicit copy actions and map interactions work
+without document-wide event cancellation.
+
+Coverage by road uses the standard secondary-button font family, size and weight, matching Fit
+routes in the left pane rather than a smaller/lighter overlay-specific type style.
+
+Before a traversal is selected, show a shared circled question-mark icon followed by
+`Select a traversal on the map to see details and give feedback.` Center the icon and text
+vertically, and keep equal standard space above and below the taller element. The orange segment ID
+copy link uses bold weight.
+
+Below the distance/class/direction line, show the selected segment's public OSM tags from the same
+frozen snapshot as its geometry. Sort keys alphabetically and render `key = value`, with the value
+in the foreground color. Treat each pair as an indivisible wrapping unit. Use vertical bars only
+between pairs on the same line; never show a leading/trailing separator after wrapping. Recalculate
+line starts after resizing or font changes. Keep normal line height within the tag block and equal
+standard gaps between the summary line, tag block, OSM segment line and Expected result label.
+Constrain the tag group to the card's content width, retaining equal left/right insets. An overlong
+pair takes its own line and clips its value with an ellipsis rather than scrolling or widening the
+details grid. Keep the Expected-result button set at the same bounded width and equal three-column
+tracks as Overall result, independent of tag length. Absent tags omit the block. Public tags are
+returned for the owner review without being added to persisted diagnostic evidence or feedback
+records.
 
 ### Matching Bounds And Diagnostic Parity
 
@@ -2951,20 +3192,22 @@ As a user, I want progress and safe diagnostics for asynchronous operations.
     Superseded filter selects resolved historical parents; Failed and Partially completed filters
     exclude them. Coverage detail and history, including empty filtered pages, continue refreshing
     when independent work can change terminal-parent eligibility/display state or totals.
-15. Run-detail Files, Events and Logs pagination retains current rows and controls while a requested
-    page loads. Full pages reserve the measured list height; only a loaded final partial page
-    releases it. Cached page changes anchor the controls immediately even during background refetch.
-    Deliberate scrolling overrides automatic anchoring. A failed request retains the displayed page
-    and disables navigation until Try again succeeds, rather than skipping a page. Closing the
-    disclosure or selecting another run cancels pending scroll restoration and isolates its page
-    data. 15a. Each successful run-detail refresh also refreshes the open Files page, including when
-    the detail response is unchanged. When the job or a source child has recorded ingest activity,
-    also refresh the open Events page, including the final successful detail refresh after the job
-    becomes terminal. Preserve disclosure pages, the Files failure filter and scroll position; mark
-    closed Files and applicable Events pages stale without fetching them. Logs remain manually
-    refreshed. Opening or paging Files on an active run also refreshes the run counters. Failed
-    detail refreshes do not initiate Files or Events refreshes. These remain separately sampled HTTP
-    responses, not an atomic multi-endpoint snapshot.
+15. Run-detail Files, Events and Logs headers use compact 24px orange SVG disclosure chevrons from
+    the same primitive as Consistency, preserving open/closed orientation and whole-header
+    activation. Do not use font-dependent plus/minus markers. Pagination retains current rows and
+    controls while a requested page loads. Full pages reserve the measured list height; only a
+    loaded final partial page releases it. Cached page changes anchor the controls immediately even
+    during background refetch. Deliberate scrolling overrides automatic anchoring. A failed request
+    retains the displayed page and disables navigation until Try again succeeds, rather than
+    skipping a page. Closing the disclosure or selecting another run cancels pending scroll
+    restoration and isolates its page data. 15a. Each successful run-detail refresh also refreshes
+    the open Files page, including when the detail response is unchanged. When the job or a source
+    child has recorded ingest activity, also refresh the open Events page, including the final
+    successful detail refresh after the job becomes terminal. Preserve disclosure pages, the Files
+    failure filter and scroll position; mark closed Files and applicable Events pages stale without
+    fetching them. Logs remain manually refreshed. Opening or paging Files on an active run also
+    refreshes the run counters. Failed detail refreshes do not initiate Files or Events refreshes.
+    These remain separately sampled HTTP responses, not an atomic multi-endpoint snapshot.
 16. Manual and Automated sync show the actual current ingest activity after file counters and
     results, whether zero, one or many files were processed. File-counter completion does not imply
     job completion. Source details show their own activity; the root repeats the single active
@@ -3021,11 +3264,13 @@ As a user, I want progress and safe diagnostics for asynchronous operations.
     jobs by Created/id. Apply operation/display-status filters and pagination within that window.
     Counts and last-page sizes describe that filtered window. No records are purged, and direct
     owned job details, events, files, logs and retry navigation remain accessible outside the
-    window. 17i. Task history uses the owner's preferred page size, not a fixed25. A changed
-    preference resets to page1 with a distinct cache key; replies for the old size cannot replace
-    the new page. If polling or a visibility-window change reduces the last page, return to a valid
-    page. Bulk commands act only on the current filtered page at that preferred size; page size does
-    not change routes per Coverage job, which remain controlled by `worker.coverageBatchSize`.
+    window. 17i. Task history uses the owner's preferred page size, not a fixed 25. File/event/log
+    subpages use 10 records for preference 10 and retain their 25-record cap for other preferences;
+    cache keys and retained page heights cannot mix those sizes. A changed preference resets to
+    page1 with a distinct cache key; replies for the old size cannot replace the new page. If
+    polling or a visibility-window change reduces the last page, return to a valid page. Bulk
+    commands act only on the current filtered page at that preferred size; page size does not change
+    routes per Coverage job, which remain controlled by `worker.coverageBatchSize`.
 
 All date-entry fields use the shared DateInput, including manual sync and the Custom date range
 dialog shared by Summary, Map and Stats. Replace the small browser calendar indicator with a real
@@ -3040,28 +3285,30 @@ constraints. Shared calendar selection updates visible text, and start-blur comp
 updates the paired end field. Selecting a field selects its text for replacement rather than
 appending to a copied date. Every DateInput uses the shared themed calendar surface, anchored to the
 full field's right edge below it with viewport-edge collision handling and the same control-to-popup
-gap as Date range and Base map dropdowns. The Custom date range dialog fits two
-standard-calendar-width date fields on desktop; each field's calendar matches its width, including
-stacked narrow layouts. Open dropdown triggers retain their pointer cursor and can be clicked again
-to dismiss their popup. Closed menu surfaces must not linger as interactive overlays. Standard
-enabled select indicators use the larger orange chevron from Date range and Base map. The narrow
-hour/minute/AM-PM selects retain a smaller chevron, also orange. Disabled indicators retain the
-shared muted disabled treatment; icon styling must not change field height, keyboard selection or
-popup placement. Keep the browser-native popup out of this positioning path. The calendar retains
-field focus with an active grid date. Weekday headers, month-grid alignment and Home/End navigation
-follow the user's First day of week preference, not the browser locale's default. Arrows navigate
-days/weeks, Home/End move to the week boundary, Page Up/Down navigate months and Shift+Page Up/Down
-navigate years. Enter selects, Escape dismisses, and Tab dismisses before continuing through the
-form. Today and Clear preserve the same ISO, required, min/max and step validation. Popup selection
-must not submit the form or prematurely complete the paired end field. Portaled calendar content
-remains available inside date-range dialogs. The date control's valid hover border remains accented
-across both text and the calendar's complete padded target; the icon accents at the same time.
-Invalid entered dates immediately receive a three-pixel inward error frame while typing, before
-focus leaves the field, matching the form-validity/Apply state. Include the calendar edge, without
-resizing the field or blocking pointer input. Preserve disabled/ read-only behavior and clear
-invalid styling after valid correction or picker selection. Custom-range Apply is disabled while
-either required date is empty or calendar-invalid; range completion and picker changes update that
-validity too.
+gap as Date range and Base map dropdowns. Use 8px viewport-edge clearance for the calendar; Safari's
+keyboard accessory resize must not flip a fully fitting calendar solely because it enters the former
+12px clearance. Keep above-field fallback when the visible viewport really lacks space. The Custom
+date range dialog fits two standard-calendar-width date fields on desktop; each field's calendar
+matches its width, including stacked narrow layouts. Open dropdown triggers retain their pointer
+cursor and can be clicked again to dismiss their popup. Closed menu surfaces must not linger as
+interactive overlays. Standard enabled select indicators use the larger orange chevron from Date
+range and Base map. The narrow hour/minute/AM-PM selects retain a smaller chevron, also orange.
+Disabled indicators retain the shared muted disabled treatment; icon styling must not change field
+height, keyboard selection or popup placement. Keep the browser-native popup out of this positioning
+path. The calendar retains field focus with an active grid date. Weekday headers, month-grid
+alignment and Home/End navigation follow the user's First day of week preference, not the browser
+locale's default. Arrows navigate days/weeks, Home/End move to the week boundary, Page Up/Down
+navigate months and Shift+Page Up/Down navigate years. Enter selects, Escape dismisses, and Tab
+dismisses before continuing through the form. Today and Clear preserve the same ISO, required,
+min/max and step validation. Popup selection must not submit the form or prematurely complete the
+paired end field. Portaled calendar content remains available inside date-range dialogs. The date
+control's valid hover border remains accented across both text and the calendar's complete padded
+target; the icon accents at the same time. Invalid entered dates immediately receive a three-pixel
+inward error frame while typing, before focus leaves the field, matching the form-validity/Apply
+state. Include the calendar edge, without resizing the field or blocking pointer input. Preserve
+disabled/ read-only behavior and clear invalid styling after valid correction or picker selection.
+Custom-range Apply is disabled while either required date is empty or calendar-invalid; range
+completion and picker changes update that validity too.
 
 ### Ingest Activity Messages
 
@@ -3250,10 +3497,10 @@ status; dates farther away retain normal text color. Reevaluate during normal po
 table/row/cell identity, scroll and layout rather than replacing the table or flashing loading.
 Search includes message/subject, usernames and audience full names as well as the displayed
 announcement fields; apply full-name search before server pagination. The table section, caption and
-search match the Accounts Users table's shared narrow section width and remain centered. Created and
-Expires are 13rem wide, Frequency is 11rem, Status is 8rem, and Audience receives all remaining
-width. Retain horizontal scrolling when the columns cannot fit the viewport. Status may be sorted
-ascending initially.
+search reuse the centered narrow-section composition, with a 72rem maximum; Accounts Users has its
+own 64rem cap matching the reviewed iPad width. Created and Expires are 13rem wide, Frequency is
+11rem, Status is 8rem, and Audience receives all remaining width. Retain horizontal scrolling when
+the columns cannot fit the viewport. Status may be sorted ascending initially.
 
 #### Announcement Actions
 
@@ -3483,6 +3730,12 @@ private workout data.
    including workouts with existing coverage.
 10. A coverage update skips a workout only when its applied OSM generation and matcher version are
     already current.
+11. The partition swap may activate validated data internally before required cleanup/statistics
+    finish. Keep the administrator's request Processing and withhold its new generation/Ready
+    publication until finalization and successful executor termination are confirmed. Failure is
+    retryable on the same activated build without repeating download/derivation/validation/swap.
+    Clear status cannot bypass unfinished finalization; older clear audits must not hide its Resume
+    route or the later resumed execution. Keep these operations within validate/finalize.
 
 ### Validation
 
@@ -3515,14 +3768,27 @@ phone-focused development is explicitly out of scope.
 
 1. Desktop shows a bold Workouts Explorer wordmark at upper left.
 2. Primary tabs appear in Summary, Map, Stats, Data Sync order. Summary retains its date control;
-   Map and Stats put the shared Date range picker first in their left panels.
+   Map and Stats put the shared Date range picker first in their left panels. Center the header tab
+   group on the page independently of branding and profile widths, including administrator tabs.
+   Keep long side text within its own bounded track.
 3. Map mode uses compact Routes/Coverage radio controls beside the bulk workout checkbox in the
    Workouts panel.
 4. Data Sync is a primary tab; the upper-right avatar opens Preferences and Sign out.
 5. An About information control appears beside the avatar.
 6. Mobile omits the wordmark to maximize content space.
 7. Mobile Map overlays the avatar in the upper right.
-8. Mobile view, filter, and base-map style controls live in a bottom slide sheet.
+8. Map controls use the shared automatic side pane when their full-width layout would leave a canvas
+   of 696px or less, regardless of device or orientation. At the current 21rem pane width this
+   includes a 1032px host and narrower. The collapsed strip has the same width/appearance and 300ms
+   animation as shared navigation, with right chevrons centered on Workout Routes and a sideways
+   uppercase label beneath. There is no manual collapse or pin button. Hover/tap opens an overlay
+   above a fixed-size canvas; only outside cursor/tap dismisses it. Date/style menus, Show workout
+   types and Custom date range retain pane ownership. Width transitions and tab changes retain map
+   canvas/camera, controls, list state and selections. Wider layouts stay open. For this automatic
+   pane and unpinned navigation previews on all tabs, the first outside touch belongs solely to
+   dismissing the pane: consume its pointer/touch/compatibility activation so underlying content
+   cannot also respond. The next gesture works normally. Preserve real mouse actions, pinned or
+   explicitly held-open panes, and owned portaled menus/modal interaction priority.
 9. Dark and light themes preserve contrast for routes, coverage, controls, and tables.
 10. Desktop Map controls expose the same base-map style families as mobile.
 11. Map date and base-style pickers use the application's shared dropdown treatment; the desktop
@@ -3551,6 +3817,72 @@ phone-focused development is explicitly out of scope.
     forced-colors mode. Focus alone does not change route selection, activate a mode or sort the
     table. Narrow Stats layouts use available report width so a header target fits inside its
     scrolling frame; retain the centered half-width composition at the desktop breakpoint.
+16. Stats and the Accounts, OSM Maps, Operations and Settings administrator tabs reuse one
+    collapsible navigation pane. Default to open and remember the global pinned state in browser
+    local storage across tabs and reloads. The Map routes list is separate. Orange left chevrons
+    beside the unchanged all-caps heading collapse the entire pane, including its Date range picker,
+    over 300 ms. Clip the original full-width controls as the divider moves; hide those controls
+    once closed. The strip width equals the heading line height plus its standard inline insets,
+    divider and 1px extra to the left of the sideways heading. Preserve the owner's 1px
+    strip-chevron and 0.25rem open-chevron SVG offsets. Right chevrons occupy the heading's previous
+    vertical position, followed by a standard gap and the heading rotated counter-clockwise to read
+    bottom-to-top. Hover temporarily reopens the pane with right chevrons that pin it open; leaving
+    collapses it again. Touch and keyboard activate the same preview from the strip, with outside
+    press and Escape dismissal. Preserve selections, date controls, menu ownership and mounted
+    content. Temporary previews do not persist or follow a tab change. Previews slide above the
+    content area, which retains exactly its collapsed-state width and position; only pinning open or
+    collapsing changes the reserved navigation column. Content repositions and resizes immediately
+    to its final geometry in both directions, without animating. Only the navigation surface uses
+    the 300 ms transition. Respect reduced motion.
+17. Tables, charts, forms and their report titles beside shared navigation aim for the full page's
+    horizontal center. If that position would overlap pinned navigation or exceed the padded content
+    bounds, use the nearest fitting position and retain the content's established width limit.
+    Narrow content shrinks within the available pane width. Heading and report centers remain
+    aligned in both pinned and collapsed states.
+18. Shift+Up/Down switches the current tab's sections while its pane is collapsed, without opening
+    it or focusing hidden controls. Keep wraparound, rapid-press handling and all existing guards
+    for inactive tabs, text editing, modifiers, composition, dialogs and popup ownership.
+19. Tablet Storage Usage and Announcements use available content width up to the desktop 72rem cap.
+    Retain desktop width limits, complete table headers and readable column sizing. Helm
+    configuration's hierarchy fills the available report height within a minimum of 15 and maximum
+    of 35 standard rows, with its header outside the internal scrollport. When the minimum fits,
+    internal scrolling reaches every row without also scrolling the page; shorter windows retain the
+    minimum height.
+20. All table columns retain their complete names, sort controls and standard padding. Regions
+    retains a 13rem pinned Name column in constrained layouts, restoring the earlier wider Name and
+    narrower Status proportions when its full preferred desktop frame fits, with Status/actions
+    pinned right and readable remaining columns scrolling in between. Users pins Username left and
+    Status/actions right; Announcements pins Created left and Status/actions right; Workout log pins
+    Date/Type left and actions right; Road Coverage pins its first three identity columns left. No
+    pinned boundary dividers or shadows are added. Shared sizing keeps every header aligned with its
+    body values throughout horizontal scrolling. Non-Map user/admin tabs use standard 16px inline
+    content margins, respecting larger safe areas. Summary uses its preferred width before reducing
+    the visible table area. Helm touch/pen row highlighting and its displayed key path share state
+    for leaf keys/values and open/closed branch keys or summaries; release keeps both until
+    dismissal or row removal.
+21. On touch devices, tapping a table/grid cell value or its cell-bounded touch cushion with enabled
+    tooltip help pins that help immediately and suppresses the value/row action. Tapping it again
+    dismisses it; another value transfers the single owner. Enlarge the hit area 12px
+    above/below/right and 4px left of the visible value without changing layout or taking
+    neighboring controls. Empty row/cell space outside that cushion and values without help retain
+    the table's default action. Preserve native long-press text selection and context menus; holds,
+    drags and canceled/multi-pointer gestures do not activate either help or the row. Desktop
+    mouse/keyboard actions remain unchanged. Admin navigation headings and collapsed chevrons share
+    the same top inset across tabs, regardless of the selected report type.
+22. Region progress dialogs show up to 20 complete task rows plus the exact legacy 8.875px
+    partial-row allowance on desktop and tablet when more tasks remain. When the visible viewport
+    cannot fit that count plus the preview and established bottom spacing, shrink by whole
+    row-height increments to the largest fitting count. Measure title/status/error chrome and the
+    real table header/rows instead of applying a fixed viewport-height estimate. Preserve compact
+    histories, horizontal scrolling, current-task following, manual scroll and focus. Keep the
+    partial-row preview inside the scrollport, separate from the outside bottom margin; omit it when
+    the full history fits. At Home, the partial row shows only empty padding, with its icon and text
+    just outside the clip.
+23. Summary, Regions and Announcements main tables retain at most 25 full visible rows while
+    fetching the preferred page size. Keep the six pagination controls and their bottom insets
+    visible in the viewport by shrinking only the internal table area as needed, without snapping to
+    row-height increments. Preserve internal scrolling, stable compatible replacements and
+    responsive layouts.
 
 ### Validation
 

@@ -541,7 +541,7 @@ describe("administrator workspace", () => {
       const message = await screen.findByText(
         "This section will be implemented in a future release.",
       );
-      expect(message).toHaveClass("sync-feedback", "future-release-placeholder");
+      expect(message).toHaveClass("sync-feedback", "no-content-notice");
       expect(message.closest("section")).toHaveAttribute("aria-label", label);
       expect(within(message.closest("section")!).queryByRole("heading")).not.toBeInTheDocument();
       expect(
@@ -552,16 +552,16 @@ describe("administrator workspace", () => {
     },
   );
 
-  test("unconfigured Storage Usage replaces the placeholder with its orange availability notice", async () => {
+  test("unconfigured Storage Usage uses the shared error notice", async () => {
     setup("/admin/osm/storage", (path) =>
       path === "/api/admin/osm/storage-usage"
         ? json({ configured: false, checkedAt: "2026-11-27T00:00:00Z", databases: [], nodes: [] })
         : undefined,
     );
-    const notice = await screen.findByRole("note");
-    expect(notice).toHaveTextContent("Storage usage information not available because");
-    expect(notice).toHaveTextContent("Prometheus metrics querying is not configured.");
-    expect(notice).toHaveClass("sync-feedback", "future-release-placeholder");
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("Storage usage information is not available because");
+    expect(notice).toHaveTextContent("Prometheus metrics querying was never configured.");
+    expect(notice).toHaveClass("sync-feedback", "no-content-notice", "no-content-notice--error");
     expect(notice.querySelector("br")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Storage Usage" })).toBeNull();
   });
@@ -718,6 +718,7 @@ describe("administrator workspace", () => {
     expect(
       within(screen.getByRole("navigation", { name: "Accounts sections" }))
         .getAllByRole("button")
+        .filter((button) => button.parentElement?.tagName === "NAV")
         .map((button) => button.textContent),
     ).toEqual(["Users"]);
     expect(screen.queryByText("Account deletions")).not.toBeInTheDocument();
@@ -755,6 +756,7 @@ describe("administrator workspace", () => {
       expect(
         within(nav)
           .getAllByRole("button")
+          .filter((button) => button.parentElement === nav)
           .map((button) => button.textContent),
       ).toEqual(["Announcements"]);
       expect(within(nav).getByRole("button", { name: "Announcements" })).toHaveAttribute(
@@ -1491,9 +1493,7 @@ describe("administrator workspace", () => {
     await screen.findByRole("cell", { name: "trailrunner" });
     expect(screen.getByRole("cell", { name: "Oct 16, 2025" })).toBeInTheDocument();
     expect(
-      screen
-        .getAllByRole("columnheader")
-        .map((cell) => cell.textContent?.replace(/[\u25b2\u25bc ]/g, "")),
+      screen.getAllByRole("columnheader").map((cell) => cell.textContent?.replace(/ /g, "")),
     ).toEqual(["Username", "Name", "Email", "Registered", "Status", "Actions"]);
     const trigger = screen.getByRole("button", { name: "Actions for trailrunner" });
     await user.click(trigger);

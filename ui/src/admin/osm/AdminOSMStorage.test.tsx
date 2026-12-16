@@ -40,9 +40,12 @@ const snapshot: StorageUsage = {
     },
   ],
 };
-function setup(value = snapshot) {
+function setup(value = snapshot, status = 200) {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(
-    new Response(JSON.stringify(value), { headers: { "Content-Type": "application/json" } }),
+    new Response(JSON.stringify(value), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    }),
   );
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -58,6 +61,40 @@ function setup(value = snapshot) {
   return { client, ...rendered, view };
 }
 describe("administrator OSM storage", () => {
+  test("shows the two-line unavailable notice on initial metrics failure and recovers on refresh", async () => {
+    const { client } = setup(snapshot, 503);
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveClass("no-content-notice--error");
+    expect(
+      [...notice.childNodes].map((node) => (node.nodeName === "BR" ? "\n" : node.textContent)),
+    ).toEqual([
+      "Storage Usage requires Prometheus metrics, but",
+      "\n",
+      "the Prometheus service is currently unavailable.",
+    ]);
+    expect(screen.queryByRole("img")).toBeNull();
+    vi.mocked(globalThis.fetch).mockResolvedValue(
+      new Response(JSON.stringify(snapshot), { headers: { "Content-Type": "application/json" } }),
+    );
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["admin-osm-storage-usage"] });
+    });
+    expect(await screen.findByRole("img", { name: /36.4 GiB used of 50 GiB/ })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  test("distinguishes unconfigured metrics from a temporarily unavailable service", async () => {
+    setup({ ...snapshot, configured: false, nodes: [] });
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveClass("no-content-notice--error");
+    expect(
+      [...notice.childNodes].map((node) => (node.nodeName === "BR" ? "\n" : node.textContent)),
+    ).toEqual([
+      "Storage usage information is not available because",
+      "\n",
+      "Prometheus metrics querying was never configured.",
+    ]);
+    expect(screen.queryByRole("img")).toBeNull();
+  });
   test("uses title-case content, real pod titles and Consistency-style default disclosures", async () => {
     setup();
     await screen.findByRole("heading", { name: "Storage Usage" });
@@ -121,8 +158,9 @@ describe("administrator OSM storage", () => {
       await client.invalidateQueries({ queryKey: ["admin-osm-storage-usage"] });
     });
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Storage usage could not be refreshed. Showing the last available measurements.",
+      "Prometheus metrics could not be queried.Showing the last available measurements.",
     );
+    expect(screen.getByRole("alert").querySelectorAll("br")).toHaveLength(1);
     expect(screen.getByRole("img", { name: /36.4 GiB used of 50 GiB/ })).toBeInTheDocument();
   });
   test("uses an explicit local measurement date and time", () => {
@@ -270,7 +308,13 @@ describe("administrator OSM storage", () => {
       issue,
       nodes: snapshot.nodes.map((node) => ({ ...node, role: "unknown" })),
     });
-    expect(await screen.findByText(issue)).toHaveAttribute("role", "status");
+    const notice = (
+      await screen.findByText(/The PostgreSQL primary role is unavailable or ambiguous\./)
+    ).closest('[role="status"]')!;
+    expect(notice.textContent).toBe(
+      "The PostgreSQL primary role is unavailable or ambiguous.Available storage measurements are independently shown.",
+    );
+    expect(notice.querySelectorAll("br")).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: /Role unavailable:/ })).toHaveLength(2);
     expect(screen.getByRole("img", { name: /36.4 GiB used of 50 GiB/ })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /35 GiB used of 50 GiB/ })).toBeInTheDocument();

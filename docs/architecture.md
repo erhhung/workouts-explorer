@@ -1020,15 +1020,16 @@ retains the original backend/database verification evidence. M9 precedes adminis
   metadata as event dates. Null Previous visit renders as the same muted **n/a** used by unavailable
   Summary Distance, sorting last. Nonzero count actions fill their cells with one accessible
   link-style tab stop; zero has none. The dialog restores focus and freezes capacity from its
-  unfiltered bucket count, within the preference and 25-row viewport limit. Larger pages retain the
-  saved page size and scroll inside that frame. Fixed line metrics keep Latin/CJK row heights
-  identical. Search/empty/loading/partial pages retain blank row space. The report table keeps its
-  own result-based sizing; dialog filtering never shrinks the frame. Layout effects preserve paging
-  scroll and reset vertical table scroll for a changed search so the matching rows remain visible
-  above reserved blank space. Shared `dialogTable` sizing and the pager's invisible caption-width
-  sample keep data rows, table viewport, search line and footer geometry stable. Road Coverage uses
-  full bulk membership, including unnamed entries, even when restoring a cached filter/page. Initial
-  loading reservations are retained once editing begins; visit retry feedback floats outside layout.
+  unfiltered bucket count, within the 10-row limit for preference 10 or 25-row limit otherwise.
+  Larger pages retain the saved page size and scroll inside that frame. Fixed line metrics keep
+  Latin/CJK row heights identical. Search/empty/loading/partial pages retain blank row space. The
+  report table keeps its own result-based sizing; dialog filtering never shrinks the frame. Layout
+  effects preserve paging scroll and reset vertical table scroll for a changed search so the
+  matching rows remain visible above reserved blank space. Shared `dialogTable` sizing and the
+  pager's invisible caption-width sample keep data rows, table viewport, search line and footer
+  geometry stable. Road Coverage uses full bulk membership, including unnamed entries, even when
+  restoring a cached filter/page. Initial loading reservations are retained once editing begins;
+  visit retry feedback floats outside layout.
 - `TableViewport` owns reserved height independently of the data table. It measures the actual
   header and a noninteractive, accessibility-hidden row metric using untransformed layout sizes;
   resize writes are scheduled outside observer delivery. Empty result bodies contain no rows, and

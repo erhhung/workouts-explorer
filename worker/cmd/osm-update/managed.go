@@ -148,7 +148,13 @@ func runManaged(ctx context.Context, getenv func(string) string, stdout io.Write
 	defer stopHeartbeat()
 	var updateErr error
 	if state.Promoted {
-		updateErr = finishPromotedMaintenance(work, control, store)
+		unlock, lockErr := store.LockUpdater(work)
+		if lockErr != nil {
+			updateErr = lockErr
+		} else {
+			updateErr = finishPromotedMaintenance(work, control, store)
+			unlock()
+		}
 	} else {
 		resume := int64(0)
 		if state.Resumable && state.GenerationID != nil {
@@ -240,7 +246,10 @@ func finishPromotedMaintenance(ctx context.Context, control osm.UpdateReporter, 
 	}
 	for _, maintain := range []func(context.Context) error{store.ProcessStorageGC, store.RefreshStatistics} {
 		started := time.Now()
-		if err := maintain(ctx); err != nil {
+		maintenance, done := context.WithTimeout(ctx, 90*time.Minute)
+		err := maintain(maintenance)
+		done()
+		if err != nil {
 			return err
 		}
 		amount := time.Since(started).Milliseconds()
@@ -303,6 +312,11 @@ func cancelManaged(ctx context.Context, control *managedControl, store osm.Postg
 	}
 	if err != nil {
 		return err
+	}
+	if status == "active" {
+		end()
+		cleanup, end = context.WithTimeout(context.WithoutCancel(ctx), 2*time.Hour)
+		defer end()
 	}
 	live, stop := context.WithCancel(cleanup)
 	defer stop()

@@ -129,7 +129,7 @@ func (s *Handlers) UpdateAdminPreferences(w http.ResponseWriter, r *http.Request
 	case !apicore.ValidPreferenceTimezone(value.Timezone):
 		apicore.WriteFieldError(w, r, "timezone", "invalid", "time zone must be an IANA time zone name")
 		return
-	case !slices.Contains([]int{25, 50, 75, 100}, int(value.PageSize)) || int(value.PageSize) > maximum:
+	case !slices.Contains([]int{10, 25, 50, 75, 100}, int(value.PageSize)) || int(value.PageSize) > maximum:
 		apicore.WriteFieldError(w, r, "pageSize", "invalid", "page size is unsupported")
 		return
 	}

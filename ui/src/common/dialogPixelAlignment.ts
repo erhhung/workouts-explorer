@@ -9,9 +9,29 @@ export function installDialogPixelAlignment(dialog: HTMLElement) {
     "--dialog-pixel-offset-y",
     "--dialog-pixel-left",
     "--dialog-pixel-top",
+    "--dialog-available-height",
+    "--dialog-viewport-center-y",
   ] as const;
   const update = () => {
     if (!active) return;
+    const centered = dialog.classList.contains("dialog-content");
+    const viewport = window.visualViewport;
+    const height = viewport?.height || document.documentElement.clientHeight || window.innerHeight;
+    const top = viewport?.offsetTop || 0;
+    const layoutHeight = document.documentElement.clientHeight || window.innerHeight;
+    const containedTop = (dialogHeight: number) =>
+      Math.max(
+        top + 16,
+        Math.min((layoutHeight - dialogHeight) / 2, top + height - dialogHeight - 16),
+      );
+    if (centered) {
+      dialog.style.setProperty("--dialog-available-height", Math.max(0, height - 32) + "px");
+      const ownHeight = dialog.offsetHeight || dialog.getBoundingClientRect().height;
+      dialog.style.setProperty(
+        "--dialog-viewport-center-y",
+        containedTop(ownHeight) + ownHeight / 2 + "px",
+      );
+    }
     const animations = dialog.getAnimations?.().filter((item) => item.playState === "running");
     if (animations?.length) {
       if (!waitingForAnimation) {
@@ -26,11 +46,10 @@ export function installDialogPixelAlignment(dialog: HTMLElement) {
     const bounds = dialog.getBoundingClientRect();
     const scale = window.devicePixelRatio || 1;
     let changed = false;
-    const centered = dialog.classList.contains("dialog-content");
     const edges = centered
       ? [
           ((document.documentElement.clientWidth || window.innerWidth) - bounds.width) / 2,
-          ((document.documentElement.clientHeight || window.innerHeight) - bounds.height) / 2,
+          containedTop(bounds.height),
         ]
       : [bounds.left, bounds.top];
     for (const [index, edge] of edges.entries()) {
@@ -71,6 +90,8 @@ export function installDialogPixelAlignment(dialog: HTMLElement) {
   const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
   observer?.observe(dialog);
   window.addEventListener("resize", schedule);
+  window.visualViewport?.addEventListener("resize", schedule);
+  window.visualViewport?.addEventListener("scroll", schedule);
   document.fonts?.addEventListener("loadingdone", schedule);
   void document.fonts?.ready.then(schedule);
   watchResolution();
@@ -81,6 +102,8 @@ export function installDialogPixelAlignment(dialog: HTMLElement) {
     observer?.disconnect();
     resolution?.removeEventListener?.("change", resolutionChanged);
     window.removeEventListener("resize", schedule);
+    window.visualViewport?.removeEventListener("resize", schedule);
+    window.visualViewport?.removeEventListener("scroll", schedule);
     document.fonts?.removeEventListener("loadingdone", schedule);
     for (const name of properties) dialog.style.removeProperty(name);
     dialog.removeAttribute("data-dialog-pixel-positioned");

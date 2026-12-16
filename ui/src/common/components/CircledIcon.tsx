@@ -5,7 +5,7 @@ export function CircledIcon({
   className = "",
   ...props
 }: Omit<ComponentPropsWithoutRef<"svg">, "children" | "viewBox" | "strokeWidth"> & {
-  kind: "info" | "attention" | "dismiss" | "unavailable";
+  kind: "info" | "attention" | "dismiss" | "unavailable" | "question";
 }) {
   return (
     <svg
@@ -23,6 +23,11 @@ export function CircledIcon({
         <path d="m4.6 4.6 14.8 14.8" />
       ) : kind === "dismiss" ? (
         <path d="m8.5 8.5 7 7m0-7-7 7" />
+      ) : kind === "question" ? (
+        <>
+          <path d="M9.1 8.8a3 3 0 0 1 5.8 1c0 2-2.9 2.4-2.9 4.2" />
+          <circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none" />
+        </>
       ) : kind === "attention" ? (
         <>
           <path d="M12 6v7" />

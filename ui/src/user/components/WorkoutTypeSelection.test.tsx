@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, test, vi } from "vitest";
@@ -67,12 +67,75 @@ function setupTooltipInteraction() {
 }
 
 describe("workout type selection", () => {
+  function mouseInput() {
+    const event = new MouseEvent("pointermove", { bubbles: true });
+    Object.defineProperty(event, "pointerType", { value: "mouse" });
+    fireEvent(document.body, event);
+  }
+  test.each([
+    { initial: undefined, all: true },
+    { initial: ["run-1", "run-2", "walk-1"], all: true },
+    { initial: ["run-1", "walk-1"], all: false },
+    { initial: [], all: false },
+  ])(
+    "None/All edits the draft, with matching help, until Apply ($initial)",
+    async ({ initial, all }) => {
+      const { user, checkbox, onApply, onToggle } = setup(initial);
+      const open = async () => {
+        checkbox.focus();
+        await user.keyboard("{ArrowDown}");
+        return screen.getByRole("dialog", { name: "Show workout types" });
+      };
+      let picker = await open();
+      const toggle = within(picker).getByRole("button", {
+        name: all ? "None" : "All",
+      });
+      const trigger = toggle.closest(".tooltip")!.querySelector(".tooltip-trigger")!;
+      const help = document.getElementById(trigger.getAttribute("aria-describedby")!)!;
+      expect(help).toHaveClass("tooltip-content--portal");
+      expect(help).toHaveTextContent(all ? "Deselect all" : "Select all");
+      expect(toggle).not.toHaveAttribute("title");
+      await user.click(toggle);
+      expect(within(picker).getByRole("button", { name: "Apply" })).toBeEnabled();
+      for (const option of within(picker).getAllByRole("checkbox"))
+        expect(option).toHaveProperty("checked", !all);
+      expect(toggle).toHaveTextContent(all ? "All" : "None");
+      expect(help).toHaveTextContent(all ? "Select all" : "Deselect all");
+      expect(onApply).not.toHaveBeenCalled();
+      expect(onToggle).not.toHaveBeenCalled();
+      await user.click(within(picker).getByRole("button", { name: "Cancel" }));
+      picker = await open();
+      await user.click(within(picker).getByRole("button", { name: all ? "None" : "All" }));
+      await user.click(within(picker).getByRole("button", { name: "Apply" }));
+      expect(onApply).toHaveBeenCalledExactlyOnceWith(all ? [] : ["run-1", "run-2", "walk-1"]);
+      expect(onToggle).not.toHaveBeenCalled();
+    },
+  );
+
+  test("None appears only while every type checkbox is checked", async () => {
+    const { user, checkbox } = setup();
+    checkbox.focus();
+    await user.keyboard("{ArrowDown}");
+    const picker = screen.getByRole("dialog", { name: "Show workout types" });
+    const walk = within(picker).getByRole("checkbox", { name: "Outdoor walk" });
+    expect(within(picker).getByRole("button", { name: "None" })).toBeInTheDocument();
+    await user.click(walk);
+    expect(within(picker).getByRole("button", { name: "All" })).toBeInTheDocument();
+    await user.click(walk);
+    const none = within(picker).getByRole("button", { name: "None" });
+    none.focus();
+    await user.keyboard("{Enter}");
+    for (const option of within(picker).getAllByRole("checkbox")) expect(option).not.toBeChecked();
+    expect(within(picker).getByRole("button", { name: "All" })).toHaveFocus();
+  });
+
   test.each([false, true])(
     "a pointer press cancels delayed help until a fresh hover (held=%s)",
     (held) => {
       const { checkbox, onToggle, dispose } = setupTooltipInteraction();
       try {
         vi.useFakeTimers();
+        mouseInput();
         fireEvent.pointerEnter(checkbox);
         expect(screen.getByRole("tooltip")).toHaveClass("is-open");
         act(() => vi.advanceTimersByTime(600));
@@ -95,7 +158,9 @@ describe("workout type selection", () => {
         if (held) {
           act(() => vi.advanceTimersByTime(325));
           expect(screen.getByRole("dialog", { name: "Show workout types" })).toBeInTheDocument();
-          expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+          expect(
+            screen.queryByText(/^Toggle checkboxes to show or hide all routes;/),
+          ).not.toBeInTheDocument();
           expect(onToggle).not.toHaveBeenCalled();
         } else {
           act(() => vi.advanceTimersByTime(1000));
@@ -114,6 +179,7 @@ describe("workout type selection", () => {
     const { checkbox, dispose } = setupTooltipInteraction();
     try {
       vi.useFakeTimers();
+      mouseInput();
       fireEvent.pointerEnter(checkbox);
       fireEvent(checkbox, new MouseEvent("pointerdown", { bubbles: true, button: 0, buttons: 1 }));
       fireEvent.pointerLeave(checkbox);
@@ -142,7 +208,9 @@ describe("workout type selection", () => {
         await user.pointer({ target: checkbox, keys: "[MouseLeft>]" });
         await screen.findByRole("dialog", { name: "Show workout types" });
         await user.pointer({ target: checkbox, keys: "[/MouseLeft]" });
-        expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+        expect(
+          screen.queryByText(/^Toggle checkboxes to show or hide all routes;/),
+        ).not.toBeInTheDocument();
         await user.click(screen.getByRole("checkbox", { name: "Outdoor walk" }));
         const button = screen.getByRole("button", { name: action });
         pointAt(button);
@@ -333,7 +401,7 @@ describe("workout type selection", () => {
     expect(checkbox.closest(".tooltip-trigger")).not.toHaveAttribute("tabindex");
     checkbox.focus();
     await user.keyboard("{ArrowDown}");
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(help).not.toBeInTheDocument();
     expect(checkbox).not.toHaveAttribute("aria-describedby");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("tooltip").id).toBe(help.id);

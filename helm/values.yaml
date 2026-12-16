@@ -42,7 +42,7 @@ users:
     firstWeekday: monday
     # -- Number of recent custom date ranges retained (1..5).
     customDateRanges: 5
-    # -- Initial table rows per page: 25, 50, 75 or 100; cannot exceed api.pageSizeMaximum.
+    # -- Initial table rows per page: 10, 25, 50, 75 or 100; cannot exceed api.pageSizeMaximum.
     tableRowsPerPage: 25
     # -- Initially visible workout columns; unique values include: date, type, duration, distance, pace, calories, heartRate and elevationGain. If empty, date, type and duration columns will be shown.
     workoutColumns:

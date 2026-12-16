@@ -71,7 +71,12 @@ digest. A newly checkpointed implementation applies only to a new generation.
   change is fail-closed: partial output from different stage implementations is never mixed, so the
   operator must abort that candidate and start a new generation.
 - Validation is always rerun before promotion.
-- Active canonical generation data remains untouched until atomic promotion.
+- Active canonical generation data remains untouched until the atomic partition swap.
+- The atomic swap can precede required finalization. Administrator-visible generation/Ready
+  publication waits for cleanup, statistics and confirmed successful completion. Post-swap failures
+  retain the activated build and resume only finalization, without another partition swap or number
+  allocation. Statistics transactions allow 90 minutes, individual statements allow 45 minutes and
+  lock waits remain limited to five seconds.
 - Build schemas are retained after any post-import failure and removed only by explicit abort or
   successful post-promotion GC.
 - PostgreSQL PVCs and Longhorn snapshots are never changed without explicit operator authorization.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/erhhung/workouts-explorer/api/generated"
 	apicore "github.com/erhhung/workouts-explorer/api/internal/common"
@@ -119,9 +120,7 @@ func (s *Handlers) GetAdminOSMRegions(w http.ResponseWriter, r *http.Request) {
 			apicore.WriteAdminUnavailable(w, r)
 			return
 		}
-		if !value.Cleared {
-			latest[value.RegionID] = value
-		}
+		latest[value.RegionID] = value
 	}
 	err = updates.Err()
 	updates.Close()
@@ -129,9 +128,26 @@ func (s *Handlers) GetAdminOSMRegions(w http.ResponseWriter, r *http.Request) {
 		apicore.WriteAdminUnavailable(w, r)
 		return
 	}
+	restored, err := s.restoredRegionProgress(r.Context(), result.Regions, latest)
+	if err != nil {
+		apicore.WriteAdminUnavailable(w, r)
+		return
+	}
 	for i := range result.Regions {
 		region := &result.Regions[i]
-		region.Update = latest[region.ID]
+		update := latest[region.ID]
+		region.Update = restored[region.ID]
+		if update != nil && !update.Cleared {
+			region.Update = update
+		}
+		if update != nil && update.State != "succeeded" && update.BuildID != nil && region.BuildID != nil && *update.BuildID == *region.BuildID {
+			// Physical activation can precede required finalization and its terminal acknowledgement.
+			region.Generation, region.PromotedAt, region.GenerationElapsedSeconds = nil, nil, nil
+			delete(region.PromotionNumbers, strconv.FormatInt(*region.BuildID, 10))
+			if region.Status == "Ready" || region.Status == "Stale" {
+				region.Status = "Processing"
+			}
+		}
 		if region.Update != nil {
 			if overlay := map[string]string{"waiting": "Waiting", "downloading": "Downloading", "processing": "Processing", "pausing": "Pausing", "canceling": "Canceling", "paused": "Paused", "canceled": "Canceled", "failed": "Failed", "deleting": "Deleting"}[region.Update.State]; overlay != "" {
 				region.Status = overlay

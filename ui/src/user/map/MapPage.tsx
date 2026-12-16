@@ -1,6 +1,7 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import maplibregl, {
   type GeoJSONSource,
+  type FilterSpecification,
   type MapGeoJSONFeature,
   type Map as MapLibreMap,
   type MapMouseEvent,
@@ -8,6 +9,7 @@ import maplibregl, {
   type VectorTileSource,
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { DiagnosticSegmentTags } from "./DiagnosticSegmentTags";
 import {
   useEffect,
   useId,
@@ -43,19 +45,28 @@ import {
   type WorkoutSort,
 } from "../../common/api";
 import { ContentBackground } from "../../common/components/ContentBackground";
+import { NavigationPane } from "../../common/components/NavigationPane";
+import { CircledIcon } from "../../common/components/CircledIcon";
 import { DataTable, TableDialogContent, TableFooter } from "../../common/components/DataTable";
 import { useDateFormat } from "../../common/components/DateFormat";
 import * as Dialog from "../../common/components/Dialog";
+import { MapAttribution } from "../../common/components/MapAttribution";
+import { MapCircleButton } from "../../common/components/MapCircleButton";
 import { PageNavigation } from "../../common/components/PageNavigation";
 import { useTabActive } from "../../common/components/RetainedTab";
 import { SearchField } from "../../common/components/SearchField";
+import { SortIndicator } from "../../common/components/SortIndicator";
 import { TableCellValue } from "../../common/components/TableCellValue";
 import { TableViewport } from "../../common/components/TableViewport";
-import { cursorTooltipGap, Tooltip } from "../../common/components/Tooltip";
+import { TextAction } from "../../common/components/TextAction";
+import { AUTO_HIDE_TOOLTIP_MS, cursorTooltipGap, Tooltip } from "../../common/components/Tooltip";
 import { formatDateOnly, formatEnglishDate, type DateFormat } from "../../common/date";
 import { useKeyboardShortcut } from "../../common/keyboardShortcuts";
+import { allowsHover, beginsHover, HOVER_INPUT_CHANGE } from "../../common/hoverInput";
+import { installMapTouch } from "./mapTouch";
 import { FIELD_POPUP_OFFSET } from "../../common/popupGeometry";
-import { tablePageSize, tableRowSlots } from "../../common/tableLayout";
+import { tablePageSize, tableRowSlots, tableVisibleRowLimit } from "../../common/tableLayout";
+import { RoadCoverageTable } from "./roadCoverageLayout";
 import { tableEmptyMessage } from "../../common/tableMessages";
 import { CustomDateRangeDialog } from "../components/CustomDateRangeDialog";
 import { DateRangePicker } from "../components/DateRangePicker";
@@ -132,13 +143,19 @@ export async function retryInitialDiagnosticBusy<T>(
 }
 const DIAGNOSTIC_MATCHED_LAYER = "coverage-diagnostic-matched";
 const DIAGNOSTIC_AMBIGUOUS_LAYER = "coverage-diagnostic-ambiguous";
+const DIAGNOSTIC_REJECTED_LAYER = "coverage-diagnostic-rejected";
+const DIAGNOSTIC_REJECTED_SELECTED_LAYER = "coverage-diagnostic-rejected-selected";
+const DIAGNOSTIC_REJECTED_HIT_LAYER = "coverage-diagnostic-rejected-hit-target";
 const DIAGNOSTIC_SELECTED_LAYER = "coverage-diagnostic-selected";
 const DIAGNOSTIC_HIT_LAYER = "coverage-diagnostic-hit-target";
 const DIAGNOSTIC_EVIDENCE_LAYERS = [
+  DIAGNOSTIC_REJECTED_LAYER,
   DIAGNOSTIC_MATCHED_LAYER,
   DIAGNOSTIC_AMBIGUOUS_LAYER,
+  DIAGNOSTIC_REJECTED_SELECTED_LAYER,
   DIAGNOSTIC_SELECTED_LAYER,
   DIAGNOSTIC_HIT_LAYER,
+  DIAGNOSTIC_REJECTED_HIT_LAYER,
 ] as const;
 const DIAGNOSTIC_LAYERS = [
   DIAGNOSTIC_RAW_ROUTE_LAYER,
@@ -222,11 +239,14 @@ const MAP_LAYER_GROUPS: MapLayerGroups = {
     RAW_FOCUS_LAYER,
     RAW_FOCUS_MARKERS_LAYER,
     DIAGNOSTIC_RAW_ROUTE_LAYER,
+    DIAGNOSTIC_REJECTED_LAYER,
     DIAGNOSTIC_MATCHED_LAYER,
     DIAGNOSTIC_AMBIGUOUS_LAYER,
     ...FOCUSED_COVERAGE_LAYERS,
+    DIAGNOSTIC_REJECTED_SELECTED_LAYER,
     DIAGNOSTIC_SELECTED_LAYER,
     DIAGNOSTIC_HIT_LAYER,
+    DIAGNOSTIC_REJECTED_HIT_LAYER,
   ],
   directions: [DIAGNOSTIC_DIRECTION_LAYER],
   endpoints: [ROUTE_FINISH_LAYER, ROUTE_START_LAYER],
@@ -778,7 +798,9 @@ export function pointyDirectionMarkerImage() {
 }
 
 function diagnosticBounds(overlay: CoverageDiagnosticEvidenceCollection): RouteBounds | undefined {
-  const coordinates = overlay.features.flatMap((feature) => feature.geometry.coordinates);
+  const coordinates = overlay.features
+    .filter((feature) => feature.properties.evidenceClass !== "rejected")
+    .flatMap((feature) => feature.geometry.coordinates);
   const valid = coordinates.filter(
     (coordinate) =>
       coordinate.length >= 2 && Number.isFinite(coordinate[0]) && Number.isFinite(coordinate[1]),
@@ -867,6 +889,7 @@ function MapCanvas({
   routeHidingEnabled,
   nonFocusedRoutesHidden,
   rawRouteHidden,
+  rejectedSegmentsHidden = false,
   nonFocusedCoverageHidden,
   diagnosticRawRoute,
   directionRoute,
@@ -885,6 +908,8 @@ function MapCanvas({
   cameraState,
   identityNavigation,
   privateScopePending,
+  routeHoldKey,
+  onRouteHoldChange,
 }: {
   family: BaseMapFamily;
   preferences: Preferences;
@@ -902,6 +927,7 @@ function MapCanvas({
   routeHidingEnabled: boolean;
   nonFocusedRoutesHidden: boolean;
   rawRouteHidden: boolean;
+  rejectedSegmentsHidden?: boolean;
   nonFocusedCoverageHidden: boolean;
   diagnosticRawRoute?: RawRouteFeature;
   directionRoute?: RawRouteFeature;
@@ -912,7 +938,7 @@ function MapCanvas({
   highlightedPortionOrdinal?: number;
   onDiagnosticHover: (ordinal?: number) => void;
   onDiagnosticLock: (ordinal: number) => void;
-  onHover: (id?: string) => void;
+  onHover: (id?: string, immediate?: boolean) => void;
   onRouteClick: (id: string) => void;
   onBaseMapError: () => void;
   onBaseMapReady: () => void;
@@ -920,12 +946,15 @@ function MapCanvas({
   cameraState: { current: MapCameraState | undefined };
   identityNavigation: boolean;
   privateScopePending: boolean;
+  routeHoldKey?: string;
+  onRouteHoldChange: (held: boolean) => void;
 }) {
   const tabActive = useTabActive();
   const tabActiveRef = useRef(tabActive);
   tabActiveRef.current = tabActive;
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | undefined>(undefined);
+  const [zoomLimits, setZoomLimits] = useState({ minimum: false, maximum: false });
   const lastCanvasSize = useRef<{ width: number; height: number; ratio: number } | undefined>(
     undefined,
   );
@@ -950,6 +979,14 @@ function MapCanvas({
   const productionCoverageEnabledRef = useRef(productionCoverageEnabled);
   const diagnosticModeRef = useRef(diagnosticMode);
   const rawRouteHiddenRef = useRef(rawRouteHidden);
+  const rejectedSegmentsHiddenRef = useRef(rejectedSegmentsHidden);
+  const rejectedOrdinalsRef = useRef(new Set<number>());
+  const indexedDiagnosticOverlayRef = useRef<CoverageDiagnosticEvidenceCollection | undefined>(
+    undefined,
+  );
+  const installedDiagnosticRef = useRef<
+    { source: GeoJSONSource; data: CoverageDiagnosticEvidenceCollection } | undefined
+  >(undefined);
   const nonFocusedRoutesHiddenRef = useRef(nonFocusedRoutesHidden);
   const nonFocusedCoverageHiddenRef = useRef(nonFocusedCoverageHidden);
   const diagnosticRawRouteRef = useRef(diagnosticRawRoute);
@@ -1002,6 +1039,11 @@ function MapCanvas({
   const popupTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const popupWorkoutRef = useRef<string | undefined>(undefined);
   const popupLocationRef = useRef<maplibregl.LngLat | undefined>(undefined);
+  const mapTouch = useRef<ReturnType<typeof installMapTouch> | undefined>(undefined);
+  const touchPreview = useRef(false);
+  const touchPreviewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const privateScopePendingRef = useRef(privateScopePending);
+  privateScopePendingRef.current = privateScopePending;
   const coveragePopupAbortRef = useRef<AbortController | undefined>(undefined);
   const coveragePopupEntityRef = useRef<string | undefined>(undefined);
   const coverageHoverContext = JSON.stringify([
@@ -1717,13 +1759,36 @@ function MapCanvas({
       for (const layer of [...DIAGNOSTIC_EVIDENCE_LAYERS].reverse())
         if (map.getLayer(layer)) map.removeLayer(layer);
       if (map.getSource(DIAGNOSTIC_SOURCE)) map.removeSource(DIAGNOSTIC_SOURCE);
+      installedDiagnosticRef.current = undefined;
       return;
     }
     const data = diagnosticRef.current.overlay;
     const source = map.getSource(DIAGNOSTIC_SOURCE) as GeoJSONSource | undefined;
     if (!source) map.addSource(DIAGNOSTIC_SOURCE, { type: "geojson", data });
-    else source.setData(data);
+    else if (
+      installedDiagnosticRef.current?.source !== source ||
+      installedDiagnosticRef.current.data !== data
+    )
+      source.setData(data);
+    installedDiagnosticRef.current = {
+      source: map.getSource(DIAGNOSTIC_SOURCE) as GeoJSONSource,
+      data,
+    };
     const visibility = diagnosticModeRef.current ? "visible" : "none";
+    if (!map.getLayer(DIAGNOSTIC_REJECTED_LAYER))
+      map.addLayer({
+        id: DIAGNOSTIC_REJECTED_LAYER,
+        type: "line",
+        source: DIAGNOSTIC_SOURCE,
+        filter: ["==", ["get", "evidenceClass"], "rejected"],
+        layout: { visibility, "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#FF0000",
+          "line-width": 5,
+          "line-opacity": 0.75,
+          "line-opacity-transition": RAW_ROUTE_FADE,
+        },
+      });
     if (!map.getLayer(DIAGNOSTIC_MATCHED_LAYER))
       map.addLayer({
         id: DIAGNOSTIC_MATCHED_LAYER,
@@ -1749,18 +1814,86 @@ function MapCanvas({
         source: DIAGNOSTIC_SOURCE,
         filter: ["==", ["get", "portionOrdinal"], highlightedPortionRef.current ?? -1],
         layout: { visibility, "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#f7fbff", "line-width": 8, "line-opacity": MAP_PATH_OPACITY },
+        paint: {
+          "line-color": "#f7fbff",
+          "line-width": 8,
+          "line-opacity": MAP_PATH_OPACITY,
+        },
+      });
+    if (!map.getLayer(DIAGNOSTIC_REJECTED_SELECTED_LAYER))
+      map.addLayer({
+        id: DIAGNOSTIC_REJECTED_SELECTED_LAYER,
+        type: "line",
+        source: DIAGNOSTIC_SOURCE,
+        filter: ["==", ["get", "portionOrdinal"], -1],
+        layout: { visibility, "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": preferencesRef.current.theme === "dark" ? "#c0cbc5" : "#a6b3aa",
+          "line-width": 8,
+          "line-opacity": rejectedSegmentsHiddenRef.current ? 0 : MAP_PATH_OPACITY,
+          "line-opacity-transition": RAW_ROUTE_FADE,
+        },
       });
     if (!map.getLayer(DIAGNOSTIC_HIT_LAYER))
       map.addLayer({
         id: DIAGNOSTIC_HIT_LAYER,
         type: "line",
         source: DIAGNOSTIC_SOURCE,
+        filter: ["!=", ["get", "evidenceClass"], "rejected"],
         layout: { visibility, "line-cap": "round", "line-join": "round" },
         paint: { "line-color": "#000000", "line-width": 18, "line-opacity": 0 },
       });
+    if (!map.getLayer(DIAGNOSTIC_REJECTED_HIT_LAYER))
+      map.addLayer({
+        id: DIAGNOSTIC_REJECTED_HIT_LAYER,
+        type: "line",
+        source: DIAGNOSTIC_SOURCE,
+        filter: ["==", ["get", "evidenceClass"], "rejected"],
+        layout: { visibility, "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#000000", "line-width": 18, "line-opacity": 0 },
+      });
+    map.setPaintProperty(
+      DIAGNOSTIC_REJECTED_SELECTED_LAYER,
+      "line-color",
+      preferencesRef.current.theme === "dark" ? "#c0cbc5" : "#a6b3aa",
+    );
     for (const layer of DIAGNOSTIC_EVIDENCE_LAYERS)
       if (map.getLayer(layer)) map.setLayoutProperty(layer, "visibility", visibility);
+    syncDiagnosticVisibility(map);
+  }
+
+  function syncDiagnosticVisibility(map: MapLibreMap) {
+    const visible = diagnosticModeRef.current ? "visible" : "none";
+    const hidden = rejectedSegmentsHiddenRef.current;
+    if (map.getLayer(DIAGNOSTIC_REJECTED_LAYER)) {
+      map.setLayoutProperty(DIAGNOSTIC_REJECTED_LAYER, "visibility", visible);
+      map.setPaintProperty(DIAGNOSTIC_REJECTED_LAYER, "line-opacity", hidden ? 0 : 0.75);
+    }
+    if (map.getLayer(DIAGNOSTIC_REJECTED_HIT_LAYER))
+      map.setLayoutProperty(DIAGNOSTIC_REJECTED_HIT_LAYER, "visibility", hidden ? "none" : visible);
+    const rejected =
+      highlightedPortionRef.current !== undefined &&
+      rejectedOrdinalsRef.current.has(highlightedPortionRef.current);
+    const ordinal: FilterSpecification = [
+      "==",
+      ["get", "portionOrdinal"],
+      rejected ? -1 : (highlightedPortionRef.current ?? -1),
+    ];
+    if (map.getLayer(DIAGNOSTIC_REJECTED_SELECTED_LAYER)) {
+      map.setPaintProperty(
+        DIAGNOSTIC_REJECTED_SELECTED_LAYER,
+        "line-opacity",
+        hidden ? 0 : MAP_PATH_OPACITY,
+      );
+      // Retain the outgoing geometry while it fades; hit testing is already disabled.
+      if (!hidden)
+        map.setFilter(DIAGNOSTIC_REJECTED_SELECTED_LAYER, [
+          "==",
+          ["get", "portionOrdinal"],
+          rejected ? highlightedPortionRef.current! : -1,
+        ]);
+    }
+    if (map.getLayer(DIAGNOSTIC_SELECTED_LAYER)) map.setFilter(DIAGNOSTIC_SELECTED_LAYER, ordinal);
   }
 
   function syncCoverageHighlight(map: MapLibreMap) {
@@ -1872,6 +2005,11 @@ function MapCanvas({
   }
 
   function removePopup() {
+    mapTouch.current?.cancel();
+    if (touchPreview.current) onHover(undefined);
+    clearTimeout(touchPreviewTimer.current);
+    touchPreviewTimer.current = undefined;
+    touchPreview.current = false;
     if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
     popupTimerRef.current = undefined;
     popupWorkoutRef.current = undefined;
@@ -2090,27 +2228,29 @@ function MapCanvas({
         }, 5000);
       }
     };
-    const routeFeatureAt = (event: MapMouseEvent) => {
+    type MapHit = { point: { x: number; y: number }; lngLat: maplibregl.LngLat };
+    const routeFeatureAt = (event: { point: { x: number; y: number } }) => {
+      const point: [number, number] = [event.point.x, event.point.y];
       const background = nonFocusedRoutesHiddenRef.current
         ? []
-        : map.queryRenderedFeatures(event.point, {
+        : map.queryRenderedFeatures(point, {
             layers: [ROUTES_LAYER, ROUTE_MARKERS_LAYER],
           });
       // The background keeps newest-workout priority even above a focused overlay.
       if (background.length) return topmostFeature(background);
       const layers = [RAW_FOCUS_LAYER, RAW_FOCUS_MARKERS_LAYER].filter((id) => map.getLayer(id));
       return layers.length && rawHighlightReady(map)
-        ? topmostFeature(map.queryRenderedFeatures(event.point, { layers }))
+        ? topmostFeature(map.queryRenderedFeatures(point, { layers }))
         : undefined;
     };
-    const hover = (event: MapMouseEvent) => {
+    const previewRoute = (event: MapHit, tapped = false) => {
       if (diagnosticModeRef.current) return;
       const feature = routeFeatureAt(event);
       const workoutID =
         typeof feature?.properties?.workoutId === "string"
           ? feature.properties.workoutId.toUpperCase()
           : undefined;
-      onHover(workoutID);
+      onHover(workoutID, tapped);
       map.getCanvas().style.cursor = feature ? "pointer" : "";
       if (!workoutID) {
         removePopup();
@@ -2124,35 +2264,52 @@ function MapCanvas({
       if (popupWorkoutRef.current === workoutID && popupTimerRef.current) return;
       removePopup();
       popupWorkoutRef.current = workoutID;
-      popupTimerRef.current = setTimeout(() => {
-        const workout = workoutsRef.current.find((item) => item.id === workoutID);
-        if (!workout || !popupLocationRef.current) return;
-        popupRef.current = new maplibregl.Popup({
-          closeButton: false,
-          closeOnClick: false,
-          anchor: "bottom",
-          offset: cursorTooltipGap("map"),
-          className: "map-route-popup",
-          maxWidth: "none",
-        })
-          .setLngLat(popupLocationRef.current)
-          .setDOMContent(popupContent(workout))
-          .addTo(map);
-        popupTimerRef.current = undefined;
-      }, 750);
+      touchPreview.current = tapped;
+      popupTimerRef.current = setTimeout(
+        () => {
+          const workout = workoutsRef.current.find((item) => item.id === workoutID);
+          if (!workout || !popupLocationRef.current) return;
+          popupRef.current = new maplibregl.Popup({
+            closeButton: false,
+            closeOnClick: false,
+            anchor: "bottom",
+            offset: cursorTooltipGap("map"),
+            className: "map-route-popup",
+            maxWidth: "none",
+          })
+            .setLngLat(popupLocationRef.current)
+            .setDOMContent(popupContent(workout))
+            .addTo(map);
+          popupTimerRef.current = undefined;
+          if (tapped) expireTouchPreview();
+        },
+        tapped ? 0 : 750,
+      );
     };
     const leave = () => {
       onHover(undefined);
       map.getCanvas().style.cursor = "";
       removePopup();
     };
+    const expireTouchPreview = () => {
+      clearTimeout(touchPreviewTimer.current);
+      touchPreviewTimer.current = setTimeout(leave, AUTO_HIDE_TOOLTIP_MS);
+    };
+    const hover = (event: MapMouseEvent) => {
+      if (!allowsHover(event.originalEvent)) return;
+      if (touchPreview.current) leave();
+      previewRoute(event);
+    };
+    const mouseLeave = () => {
+      if (allowsHover()) leave();
+    };
     const leaveRoute = () => {
-      if (!diagnosticModeRef.current) leave();
+      if (!diagnosticModeRef.current) mouseLeave();
     };
     const visibilityChanged = () => {
       if (document.visibilityState === "hidden") leave();
     };
-    const hoverCoverage = (event: MapMouseEvent) => {
+    const previewCoverage = (event: MapHit, tapped = false) => {
       if (!diagnosticModeRef.current || !productionCoverageEnabledRef.current) return;
       const hitBox: [[number, number], [number, number]] = [
         [event.point.x - 3, event.point.y - 3],
@@ -2223,100 +2380,112 @@ function MapCanvas({
         return;
       removePopup();
       coveragePopupEntityRef.current = key;
-      popupTimerRef.current = setTimeout(() => {
-        popupTimerRef.current = undefined;
-        if (coverageHoverContextRef.current !== context || coveragePopupEntityRef.current !== key)
-          return;
-        const controller = new AbortController();
-        coveragePopupAbortRef.current = controller;
-        const isCurrent = () =>
-          !disposed &&
-          mapRef.current === map &&
-          !controller.signal.aborted &&
-          coverageHoverContextRef.current === context &&
-          coveragePopupEntityRef.current === key;
-        const loadStats = async () => {
-          const cache = coverageHoverCacheRef.current;
-          const cached = cache.get(key);
-          cache.delete(key);
-          if (cached && Date.now() - cached.loadedAt < COVERAGE_HOVER_CACHE_TTL_MS) {
-            cache.set(key, cached);
-            return cached;
-          }
-          const requests = coverageHoverRequestsRef.current;
-          const existing = requests.get(key);
-          if (existing) return existing.result;
-          // A lookup can outlive its popup, but not its selection context.
-          const requestController = new AbortController();
-          const contextIsCurrent = () =>
+      touchPreview.current = tapped;
+      popupTimerRef.current = setTimeout(
+        () => {
+          popupTimerRef.current = undefined;
+          if (coverageHoverContextRef.current !== context || coveragePopupEntityRef.current !== key)
+            return;
+          const controller = new AbortController();
+          coveragePopupAbortRef.current = controller;
+          const isCurrent = () =>
             !disposed &&
             mapRef.current === map &&
-            !requestController.signal.aborted &&
-            coverageHoverContextRef.current === context;
-          const requestStats = async () => {
-            for (let attempt = 0; ; attempt++) {
-              if (!contextIsCurrent() || (attempt > 0 && coveragePopupEntityRef.current !== key))
-                throw new DOMException("Aborted", "AbortError");
-              try {
-                return await api<RoadCoverageEntity>(
-                  `/api/map-selections/${encodeURIComponent(activeSelection.id)}/coverage/${entityKind}/${encodeURIComponent(entityID)}/stats?generation=${activeSelection.dataGeneration}`,
-                  { signal: requestController.signal },
-                );
-              } catch (error) {
-                if (!contextIsCurrent() || coveragePopupEntityRef.current !== key) throw error;
-                if (error instanceof ApiError && error.status === 404)
-                  onRouteTilesUnavailableRef.current();
-                if (!(error instanceof ApiError) || error.status !== 503 || attempt > 0)
-                  throw error;
-                await waitForDiagnosticRetry(requestController.signal, 250);
-              }
+            !controller.signal.aborted &&
+            coverageHoverContextRef.current === context &&
+            coveragePopupEntityRef.current === key;
+          const loadStats = async () => {
+            const cache = coverageHoverCacheRef.current;
+            const cached = cache.get(key);
+            cache.delete(key);
+            if (cached && Date.now() - cached.loadedAt < COVERAGE_HOVER_CACHE_TTL_MS) {
+              cache.set(key, cached);
+              return cached;
             }
+            const requests = coverageHoverRequestsRef.current;
+            const existing = requests.get(key);
+            if (existing) return existing.result;
+            // A lookup can outlive its popup, but not its selection context.
+            const requestController = new AbortController();
+            const contextIsCurrent = () =>
+              !disposed &&
+              mapRef.current === map &&
+              !requestController.signal.aborted &&
+              coverageHoverContextRef.current === context;
+            const requestStats = async () => {
+              for (let attempt = 0; ; attempt++) {
+                if (!contextIsCurrent() || (attempt > 0 && coveragePopupEntityRef.current !== key))
+                  throw new DOMException("Aborted", "AbortError");
+                try {
+                  return await api<RoadCoverageEntity>(
+                    `/api/map-selections/${encodeURIComponent(activeSelection.id)}/coverage/${entityKind}/${encodeURIComponent(entityID)}/stats?generation=${activeSelection.dataGeneration}`,
+                    { signal: requestController.signal },
+                  );
+                } catch (error) {
+                  if (!contextIsCurrent() || coveragePopupEntityRef.current !== key) throw error;
+                  if (error instanceof ApiError && error.status === 404)
+                    onRouteTilesUnavailableRef.current();
+                  if (!(error instanceof ApiError) || error.status !== 503 || attempt > 0)
+                    throw error;
+                  await waitForDiagnosticRetry(requestController.signal, 250);
+                }
+              }
+            };
+            const result = requestStats()
+              .then((entity) => {
+                if (!contextIsCurrent()) throw new DOMException("Aborted", "AbortError");
+                const value = { entity, loadedAt: Date.now() };
+                cache.delete(key);
+                cache.set(key, value);
+                if (cache.size > COVERAGE_HOVER_CACHE_LIMIT)
+                  cache.delete(cache.keys().next().value!);
+                return value;
+              })
+              .finally(() => {
+                if (requests.get(key)?.controller === requestController) requests.delete(key);
+              });
+            requests.set(key, { controller: requestController, result });
+            return result;
           };
-          const result = requestStats()
-            .then((entity) => {
-              if (!contextIsCurrent()) throw new DOMException("Aborted", "AbortError");
-              const value = { entity, loadedAt: Date.now() };
-              cache.delete(key);
-              cache.set(key, value);
-              if (cache.size > COVERAGE_HOVER_CACHE_LIMIT) cache.delete(cache.keys().next().value!);
-              return value;
+          // Overlap the lookup with the remaining dwell, but never show a popup early.
+          void Promise.all([
+            loadStats(),
+            waitForDiagnosticRetry(
+              controller.signal,
+              tapped ? 0 : COVERAGE_HOVER_DELAY_MS - COVERAGE_HOVER_LOOKUP_DELAY_MS,
+            ),
+          ])
+            .then(([cached]) => {
+              if (!isCurrent() || !popupLocationRef.current) return;
+              popupRef.current = new maplibregl.Popup({
+                closeButton: false,
+                closeOnClick: false,
+                anchor: "bottom",
+                offset: cursorTooltipGap("map"),
+                className: "map-route-popup map-coverage-popup",
+                maxWidth: "none",
+              })
+                .setLngLat(popupLocationRef.current)
+                .setDOMContent(coveragePopupContent(cached.entity))
+                .addTo(map);
+              if (tapped) expireTouchPreview();
             })
+            .catch(() => controller.abort())
             .finally(() => {
-              if (requests.get(key)?.controller === requestController) requests.delete(key);
+              if (coveragePopupAbortRef.current === controller)
+                coveragePopupAbortRef.current = undefined;
             });
-          requests.set(key, { controller: requestController, result });
-          return result;
-        };
-        // Overlap the lookup with the remaining dwell, but never show a popup early.
-        void Promise.all([
-          loadStats(),
-          waitForDiagnosticRetry(
-            controller.signal,
-            COVERAGE_HOVER_DELAY_MS - COVERAGE_HOVER_LOOKUP_DELAY_MS,
-          ),
-        ])
-          .then(([cached]) => {
-            if (!isCurrent() || !popupLocationRef.current) return;
-            popupRef.current = new maplibregl.Popup({
-              closeButton: false,
-              closeOnClick: false,
-              anchor: "bottom",
-              offset: cursorTooltipGap("map"),
-              className: "map-route-popup map-coverage-popup",
-              maxWidth: "none",
-            })
-              .setLngLat(popupLocationRef.current)
-              .setDOMContent(coveragePopupContent(cached.entity))
-              .addTo(map);
-          })
-          .catch(() => controller.abort())
-          .finally(() => {
-            if (coveragePopupAbortRef.current === controller)
-              coveragePopupAbortRef.current = undefined;
-          });
-      }, COVERAGE_HOVER_LOOKUP_DELAY_MS);
+        },
+        tapped ? 0 : COVERAGE_HOVER_LOOKUP_DELAY_MS,
+      );
+    };
+    const hoverCoverage = (event: MapMouseEvent) => {
+      if (!allowsHover(event.originalEvent)) return;
+      if (touchPreview.current) leave();
+      previewCoverage(event);
     };
     const clickRoute = (event: MapMouseEvent) => {
+      if (mapTouch.current?.blocksClick() || !allowsHover(event.originalEvent)) return;
       if (diagnosticModeRef.current) return;
       const feature = routeFeatureAt(event);
       const workoutID =
@@ -2326,17 +2495,43 @@ function MapCanvas({
       if (workoutID) onRouteClickRef.current(workoutID);
     };
     const diagnosticPortionAt = (event: MapMouseEvent) => {
-      const visibleFeature = map.queryRenderedFeatures(event.point, {
-        layers: [DIAGNOSTIC_AMBIGUOUS_LAYER, DIAGNOSTIC_MATCHED_LAYER],
-      })[0];
+      const isRejected = (feature: MapGeoJSONFeature) =>
+        feature.properties?.evidenceClass === "rejected" ||
+        rejectedOrdinalsRef.current.has(Number(feature.properties?.portionOrdinal));
+      const selectable = (feature: MapGeoJSONFeature) => {
+        const ordinal = Number(feature?.properties?.portionOrdinal);
+        return (
+          Number.isInteger(ordinal) &&
+          ordinal >= 0 &&
+          !(rejectedSegmentsHiddenRef.current && isRejected(feature))
+        );
+      };
+      const visibleFeature = map
+        .queryRenderedFeatures(event.point, {
+          layers: [DIAGNOSTIC_AMBIGUOUS_LAYER, DIAGNOSTIC_MATCHED_LAYER],
+        })
+        .find((feature) => selectable(feature) && !isRejected(feature));
       const feature =
         visibleFeature ??
-        map.queryRenderedFeatures(event.point, { layers: [DIAGNOSTIC_HIT_LAYER] })[0];
+        (!rejectedSegmentsHiddenRef.current
+          ? map
+              .queryRenderedFeatures(event.point, { layers: [DIAGNOSTIC_REJECTED_LAYER] })
+              .find((feature) => selectable(feature) && isRejected(feature))
+          : undefined) ??
+        map
+          .queryRenderedFeatures(event.point, { layers: [DIAGNOSTIC_HIT_LAYER] })
+          .find((feature) => selectable(feature) && !isRejected(feature)) ??
+        (!rejectedSegmentsHiddenRef.current
+          ? map
+              .queryRenderedFeatures(event.point, { layers: [DIAGNOSTIC_REJECTED_HIT_LAYER] })
+              .find((feature) => selectable(feature) && isRejected(feature))
+          : undefined);
       const ordinal = Number(feature?.properties?.portionOrdinal);
       map.getCanvas().style.cursor = feature ? "pointer" : "";
       return Number.isInteger(ordinal) && ordinal >= 0 ? ordinal : undefined;
     };
     const hoverDiagnosticPortion = (event: MapMouseEvent) => {
+      if (!allowsHover(event.originalEvent)) return;
       onDiagnosticHover(diagnosticPortionAt(event));
     };
     const lockDiagnosticPortion = (event: MapMouseEvent) => {
@@ -2346,6 +2541,41 @@ function MapCanvas({
     const leaveDiagnosticPortion = () => {
       onDiagnosticHover(undefined);
       map.getCanvas().style.cursor = "";
+    };
+    const hoverInputChanged = () => {
+      if (allowsHover()) return;
+      leave();
+      leaveDiagnosticPortion();
+    };
+    const touchHit = (point: { x: number; y: number }): MapHit => ({
+      point,
+      lngLat: map.unproject([point.x, point.y]),
+    });
+    mapTouch.current = installMapTouch(map.getCanvas(), {
+      dismiss: leave,
+      tap: (point) => {
+        if (!tabActiveRef.current || !styleLoadedRef.current || privateScopePendingRef.current)
+          return;
+        const hit = touchHit(point);
+        if (diagnosticModeRef.current) previewCoverage(hit, true);
+        else previewRoute(hit, true);
+      },
+      hold: (point) => {
+        if (
+          !tabActiveRef.current ||
+          !styleLoadedRef.current ||
+          privateScopePendingRef.current ||
+          diagnosticModeRef.current
+        )
+          return;
+        const feature = routeFeatureAt({ point });
+        const id = feature?.properties?.workoutId;
+        if (typeof id === "string") onRouteClickRef.current(id.toUpperCase());
+      },
+    });
+    const cameraTouchCancel = () => {
+      mapTouch.current?.cancel();
+      if (touchPreview.current) leave();
     };
     const showDefaultViewport = () => {
       if (disposed || identityNavigation || rememberedCamera || coverageHighlightRef.current)
@@ -2417,6 +2647,7 @@ function MapCanvas({
       syncDirectionVisibility(map);
     };
     map.on("movestart", beginDirectionMovement);
+    map.on("movestart", cameraTouchCancel);
     map.on("zoomstart", invalidateCameraDirections);
     map.on("rotatestart", invalidateCameraDirections);
     map.on("pitchstart", invalidateCameraDirections);
@@ -2425,6 +2656,7 @@ function MapCanvas({
     map.on("sourcedata", directionSourceReady);
     map.on("render", directionViewportRendered);
     map.on("mousemove", ROUTES_LAYER, hover);
+    document.addEventListener(HOVER_INPUT_CHANGE, hoverInputChanged);
     map.on("mouseleave", ROUTES_LAYER, leaveRoute);
     map.on("mousemove", ROUTE_MARKERS_LAYER, hover);
     map.on("mouseleave", ROUTE_MARKERS_LAYER, leaveRoute);
@@ -2433,39 +2665,30 @@ function MapCanvas({
     map.on("mousemove", RAW_FOCUS_MARKERS_LAYER, hover);
     map.on("mouseleave", RAW_FOCUS_MARKERS_LAYER, leaveRoute);
     map.on("mousemove", hoverCoverage);
-    map.getCanvas().addEventListener("mouseleave", leave);
+    map.getCanvas().addEventListener("mouseleave", mouseLeave);
     window.addEventListener("blur", leave);
     document.addEventListener("visibilitychange", visibilityChanged);
     map.on("click", clickRoute);
     map.on("mousemove", DIAGNOSTIC_HIT_LAYER, hoverDiagnosticPortion);
     map.on("click", DIAGNOSTIC_HIT_LAYER, lockDiagnosticPortion);
     map.on("mouseleave", DIAGNOSTIC_HIT_LAYER, leaveDiagnosticPortion);
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
-    for (const [buttonClass, pathData] of [
-      ["maplibregl-ctrl-zoom-in", "M15 22h14M22 15v14"],
-      ["maplibregl-ctrl-zoom-out", "M15 22h14"],
-    ]) {
-      const icon = containerRef.current.querySelector(`.${buttonClass} .maplibregl-ctrl-icon`);
-      if (!icon) continue;
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("viewBox", "0 0 44 44");
-      svg.setAttribute("aria-hidden", "true");
-      svg.setAttribute("focusable", "false");
-      const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      circle.setAttribute("cx", "22");
-      circle.setAttribute("cy", "22");
-      circle.setAttribute("r", "21.5");
-      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      path.setAttribute("d", pathData);
-      svg.append(circle, path);
-      icon.replaceChildren(svg);
-    }
+    map.on("mousemove", DIAGNOSTIC_REJECTED_HIT_LAYER, hoverDiagnosticPortion);
+    map.on("click", DIAGNOSTIC_REJECTED_HIT_LAYER, lockDiagnosticPortion);
+    map.on("mouseleave", DIAGNOSTIC_REJECTED_HIT_LAYER, leaveDiagnosticPortion);
+    const updateZoomLimits = () =>
+      setZoomLimits({
+        minimum: map.getZoom() <= (map.getMinZoom?.() ?? 0),
+        maximum: map.getZoom() >= (map.getMaxZoom?.() ?? 22),
+      });
+    map.on("zoom", updateZoomLimits);
+    updateZoomLimits();
     styleLoadedRef.current = false;
     fallbackInstalledRef.current = false;
     invalidateDirectionMarkers(map);
     map.setStyle(family.styles[preferences.theme], { transformStyle: preservePrivateLayers });
     return () => {
       rememberCamera();
+      map.off("zoom", updateZoomLimits);
       disposed = true;
       directionStateRef.current.update = undefined;
       rawHighlightUpdateRef.current = undefined;
@@ -2482,6 +2705,9 @@ function MapCanvas({
       map.off("load", showDefaultViewport);
       map.off("error", styleError);
       map.off("movestart", beginDirectionMovement);
+      map.off("movestart", cameraTouchCancel);
+      mapTouch.current?.dispose();
+      mapTouch.current = undefined;
       map.off("zoomstart", invalidateCameraDirections);
       map.off("rotatestart", invalidateCameraDirections);
       map.off("pitchstart", invalidateCameraDirections);
@@ -2490,6 +2716,7 @@ function MapCanvas({
       map.off("sourcedata", directionSourceReady);
       map.off("render", directionViewportRendered);
       map.off("mousemove", ROUTES_LAYER, hover);
+      document.removeEventListener(HOVER_INPUT_CHANGE, hoverInputChanged);
       map.off("mouseleave", ROUTES_LAYER, leaveRoute);
       map.off("mousemove", ROUTE_MARKERS_LAYER, hover);
       map.off("mouseleave", ROUTE_MARKERS_LAYER, leaveRoute);
@@ -2498,13 +2725,16 @@ function MapCanvas({
       map.off("mousemove", RAW_FOCUS_MARKERS_LAYER, hover);
       map.off("mouseleave", RAW_FOCUS_MARKERS_LAYER, leaveRoute);
       map.off("mousemove", hoverCoverage);
-      map.getCanvas().removeEventListener("mouseleave", leave);
+      map.getCanvas().removeEventListener("mouseleave", mouseLeave);
       window.removeEventListener("blur", leave);
       document.removeEventListener("visibilitychange", visibilityChanged);
       map.off("click", clickRoute);
       map.off("mousemove", DIAGNOSTIC_HIT_LAYER, hoverDiagnosticPortion);
       map.off("click", DIAGNOSTIC_HIT_LAYER, lockDiagnosticPortion);
       map.off("mouseleave", DIAGNOSTIC_HIT_LAYER, leaveDiagnosticPortion);
+      map.off("mousemove", DIAGNOSTIC_REJECTED_HIT_LAYER, hoverDiagnosticPortion);
+      map.off("click", DIAGNOSTIC_REJECTED_HIT_LAYER, lockDiagnosticPortion);
+      map.off("mouseleave", DIAGNOSTIC_REJECTED_HIT_LAYER, leaveDiagnosticPortion);
       removePopup();
       cancelCoverageHoverRequests();
       coverageHoverCacheRef.current.clear();
@@ -2623,6 +2853,15 @@ function MapCanvas({
     productionCoverageEnabledRef.current = productionCoverageEnabled;
     diagnosticModeRef.current = diagnosticMode;
     rawRouteHiddenRef.current = rawRouteHidden;
+    rejectedSegmentsHiddenRef.current = rejectedSegmentsHidden;
+    if (indexedDiagnosticOverlayRef.current !== diagnostic?.overlay) {
+      indexedDiagnosticOverlayRef.current = diagnostic?.overlay;
+      rejectedOrdinalsRef.current = new Set(
+        diagnostic?.overlay.features
+          .filter((feature) => feature.properties.evidenceClass === "rejected")
+          .map((feature) => feature.properties.portionOrdinal),
+      );
+    }
     nonFocusedRoutesHiddenRef.current = nonFocusedRoutesHidden;
     nonFocusedCoverageHiddenRef.current = nonFocusedCoverageHidden;
     diagnosticRawRouteRef.current = diagnosticRawRoute;
@@ -2637,12 +2876,17 @@ function MapCanvas({
       removePopup();
     const map = mapRef.current;
     if (map && styleLoadedRef.current) syncMapLayers(map);
-    if (map?.getLayer(DIAGNOSTIC_SELECTED_LAYER))
-      map.setFilter(DIAGNOSTIC_SELECTED_LAYER, [
-        "==",
-        ["get", "portionOrdinal"],
-        highlightedPortionOrdinal ?? -1,
-      ]);
+    if (map) {
+      syncDiagnosticVisibility(map);
+      if (
+        rejectedSegmentsHidden &&
+        highlightedPortionOrdinal !== undefined &&
+        rejectedOrdinalsRef.current.has(highlightedPortionOrdinal)
+      ) {
+        onDiagnosticHover(undefined);
+        map.getCanvas().style.cursor = "";
+      }
+    }
   }, [
     diagnosticEnabled,
     productionCoverageEnabled,
@@ -2650,6 +2894,7 @@ function MapCanvas({
     routeHidingEnabled,
     nonFocusedRoutesHidden,
     rawRouteHidden,
+    rejectedSegmentsHidden,
     nonFocusedCoverageHidden,
     diagnosticRawRoute,
     directionRoute,
@@ -2736,18 +2981,50 @@ function MapCanvas({
   }, [tabActive, focusRequest]);
 
   return (
-    <div
-      ref={containerRef}
-      className="map-canvas"
-      style={privateScopePending ? { visibility: "hidden" } : undefined}
-      role="application"
-      aria-label="Workout route map"
-      aria-keyshortcuts={
-        routeHidingEnabled || (diagnosticMode && (diagnosticEnabled || productionCoverageEnabled))
-          ? "Space"
-          : undefined
-      }
-    />
+    <>
+      <div
+        ref={containerRef}
+        className="map-canvas"
+        style={privateScopePending ? { visibility: "hidden" } : undefined}
+        role="application"
+        aria-label="Workout route map"
+        aria-keyshortcuts={
+          routeHidingEnabled || (diagnosticMode && (diagnosticEnabled || productionCoverageEnabled))
+            ? diagnosticMode && diagnosticEnabled
+              ? "Space Shift+Space"
+              : "Space"
+            : undefined
+        }
+      />
+      <div
+        className="map-circular-controls"
+        aria-label="Map controls"
+        style={privateScopePending ? { visibility: "hidden" } : undefined}
+      >
+        <MapCircleButton
+          symbol="zoom-in"
+          aria-label="Zoom in"
+          disabled={!tabActive || zoomLimits.maximum}
+          onClick={(event) => mapRef.current?.zoomIn({}, { originalEvent: event.nativeEvent })}
+        />
+        <MapCircleButton
+          symbol="zoom-out"
+          aria-label="Zoom out"
+          disabled={!tabActive || zoomLimits.minimum}
+          onClick={(event) => mapRef.current?.zoomOut({}, { originalEvent: event.nativeEvent })}
+        />
+        {routeHoldKey && (
+          <MapCircleButton
+            key={routeHoldKey}
+            symbol="route"
+            className="map-route-hold-button"
+            aria-label="Hold to isolate selected route"
+            disabled={!tabActive}
+            onHoldChange={onRouteHoldChange}
+          />
+        )}
+      </div>
+    </>
   );
 }
 
@@ -2824,6 +3101,18 @@ function unavailableCoverageReason(workout: MapSelectionWorkout) {
   return "Waiting for coverage update";
 }
 
+export function centerWorkoutRouteRow(owner: HTMLElement, target: HTMLElement) {
+  const row = target.getBoundingClientRect(),
+    frame = owner.getBoundingClientRect();
+  owner.scrollTop = Math.max(
+    0,
+    Math.min(
+      owner.scrollHeight - owner.clientHeight,
+      owner.scrollTop + row.top - frame.top + row.height / 2 - owner.clientHeight / 2,
+    ),
+  );
+}
+
 function WorkoutRouteList({
   workouts,
   preferences,
@@ -2853,137 +3142,240 @@ function WorkoutRouteList({
 }) {
   const listRef = useRef<HTMLOListElement>(null);
   const scrolledRequestRef = useRef<number | undefined>(undefined);
+  const scrolledStrideRef = useRef<number | undefined>(undefined);
+  const ordered = useMemo(() => sortMapWorkouts(workouts, sort), [workouts, sort]);
+  const virtual = ordered.length > 100;
+  const [windowRows, setWindowRows] = useState({ start: 0, end: 50, height: 40, gap: 2 });
+  const updateWindow = useRef(() => {});
+  useLayoutEffect(() => {
+    if (!virtual) return;
+    const list = listRef.current,
+      owner = list?.closest<HTMLElement>(".map-filter-options");
+    if (!list || !owner) return;
+    const update = () => {
+      const row = list.querySelector<HTMLElement>("li"),
+        height = row?.getBoundingClientRect().height || 40,
+        gap = parseFloat(getComputedStyle(list).rowGap) || 0,
+        stride = height + gap;
+      const offset =
+        list.getBoundingClientRect().top - owner.getBoundingClientRect().top + owner.scrollTop;
+      const start = Math.min(
+          ordered.length - 1,
+          Math.max(0, Math.floor((owner.scrollTop - offset) / stride) - 8),
+        ),
+        end = Math.max(
+          start + 1,
+          Math.min(
+            ordered.length,
+            Math.ceil((owner.scrollTop - offset + owner.clientHeight) / stride) + 8,
+          ),
+        );
+      setWindowRows((old) =>
+        old.start === start && old.end === end && old.height === height && old.gap === gap
+          ? old
+          : { start, end, height, gap },
+      );
+    };
+    let frame = 0;
+    const schedule = () => {
+      if (!frame)
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          update();
+        });
+    };
+    updateWindow.current = update;
+    update();
+    const observer =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedule);
+    observer?.observe(owner);
+    observer?.observe(list);
+    owner.addEventListener("scroll", schedule, { passive: true });
+    document.fonts?.addEventListener("loadingdone", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      owner.removeEventListener("scroll", schedule);
+      document.fonts?.removeEventListener("loadingdone", schedule);
+      updateWindow.current = () => {};
+    };
+  }, [virtual, ordered]);
   useEffect(() => {
     if (
       !scrollRequest ||
       focusedWorkoutId !== scrollRequest.workoutId ||
-      scrolledRequestRef.current === scrollRequest.key
+      (scrolledRequestRef.current === scrollRequest.key &&
+        (!virtual || scrolledStrideRef.current === windowRows.height + windowRows.gap))
     )
       return;
     const target = listRef.current?.querySelector<HTMLElement>(
       `[data-workout-id="${scrollRequest.workoutId}"]`,
     );
-    if (!target) return;
-    target.scrollIntoView({ block: "center", inline: "nearest" });
+    const owner = listRef.current?.closest<HTMLElement>(".map-filter-options");
+    if (!owner) return;
+    if (virtual) {
+      const index = ordered.findIndex((row) => row.id === scrollRequest.workoutId);
+      if (index < 0) return;
+      owner.scrollTop = Math.max(
+        0,
+        Math.min(
+          owner.scrollHeight - owner.clientHeight,
+          index * (windowRows.height + windowRows.gap) +
+            windowRows.height / 2 -
+            owner.clientHeight / 2,
+        ),
+      );
+      updateWindow.current();
+    } else if (target) centerWorkoutRouteRow(owner, target);
+    else return;
     scrolledRequestRef.current = scrollRequest.key;
-  }, [focusedWorkoutId, scrollRequest, workouts]);
+    scrolledStrideRef.current = windowRows.height + windowRows.gap;
+  }, [
+    focusedWorkoutId,
+    scrollRequest,
+    workouts,
+    virtual,
+    ordered,
+    windowRows.height,
+    windowRows.gap,
+  ]);
   return (
     <ol
       ref={listRef}
       className="map-route-list map-workout-list"
+      style={
+        virtual
+          ? {
+              paddingTop: windowRows.start * (windowRows.height + windowRows.gap),
+              paddingBottom:
+                Math.max(0, ordered.length - windowRows.end) * (windowRows.height + windowRows.gap),
+            }
+          : undefined
+      }
       onPointerLeave={() => onHover(undefined)}
     >
-      {sortMapWorkouts(workouts, sort).map((workout) => {
-        const coverageStatus = coverageRouteStatus(workout);
-        const focusDisabled =
-          mode === "coverage" && !diagnosticCoverage && !hasRenderableCoverage(workout);
-        const focusControl = (
-          <button
-            type="button"
-            className="map-route-focus"
-            disabled={focusDisabled}
-            onClick={() => onFocus(workout)}
-            onPointerEnter={() => {
-              if (focusDisabled) onHover(undefined);
-              else onHover(workout.id);
-            }}
-            onFocus={() => {
-              if (!focusDisabled) onHover(workout.id);
-            }}
-            onBlur={() => onHover(undefined)}
-          >
-            {mode === "routes" ? (
-              <span
-                className={`route-swatch route-swatch--${semanticRouteKind(workout.type.name) ?? routeColorIndex(workout.type.key)}`}
-                aria-hidden="true"
-              />
-            ) : (
-              <span
-                className={`coverage-route-status coverage-route-status--${coverageStatus.kind}`}
-              >
-                {coverageStatus.kind !== "pending" && (
-                  <svg
-                    viewBox="0 0 16 16"
-                    width="16"
-                    height="16"
-                    aria-hidden="true"
-                    focusable="false"
-                  >
-                    <circle
-                      cx="8"
-                      cy="8"
-                      r="8"
-                      fill={
-                        coverageStatus.kind === "current"
-                          ? "var(--status-success)"
-                          : coverageStatus.kind === "stale"
-                            ? "var(--running-status)"
-                            : coverageStatus.kind === "failed"
-                              ? "var(--status-error)"
-                              : "var(--status-neutral)"
-                      }
-                    />
-                    <path
-                      d={
-                        coverageStatus.kind === "current"
-                          ? "M4.5 8L7 10.5L11.5 5.5"
-                          : coverageStatus.kind === "stale"
-                            ? "M6.5 3.5L8 8L11.5 9.5"
-                            : coverageStatus.kind === "failed"
-                              ? "M8 3.5V8.5"
-                              : "M5 5L11 11M11 5L5 11"
-                      }
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    {coverageStatus.kind === "failed" && (
-                      <circle cx="8" cy="11.5" r="0.85" fill="currentColor" />
-                    )}
-                  </svg>
-                )}
-                <span className="visually-hidden">{coverageStatus.label}</span>
-              </span>
-            )}
-            <span className="map-route-type">{workout.type.name}</span>
-            <small>{formatWorkoutDate(workout, preferences)}</small>
-          </button>
-        );
-        return (
-          <li
-            key={workout.id}
-            data-workout-id={workout.id}
-            className={`${highlightedWorkoutId === workout.id ? "is-hovered" : ""}${focusedWorkoutId === workout.id ? " is-focused" : ""}${focusDisabled ? " is-coverage-unavailable" : ""}`}
-          >
-            <label
-              className="map-route-toggle"
-              onPointerEnter={() => onHover(undefined)}
-              onClick={(event) => event.stopPropagation()}
+      {(virtual ? ordered.slice(windowRows.start, windowRows.end) : ordered).map(
+        (workout, index) => {
+          const coverageStatus = coverageRouteStatus(workout);
+          const focusDisabled =
+            mode === "coverage" && !diagnosticCoverage && !hasRenderableCoverage(workout);
+          const focusControl = (
+            <button
+              type="button"
+              className="map-route-focus"
+              disabled={focusDisabled}
+              onClick={() => onFocus(workout)}
+              onPointerEnter={(event) => {
+                if (!allowsHover(event)) return;
+                if (focusDisabled) onHover(undefined);
+                else onHover(workout.id);
+              }}
+              onPointerMove={(event) => {
+                if (allowsHover(event) && beginsHover(event))
+                  onHover(focusDisabled ? undefined : workout.id);
+              }}
+              onFocus={() => {
+                if (!focusDisabled) onHover(workout.id);
+              }}
+              onBlur={() => onHover(undefined)}
             >
-              <input
-                type="checkbox"
-                aria-label={`Show ${workout.type.name} from ${formatWorkoutDate(workout, preferences)}`}
-                checked={visibleIDs === undefined || visibleIDs.includes(workout.id)}
-                onChange={() => onToggle(workout.id)}
-              />
-            </label>
-            {focusDisabled ? (
-              <Tooltip
-                portal
-                content={unavailableCoverageReason(workout)}
-                className="map-route-readiness-tooltip"
-                label={`${workout.type.name}: ${unavailableCoverageReason(workout)}`}
+              {mode === "routes" ? (
+                <span
+                  className={`route-swatch route-swatch--${semanticRouteKind(workout.type.name) ?? routeColorIndex(workout.type.key)}`}
+                  aria-hidden="true"
+                />
+              ) : (
+                <span
+                  className={`coverage-route-status coverage-route-status--${coverageStatus.kind}`}
+                >
+                  {coverageStatus.kind !== "pending" && (
+                    <svg
+                      viewBox="0 0 16 16"
+                      width="16"
+                      height="16"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <circle
+                        cx="8"
+                        cy="8"
+                        r="8"
+                        fill={
+                          coverageStatus.kind === "current"
+                            ? "var(--status-success)"
+                            : coverageStatus.kind === "stale"
+                              ? "var(--running-status)"
+                              : coverageStatus.kind === "failed"
+                                ? "var(--status-error)"
+                                : "var(--status-neutral)"
+                        }
+                      />
+                      <path
+                        d={
+                          coverageStatus.kind === "current"
+                            ? "M4.5 8L7 10.5L11.5 5.5"
+                            : coverageStatus.kind === "stale"
+                              ? "M6.5 3.5L8 8L11.5 9.5"
+                              : coverageStatus.kind === "failed"
+                                ? "M8 3.5V8.5"
+                                : "M5 5L11 11M11 5L5 11"
+                        }
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      {coverageStatus.kind === "failed" && (
+                        <circle cx="8" cy="11.5" r="0.85" fill="currentColor" />
+                      )}
+                    </svg>
+                  )}
+                  <span className="visually-hidden">{coverageStatus.label}</span>
+                </span>
+              )}
+              <span className="map-route-type">{workout.type.name}</span>
+              <small>{formatWorkoutDate(workout, preferences)}</small>
+            </button>
+          );
+          return (
+            <li
+              key={workout.id}
+              data-workout-id={workout.id}
+              aria-posinset={virtual ? windowRows.start + index + 1 : undefined}
+              aria-setsize={virtual ? ordered.length : undefined}
+              className={`${highlightedWorkoutId === workout.id ? "is-hovered" : ""}${focusedWorkoutId === workout.id ? " is-focused" : ""}${focusDisabled ? " is-coverage-unavailable" : ""}`}
+            >
+              <label
+                className="map-route-toggle"
+                onPointerEnter={(event) => {
+                  if (allowsHover(event)) onHover(undefined);
+                }}
+                onClick={(event) => event.stopPropagation()}
               >
-                {focusControl}
-              </Tooltip>
-            ) : (
-              focusControl
-            )}
-          </li>
-        );
-      })}
+                <input
+                  type="checkbox"
+                  aria-label={`Show ${workout.type.name} from ${formatWorkoutDate(workout, preferences)}`}
+                  checked={visibleIDs === undefined || visibleIDs.includes(workout.id)}
+                  onChange={() => onToggle(workout.id)}
+                />
+              </label>
+              {focusDisabled ? (
+                <Tooltip
+                  portal
+                  content={unavailableCoverageReason(workout)}
+                  className="map-route-readiness-tooltip"
+                  label={`${workout.type.name}: ${unavailableCoverageReason(workout)}`}
+                >
+                  {focusControl}
+                </Tooltip>
+              ) : (
+                focusControl
+              )}
+            </li>
+          );
+        },
+      )}
     </ol>
   );
 }
@@ -3025,7 +3417,6 @@ function DiagnosticReviewCard({
   onOverallLabel: (label: CoverageDiagnosticOverallLabel) => void;
   onSegmentLabel: (ordinal: number, label: CoverageDiagnosticSegmentLabelValue) => void;
 }) {
-  const [copiedSegmentId, setCopiedSegmentId] = useState("");
   const portion = run?.overlay.features.find(
     (feature) => feature.properties.portionOrdinal === selectedPortionOrdinal,
   );
@@ -3040,12 +3431,9 @@ function DiagnosticReviewCard({
   return (
     <section className="coverage-diagnostic-card" aria-label="Coverage diagnostic review">
       <header>
-        <div>
-          <span className="coverage-diagnostic-eyebrow">
-            Owner diagnostic{policyLabel ? ` / ${policyLabel}` : ""}
-          </span>
-          <h2>Coverage review</h2>
-        </div>
+        <h2 className="coverage-diagnostic-eyebrow">
+          Coverage diagnostics{policyLabel ? ` | ${policyLabel}` : ""}
+        </h2>
         {run && !unavailableMessage && (
           <div className="coverage-diagnostic-actions">
             <button type="button" className="coverage-diagnostic-fit" onClick={onFit}>
@@ -3127,70 +3515,82 @@ function DiagnosticReviewCard({
             {portion ? (
               <>
                 <h3>Traversal {portion.properties.portionOrdinal + 1}</h3>
-                <p>
-                  {Number.isFinite(portion.properties.traversedMeters)
-                    ? `${portion.properties.traversedMeters.toFixed(1)} m traveled`
-                    : "Distance unavailable"}{" "}
-                  <span aria-hidden="true">/</span> {portion.properties.evidenceClass}{" "}
-                  <span aria-hidden="true">/</span> {portion.properties.direction}
-                </p>
-                <p className="coverage-diagnostic-segment">
-                  <span>OSM segment {portion.properties.physicalSegmentId}</span>
-                  <button
-                    type="button"
-                    className="coverage-diagnostic-copy"
-                    aria-label={
-                      copiedSegmentId === portion.properties.physicalSegmentId
-                        ? "OSM segment ID copied"
-                        : "Copy OSM segment ID"
-                    }
-                    title={
-                      copiedSegmentId === portion.properties.physicalSegmentId
-                        ? "Copied"
-                        : "Copy OSM segment ID"
-                    }
-                    onClick={() => {
-                      void navigator.clipboard
-                        .writeText(portion.properties.physicalSegmentId)
-                        .then(() => {
-                          setCopiedSegmentId(portion.properties.physicalSegmentId);
-                          onCopyFocus();
-                        })
-                        .catch(() => setCopiedSegmentId(""));
-                    }}
-                  >
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
+                <div className="coverage-diagnostic-details">
+                  <p>
+                    {Number.isFinite(portion.properties.traversedMeters) ? (
+                      <>
+                        <span className="coverage-diagnostic-emphasis">
+                          {portion.properties.traversedMeters.toFixed(1)} m
+                        </span>{" "}
+                        {portion.properties.evidenceClass === "rejected"
+                          ? "candidate length"
+                          : "traveled"}
+                      </>
+                    ) : (
+                      "Distance unavailable"
+                    )}{" "}
+                    <span aria-hidden="true">|</span>{" "}
+                    <span className="coverage-diagnostic-emphasis">
+                      {portion.properties.evidenceClass}
+                    </span>{" "}
+                    <span aria-hidden="true">|</span>{" "}
+                    <span className="coverage-diagnostic-emphasis">
+                      {portion.properties.direction}
+                    </span>
+                  </p>
+                  <DiagnosticSegmentTags tags={portion.properties.tags} />
+                  <p className="coverage-diagnostic-segment">
+                    OSM segment ID{" "}
+                    <Tooltip
+                      content="Copy segment ID"
+                      label="Copy segment ID"
+                      asChild
+                      focusable={false}
+                      dismissOnPointerDown
                     >
-                      <rect x="8" y="8" width="11" height="11" rx="2" />
-                      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
-                    </svg>
-                  </button>
-                </p>
-                <fieldset className="coverage-diagnostic-labels" disabled={savePending}>
-                  <legend>Expected result</legend>
-                  <div role="group">
-                    {(["expected", "unexpected", "uncertain"] as const).map((label) => (
-                      <button
-                        key={label}
-                        type="button"
-                        aria-pressed={segmentLabel === label}
-                        onClick={() => onSegmentLabel(portion.properties.portionOrdinal, label)}
+                      <TextAction
+                        className="coverage-diagnostic-segment-id"
+                        aria-label="Copy segment ID"
+                        onClick={() => {
+                          void navigator.clipboard
+                            .writeText(portion.properties.physicalSegmentId)
+                            .then(onCopyFocus)
+                            .catch(() => {});
+                        }}
                       >
-                        {label[0].toUpperCase() + label.slice(1)}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
+                        {portion.properties.physicalSegmentId}
+                      </TextAction>
+                    </Tooltip>
+                  </p>
+                  <fieldset className="coverage-diagnostic-labels" disabled={savePending}>
+                    <legend>Expected result</legend>
+                    <div role="group">
+                      {(["expected", "unexpected", "uncertain"] as const).map((label) => (
+                        <button
+                          key={label}
+                          type="button"
+                          aria-pressed={segmentLabel === label}
+                          disabled={
+                            label === "expected"
+                              ? portion.properties.evidenceClass !== "rejected"
+                              : label === "unexpected"
+                                ? portion.properties.evidenceClass === "rejected"
+                                : false
+                          }
+                          onClick={() => onSegmentLabel(portion.properties.portionOrdinal, label)}
+                        >
+                          {label[0].toUpperCase() + label.slice(1)}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                </div>
               </>
             ) : (
-              <p>Select a traversal on the map to review it.</p>
+              <p className="coverage-diagnostic-notice">
+                <CircledIcon kind="question" aria-hidden="true" focusable="false" />
+                <span>Select a traversal on the map to see details and give feedback.</span>
+              </p>
             )}
           </div>
           {(savePending || saveError) && (
@@ -3227,10 +3627,7 @@ function CoverageOverviewCard({
   return (
     <section ref={cardRef} className="coverage-overview-card" aria-label="Coverage statistics">
       <header>
-        <div>
-          <span className="coverage-diagnostic-eyebrow">Checked routes</span>
-          <h2>Road coverage</h2>
-        </div>
+        <h2 className="coverage-diagnostic-eyebrow">Road coverage</h2>
         <button
           type="button"
           className="coverage-diagnostic-fit"
@@ -3362,6 +3759,13 @@ function RoadCoverageDialog({
   const [showLoading, setShowLoading] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [showUnnamed, setShowUnnamed] = useState(false);
+  const unnamedCheckboxRef = useRef<HTMLInputElement>(null);
+  useKeyboardShortcut("road-coverage", unnamedCheckboxRef, () => {
+    const checkbox = unnamedCheckboxRef.current;
+    if (!open || !checkbox || checkbox.disabled) return false;
+    checkbox.click();
+    return true;
+  });
   const tableWrapRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<{ message: string; retry: () => void }>();
   const [preserveLoadingCapacity, setPreserveLoadingCapacity] = useState(false);
@@ -3378,7 +3782,7 @@ function RoadCoverageDialog({
   const unfilteredCount =
     entities?.length ?? (cache && cache.key === cacheKey ? cache.entities.length : undefined);
   const rowSlots = preserveLoadingCapacity
-    ? Math.min(25, effectivePageSize)
+    ? tableVisibleRowLimit(pageSize)
     : tableRowSlots(unfilteredCount, pageSize);
   const reservedPages = Math.max(
     1,
@@ -3688,7 +4092,7 @@ function RoadCoverageDialog({
                   : undefined
             }
           >
-            <DataTable fixedRows className="road-coverage-table">
+            <RoadCoverageTable fixedRows className="road-coverage-table">
               <thead>
                 <tr>
                   {ROAD_COVERAGE_COLUMNS.map((column) => {
@@ -3707,17 +4111,7 @@ function RoadCoverageDialog({
                       >
                         <button type="button" onClick={() => updateSort(column.field)}>
                           <span className="column-label">{column.label}</span>
-                          <span className="sort-indicator" aria-hidden="true">
-                            {selected ? (
-                              sort.direction === "asc" ? (
-                                <>&#9650;</>
-                              ) : (
-                                <>&#9660;</>
-                              )
-                            ) : (
-                              <>&#9650; &#9660;</>
-                            )}
-                          </span>
+                          <SortIndicator direction={selected ? sort.direction : undefined} />
                         </button>
                       </th>
                     );
@@ -3800,11 +4194,13 @@ function RoadCoverageDialog({
                     );
                   })}
               </tbody>
-            </DataTable>
+            </RoadCoverageTable>
           </TableViewport>
           <TableFooter>
             <label className="road-coverage-unnamed">
               <input
+                ref={unnamedCheckboxRef}
+                aria-keyshortcuts="U"
                 className="inline-checkbox"
                 type="checkbox"
                 checked={showUnnamed}
@@ -3819,7 +4215,7 @@ function RoadCoverageDialog({
             <PageNavigation
               value={{ page, totalPages }}
               label="Road coverage pages"
-              reserveTotalPages={reservedPages}
+              reserveTotalPages={entities ? undefined : reservedPages}
               busy={loading || !entities}
               unavailable={!entities}
               onPage={setPage}
@@ -3934,7 +4330,6 @@ export default function MapPage({
     if (explicitCanvasFocusRequest > 0) setCanvasFocusRequest((value) => value + 1);
   }, [explicitCanvasFocusRequest]);
   const [localFocusedWorkoutId, setLocalFocusedWorkoutId] = useState<string>();
-  const [sheetOpen, setSheetOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
   const [localMapMode, setLocalMapMode] = useState<MapMode>("routes");
   const previousDiagnosticPreference = useRef(preferences.coverageDiagnosticsEnabled);
@@ -3998,9 +4393,9 @@ export default function MapPage({
   const [lockedPortionOrdinal, setLockedPortionOrdinal] = useState<number>();
   const [labelSavePending, setLabelSavePending] = useState(false);
   const [labelSaveError, setLabelSaveError] = useState("");
-  const [rawRouteHidden, setRawRouteHidden] = useState(false);
-  const [nonFocusedRoutesHidden, setNonFocusedRoutesHidden] = useState(false);
-  const [nonFocusedCoverageHidden, setNonFocusedCoverageHidden] = useState(false);
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  const [spaceShiftHeld, setSpaceShiftHeld] = useState(false);
+  const [routeButtonHeld, setRouteButtonHeld] = useState(false);
   const unavailableRequestedIdsRef = useRef(new Set<string>());
   const requestedIds = useRef(requestedWorkoutIds(window.location.search)).current.filter(
     (id) =>
@@ -4169,9 +4564,14 @@ export default function MapPage({
     if (!workoutId || hoveredWorkoutRef.current === workoutId) setRouteHover(undefined);
   }
 
-  function requestRouteHover(workoutId?: string) {
+  function requestRouteHover(workoutId?: string, immediate = false) {
     if (!workoutId || !visibleWorkoutIdsRef.current.has(workoutId)) {
       cancelRouteHover();
+      return;
+    }
+    if (immediate) {
+      cancelRouteHover();
+      setRouteHover(workoutId);
       return;
     }
     if (hoveredWorkoutRef.current === workoutId || hoverCandidateRef.current === workoutId) return;
@@ -4886,7 +5286,7 @@ export default function MapPage({
       const bounds =
         mapMode === "coverage" && preferences.coverageDiagnosticsEnabled
           ? diagnostic?.workoutId === visibleFocusedWorkoutId
-            ? diagnosticBounds(diagnostic.overlay)
+            ? (diagnosticBounds(diagnostic.overlay) ?? mapFitBounds(focusedWorkout, "routes"))
             : undefined
           : mapMode !== "coverage" || hasRenderableCoverage(focusedWorkout)
             ? mapFitBounds(focusedWorkout, mapMode)
@@ -4987,7 +5387,6 @@ export default function MapPage({
     cancelCoverageDetail();
     setRoadCoverageOpen(false);
     setCustomOpen(false);
-    setSheetOpen(false);
     if (preferences.coverageDiagnosticsEnabled) setMapMode("routes");
   }, [tabActive]);
   useEffect(() => {
@@ -5002,48 +5401,91 @@ export default function MapPage({
     if (preferences.coverageDiagnosticsEnabled && changed) setMapMode("routes");
   }, [diagnosticContext, preferences.coverageDiagnosticsEnabled]);
 
+  const diagnosticActive =
+    mapMode === "coverage" && preferences.coverageDiagnosticsEnabled && Boolean(diagnostic);
+  const productionActive =
+    mapMode === "coverage" &&
+    !preferences.coverageDiagnosticsEnabled &&
+    Boolean(visibleFocusedWorkoutId);
+  const routesActive = mapMode === "routes" && Boolean(visibleFocusedWorkoutId);
+  const visibilityHeld = tabActive && (spaceHeld || routeButtonHeld);
+  const rawRouteHidden = diagnosticActive && visibilityHeld;
+  const rejectedSegmentsHidden = diagnosticActive && tabActive && spaceHeld && spaceShiftHeld;
+  const nonFocusedRoutesHidden = routesActive && visibilityHeld;
+  const nonFocusedCoverageHidden = productionActive && visibilityHeld;
   useEffect(() => {
     if (!tabActive) return;
-    const diagnosticActive = mapMode === "coverage" && Boolean(diagnostic);
-    const productionActive =
-      mapMode === "coverage" &&
-      !preferences.coverageDiagnosticsEnabled &&
-      Boolean(visibleFocusedWorkoutId);
-    const routesActive = mapMode === "routes" && Boolean(visibleFocusedWorkoutId);
     if (!diagnosticActive && !productionActive && !routesActive) {
-      setRawRouteHidden(false);
-      setNonFocusedRoutesHidden(false);
-      setNonFocusedCoverageHidden(false);
+      setSpaceHeld(false);
+      setSpaceShiftHeld(false);
+      setRouteButtonHeld(false);
       return;
     }
     const editableTarget = (target: EventTarget | null) =>
       target instanceof Element &&
-      Boolean(target.closest("input, textarea, select, button, a, [contenteditable='true']"));
+      Boolean(
+        target.closest(
+          "input, textarea, select, button, a, [contenteditable='true'], [role='dialog'], [role='menu'], [role='listbox']",
+        ),
+      );
+    let spaceHeld = false;
     const keyDown = (event: KeyboardEvent) => {
-      if (event.code !== "Space" || event.repeat || editableTarget(event.target)) return;
+      if (
+        (event.code === "ShiftLeft" || event.code === "ShiftRight") &&
+        spaceHeld &&
+        diagnosticActive
+      ) {
+        setSpaceShiftHeld(true);
+        return;
+      }
+      if (
+        event.code !== "Space" ||
+        editableTarget(event.target) ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey
+      )
+        return;
       event.preventDefault();
-      if (diagnosticActive) setRawRouteHidden(true);
-      if (productionActive) setNonFocusedCoverageHidden(true);
-      if (routesActive) setNonFocusedRoutesHidden(true);
+      if (event.repeat) return;
+      spaceHeld = true;
+      setSpaceHeld(true);
+      setSpaceShiftHeld(event.shiftKey);
     };
     const restore = (event?: KeyboardEvent) => {
+      if (
+        event &&
+        (event.code === "ShiftLeft" || event.code === "ShiftRight") &&
+        spaceHeld &&
+        diagnosticActive
+      ) {
+        setSpaceShiftHeld(false);
+        return;
+      }
       if (event && event.code !== "Space") return;
+      if (event && !spaceHeld) return;
       if (event) event.preventDefault();
-      setRawRouteHidden(false);
-      setNonFocusedRoutesHidden(false);
-      setNonFocusedCoverageHidden(false);
+      spaceHeld = false;
+      setSpaceHeld(false);
+      setSpaceShiftHeld(false);
+      if (!event) setRouteButtonHeld(false);
     };
     const restoreOnBlur = () => restore();
+    const visibility = () => {
+      if (document.hidden) restore();
+    };
     window.addEventListener("keydown", keyDown);
     window.addEventListener("keyup", restore);
     window.addEventListener("blur", restoreOnBlur);
+    document.addEventListener("visibilitychange", visibility);
     return () => {
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", restore);
       window.removeEventListener("blur", restoreOnBlur);
-      setRawRouteHidden(false);
-      setNonFocusedRoutesHidden(false);
-      setNonFocusedCoverageHidden(false);
+      document.removeEventListener("visibilitychange", visibility);
+      setSpaceHeld(false);
+      setSpaceShiftHeld(false);
+      setRouteButtonHeld(false);
     };
   }, [
     tabActive,
@@ -5117,7 +5559,7 @@ export default function MapPage({
     setLockedPortionOrdinal(undefined);
     const requestDiagnostic = () =>
       api<CoverageDiagnosticRun>(
-        `/api/workouts/${encodeURIComponent(visibleFocusedWorkoutId)}/coverage-diagnostic-runs`,
+        `/api/workouts/${encodeURIComponent(visibleFocusedWorkoutId)}/coverage-diagnostic-runs?includeRejected=true`,
         { method: "POST", body: "{}", signal: controller.signal },
         csrfToken,
       );
@@ -5455,7 +5897,7 @@ export default function MapPage({
     ],
   );
 
-  const controls = (suffix: string) => (
+  const controls = () => (
     <>
       <DateRangePicker
         range={dateRange}
@@ -5559,9 +6001,15 @@ export default function MapPage({
         range={dateRange}
         onApply={(next) => void selectRange(next)}
       />
-      <aside className="map-sidebar" aria-label="Map controls">
-        <div className="map-controls">{controls("desktop")}</div>
-      </aside>
+      <NavigationPane
+        title="Workout Routes"
+        paneLabel="Map controls"
+        autoCollapseCanvasWidth={696}
+        headingSelector=".map-workout-filter legend"
+        keepOpen={customOpen}
+      >
+        <div className="map-controls">{controls()}</div>
+      </NavigationPane>
       <section
         ref={mapStageRef}
         className="map-stage content-background"
@@ -5659,6 +6107,7 @@ export default function MapPage({
               routeHidingEnabled={mapMode === "routes" && Boolean(visibleFocusedWorkoutId)}
               nonFocusedRoutesHidden={nonFocusedRoutesHidden}
               rawRouteHidden={rawRouteHidden}
+              rejectedSegmentsHidden={rejectedSegmentsHidden}
               nonFocusedCoverageHidden={nonFocusedCoverageHidden}
               diagnosticRawRoute={
                 preferences.coverageDiagnosticsEnabled ? displayedSingleRawRoute?.route : undefined
@@ -5669,6 +6118,12 @@ export default function MapPage({
               }
               rawRouteEndpoints={markerRawRoute?.endpoints}
               rawRouteEndpointsVisible={showRawRouteEndpoints}
+              routeHoldKey={
+                visibleFocusedWorkoutId
+                  ? `${visibleFocusedWorkoutId}:${mapMode}:${diagnostic?.id ?? ""}`
+                  : undefined
+              }
+              onRouteHoldChange={setRouteButtonHeld}
               diagnostic={diagnostic}
               highlightedPortionOrdinal={hoveredPortionOrdinal ?? lockedPortionOrdinal}
               onDiagnosticHover={requestDiagnosticHover}
@@ -5697,7 +6152,10 @@ export default function MapPage({
               setDiagnosticRetry((value) => value + 1);
             }}
             onFit={() => {
-              const bounds = diagnostic && diagnosticBounds(diagnostic.overlay);
+              const bounds =
+                diagnostic &&
+                (diagnosticBounds(diagnostic.overlay) ??
+                  (focusedWorkout ? mapFitBounds(focusedWorkout, "routes") : undefined));
               if (bounds)
                 setFitRequest((current) => ({
                   key: (current?.key ?? 0) + 1,
@@ -5757,39 +6215,9 @@ export default function MapPage({
             className="map-attribution"
             aria-label={`Active map attribution for ${family.label}`}
           >
-            <span>{family.attribution.text}</span>
-            {family.attribution.links.map((link) => (
-              <a key={`${link.label}-${link.url}`} href={link.url} target="_blank" rel="noreferrer">
-                {link.label}
-              </a>
-            ))}
+            <MapAttribution attribution={family.attribution} />
           </div>
         )}
-        <Dialog.Root open={sheetOpen} onOpenChange={setSheetOpen}>
-          <Dialog.Trigger asChild>
-            <button type="button" className="mobile-map-sheet-trigger">
-              Routes and controls
-            </button>
-          </Dialog.Trigger>
-          <Dialog.Portal>
-            <Dialog.Overlay className="map-sheet-overlay" />
-            <Dialog.Content id="mobile-map-sheet" className="mobile-map-sheet">
-              <div className="mobile-sheet-handle" aria-hidden="true" />
-              <div className="mobile-sheet-heading">
-                <div>
-                  <Dialog.Title>Routes and controls</Dialog.Title>
-                  <Dialog.Description>
-                    Filter visible workouts and choose how the base map is presented.
-                  </Dialog.Description>
-                </div>
-                <Dialog.Close className="icon-button" aria-label="Close Routes and controls">
-                  &times;
-                </Dialog.Close>
-              </div>
-              <div className="map-controls">{controls("mobile")}</div>
-            </Dialog.Content>
-          </Dialog.Portal>
-        </Dialog.Root>
       </section>
     </main>
   );

@@ -64,6 +64,59 @@ candidate clouds, OSM tags or names, free text, or private request input.
 enums. Both endpoints are owner-only and cookie mutations require CSRF. Disabled endpoints return
 404 before authentication or either database.
 
+The current UI opts into `?includeRejected=true`. During the same evaluation, diagnostics observes
+complete candidate reads after snapshot memoization, then excludes every physical segment present in
+chosen evidence. For the remaining candidates it retains nearby observation search areas in bounded
+request memory, intersects their union with the canonical polyline, and requests authoritative
+clipped source intervals from the same snapshot. It persists only nearby canonical geometry and
+provenance, not the observations, projections, tags or names. A long sidewalk touched in two brief
+places yields separate nearby review portions, not its full way or a min/max span joining both
+touches. Rejected candidates receive unique evidence ordinals after chosen portions;
+selected-evidence counts and the production matcher are unchanged. Older clients omitting the
+parameter retain the chosen-only response.
+
+At most 4,096 rejected segments and 10,000 combined review features are returned. The in-memory
+identity collector is capped at 8,192 entries, observation support at 12,000 unique search areas and
+262,144 candidate/support links, and proximity work at 16 million edge/area tests. Exceeding a bound
+fails the request instead of returning a silently truncated candidate prefix. Migration 013 defines
+diagnostic evidence classes and keeps the stored portion count specific to chosen evidence. Schema
+33 retains minimum runtime 32 and baseline 27; it does not activate deferred map-processing
+admission.
+
+Rejected segments render pure red `#FF0000` at 75% opacity below chosen segments. Their selected
+highlight is theme-adjusted gray; chosen evidence retains its white highlight. Expected/Uncertain
+feedback is available for rejected selections, Unexpected/Uncertain for chosen selections. Space
+keeps its raw-route hide behavior. Shift+Space fades rejected paint and its gray highlight with the
+same 400ms transition as raw routes; rejected hit targets and lookup are disabled immediately.
+Hidden rejected features are excluded from picking. See the
+[layer visibility contract](functional-spec.md#space-key-layer-visibility).
+
+### Segment Tags In The Review
+
+Each returned evidence feature can include a `tags` string map read by the canonical clipping query
+from the same pinned OSM snapshot. Both chosen and rejected portions carry these public attributes,
+including graph-connector evidence that was not a direct point candidate. The existing diagnostic
+persistence payload omits tags; this addition requires no schema change and does not alter
+production selection. Clients with older cached runs can rerun the diagnostic for tag data.
+
+The card uses the single `Coverage diagnostics | vNN` heading and pipe-separated summary fields.
+Keys are alphabetized; values and identifying terms use the primary foreground. Whole key/value
+pairs wrap at normal line height, with separators suppressed at each line start. Equal standard gaps
+surround the tag block and precede Expected result. The count-card group retains equal top/bottom
+spacing after removing its former secondary title. The segment ID is an orange copy action beside
+the `OSM segment ID` label, with the shared styled `Copy segment ID` tooltip. The tag group is
+bounded to the card's content edges; overlong values receive an ellipsis on an otherwise dedicated
+line. Both feedback-button sets retain equal widths regardless of tag content.
+
+`workouts:residential_*` attributes are application-derived annotations added by the public OSM
+importer, rather than ordinary editor-supplied tags. The residential-context stage uses nearby
+building footprints, addresses and residential land use to classify shared versus single-house
+access. `residential_context_evidence` records supporting public OSM way/relation IDs and versions
+(up to eight references), `residential_home_units` is an inferred unit count, and
+`residential_access_reason` records the classification explanation. `residential_context_version`
+identifies the versioned context format. The matcher uses validated shared-access context for
+eligible residential driveways. No private workout route participates in this classification.
+
 ### Shared Matching Limits And Window Recovery
 
 The normative requirements are the

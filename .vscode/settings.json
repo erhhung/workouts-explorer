@@ -15,5 +15,16 @@
       "icon": "terminal-bash"
     }
   },
-  "makefile.configureOnOpen": false
+  "makefile.configureOnOpen": false,
+  "remote.portsAttributes": {
+    "4096": {
+      "onAutoForward": "ignore"
+    },
+    "9221": {
+      "onAutoForward": "ignore"
+    },
+    "9222": {
+      "onAutoForward": "ignore"
+    }
+  }
 }

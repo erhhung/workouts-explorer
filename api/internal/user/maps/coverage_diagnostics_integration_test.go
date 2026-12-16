@@ -67,7 +67,7 @@ func TestCoverageDiagnosticLimitParityPostgreSQL(t *testing.T) {
 		t.Fatal("diagnostic parity requires the current migrated schema and role contract")
 	}
 	principal, account := apitestutil.InsertSourceTestUser(t, admin)
-	_, foreignAccount := apitestutil.InsertSourceTestUser(t, admin)
+	foreignPrincipal, foreignAccount := apitestutil.InsertSourceTestUser(t, admin)
 	bearer := apitestutil.InsertTestSession(t, apiDB, principal, "bearer", "")
 	server := apitestutil.IntegrationServer(t, apiDB, &apitestutil.RecordingSender{})
 	snapshotOpened := false
@@ -180,6 +180,41 @@ func TestCoverageDiagnosticLimitParityPostgreSQL(t *testing.T) {
 			}
 		})
 	}
+	t.Run("rejected evidence retains selected counts and owner feedback", func(t *testing.T) {
+		result := mapsapi.DiagnosticResult{RunID: uuid.New(), Workout: workout, MinimumTraversalMeters: 5,
+			Counts:      generated.CoverageDiagnosticCounts{OriginalPoints: 50000, SampledPoints: 12000, Portions: 1, UniqueSegments: 1, Traversals: 1},
+			Generations: []osm.MatcherGeneration{{RegionID: "fixture:region", GenerationID: 1, SourceURL: "https://example.test/map.osm.pbf", SourceSHA256: make([]byte, 32), ImporterVersion: 4, DerivationVersion: 21, PromotedAt: time.Now().UTC()}}}
+		for _, class := range []string{"matched", "rejected"} {
+			result.Evidence = append(result.Evidence, mapsapi.DiagnosticEvidence{ID: uuid.New(), Class: class, Clipped: osm.MatcherClippedPortion{
+				SegmentID: uuid.New(), LogicalPathID: uuid.New(), RegionID: "fixture:region", GenerationID: 1, DerivationVersion: 21,
+				SourceWayID: 1, SourceWayVersion: 1, Direction: osm.MatcherForward, SourceFromFraction: 0, SourceToFraction: 1, LengthMeters: 10,
+				GeoJSON: []byte(`{"type":"LineString","coordinates":[[0,0],[0.001,0]]}`)}})
+		}
+		if ok, err := server.PersistCoverageDiagnostic(ctx, account, &result); err != nil || !ok {
+			t.Fatalf("rejected persistence=%t err=%v", ok, err)
+		}
+		var portions, evidence int
+		if err := admin.QueryRow(ctx, `SELECT portion_count,(SELECT count(*) FROM app.coverage_diagnostic_evidence WHERE run_id=$1) FROM app.coverage_diagnostic_runs WHERE id=$1`, result.RunID).Scan(&portions, &evidence); err != nil || portions != 1 || evidence != 2 {
+			t.Fatalf("selected counts=%d evidence=%d err=%v", portions, evidence, err)
+		}
+		foreignBearer := apitestutil.InsertTestSession(t, apiDB, foreignPrincipal, "bearer", "")
+		for _, test := range []struct {
+			token  string
+			status int
+		}{{bearer, http.StatusOK}, {foreignBearer, http.StatusNotFound}} {
+			request := httptest.NewRequest(http.MethodPatch, "/api/coverage-diagnostic-runs/"+apicore.CompactUUID(result.RunID)+"/labels", strings.NewReader(`{"segments":[{"portionOrdinal":1,"label":"expected"}]}`))
+			request.Header.Set("Authorization", "Bearer "+test.token)
+			response := httptest.NewRecorder()
+			server.UpdateCoverageDiagnosticLabels(response, request, generated.UUIDInput(apicore.CompactUUID(result.RunID)), generated.UpdateCoverageDiagnosticLabelsParams{})
+			if response.Code != test.status {
+				t.Fatalf("feedback HTTP %d: %s", response.Code, response.Body.String())
+			}
+		}
+		var label string
+		if err := admin.QueryRow(ctx, `SELECT label FROM app.coverage_diagnostic_segment_labels WHERE run_id=$1`, result.RunID).Scan(&label); err != nil || label != "expected" {
+			t.Fatalf("feedback=%s err=%v", label, err)
+		}
+	})
 	foreign, err := server.AccountTransaction(ctx, foreignAccount)
 	if err != nil {
 		t.Fatal(err)

@@ -9,7 +9,10 @@ import {
   type WorkoutProvenance,
 } from "../../common/api";
 import { RetainedTab } from "../../common/components/RetainedTab";
+import { installHoverInput } from "../../common/hoverInput";
+import { LONG_PRESS_DELAY } from "../../common/interaction";
 import { Summary } from "./Summary";
+import * as summaryReveal from "./summaryReveal";
 import { formatAggregateDuration, formatDuration } from "./workoutMetrics";
 
 const preferences: Preferences = {
@@ -131,14 +134,105 @@ function aggregatePointerTargets(card: HTMLElement) {
   vi.spyOn(panel, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 220, 200, 200));
   return {
     panel,
-    row: panel.firstElementChild!,
+    row: panel.querySelector(".aggregate-breakdown-list > span")!,
     header: { target: card, coords: { clientX: 150, clientY: 150 } },
-    breakdown: { target: panel.firstElementChild!, coords: { clientX: 150, clientY: 250 } },
+    breakdown: {
+      target: panel.querySelector(".aggregate-breakdown-list > span")!,
+      coords: { clientX: 150, clientY: 250 },
+    },
     outside: { target: document.body, coords: { clientX: 400, clientY: 500 } },
   };
 }
 
+function touchPointer(target: HTMLElement, type: string, options: Partial<PointerEvent> = {}) {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    clientX: 150,
+    clientY: 150,
+  });
+  Object.defineProperties(event, {
+    pointerId: { value: 1 },
+    pointerType: { value: "touch" },
+    isPrimary: { value: true },
+    ...Object.fromEntries(Object.entries(options).map(([key, value]) => [key, { value }])),
+  });
+  fireEvent(target, event);
+}
+
 describe("Summary", () => {
+  test("holds the reveal until scheduled and cancels it when the retained tab is hidden", async () => {
+    const scheduled: (() => void)[] = [],
+      cancelled: ReturnType<typeof vi.fn>[] = [];
+    vi.spyOn(summaryReveal, "scheduleSummaryReveal").mockImplementation((reveal) => {
+      scheduled.push(reveal);
+      const cancel = vi.fn();
+      cancelled.push(cancel);
+      return cancel;
+    });
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+      Promise.resolve(json(String(input).startsWith("/api/summary?") ? summary : workoutPage())),
+    );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    const view = (active: boolean) => (
+      <QueryClientProvider client={client}>
+        <RetainedTab id="/" active={active}>
+          <Summary preferences={preferences} csrfToken="csrf" onDateRangeSaved={vi.fn()} />
+        </RetainedTab>
+      </QueryClientProvider>
+    );
+    const rendered = render(view(true));
+    await waitFor(() => expect(scheduled).toHaveLength(1));
+    const grid = document.querySelector(".aggregate-grid")!;
+    const card = grid.querySelector(".aggregate-card")!;
+    expect(grid).toHaveClass("is-reveal-pending");
+    expect(grid).not.toHaveClass("is-revealing");
+    rendered.rerender(view(false));
+    expect(cancelled[0]).toHaveBeenCalledOnce();
+    expect(grid).not.toHaveClass("is-reveal-pending", "is-revealing");
+    rendered.rerender(view(true));
+    expect(scheduled).toHaveLength(2);
+    expect(grid).toHaveClass("is-reveal-pending");
+    const button = card.querySelector("button")!;
+    button.focus();
+    act(() => scheduled[1]());
+    expect(grid).toHaveClass("is-revealing");
+    expect(grid).not.toHaveClass("is-reveal-pending");
+    expect(grid.querySelector(".aggregate-card")).toBe(card);
+    expect(button).toHaveFocus();
+  });
+
+  test("reduced motion skips the pending and animated reveal", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      const schedule = vi.spyOn(summaryReveal, "scheduleSummaryReveal");
+      vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+        Promise.resolve(json(String(input).startsWith("/api/summary?") ? summary : workoutPage())),
+      );
+      renderSummary();
+      await screen.findByRole("button", { name: /Workouts.*By workout type/ });
+      expect(document.querySelector(".aggregate-grid")).not.toHaveClass(
+        "is-reveal-pending",
+        "is-revealing",
+      );
+      expect(schedule).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   test("reveals totals only after first visible load, and again when a retained tab returns", async () => {
     let release!: (response: Response) => void;
     vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
@@ -213,7 +307,7 @@ describe("Summary", () => {
     expect(grid).toHaveClass("is-refetching");
     await act(async () => release(json({ ...summary, totals: { ...totals, count: 4 } })));
     await waitFor(() => expect(grid).toHaveAttribute("aria-busy", "false"));
-    expect(grid).toHaveClass("is-revealing");
+    await waitFor(() => expect(grid).toHaveClass("is-revealing"));
     expect(document.querySelector(".aggregate-grid")).toBe(grid);
     expect(grid.querySelector(".aggregate-card > button")).toBe(button);
     expect(button).toHaveFocus();
@@ -1324,7 +1418,9 @@ describe("Summary", () => {
     const user = userEvent.setup();
     card.focus();
     await waitFor(() => expect(card).toHaveAttribute("aria-expanded", "true"));
-    const panel = document.getElementById(card.getAttribute("aria-controls")!)!;
+    const panel = document
+      .getElementById(card.getAttribute("aria-controls")!)!
+      .querySelector<HTMLElement>(".aggregate-breakdown-list")!;
     panel.style.overflowY = "auto";
     let top = 0;
     Object.defineProperties(panel, {
@@ -1357,6 +1453,165 @@ describe("Summary", () => {
     expect(panel.scrollTop).toBe(0);
     await user.keyboard("{Escape}{ArrowDown}");
     expect(panel.scrollTop).toBe(0);
+  });
+
+  test.each(["Workouts", "Duration", "Distance", "Energy"])(
+    "taps %s to extend the breakdown without changing totals and toggles it closed on a second tap",
+    async (label) => {
+      vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+        Promise.resolve(json(String(input).startsWith("/api/summary?") ? summary : workoutPage())),
+      );
+      renderSummary();
+      const card = await screen.findByRole("button", {
+        name: new RegExp(`^${label}.*By workout type`),
+      });
+      const panel = document.getElementById(card.getAttribute("aria-controls")!)!;
+      for (const expanded of [true, false]) {
+        touchPointer(card, "pointerdown");
+        act(() => card.focus());
+        touchPointer(card, "pointerup");
+        touchPointer(card, "pointerout", { relatedTarget: document.body });
+        fireEvent.click(card, { detail: 1 });
+        expect(card).toHaveAttribute("aria-expanded", String(expanded));
+        expect(card).toHaveAttribute("aria-pressed", "false");
+        if (expanded) {
+          expect(card.closest("article")).toHaveClass("is-touch-expanded");
+          expect(panel).toHaveTextContent("Running");
+          fireEvent.blur(card, { relatedTarget: null });
+          fireEvent.click(panel.querySelector(".aggregate-breakdown-list > span")!, { detail: 1 });
+          expect(card).toHaveAttribute("aria-expanded", "true");
+        }
+        expect(screen.getByRole("heading", { name: "Range totals" })).toBeInTheDocument();
+      }
+    },
+  );
+
+  test.each(["touch", "pen"])(
+    "ignores a Safari-retargeted %s gap click while retaining real card and keyboard activation",
+    async (pointerType) => {
+      vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+        Promise.resolve(json(String(input).startsWith("/api/summary?") ? summary : workoutPage())),
+      );
+      const release = installHoverInput();
+      try {
+        renderSummary();
+        const card = await screen.findByRole("button", { name: /^Duration.*By workout type/ });
+        const grid = card.closest<HTMLElement>(".aggregate-grid")!;
+        touchPointer(grid, "pointerdown", { pointerType, clientX: 418, clientY: 288.5 });
+        touchPointer(grid, "pointerup", { pointerType, clientX: 418, clientY: 288.5 });
+        // Safari adjusts the compatibility click's target and coordinates into the nearby card.
+        fireEvent.click(card, { detail: 1, clientX: 408, clientY: 279 });
+        expect(card).toHaveAttribute("aria-pressed", "false");
+        expect(card).toHaveAttribute("aria-expanded", "false");
+        touchPointer(card, "pointerdown", { pointerType });
+        touchPointer(card, "pointerup", { pointerType });
+        fireEvent.click(card, { detail: 1 });
+        expect(card).toHaveAttribute("aria-expanded", "true");
+        expect(card).toHaveAttribute("aria-pressed", "false");
+        fireEvent.click(card, { detail: 0 });
+        expect(card).toHaveAttribute("aria-pressed", "true");
+        touchPointer(card, "pointerdown", { pointerType: "mouse" });
+        touchPointer(card, "pointerup", { pointerType: "mouse" });
+        fireEvent.click(card, { detail: 1 });
+        expect(card).toHaveAttribute("aria-pressed", "false");
+      } finally {
+        release();
+      }
+    },
+  );
+
+  test.each(["touch", "pen"])(
+    "%s deep press toggles all cards once at 500ms and keeps the breakdown extended",
+    async (pointerType) => {
+      vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+        Promise.resolve(json(String(input).startsWith("/api/summary?") ? summary : workoutPage())),
+      );
+      renderSummary();
+      const cards = await screen.findAllByRole("button", { name: /By workout type/ });
+      const card = cards[1];
+      vi.useFakeTimers();
+      try {
+        for (const averages of [true, false]) {
+          touchPointer(card, "pointerdown", { pointerType });
+          act(() => vi.advanceTimersByTime(LONG_PRESS_DELAY - 1));
+          expect(card).toHaveAttribute("aria-pressed", String(!averages));
+          act(() => vi.advanceTimersByTime(1));
+          for (const item of cards) expect(item).toHaveAttribute("aria-pressed", String(averages));
+          expect(card).toHaveAttribute("aria-expanded", "true");
+          expect(card.closest("article")).toHaveClass("is-touch-expanded");
+          act(() => vi.advanceTimersByTime(1000));
+          touchPointer(card, "pointerup", { pointerType });
+          fireEvent.click(card, { detail: 1 });
+          expect(card).toHaveAttribute("aria-pressed", String(averages));
+          expect(card).toHaveAttribute("aria-expanded", "true");
+        }
+        fireEvent.click(card);
+        expect(card).toHaveAttribute("aria-pressed", "true");
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  test.each([
+    "movement",
+    "cancel",
+    "leave",
+    "scroll",
+    "blur",
+    "resize",
+    "hidden",
+    "second pointer",
+  ])(
+    "cancels an unfinished aggregate deep press on %s without a release-click toggle",
+    async (reason) => {
+      vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+        Promise.resolve(json(String(input).startsWith("/api/summary?") ? summary : workoutPage())),
+      );
+      renderSummary();
+      const card = await screen.findByRole("button", { name: /^Duration.*By workout type/ });
+      vi.useFakeTimers();
+      try {
+        touchPointer(card, "pointerdown");
+        act(() => vi.advanceTimersByTime(250));
+        if (reason === "movement") touchPointer(card, "pointermove", { clientY: 170 });
+        if (reason === "cancel") touchPointer(card, "pointercancel");
+        if (reason === "leave") touchPointer(card, "pointerout", { relatedTarget: document.body });
+        if (reason === "scroll") fireEvent.scroll(document.querySelector(".summary-page")!);
+        if (reason === "blur") fireEvent(window, new Event("blur"));
+        if (reason === "resize") fireEvent(window, new Event("resize"));
+        if (reason === "hidden") {
+          vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+          fireEvent(document, new Event("visibilitychange"));
+        }
+        if (reason === "second pointer")
+          touchPointer(document.body, "pointerdown", { pointerId: 2, isPrimary: false });
+        act(() => vi.advanceTimersByTime(1000));
+        touchPointer(card, "pointerup");
+        fireEvent.click(card, { detail: 1 });
+        expect(card).toHaveAttribute("aria-pressed", "false");
+        expect(card).toHaveAttribute("aria-expanded", "false");
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  test("touch previews share one owner and dismiss on an outside tap", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+      Promise.resolve(json(String(input).startsWith("/api/summary?") ? summary : workoutPage())),
+    );
+    renderSummary();
+    const cards = await screen.findAllByRole("button", { name: /By workout type/ });
+    for (const card of cards.slice(0, 2)) {
+      touchPointer(card, "pointerdown");
+      touchPointer(card, "pointerup");
+      fireEvent.click(card, { detail: 1 });
+      expect(document.querySelectorAll(".aggregate-card.is-touch-expanded")).toHaveLength(1);
+      expect(card).toHaveAttribute("aria-expanded", "true");
+    }
+    touchPointer(document.body, "pointerdown");
+    expect(document.querySelectorAll(".aggregate-card.is-visible")).toHaveLength(0);
   });
 
   test("renders precise converted aggregate cards and exposes type breakdowns by pointer and keyboard state", async () => {
@@ -1527,7 +1782,9 @@ describe("Summary", () => {
     const energyCard = screen.getByRole("button", { name: /Energy.*By workout type/ });
     const breakdownText = (card: HTMLElement) =>
       Array.from(
-        document.getElementById(card.getAttribute("aria-controls")!)!.children,
+        document
+          .getElementById(card.getAttribute("aria-controls")!)!
+          .querySelector(".aggregate-breakdown-list")!.children,
         (row) => row.textContent,
       );
 
@@ -1556,7 +1813,9 @@ describe("Summary", () => {
     expect(distanceCard).toHaveTextContent("4.28 mi");
     expect(energyCard).toHaveTextContent("479 kcal");
     const durationRows = Array.from(
-      document.getElementById(durationCard.getAttribute("aria-controls")!)!.children,
+      document
+        .getElementById(durationCard.getAttribute("aria-controls")!)!
+        .querySelector(".aggregate-breakdown-list")!.children,
       (row) => [
         row.querySelector("b")?.textContent,
         row.querySelector(".tooltip-trigger")?.textContent,
@@ -1694,9 +1953,11 @@ describe("Summary", () => {
       renderSummary({ units: expected.units });
       const card = await screen.findByRole("button", { name: /Distance.*By workout type/ });
       const rows = () =>
-        Array.from(document.getElementById(card.getAttribute("aria-controls")!)!.children).map(
-          (row) => row.textContent,
-        );
+        Array.from(
+          document
+            .getElementById(card.getAttribute("aria-controls")!)!
+            .querySelector(".aggregate-breakdown-list")!.children,
+        ).map((row) => row.textContent);
       expect(card).toHaveTextContent(expected.total);
       expect(rows()).toEqual(
         [
@@ -1984,7 +2245,7 @@ describe("Summary", () => {
       within(table)
         .getAllByRole("columnheader")
         .map((cell) => cell.textContent),
-    ).toEqual(["Date▼", "Duration▲ ▼", "Calories▲ ▼", "Actions"]);
+    ).toEqual(["Date", "Duration", "Calories", "Actions"]);
     await userEvent.click(within(table).getByRole("button", { name: /Duration/ }));
     await waitFor(() =>
       expect(
@@ -2044,7 +2305,7 @@ describe("Summary", () => {
     await waitFor(() => expect(latestSort()).toBe("date:desc"));
   });
 
-  test("uses exact sort glyphs and keeps fixed weighted columns stable across sorting", async () => {
+  test("uses shared sort indicators and keeps fixed weighted columns stable across sorting", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
       String(input).startsWith("/api/summary?")
         ? Promise.resolve(json(summary))
@@ -2054,7 +2315,7 @@ describe("Summary", () => {
     const table = await screen.findByRole("table");
     const headers = within(table).getAllByRole("columnheader");
     const indicators = headers.map(
-      (header) => header.querySelector<HTMLElement>(".sort-indicator")?.textContent,
+      (header) => header.querySelector<HTMLElement>(".sort-indicator")?.dataset.direction,
     );
     const widths = Array.from(
       table.querySelectorAll<HTMLTableColElement>("col"),
@@ -2062,13 +2323,13 @@ describe("Summary", () => {
     );
 
     expect(headers.map((header) => header.textContent)).toEqual([
-      "Date▼",
-      "Type▲ ▼",
-      "Duration▲ ▼",
-      "Calories▲ ▼",
+      "Date",
+      "Type",
+      "Duration",
+      "Calories",
       "Actions",
     ]);
-    expect(indicators).toEqual(["▼", "▲ ▼", "▲ ▼", "▲ ▼", undefined]);
+    expect(indicators).toEqual(["desc", "none", "none", "none", undefined]);
     expect(headers.map((header) => header.getAttribute("aria-sort"))).toEqual([
       "descending",
       "none",
@@ -2084,8 +2345,10 @@ describe("Summary", () => {
     await userEvent.click(within(table).getByRole("button", { name: "Type" }));
     await waitFor(() => expect(headers[1]).toHaveAttribute("aria-sort", "ascending"));
     expect(
-      headers.map((header) => header.querySelector<HTMLElement>(".sort-indicator")?.textContent),
-    ).toEqual(["▲ ▼", "▲", "▲ ▼", "▲ ▼", undefined]);
+      headers.map(
+        (header) => header.querySelector<HTMLElement>(".sort-indicator")?.dataset.direction,
+      ),
+    ).toEqual(["none", "asc", "none", "none", undefined]);
     expect(
       Array.from(
         table.querySelectorAll<HTMLTableColElement>("col"),
@@ -2285,7 +2548,7 @@ describe("Summary", () => {
     expect(screen.getByRole("table")).toBe(table);
     expect(within(table).getAllByRole("row").slice(1)).toEqual(rows);
     expect(results).toHaveAttribute("aria-busy", "true");
-    expect(results).toHaveStyle({ minHeight: "500px" });
+    expect(results.style.minHeight).toBe("min(500px, var(--page-table-max-height, 500px))");
     expect(screen.queryByText("Loading workouts...")).not.toBeInTheDocument();
     resolvePageTwo(json(workoutPage(2, [pageTwoWorkout])));
     expect(
@@ -3288,7 +3551,7 @@ describe("Summary", () => {
       within(table)
         .getAllByRole("columnheader")
         .map((cell) => cell.textContent),
-    ).toEqual(["Date▼", "Calories▲ ▼", "Actions"]);
+    ).toEqual(["Date", "Calories", "Actions"]);
     view.rerenderPreferences({
       workoutColumns: ["stale"] as unknown as Preferences["workoutColumns"],
     });
@@ -3297,7 +3560,7 @@ describe("Summary", () => {
       within(table)
         .getAllByRole("columnheader")
         .map((cell) => cell.textContent),
-    ).toEqual(["Date▼", "Type▲ ▼", "Duration▲ ▼", "Actions"]);
+    ).toEqual(["Date", "Type", "Duration", "Actions"]);
   });
 
   test("keeps a failed viewed range when page size changes", async () => {

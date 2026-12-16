@@ -64,6 +64,10 @@ const RuntimeBaseReadinessSQL = `
 		   AND to_regclass('app.coverage_diagnostic_evidence') IS NOT NULL
 		   AND to_regclass('app.coverage_diagnostic_overall_labels') IS NOT NULL
 		   AND to_regclass('app.coverage_diagnostic_segment_labels') IS NOT NULL
+		   AND EXISTS (SELECT 1 FROM pg_constraint c
+		       WHERE c.conrelid='app.coverage_diagnostic_evidence'::regclass
+		         AND c.conname='coverage_diagnostic_evidence_evidence_class_check' AND c.convalidated
+		         AND pg_get_constraintdef(c.oid)='CHECK ((evidence_class = ANY (ARRAY[''matched''::text, ''ambiguous''::text, ''rejected''::text])))')
 		   AND (SELECT count(*) FROM pg_constraint c
 		       WHERE c.conrelid='app.coverage_diagnostic_runs'::regclass AND c.contype='c'
 		         AND EXISTS (SELECT 1 FROM unnest(c.conkey) key(attnum)

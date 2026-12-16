@@ -11,11 +11,11 @@ import type { AdminPreferences, Preferences, Profile } from "../common/api";
 import { adminResetReturnTo, rememberResetPage } from "../common/auth/passwordResetNavigation";
 import { adminPreferencesQuery, adminProfileQuery } from "../common/auth/sessionInitialization";
 import { AboutDialog, AccountMenu } from "../common/components/AccountMenu";
-import { FutureReleasePlaceholder } from "../common/components/FutureReleasePlaceholder";
+import { NoContentNotice } from "../common/components/NoContentNotice";
 import { LazyWorkspace } from "../common/components/LazyWorkspace";
+import { NavigationPane } from "../common/components/NavigationPane";
 import { PreferencesDialog } from "../common/components/PreferencesDialog";
 import { RetainedTab } from "../common/components/RetainedTab";
-import { SidebarNavigation } from "../common/components/SidebarNavigation";
 import { useKeyboardShortcut } from "../common/keyboardShortcuts";
 import { applyTheme } from "../common/theme";
 import { AdminPasswordReset } from "./AdminPasswordReset";
@@ -320,31 +320,25 @@ export default function AdminApp({
                   <main
                     className={`stats-page admin-page${tableCaption ? " admin-page--table-caption" : ""}`}
                   >
-                    <aside className="stats-sidebar" data-app-scroll>
-                      <SidebarNavigation
-                        className="stats-report-nav"
-                        aria-label={`${item.title} sections`}
-                      >
-                        <h2>{item.title}</h2>
-                        {item.sections.map(([id, title]) => (
-                          <button
-                            type="button"
-                            key={id}
-                            aria-current={id === selected[0] ? "page" : undefined}
-                            onClick={() => {
-                              setRemembered((old) => ({ ...old, [item.id]: id }));
-                              navigate(`/admin/${item.id}/${id}`);
-                            }}
-                          >
-                            {title}
-                          </button>
-                        ))}
-                      </SidebarNavigation>
-                    </aside>
+                    <NavigationPane title={item.title}>
+                      {item.sections.map(([id, title]) => (
+                        <button
+                          type="button"
+                          key={id}
+                          aria-current={id === selected[0] ? "page" : undefined}
+                          onClick={() => {
+                            setRemembered((old) => ({ ...old, [item.id]: id }));
+                            navigate(`/admin/${item.id}/${id}`);
+                          }}
+                        >
+                          {title}
+                        </button>
+                      ))}
+                    </NavigationPane>
                     <div className="stats-report-viewport content-background">
                       <ContentBackground />
                       <section
-                        className={`stats-report admin-content${planned ? " admin-content--planned" : ""}${item.id === "osm" && selected[0] === "storage" ? " admin-content--storage" : ""}`}
+                        className={`stats-report admin-content${(item.id === "osm" && selected[0] === "storage") || (item.id === "settings" && selected[0] === "configuration") ? " stats-report--titled" : ""}${planned ? " admin-content--planned" : ""}${item.id === "osm" && selected[0] === "storage" ? " admin-content--storage" : ""}${item.id === "settings" && selected[0] === "configuration" ? " admin-content--helm" : ""}`}
                         data-app-content
                         data-app-scroll
                         tabIndex={-1}
@@ -363,7 +357,7 @@ export default function AdminApp({
                           !planned &&
                           !(item.id === "osm" && selected[0] === "storage") &&
                           !(item.id === "settings" && selected[0] === "application") && (
-                            <header className="stats-heading">
+                            <header className="stats-heading page-centered">
                               {!(item.id === "settings" && selected[0] === "configuration") && (
                                 <p className="eyebrow">Administration</p>
                               )}
@@ -447,7 +441,9 @@ export default function AdminApp({
                             />
                           </LazyWorkspace>
                         ) : item.id === "settings" && selected[0] === "configuration" ? null : (
-                          <FutureReleasePlaceholder />
+                          <NoContentNotice>
+                            This section will be implemented in a future release.
+                          </NoContentNotice>
                         )}
                       </section>
                     </div>

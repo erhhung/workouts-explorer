@@ -51,10 +51,21 @@ type AuthenticatedSession struct {
 	Kind           string     `json:"-"`
 }
 
-func (s *Server) SendInvitation(w http.ResponseWriter, r *http.Request, id uuid.UUID, email, token string, verifier []byte, issuedAt, expiresAt time.Time, status int) {
+func (s *Server) SendInvitation(w http.ResponseWriter, r *http.Request, id uuid.UUID, email, token string, verifier []byte, issuedAt, expiresAt time.Time, inviterSession uuid.UUID, status int) {
+	var preferences AccountEmailPreferences
+	err := s.DB.QueryRow(r.Context(), `SELECT timezone,clock_format,date_format FROM app.read_admin_console_preferences($1)`, inviterSession).Scan(&preferences.Timezone, &preferences.ClockFormat, &preferences.DateFormat)
+	body := ""
+	if err == nil {
+		body, err = InvitationEmailBody(s.Config.PublicURL, token, expiresAt, preferences)
+	}
+	if err != nil {
+		_ = s.RecordDelivery("invitation_tokens", verifier, "interrupted")
+		WriteProblem(w, r, http.StatusServiceUnavailable, "Service Unavailable", "invitation remains retryable because email delivery is unavailable")
+		return
+	}
 	result := make(chan string, 1)
 	work := DeliveryWork{
-		To: mail.Address{Address: email}, Subject: "Your Workouts Explorer invitation", Body: "Register at " + strings.TrimRight(s.Config.PublicURL, "/") + "/register?token=" + url.QueryEscape(token), Result: result,
+		To: mail.Address{Address: email}, Subject: "Your Workouts Explorer invitation", Body: body, Result: result,
 		Done: func(category string) bool { return s.RecordDelivery("invitation_tokens", verifier, category) },
 	}
 	if !s.Delivery.Enqueue(work) {

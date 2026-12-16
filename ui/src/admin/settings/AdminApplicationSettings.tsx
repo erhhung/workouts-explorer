@@ -123,7 +123,10 @@ export function AdminApplicationSettings({
     </Tooltip>
   );
   return (
-    <section className="workouts-section application-settings-page" aria-labelledby={headingId}>
+    <section
+      className="workouts-section application-settings-page page-centered"
+      aria-labelledby={headingId}
+    >
       <div className="section-line">
         <h2 id={headingId} tabIndex={-1}>
           Settings

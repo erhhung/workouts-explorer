@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/erhhung/workouts-explorer/api/generated"
 	apicore "github.com/erhhung/workouts-explorer/api/internal/common"
+	"github.com/erhhung/workouts-explorer/internal/healthautoexport"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -29,6 +32,11 @@ func (s *Handlers) GetConsistencyReport(w http.ResponseWriter, r *http.Request, 
 		apicore.WriteProblem(w, r, http.StatusBadRequest, "Bad Request", "grouping or first weekday is invalid")
 		return
 	}
+	typeIDs, err := parseConsistencyTypeIDs(params.TypeIds)
+	if err != nil {
+		apicore.WriteProblem(w, r, http.StatusBadRequest, "Bad Request", err.Error())
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	tx, err := s.StatsTransaction(ctx, session, true)
@@ -46,7 +54,7 @@ func (s *Handlers) GetConsistencyReport(w http.ResponseWriter, r *http.Request, 
 		prefs.FirstWeekday = string(*params.FirstWeekday)
 	}
 	now := time.Now()
-	resolved, field, err := apicore.ResolveAccountRange(ctx, tx, apicore.RangeInput{params.StartDate, params.EndDate, params.DateRangeEnum, (*string)(params.Tz)}, prefs, now)
+	resolved, field, err := apicore.ResolveAccountRange(ctx, tx, apicore.RangeInput{Start: params.StartDate, End: params.EndDate, Shortcut: params.DateRangeEnum, Timezone: (*string)(params.Tz)}, prefs, now)
 	if err != nil {
 		if field != "" {
 			apicore.WriteWorkoutRangeError(w, r, field, err.Error())
@@ -55,12 +63,15 @@ func (s *Handlers) GetConsistencyReport(w http.ResponseWriter, r *http.Request, 
 		}
 		return
 	}
-	result, err := QueryConsistency(ctx, tx, resolved, group, prefs.FirstWeekday, now)
+	result, err := QueryFilteredConsistency(ctx, tx, resolved, group, prefs.FirstWeekday, typeIDs, now)
 	if errors.Is(err, errConsistencyRange) {
 		apicore.WriteValidationProblem(w, r, http.StatusUnprocessableEntity, err.Error(), generated.ValidationError{Field: "dateRange", Code: "limit"})
 		return
 	}
-	if err != nil || tx.Commit(ctx) != nil {
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
 		WriteStatsError(w, r, err)
 		return
 	}
@@ -109,10 +120,42 @@ func ConsistencyVisibleRange(dateRange apicore.ResolvedRange, now time.Time) (ap
 }
 
 func QueryConsistency(ctx context.Context, tx pgx.Tx, dateRange apicore.ResolvedRange, group generated.ConsistencyGrouping, firstWeekday string, clock ...time.Time) (generated.ConsistencyReport, error) {
+	return QueryFilteredConsistency(ctx, tx, dateRange, group, firstWeekday, nil, clock...)
+}
+
+func parseConsistencyTypeIDs(raw *string) (*[]uuid.UUID, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	var ids []string
+	if len(*raw) > 12288 || json.Unmarshal([]byte(*raw), &ids) != nil || ids == nil || len(ids) > 256 {
+		return nil, errors.New("typeIds must be a JSON array of up to 256 unique workout type IDs")
+	}
+	result := make([]uuid.UUID, 0, len(ids))
+	seen := make(map[uuid.UUID]bool)
+	for _, value := range ids {
+		id, err := uuid.Parse(value)
+		if err != nil || id == uuid.Nil || seen[id] {
+			return nil, errors.New("typeIds must contain unique valid workout type IDs")
+		}
+		seen[id] = true
+		result = append(result, id)
+	}
+	return &result, nil
+}
+
+func QueryFilteredConsistency(ctx context.Context, tx pgx.Tx, dateRange apicore.ResolvedRange, group generated.ConsistencyGrouping, firstWeekday string, typeIDs *[]uuid.UUID, clock ...time.Time) (generated.ConsistencyReport, error) {
 	result := generated.ConsistencyReport{Range: apicore.RangeResponse(dateRange), GroupBy: group,
 		FirstWeekday: generated.ConsistencyReportFirstWeekday(firstWeekday), Buckets: []generated.ConsistencyBucket{}}
+	result.FilterOptions.Types = []generated.WorkoutType{}
+	result.FilterOptions.DistanceTypes = []generated.WorkoutType{}
+	var selected []uuid.UUID
+	if typeIDs != nil {
+		selected = *typeIDs
+	}
 	if dateRange.AllTime {
-		if err := tx.QueryRow(ctx, `SELECT count(*)::bigint FROM app.workouts WHERE local_start_date IS NULL AND deletion_requested_at IS NULL`).Scan(&result.UndatedWorkoutCount); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT count(*)::bigint FROM app.workouts WHERE local_start_date IS NULL AND deletion_requested_at IS NULL
+			AND ($1::boolean OR workout_type_id=ANY($2::uuid[]))`, typeIDs == nil, selected).Scan(&result.UndatedWorkoutCount); err != nil {
 			return result, err
 		}
 	}
@@ -128,6 +171,44 @@ func QueryConsistency(ctx context.Context, tx pgx.Tx, dateRange apicore.Resolved
 	start, end, err := ConsistencyBucketBounds(dateRange, group, firstWeekday)
 	if err != nil {
 		return result, err
+	}
+	options, err := tx.Query(ctx, `SELECT wt.id,wt.type_key,wt.provider_label,
+		bool_or(EXISTS(SELECT 1 FROM app.workout_aggregates a WHERE a.workout_id=w.id AND a.metric='distance' AND a.unit='km'))
+		FROM app.workouts w JOIN app.workout_types wt ON wt.id=w.workout_type_id
+		WHERE w.local_start_date IS NOT NULL AND w.deletion_requested_at IS NULL
+			AND ($1::boolean OR w.local_start_date BETWEEN $2::date AND $3::date)
+			AND w.local_start_date <= $3::date
+		GROUP BY wt.id,wt.type_key,wt.provider_label`, dateRange.AllTime, dateRange.Start, dateRange.End)
+	if err != nil {
+		return result, err
+	}
+	for options.Next() {
+		var item generated.WorkoutType
+		var id uuid.UUID
+		var distance bool
+		if err := options.Scan(&id, &item.Key, &item.DisplayName, &distance); err != nil {
+			options.Close()
+			return result, err
+		}
+		item.Id = apicore.CompactUUID(id)
+		item.DisplayName = healthautoexport.CanonicalActivityLabel(item.DisplayName)
+		result.FilterOptions.Types = append(result.FilterOptions.Types, item)
+		if distance {
+			result.FilterOptions.DistanceTypes = append(result.FilterOptions.DistanceTypes, item)
+		}
+	}
+	err = options.Err()
+	options.Close()
+	if err != nil {
+		return result, err
+	}
+	for _, items := range [][]generated.WorkoutType{result.FilterOptions.Types, result.FilterOptions.DistanceTypes} {
+		sort.Slice(items, func(i, j int) bool {
+			if items[i].DisplayName != items[j].DisplayName {
+				return items[i].DisplayName < items[j].DisplayName
+			}
+			return items[i].Id < items[j].Id
+		})
 	}
 	first := 1
 	if firstWeekday == "sunday" {
@@ -146,6 +227,7 @@ func QueryConsistency(ctx context.Context, tx pgx.Tx, dateRange apicore.Resolved
 		WHERE w.local_start_date IS NOT NULL AND w.deletion_requested_at IS NULL
 			AND ($6::boolean OR w.local_start_date BETWEEN $4::date AND $5::date)
 			AND w.local_start_date <= $8::date
+			AND ($9::boolean OR w.workout_type_id=ANY($10::uuid[]))
 	), aggregated AS (
 		SELECT bucket_start,count(*)::bigint workout_count,count(DISTINCT local_start_date)::integer active_days,
 			sum(provider_duration) duration,sum(distance) distance,sum(calories) calories,
@@ -159,7 +241,7 @@ func QueryConsistency(ctx context.Context, tx pgx.Tx, dateRange apicore.Resolved
 		trim_scale(a.distance)::text,trim_scale(a.calories)::text,trim_scale(a.longest_duration)::text,
 		trim_scale(a.longest_distance)::text,trim_scale(a.highest_calories)::text
 	FROM calendar c LEFT JOIN aggregated a USING(bucket_start) ORDER BY c.bucket_start`,
-		first, start, end, dateRange.Start, dateRange.End, dateRange.AllTime, string(group), dateRange.End)
+		first, start, end, dateRange.Start, dateRange.End, dateRange.AllTime, string(group), dateRange.End, typeIDs == nil, selected)
 	if err != nil {
 		return result, err
 	}

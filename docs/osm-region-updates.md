@@ -14,8 +14,10 @@ route/boundary changes; the administrator receives aggregates, not workout detai
 
 The Regions page lets an administrator download, process, pause, resume, cancel and delete
 OpenStreetMap (OSM) updates. An update processes and validates new map data before making it active.
-The region's previously promoted data stays available while an update runs, and remains available if
-the update fails or is canceled.
+The region's previously promoted data stays available while its replacement candidate is built and
+validated. A failure after the atomic partition swap retains the valid activated data and leaves
+finalization retryable. The administrator's new generation number and Ready status wait until all
+required work and the successful executor outcome have been confirmed.
 
 ## How An Update Runs
 
@@ -31,7 +33,32 @@ the update fails or is canceled.
 4. **Downloading** starts with source preparation, including pending cleanup and statistics
    maintenance, followed by the PBF download. A PBF is the compressed OSM source file.
 5. **Processing** covers filtering, database import, derived map data, validation, promotion and
-   final cleanup. Promotion makes the validated result active for that region.
+   final cleanup. The partition swap activates validated data internally; finalization completes
+   before the administrator sees the new generation as Ready.
+
+### Finalization And Ready Status
+
+The final validate/finalize step includes the atomic partition swap, required retired-data cleanup,
+statistics refresh and completion reporting. It remains Processing while those operations run. A
+swap alone does not publish the new generation number, promotion date or Ready status in the Regions
+table or emit the completed-promotion log banner.
+
+Catalog projection checks the generation's durable statistics receipt and pending regional cleanup.
+The administrator API also withholds the new generation until its matching processing request has
+succeeded. The controller confirms that the executor stopped and rejects a failed Kubernetes Job
+even if it previously acknowledged success. Completion notifications use that finalized outcome.
+
+If statistics or cleanup fails, choose Resume processing. The same activated build finishes only the
+remaining maintenance under the existing updater lock; it does not download, derive, validate or
+swap the generation again. A retry reopens validate/finalize and completes it only after success.
+Clear job status is disabled for this unfinished finalization, preserving its retry route. Older
+cleared post-swap failures remain recoverable: their failed request is shown again for Resume, and
+the retained clear audit no longer hides a later resumed execution.
+
+Statistics refresh has a cancellable 90-minute transaction budget and a 45-minute per-statement
+timeout. Lock waits remain bounded at five seconds. Cleanup and statistics no longer share the old
+15-minute post-swap deadline. These are required operations within the processing job, not a new
+independent Kubernetes maintenance Job.
 
 The queue accepts region IDs from the configured provider catalog, such as
 `geofabrik:us/us-virgin-islands`. Requests cannot supply arbitrary download URLs, SQL, container
@@ -310,8 +337,12 @@ leave valid active data with unfinished maintenance; Resume processing finishes 
 ### Clear Job Status
 
 Clear job status removes the latest **Failed** or **Canceled** result from the Regions status
-display. The region returns to **Available** if it has no promoted data, or **Ready** if it does.
-Clearing the latest result does not reveal an older failure underneath it.
+display. The region returns to **Available** if it has no completed generation, or **Ready** if it
+has one. A failed post-swap finalization must be resumed before its status can be cleared. Clearing
+the latest result does not reveal an older failure underneath it. Until cleared, the stopped job
+remains the target of View job progress. Clearing restores that action to the successful job for the
+displayed generation, or the successful deletion behind an Available baseline, when matching history
+exists. Unrelated-generation jobs are not substituted.
 
 Clearing preserves the job details, task history, audit events and region data. It cannot clear
 active work or a job whose stop/cleanup is still in progress. Repeating a clear request has no
@@ -392,14 +423,15 @@ These identify different things:
 
 | Term | Meaning | Example |
 |---|---|---|
-| Generation | A sequential number within one region, starting at 1. Successful promotion atomically increments a durable high-watermark that survives deletion. | NorCal generation 18; Virgin Islands generation 1 |
+| Generation | A region-local number allocated at atomic activation and announced after successful finalization. Its high-watermark survives deletion. | NorCal generation 18; Virgin Islands generation 1 |
 | Processing job ID | A globally unique internal identifier for one processing job/build, including failed or canceled jobs. It is not a retry count. | NorCal job #62; Virgin Islands job #65 |
 
-The Regions column and public `generation` field use the regional promotion number. Failed attempts
-consume no generation number. Deleting generation 1 and processing that region again produces
-generation 2, never a reused generation 1. Counter allocation does not depend on promotion
-timestamps or another region's numbering. Previously promoted metadata and the counter remain after
-cleanup.
+The Regions column and public `generation` field use the regional promotion number. Failures before
+activation consume no number; finalization retries retain the number already allocated internally.
+Its announcement waits for successful completion. Deleting generation 1 and processing that region
+again produces generation 2, never a reused generation 1. Counter allocation does not depend on
+promotion timestamps or another region's numbering. Previously promoted metadata and the counter
+remain after cleanup.
 
 Implementation compatibility identifiers such as `buildId`, `generation_id`, `osm_build_<id>` and
 the operator `--build` option continue to identify internal processing jobs/builds. They do not
@@ -440,7 +472,8 @@ processing workspace. Step 2, **download**, measures only the source transfer, s
 handling and source metadata recording. Healthy installed regions are not rescanned during
 preparation: a durable receipt recognizes already-maintained active generations, including unchanged
 survivors after a region is removed. Only genuinely missing/interrupted maintenance requires
-recovery. Statistics are refreshed after a new promotion and recorded atomically.
+recovery. Statistics are refreshed after the internal partition swap and recorded atomically before
+the new generation is advertised as Ready.
 
 Earlier requests retain their original 57-step numbering and combined preparation/ download history;
 new executors translate progress for those requests rather than renumbering running work. Legacy
@@ -472,19 +505,28 @@ refreshing the shared partitioned-table statistics also refreshes the installed 
 so a small region can finish its processing quickly while the final task continues working on shared
 database maintenance.
 
+Use PostgreSQL's `pg_stat_progress_analyze` alongside `pg_stat_activity` to distinguish advancing
+sample/child-table counters from lock or I/O waits. A timeout alone does not establish that ANALYZE
+was stuck. The runtime catalog login needs SELECT on `osm_catalog.statistics_maintenance`; rerun
+`scripts/osm-catalog-role.sql` for an existing installation before upgrading these catalog readers.
+
 The first table column is **Step**. Opening the dialog focuses its step list, so Up/Down and
 Home/End scroll it immediately. Opening or changing the current task follows that row: tasks 1–20
 start at the top, tasks 21–57 align row `n-19` below the sticky header, and the final task scrolls
 to the absolute bottom. Stopped and completed history follows the same rule. Short/mobile viewports
-scroll far enough to keep the current row visible when twenty rows cannot fit. Automatic following
-past task 20 takes one second: accelerate for 250ms, cruise for 450ms, then decelerate for 300ms,
-with continuous speed between phases. Reduced motion follows immediately. Wheel, touch,
-scrollbar/pointer and scrolling-key input stop the animation without blocking the user's action; a
-newly selected/current task can resume following. Stable background polls preserve manual scroll and
-focus. Repeated steps retain their recorded batch counts after completion, such as **12 of 12**;
-single-batch or unknown counts show `n/a`. The current-task line's batch suffix appears only when
-the updater knows that the task has more than one batch. Some tasks revisit their work until results
-converge, so a task number is not a percentage-complete estimate for the whole job.
+scroll far enough to keep the current row visible when twenty rows cannot fit. The dialog uses the
+largest whole-row count that fits after reserving the legacy 8.875px empty partial-row allowance and
+measured dialog chrome. Desktop and tablet both retain the preview when more tasks remain, alongside
+the separate bottom spacing; complete rows are not clipped to meet a viewport-height estimate.
+Automatic following past task 20 takes one second: accelerate for 250ms, cruise for 450ms, then
+decelerate for 300ms, with continuous speed between phases. Reduced motion follows immediately.
+Wheel, touch, scrollbar/pointer and scrolling-key input stop the animation without blocking the
+user's action; a newly selected/current task can resume following. Stable background polls preserve
+manual scroll and focus. Repeated steps retain their recorded batch counts after completion, such as
+**12 of 12**; single-batch or unknown counts show `n/a`. The current-task line's batch suffix
+appears only when the updater knows that the task has more than one batch. Some tasks revisit their
+work until results converge, so a task number is not a percentage-complete estimate for the whole
+job.
 
 ### Task Totals
 

@@ -2,12 +2,16 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cursorTooltipGap, InfoTip, Tooltip } from "./Tooltip";
+import { HOVER_INPUT_CHANGE } from "../hoverInput";
 
 const originalElementFromPoint = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
+const originalHoverInput = document.documentElement.dataset.hoverInput;
 afterEach(() => {
   if (originalElementFromPoint)
     Object.defineProperty(document, "elementFromPoint", originalElementFromPoint);
   else Reflect.deleteProperty(document, "elementFromPoint");
+  if (originalHoverInput === undefined) delete document.documentElement.dataset.hoverInput;
+  else document.documentElement.dataset.hoverInput = originalHoverInput;
 });
 
 function rect(x: number, y: number, width: number, height: number) {
@@ -174,9 +178,57 @@ describe("Tooltip", () => {
     const bubble = screen.getByRole("tooltip");
     fireEvent.focus(button);
     expect(bubble).toHaveClass("is-open");
-    expect(bubble).toHaveStyle({ left: "100px", top: "56px" });
+    expect(bubble).toHaveStyle({ left: "100px", top: "66px" });
     fireEvent.blur(button, { relatedTarget: document.body });
     expect(bubble).not.toHaveClass("is-open");
+  });
+
+  test("touch info help matches centered mouse placement and ignores the preceding hover point", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("tooltip-content")
+        ? rect(0, 0, 100, 40)
+        : rect(140, 120, 20, 20);
+    });
+    render(<InfoTip content="Schedule help" label="About schedule" />);
+    const button = screen.getByRole("button", { name: "About schedule" }),
+      bubble = screen.getByRole("tooltip");
+    fireEvent(button, new MouseEvent("pointerover", { bubbles: true, clientX: 150, clientY: 130 }));
+    expect(bubble).toHaveStyle({ left: "100px", top: "66px" });
+    fireEvent(button, new MouseEvent("pointermove", { bubbles: true, clientX: 155, clientY: 139 }));
+    act(() => {
+      document.documentElement.dataset.hoverInput = "none";
+      document.dispatchEvent(new Event(HOVER_INPUT_CHANGE));
+    });
+    fireEvent.pointerLeave(button);
+    fireEvent.click(button);
+    expect(bubble).toHaveClass("is-pinned");
+    expect(bubble).toHaveStyle({ left: "100px", top: "66px" });
+    delete document.documentElement.dataset.hoverInput;
+  });
+
+  test("pinned info follows an anchor translation without a scroll or resize event", () => {
+    vi.useFakeTimers();
+    let anchor = rect(140, 120, 20, 20);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("tooltip-content") ? rect(0, 0, 100, 40) : anchor;
+    });
+    render(<InfoTip content="Source help" label="About source" />);
+    const button = screen.getByRole("button", { name: "About source" });
+    Object.defineProperty(document, "elementFromPoint", {
+      configurable: true,
+      value: () => (anchor.top === 120 ? button : document.body),
+    });
+    fireEvent(button, new MouseEvent("pointerover", { bubbles: true, clientX: 150, clientY: 130 }));
+    fireEvent.click(button);
+    const bubble = screen.getByRole("tooltip");
+    expect(bubble).toHaveStyle({ top: "66px" });
+    anchor = rect(140, 149, 20, 20);
+    act(() => vi.advanceTimersByTime(32));
+    expect(bubble).toHaveStyle({ top: "95px" });
   });
 
   test("a swapped focused child cannot keep a live progress tooltip open", () => {

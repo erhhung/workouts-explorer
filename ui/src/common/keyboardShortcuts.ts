@@ -7,6 +7,7 @@ export type Shortcut =
   | { kind: "map"; action: "routes" | "coverage" | "fit" }
   | { kind: "map-base"; key: string }
   | { kind: "osm-regions"; action: "show-all" }
+  | { kind: "road-coverage"; action: "show-unnamed" }
   | { kind: "helm-config"; view: "overridden" | "merged" }
   | { kind: "search" }
   | { kind: "stats"; group: "week" | "month" | "year" };
@@ -41,6 +42,8 @@ export function shortcutForKey(event: KeyboardEvent): Shortcut | undefined {
       return { kind: "search" };
     case "a":
       return { kind: "osm-regions", action: "show-all" };
+    case "u":
+      return { kind: "road-coverage", action: "show-unnamed" };
     case "c":
       return { kind: "map", action: "coverage" };
     case "r":
@@ -212,9 +215,10 @@ function registryFor(document: Document) {
       search.focus();
       return;
     }
+    const modalShortcut = modal && (shortcut.kind === "page" || shortcut.kind === "road-coverage");
     if (
       shortcut.kind !== "sidebar" &&
-      !(modal && shortcut.kind === "page") &&
+      !modalShortcut &&
       [
         ...area.querySelectorAll(
           "input, textarea, [role='textbox'], [role='searchbox'], [contenteditable]:not([contenteditable='false'])",
@@ -227,7 +231,7 @@ function registryFor(document: Document) {
       )
     )
       return;
-    if (modal && shortcut.kind !== "page") return;
+    if (modal && !modalShortcut) return;
     const candidatesFor = (command: Shortcut) =>
       [...registry.entries].filter((entry) => {
         const root = entry.root();

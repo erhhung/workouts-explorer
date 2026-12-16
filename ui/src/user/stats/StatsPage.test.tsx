@@ -180,6 +180,89 @@ function Harness({
 }
 
 describe("Stats New Coverage", () => {
+  test.each([10, 25, 50, 75, 100])(
+    "fits the frame without truncating a preferred %i-row page",
+    async (pageSize) => {
+      const { scopes, fetch } = mockReports((url) => {
+        if (!url.pathname.endsWith("/new-coverage")) return;
+        const size = Number(url.searchParams.get("pageSize"));
+        return json({
+          scope: [...scopes.values()][0],
+          groupBy: "month",
+          items: Array.from({ length: size }, (_, index) => ({
+            bucketStart: new Date(Date.UTC(2026, 10 - index, 1)).toISOString().slice(0, 10),
+            allTime: 0,
+            pastYear: 0,
+          })),
+          pagination: {
+            page: 1,
+            pageSize: size,
+            totalItems: 300,
+            totalPages: Math.ceil(300 / size),
+          },
+        });
+      });
+      render(<Harness pageSize={pageSize} />);
+      await screen.findByText("November 2026");
+      const scroll = screen.getByRole("region", { name: "New Coverage results" });
+      const frame = scroll.closest(".table-viewport--page-fit")!;
+      expect(frame).toHaveStyle({ "--table-viewport-rows": String(pageSize === 10 ? 10 : 25) });
+      expect(scroll).not.toHaveClass("data-table-scroll--natural");
+      expect(scroll.querySelectorAll("tbody tr:not(.table-page-spacer)")).toHaveLength(pageSize);
+      expect(
+        frame.closest("[data-paging-region]")?.querySelector(".table-footer"),
+      ).toContainElement(screen.getByRole("navigation", { name: "New Coverage pages" }));
+      expect(fetch.mock.calls.some(([url]) => String(url).includes(`pageSize=${pageSize}`))).toBe(
+        true,
+      );
+    },
+  );
+
+  test("reserves the measured pager while report preparation is pending", () => {
+    mockReports((url) =>
+      url.pathname === "/api/stats/report-scopes" ? new Promise<Response>(() => {}) : undefined,
+    );
+    render(<Harness />);
+    const scroll = screen.getByRole("region", { name: "New Coverage results" });
+    expect(scroll).toHaveAttribute("aria-busy", "true");
+    const pages = screen.getByRole("navigation", { name: "New Coverage pages" });
+    expect(pages.closest(".table-footer")).not.toBeNull();
+    for (const button of within(pages).getAllByRole("button")) expect(button).toBeDisabled();
+  });
+
+  test("a short 100-row final page reserves only the visible-row ceiling", async () => {
+    const { scopes } = mockReports((url) => {
+      if (!url.pathname.endsWith("/new-coverage")) return;
+      const page = Number(url.searchParams.get("page"));
+      const offset = (page - 1) * 100;
+      return json({
+        scope: [...scopes.values()][0],
+        groupBy: "month",
+        items: Array.from({ length: page === 1 ? 100 : 10 }, (_, index) => ({
+          bucketStart: new Date(Date.UTC(2026, 10 - index - offset, 1)).toISOString().slice(0, 10),
+          allTime: 0,
+          pastYear: 0,
+        })),
+        pagination: { page, pageSize: 100, totalItems: 110, totalPages: 2 },
+      });
+    });
+    render(<Harness pageSize={100} />);
+    await screen.findByText("November 2026");
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "New Coverage pages" })).getByRole("button", {
+        name: "Next",
+      }),
+    );
+    await screen.findByText("Page 2 of 2");
+    expect(document.querySelectorAll(".stats-table tbody tr:not(.table-page-spacer)")).toHaveLength(
+      10,
+    );
+    expect(document.querySelector(".stats-table .table-page-spacer")).toBeNull();
+    expect(
+      screen.getByRole("region", { name: "New Coverage results" }).closest(".table-viewport"),
+    ).toHaveStyle({ "--table-viewport-rows": "25" });
+  });
+
   test("Shift-arrow navigation cycles report sections with wraparound", async () => {
     mockReports((url) =>
       url.pathname === "/api/stats/consistency"
@@ -526,7 +609,7 @@ describe("Stats New Coverage", () => {
         name: "Year",
       }),
     );
-    await screen.findByText("2026", { selector: "td" });
+    await screen.findByRole("cell", { name: "2026" });
     await user.click(screen.getByRole("button", { name: "Switch to Map" }));
     await user.click(screen.getByRole("button", { name: "Return to Stats" }));
     expect(
@@ -534,7 +617,7 @@ describe("Stats New Coverage", () => {
         name: "Year",
       }),
     ).toHaveAttribute("aria-pressed", "true");
-    await screen.findByText("2026", { selector: "td" });
+    await screen.findByRole("cell", { name: "2026" });
     expect(
       fetch.mock.calls.some(
         ([url]) => String(url).includes("page=2") && String(url).includes("sort=allTime%3Adesc"),
@@ -776,9 +859,10 @@ describe("Stats New Coverage", () => {
     );
     await screen.findByText("March 2024");
     expect(screen.getByRole("navigation", { name: "New Coverage pages" })).toBe(pages);
-    expect(document.querySelector(".stats-table .table-page-spacer td")).toHaveStyle({
-      height: "51rem",
-    });
+    expect(document.querySelector(".stats-table .table-page-spacer")).toBeNull();
+    expect(
+      screen.getByRole("region", { name: "New Coverage results" }).closest(".table-viewport"),
+    ).toHaveStyle({ "--table-viewport-rows": "25" });
     expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
   });
 
@@ -803,7 +887,7 @@ describe("Stats New Coverage", () => {
       const controls = screen.getByRole("group", { name: "Show new visits by" });
       if (group === "month") {
         await user.click(within(controls).getByRole("button", { name: "Year" }));
-        await screen.findByText("2026", { selector: "td" });
+        await screen.findByRole("cell", { name: "2026" });
       }
       const table = document.querySelector(".stats-table")!;
       const firstRow = table.querySelector("tbody tr")!;
@@ -845,7 +929,7 @@ describe("Stats New Coverage", () => {
           }),
         ),
       );
-      await screen.findByText(group === "year" ? "2026" : "November 2026", { selector: "td" });
+      await screen.findByRole("cell", { name: group === "year" ? "2026" : "November 2026" });
       expect(table.querySelector("tbody tr")).toBe(firstRow);
       expect(
         table.querySelectorAll("tbody tr:not(.table-page-spacer):not(.table-state-row)"),
@@ -876,7 +960,7 @@ describe("Stats New Coverage", () => {
     await waitFor(() => expect(resolveYear).toBeDefined());
     await user.click(within(controls).getByRole("button", { name: "Month" }));
     await waitFor(() =>
-      expect(document.querySelector(".data-table-scroll--natural")).toHaveAttribute(
+      expect(screen.getByRole("region", { name: "New Coverage results" })).toHaveAttribute(
         "aria-busy",
         "false",
       ),

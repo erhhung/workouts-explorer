@@ -43,9 +43,9 @@ document)_.
 | ✅ | [8](docs/development-progress.md#milestone-8-closeout) | Private iCloud setup; remote workout imports; clear prompts when access expires |
 | ✅ | [9](docs/development-progress.md#milestone-9-closeout) | Stats tab: Consistency bar charts; monthly/yearly New Coverage; searchable visit details and Map actions; fast, state-preserving tab navigation and shortcuts; filter workouts by duration, distance, pace, heart rate |
 | ✅ | [10](docs/development-progress.md#milestone-10-closeout) | Administrator workspace: isolated sign-in, invitations and account lifecycle; OSM region management; database PVC monitoring; banner and e-mail announcements; admin settings and Helm config viewing |
-| 🔳 | 11 | Tablet-focused UI/UX for iPad-sized devices and larger; touch, orientation, keyboard, zoom, and accessibility; no iPhone-sized development |
+| ✅ | [11](docs/development-progress.md#milestone-11-closeout) | Tablet-focused UI/UX for iPad-sized devices and larger; touch, orientation, keyboard, zoom, and accessibility; no iPhone-sized development |
 | 🔳 | 12 | Typical/stress and large-history benchmarks; mixed-workload responsiveness; failure recovery; functional verification and release readiness |
 | 🔳 | [13](docs/implementation-plan.md#milestone-13-github-project-publication) | Public 1.0.0 release; GitHub Actions CI; GHCR images; user/admin docs on GitHub Pages; Helm repository and OCI charts with optional PostgreSQL |
 | 🔳 | 14 | Production deployment; measured scaling and resource limits; least-privilege credentials; network, TLS, and security hardening; production recovery validation |
 
-✅ Completed &nbsp;·&nbsp; 🚧 In progress &nbsp;·&nbsp; 🔳 Planned
+✅ &nbsp;Completed &nbsp;·&nbsp; 🚧 &nbsp;In progress &nbsp;·&nbsp; 🔳 &nbsp;Planned

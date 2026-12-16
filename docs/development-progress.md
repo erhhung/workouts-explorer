@@ -1,11 +1,12 @@
 # Development Progress
 
 This document tracks technical project status separately from the public [README](../README.md).
-Milestones 1-10 are complete; the authoritative [M10 closeout](#milestone-10-closeout) records the
-accepted administrator scope, final corrections and deferred work. The
-[M9 closeout](#milestone-9-closeout) records owner acceptance of Stats/New Coverage and the
-navigation/UX follow-ups. The [M8 closeout](#milestone-8-closeout) retains its approval and final
-live browser pass. Historical M7 measurements stay in
+Milestones 1-11 are complete. The authoritative [M11 closeout](#milestone-11-closeout) records full
+owner acceptance of the tablet journeys and retained qualification limits. The
+[M10 closeout](#milestone-10-closeout) records the accepted administrator scope, final corrections
+and deferred work. The [M9 closeout](#milestone-9-closeout) records owner acceptance of Stats/New
+Coverage and the navigation/UX follow-ups. The [M8 closeout](#milestone-8-closeout) retains its
+approval and final live browser pass. Historical M7 measurements stay in
 [Coverage Acceptance Results](coverage-acceptance-results.md) and are not reinterpreted here.
 Documentation dates use `America/Los_Angeles` and M/D/YYYY.
 
@@ -14,11 +15,11 @@ Documentation dates use `America/Los_Angeles` and M/D/YYYY.
 | Area | Status |
 |---|---|
 | M8 source implementation | Complete and accepted; iCloud ingest, available-map Coverage recovery and final live browser gate verified; see [closeout](#milestone-8-closeout) |
-| Milestone plan | M10 accepted administrator scope complete; future-release views explicitly deferred; M11-M14 retain tablet, verification, publication and production qualification work; see [closeout](#milestone-10-closeout) |
+| Milestone plan | Milestones 1-11 complete; full M11 owner acceptance recorded on 12/15/2026 through Helm 524; M12 verification is next, with publication/production work retained in M13/M14; see [M11 closeout](#milestone-11-closeout) |
 | Committed-route Coverage pipeline | Folded-028 contract introduced at Helm revision 29 remains deployed; exact eligible cohorts and mixed-failure automatic recovery active |
 | Metadata-driven Coverage reconciliation | Deployed at Helm 62; initialization complete; selected real PostgreSQL matrix and three live unchanged cycles PASS with no GPS/ROI, new jobs or changed rows |
 | Concurrent coverage and reader coordination | Deployed and focused verification complete; one coverage pod runs two jobs with shared least-active reader assignment |
-| Application database | Source/schema 33, minimum runtime 32, baseline 27, ledger 0-33; consolidated region management in 033 and display currentness in 030; retained ledger prefix/timestamps, original function identities and private data preserved |
+| Application database | Canonical source/schema 33, minimum runtime 32, baseline 27, ledger 0-33; rejected evidence folded into 013, account email preferences into 002, region management in 033 and display currentness in 030; retained prefix/timestamps, object identities and private data preserved |
 | Historical database checkpoints | Superseded; detailed historical source/catalog receipts are private and do not define current compatibility |
 | OSM database | Source/schema 12, minimum 10; durable regional generation high-watermarks and statistics receipts; healthy preparation skips installed map-data scans and retained promotion numbers/source hashes remain intact |
 | Park/education boundary correction | OSM NorCal generation 20 (build ID 155), importer 4 / derivation 22 active and current; historical generation-18 recovery receipts remain below |
@@ -29,7 +30,7 @@ Documentation dates use `America/Los_Angeles` and M/D/YYYY.
 | Chart semantics | Helm 194 adds a separate limited OSM controller and approved updater template, default dispatch concurrency 1; existing credentials/configuration and Martin preserved |
 | Legacy route repair | Authorized repair and failed-only retries complete; all affected routes have current durable matches, with no failed/queued repair work remaining |
 | Reader policy | Strict replica-only enforcement is active; the chart default remains false |
-| Release | Helm 423, dev-20261201; Database/OSM implementations and feature tests reorganized behind stable facades; 25,000-key proximity candidates and aligned Map preparation loader retained; prior M10, display and duration fixes retained; matcher v85 and one Coverage worker preserved |
+| Release | Helm 524, dev-20261210; shared question-mark help uses consistent touch anchoring and follows dialog/field movement; all seven Deployments healthy |
 | Coverage parking-repair recovery | Historical v83 repair retained; matcher v85 is current; two complete private replays succeeded with 222 prepared segments and no recovery-excluded GPS points; earlier queued recovery follows current-target reconciliation, while successful-v82 reuse and redundant policy-only queue cleanup remain open |
 | Ingest-phase progress | Deployed behavior retained in source 029; actual worker phases and durable Events, source-aware detail and faster Running polling; see [follow-up](#ingest-phase-progress-follow-up-029) |
 | Click-highlight follow-up | Deployed behavior retained in source 030; full-group geometry, cancellation/cache guards and camera/tile-ready highlighting active; earlier test counts retain their original scope |
@@ -45,6 +46,2340 @@ Runtime deployment, the earlier authorized legacy repair and M8 acceptance are c
 user approval and the final qualified live browser pass close the milestone; no further owner
 decision is needed. Expired iCloud access was recovered through the API before historical ingest.
 Host `rclone.conf` was not read.
+
+## Milestone 11 Closeout
+
+**Complete and accepted, 12/15/2026.** After reviewing every outstanding M11 journey, the owner
+reports no further issues beyond those already resolved and explicitly gives full acceptance of the
+deployed application through Helm 524. No M11 journey or owner sign-off gate remains open.
+
+Accepted scope includes shared navigation/authentication/Preferences, Summary and range-total
+interactions, Consistency and New Coverage detail-to-Map journeys, populated Data Sync and Data
+Sources editing, Map/Road Coverage state and selection, and administrator navigation/nested editors.
+It includes the final rapid-tap ownership, global 250ms held-scroll release, compact Sync disclosure
+and shared help-tooltip placement corrections.
+
+Evidence includes the documented 30-case reference matrix, targeted local/published browser checks,
+native Safari/iPad Simulator captures and owner review. The latest verified UI suite passes 1,813
+tests across 74 files. All seven Deployments are healthy at Helm 524, with effective values and all
+36 non-hook resources matching the expected render. This closeout records acceptance only; it does
+not change or redeploy the application.
+
+The [final acceptance record](tablet-ui-acceptance.md#full-owner-acceptance-12152026) distinguishes
+owner acceptance from independently recorded device results. Physical iPad/external-keyboard, real
+zoom/safe-area and dedicated VoiceOver/contrast/color-vision results not separately recorded remain
+qualification notes, not inferred passes or M11 blockers. The unreconciled synthetic Map highlight
+assertion remains a non-blocking automation follow-up after native owner acceptance. M12
+verification/release readiness is next; M13 publication, M14 production hardening and phone scope
+remain unchanged.
+
+Earlier progress entries retain the evidence and milestone status at the time they were written.
+Their interim M11 gates are superseded by this full acceptance; historical failures and unmeasured
+qualification are not relabelled as test passes.
+
+## Question-Mark Help Placement
+
+The native Simulator capture confirms two shared placement defects. Automated sync touch help used
+the button's top edge, putting it 16px higher than centered mouse placement for its 32px hit box. In
+New Source, the Apple ID help button also moved down 29px after the tap while its portaled tooltip
+stayed behind. Scroll/resize listeners and a dimension-only ResizeObserver do not observe that
+translation.
+
+Helm 524 gives `InfoTip` a centered element origin for touch, keyboard and pinned placement outside
+mouse hover, using the existing shared cursor-gap token. Genuine hover still follows the cursor. The
+sole active portal watches its anchor's bounds for position/size changes, retaining clipping and
+dismissal rules and updating React position state only when coordinates differ. This follows
+validation/dialog reflow without per-feature offsets or dependence on scroll/resize events. Default
+tooltip and table-value anchoring remain unchanged.
+
+All 1,813 UI tests pass across 74 files. Regressions cover centered keyboard/touch placement, stale
+hover-point rejection and a pinned anchor's 29px translation without a scroll/resize event. Six
+local and six published-assets browser cases cover iPad Pro, iPad Mini and desktop in both themes.
+They exercise Automated sync help and New Source's Apple ID help, including translation/restoration,
+viewport bounds, the shared gap and Escape dismissal. API responses are synthetic. The pre-fix
+native trace is retained at `/tmp/opencode/current-session/info-tip-native-before.json`.
+
+All seven Deployments are healthy; effective values and all 36 non-hook resources match the expected
+render. Build/typecheck, code formatting, role-loading, hover, shared-table, Map/dialog/CSP and
+documentation checks pass. Rollout and published receipts are under
+`/tmp/opencode/current-session/info-tip-placement-rollout/`,
+`/tmp/opencode/current-session/info-tip-published/`,
+`/tmp/opencode/current-session/info-tip-published-mini/` and
+`/tmp/opencode/current-session/info-tip-published-desktop/`.
+
+## Global Held-Scroll Release And Compact Sync Disclosures
+
+The owner accepted the live Data Sync held-drag trial at 500ms and then 300ms, requested a permanent
+250ms cutoff, and explicitly extended its scope to every iOS tab. Helm 523 installs the shared
+policy once at application startup. It finds the touched native vertical scroll chain rather than
+special-casing Data Sync, so native page, sidebar, list and dialog scrollports share the behavior.
+An idle hold of at least 250ms stops the release coast. Short flicks and movement resumed before
+release retain native momentum.
+
+The implementation measures actual touch-event timestamps; a busy page's delayed touchmove delivery
+must not shorten the physical pause. WebKit's pending coast is retired with the successful trial's
+brief overflow brake, restoring original declarations, priority and both offsets. New input releases
+that brake immediately. Pinch/zoom, taps, editing, text selection, horizontal/custom pans and
+inactive or detached owners retain their own handling. The Map canvas and existing Helm gesture
+owner keep their existing motion implementation. Desktop/non-WebKit browsers do not install the
+policy.
+
+Files, Events and Logs now use the shared SVG `DisclosureChevron` with a compact 24px variant,
+orange theme color and the existing open/closed orientation. Their 48px headers, whole-row
+activation and accessible names remain unchanged. Consistency and Storage retain the 28px default;
+the primitive now owns its bounded dimensions through neutral shared classes rather than a
+feature-parent selector.
+
+All 1,811 UI tests pass across 74 files, including 39 global scroll-policy regressions. Local and
+published iPad Pro/iPad Mini cases in both themes check actual touch-driven native coasting and held
+release on Data Sync and Stats, with Files/Events/Logs open. Chromium qualification explicitly
+emulates the WebKit feature gate; it does not replace native Safari qualification. Desktop cases
+verify the compact chevrons and unchanged ordinary controls, and four Storage cases retain the
+default disclosure size. A concurrent browser run had an inconclusive quick-flick sample; its
+isolated rerun passes. Build/typecheck, code formatting, role-loading, hover, shared-table,
+Map/dialog/CSP and documentation checks pass.
+
+All seven Deployments are healthy; effective values and all 36 non-hook resources match the expected
+render. Rollout and published receipts are under
+`/tmp/opencode/current-session/global-hold-scroll-rollout/`,
+`/tmp/opencode/current-session/global-hold-scroll-published/`,
+`/tmp/opencode/current-session/global-hold-scroll-published-mini/` and
+`/tmp/opencode/current-session/global-hold-scroll-published-desktop/`. The native tuning trace is
+retained at `/tmp/opencode/current-session/global-hold-scroll-native-trial.json`.
+
+## Rapid Workout-Type Touch Ownership
+
+Simulator capture reproduces the reported wrong-item toggle in a Consistency type popup. Pointer
+down/up target Functional Strength Training, but Safari sends a compatibility click with detail 2 to
+the preceding Climbing option using its old coordinates. Option positions and input nodes remain
+stable. A scoped touch-action trial did not resolve it and was removed. The owner confirms that a
+temporary physical-press ownership fix makes rapid taps select the intended items.
+
+Helm 522 installs that ownership in `CheckboxPickerOptionList`, shared by Summary, Consistency and
+Map workout-type popups without changing their layouts. A completed stationary touch/pen press
+activates its own native checkbox once; the later compatibility click cannot reactivate the old
+option. Movement, canceled gestures, secondary pointers, context menus, window blur and detached
+options cancel the candidate. Scrolling stays native; ordinary mouse and detail-zero
+keyboard/assistive activation retain their existing behavior. Element blur during focus handoff does
+not cancel the next option's press.
+
+All 1,772 UI tests pass across 73 files, including ten new ownership regressions. The first full run
+reached its command timeout; the completed rerun passes. Six Consistency, two real-renderer Map and
+four iPad Summary browser cases pass in both themes. Four published iPad cases and two desktop cases
+also replay the captured event sequence in Summary and Consistency and verify native taps, mouse,
+keyboard and unchanged drafts afterward. API responses are synthetic. Build/typecheck, code
+formatting, role-loading, global hover, shared table, Map/dialog/CSP and documentation checks pass.
+
+All seven Deployments are healthy; effective values and all 36 non-hook resources match the expected
+render. Receipts are under `/tmp/opencode/current-session/type-picker-touch-rollout/`,
+`/tmp/opencode/current-session/type-picker-published/` and
+`/tmp/opencode/current-session/type-picker-published-desktop/`. Native traces retain the original,
+unsuccessful touch-action trial and successful ownership probe under the current-session temporary
+directory. Temporary listeners and probe rules are removed.
+
+## M11 Map Journey Owner Acceptance
+
+On 12/15/2026 the owner tested and accepted closeout gate 1 on the iPad Simulator: checked-route
+changes, focused workouts, base-map changes and subsequent Road Coverage entity selection all work
+as expected. The expanded Map/Road Coverage camera/selection journey is closed for M11 acceptance.
+Its synthetic final-highlight assertion remains recorded as an unreconciled, non-blocking automation
+follow-up rather than being converted into a test pass.
+
+At that interim checkpoint, the
+[acceptance checklist](tablet-ui-acceptance.md#owner-closeout-update-12152026) retained native
+Sync/source-editor, New Coverage and administrator journeys, physical iPad input/viewport
+qualification, accessibility review and final owner sign-off. M11 was still open; the subsequent
+full owner acceptance in the M11 closeout supersedes those gates. That evidence-only update retained
+the Helm 521 deployment.
+
+## Range Totals Gap Touch Ownership
+
+Native Simulator tracing identifies Safari's adjusted compatibility click as the cause of gap taps
+switching totals/averages. A touch at x=418 lands in the 12px gap between Duration and Distance,
+with both pointer events targeting the aggregate grid. Safari then adjusts its compatibility click
+to x=408 inside Duration. Without a card press candidate, that click previously fell through to the
+desktop mode-toggle path. The next ordinary card touch follows the expected preview path.
+
+The aggregate click handler now requires its own press candidate while hover is disabled for
+touch/pen input. A retargeted gap click has none and is ignored. Genuine mouse movement/press
+restores hover through the existing shared input policy, so mouse clicks retain their mode toggle.
+Detail-zero keyboard/assistive activation remains available, and card taps, deep holds, cancellation
+and breakdown scrolling retain their existing behavior.
+
+The captured sequence fails before the fix and passes afterward for touch and pen. All 125
+Summary/input tests pass. Ten local browser cases cover iPad Pro, iPad Mini and desktop in both
+themes, exercising actual gap coordinates, a replay of Safari's adjusted target/coordinates and the
+existing card gestures. Four published iPad Pro cases and two desktop cases pass too. API responses
+are synthetic; post-fix native owner confirmation remains pending. Native evidence is saved under
+`/tmp/opencode/current-session/aggregate-gap-ipad/native-gap-before.json`; the recorder is removed.
+
+Helm 521 deploys the UI-only correction under the current tag. All seven Deployments are healthy;
+effective values and all 36 non-hook resources match the expected render. Rollout and published
+receipts are under `/tmp/opencode/current-session/aggregate-gap-rollout/`,
+`/tmp/opencode/current-session/aggregate-gap-published/` and
+`/tmp/opencode/current-session/aggregate-gap-published-desktop/`. Build/typecheck, formatting,
+role-loading, hover-policy, shared-table, Map/dialog/CSP and documentation checks pass.
+
+## In-Flow Storage Refresh Feedback
+
+Helm 520 moves the cached-measurements refresh notice into normal page flow below the Storage Usage
+title and above the first section. The notice uses the shared report-heading spacing token above and
+below it; actual browser gaps and margins are 19px in desktop/tablet cases in both themes. Storage
+topology feedback uses the same scoped in-flow placement. Retry remains in the notice and successful
+refresh restores the original title-to-section spacing without moving the title.
+
+All 16 Storage tests pass, with build/typecheck, formatting, role-loading, hover-policy and
+documentation checks. Four local and four published-assets actual-shell cases verify the two gaps,
+title position, preserved charts and Retry layout recovery. API responses are synthetic and
+mutations are blocked. All seven Deployments are healthy; effective values and all 36 non-hook
+resources match the expected render. Receipts are under
+`/tmp/opencode/current-session/storage-inline-feedback-rollout/` and
+`/tmp/opencode/current-session/storage-inline-feedback-published/`.
+
+## Neutral No-Content Notice
+
+Helm 519 renames the shared notice component to `NoContentNotice`, including its CSS and all
+callers. Message content now belongs to the caller rather than defaulting to future-release wording.
+Planned sections retain their informational message; both unavailable and never-configured Storage
+Usage states use the shared red error composition. The owner's latest wording and explicit line
+breaks are retained.
+
+Storage tests now check the text on either side of the line break rather than assuming that DOM
+`textContent` inserts whitespace for a `br`. Unconfigured-metrics assertions follow the shared
+component's alert role and error styling. All 76 affected administrator/Storage tests pass, along
+with build/typecheck, formatting, role-loading, hover-policy and documentation checks.
+
+Four desktop/tablet browser cases pass in both themes against local and published assets, covering
+the initial error, stale-measurement refresh error, unconfigured-metrics error and informational
+planned-section notice. API responses are synthetic and mutations are blocked. All seven Deployments
+are healthy; effective values and all 36 non-hook resources match the expected render. Receipts are
+under `/tmp/opencode/current-session/no-content-notice-rollout/` and
+`/tmp/opencode/current-session/no-content-notice-published/`.
+
+## Storage Notice Copy Follow-Up
+
+Helm 518 deploys the owner's two distinct two-line Storage Usage messages. Initial query failure
+uses **Storage Usage requires Prometheus metrics, but** followed by **the Prometheus service is
+currently unavailable.** Failed refresh with cached data uses **Storage metrics could not be
+retrieved.** followed by **Showing the last available measurements.** Both breaks are explicit;
+stale charts, disclosure state and Retry behavior are retained.
+
+All 16 Storage tests pass, with build/typecheck, code formatting and documentation checks. Four
+desktop/tablet actual-shell cases pass in both themes against local and published assets, including
+both exact messages, retained charts on refresh failure and Retry recovery. API responses are
+synthetic. All seven Deployments are healthy; effective values and all 36 non-hook resources match
+the expected render. Rollout and browser receipts are under
+`/tmp/opencode/current-session/storage-notice-copy-rollout/` and
+`/tmp/opencode/current-session/storage-notice-copy-published/`.
+
+## Storage Availability, Disclosure Sizing And Administrator Touch Ownership
+
+Helm 517 deploys these UI-only changes under the current tag. All seven Deployments are healthy;
+effective values and all 36 non-hook resources match the expected render. Four published-assets
+administrator-shell cases pass in both themes at desktop and tablet sizes. The rollout receipt is
+under `/tmp/opencode/current-session/storage-admin-fix-rollout/` and published browser evidence is
+under `/tmp/opencode/current-session/storage-admin-published/`.
+
+Storage Usage now shares Consistency's `DisclosureChevron`, including its bounded 28px dimensions.
+The old Storage SVG lacked the class required by the narrowed shared selector, allowing intrinsic
+SVG sizing to enlarge desktop section headers. Actual administrator-shell browser checks measure
+both primary and replica chevrons and verify disclosure actions at desktop and tablet widths in both
+themes.
+
+An initial metrics-query failure now shows the requested two-line Prometheus-unavailable notice in
+the shared future-release composition with a red border. It is vertically centered in the content
+area, uses the established clamped page centering and creates no content overflow. Active-page
+polling restores charts when metrics recover. Failed refreshes retain accepted measurements and
+disclosure choices. Monitoring is intentionally unavailable for maintenance; its configuration and
+replica count are unchanged.
+
+The dismiss-only touch consumer now distinguishes actual window blur from captured element blur.
+Closing a focused navigation preview can hand focus to its pane/rail; that normal document focus
+transition must not release the remaining outside-touch sequence. A regression reproduces the
+premature release, and full administrator-shell checks wait for preview-toggle focus before testing
+first-touch dismissal and second-touch activation across all four main tabs.
+
+The full UI suite passes 1,760 tests across 72 files. Four actual-shell browser cases cover desktop
+and tablet sizes in both themes, exact error copy/border/centering, polling recovery and all four
+administrator tabs. API responses are synthetic and mutations are blocked. Receipts are under
+`/tmp/opencode/current-session/storage-admin-fix/`.
+
+The pre-fix Simulator capture records an outside Regions touch closing the preview while pointerup
+and a compatibility click still reach the table; the boundary action then opens. That trace did not
+record focus events. The separate element-blur regression identifies the guard-release defect;
+post-fix native owner confirmation remains pending. Shared-navigation browser cases also pass in
+both themes.
+
+## Explicit Map Touch Actions And Pane Dismissal Ownership
+
+Helm 516 deploys the UI-only changes under the current tag. All seven Deployments are healthy; all
+36 non-hook resources and effective values match the expected render. Four published iPad
+application cases pass in both themes/orientations. The rollout receipt is under
+`/tmp/opencode/current-session/map-touch-and-pane-rollout/`; container build stores are removed.
+
+Raw-route canvas taps now explicitly preview the picked workout immediately, using the existing
+magenta route/list highlight and workout popup without changing focus or camera. A 500ms hold
+invokes route focus/fit/list centering once, including a release fallback if layout delayed the
+timer. Compatibility clicks cannot replay that focus. Production Coverage taps reuse the existing
+entity picking/statistics/cache path without mouse dwell and never focus a workout. Both touch
+previews use the shared five-second help lifetime from display, dismiss on new interaction/camera
+movement/context invalidation, and keep global hover disabled. Movement, pinch, blur, cancellation
+and inactive/private-scope guards cancel pending gestures without blocking native map navigation.
+
+The shared navigation pane now owns the entire outside touch that dismisses an unpinned preview. Its
+short-lived window-capture consumer outlives the closing pane, blocks target activation and stale
+compatibility clicks, and clears pending value-tooltip taps. A new pointer gesture releases the
+guard immediately. Actual mouse, pinned/held-open panes, pane-owned portaled menus and topmost modal
+controls retain their interaction contracts. Real-renderer checks exercise a first canvas tap
+dismissing the automatic pane with no road popup and a second tap showing road information.
+
+New Coverage's bucket header and values regain the standard left inset without increasing track or
+frame widths. Compact right space and the sort lane's unused trailing reserve maintain the existing
+width allocation; both sort glyphs remain inside the cell. Bucket values use the shared
+ellipsis/value-help primitive. Width, numeric-track and left-inset browser assertions are retained.
+Receipts are under `/tmp/opencode/current-session/map-touch-and-pane/`.
+
+The complete UI suite passes 1,757 tests across 72 files. Real-renderer touch cases pass in both
+themes for immediate magenta preview without camera/focus changes, five-second expiry, long-hold
+focus, automatic-pane dismiss-only first tap and a second tap showing road information. Shared pane
+cases verify an outside tab button does not activate until the second touch. Table browser cases
+assert matching 12px bucket left insets, unchanged column widths and both sort glyphs within the
+minimum-width cell. Standard CSP, role-loading, hover-policy and documentation checks pass.
+
+## Global Touch-Safe Hover Policy
+
+Helm 515 deploys the UI-only refactor under the current tag. All seven Deployments are healthy; all
+36 non-hook resources and effective values match the expected render. Four published iPad
+application cases pass in both orientations/themes. The rollout receipt is under
+`/tmp/opencode/current-session/global-hover-input-rollout/`; container build stores are removed.
+
+Hover now follows one application input policy. Touch/pen input disables it immediately; only
+genuine mouse/trackpad pointer motion or press restores it. Legacy compatibility mouseover,
+mousemove and click events do not change that state, and touch-generated pointer capabilities are
+rejected. Keyboard-focus modality stays independent. The entry point installs this once through the
+shared focus/input bootstrap; no global input event is consumed.
+
+A shared PostCSS selector policy gates all compiled hover pseudo-classes, including table rows and
+cell links, mixed selected/open/focus branches and bundled vendor CSS. The Consistency picker and
+table-header media-specific workarounds are removed. Shared JS hover callbacks use the same
+predicate, and passive Map/button/tooltip hints clear on touch without clearing actual selected or
+pressed state. Browser component fixtures use the same bootstrap through a shared build helper.
+
+Workout Log help remains driven by its explicit touch-value owner and pinned tooltip state. Browser
+regressions tap a New Coverage metric to open New Visits, force stale row hover, dispatch legacy
+mouse events and confirm no false fill; actual mouse input restores hover even in the tablet
+context, and another touch disables it. Real value taps in New Visits and Workout Log still show
+pinned help while hover is disabled. Consistency filter hover/press checks and Map/pane gestures
+also run through this global policy. Compiled hover coverage is enforced by `check:hover-policy`.
+
+Consistency bars explicitly opt into the shared passive-value tap owner. Help remains registered
+during a press candidate and is disabled/canceled when a real pan is claimed; tap toggles pinned
+period/value help without hover, while movement, long holds and action controls retain their
+existing behavior. The chart's redundant touch-start tooltip dismissal is removed so it cannot undo
+the shared owner's toggle logic.
+
+The full test precheck exposed legacy Data Sync CSS assertions against retired status selectors; the
+checker now validates the existing shared StatusBadge tones and forced-colors contract without
+changing status rendering. Mouse-specific picker tests now provide genuine mouse-pointer evidence
+instead of treating a synthetic enter as a device switch. Receipts are under
+`/tmp/opencode/current-session/global-hover-input/`.
+
+The complete UI suite passes all 1,739 tests across 70 files, along with the session/CSRF checks and
+compiled coverage of all 48 hover selectors. Focused browser cases pass in both themes for touch and
+pointer input, real New Visits/Workout Log value taps, Consistency bar taps and filter pickers,
+shared navigation and real Map pane/hold rendering. Native-device owner review remains distinct from
+these browser fixtures.
+
+## New Coverage Shared Page-Table Fitting
+
+Helm 514 deploys the UI-only changes under the current tag. All seven Deployments are healthy; all
+36 non-hook resources and effective values match the expected render. Four published iPad
+application cases pass in both themes/orientations. The rollout receipt is under
+`/tmp/opencode/current-session/new-coverage-page-fit-rollout/`; container build stores are removed.
+
+The owner accepts the Helm 513 Summary correction on 12/14/2026, closing its native bounce item. New
+Coverage previously used a natural-height table wrapper without a measured shared footer. It now
+opts into the same `TableViewport` page fit and `TableFooter`, reserving screen space for its
+heading, grouping controls, pager and standard bottom inset. The full preferred page is retained;
+only the visible row area is bounded. The frame itself preserves capacity on a short final page; no
+blank scrollable spacer rows are inserted, and End reaches the final real bucket.
+
+The UI style guide records this as a generic tablet-table contract. Page and content-area bounce
+must preserve the fit while layout/scroll-container sizes stay stable. Geometry checks include
+negative owner scroll offsets, and the shared browser fixture now includes the real New Coverage
+report and intercepted report-scope lifecycle requests.
+
+The frame is 1rem narrower at every size, with matching heading/footer alignment. A measured column
+policy removes that width only from Month/Year, including compact bucket insets that preserve
+readability at minimum widths; both visit columns retain their previous fitted widths. Browser
+checks compare against the preceding responsive width and assert exact frame/bucket reductions and
+unchanged numeric tracks. Shared header minima are supplied to column-policy callbacks.
+
+All 64 focused Stats/viewport/column tests pass, with shell and Consistency regressions also
+checked. Browser cases cover all five page preferences on portrait, Safari-sized landscape, Mini and
+tall desktop layouts in both themes. They verify root-page and negative content-area bounce,
+keyboard and zoom exceptions, retained rows during pending-page rotation/resizing, and the final
+real row after End on a short 100-row last page. The generic tablet sizing rule and the 1rem
+bucket-only width reduction are documented in the UI style guide. Candidate receipts are under
+`/tmp/opencode/current-session/new-coverage-page-fit/`.
+
+## M11 Owner Acceptance And Remaining Safari Bounce
+
+Helm 513 deploys the UI-only geometry correction under the current tag. All seven Deployments are
+healthy; all 36 non-hook resources and effective values match the expected render. Four published
+iPad cases pass in both orientations/themes. The rollout receipt is under
+`/tmp/opencode/current-session/summary-viewport-geometry-rollout/`; container build stores are
+removed.
+
+On 12/14/2026 the owner accepts Consistency chart-to-chart dragging after sustained use with no
+unexpected behavior, and accepts the range-total fade now that it starts after layout completion.
+Both native follow-ups are closed in the tablet acceptance checklist.
+
+The follow-up native capture records 20 events and 25 geometry samples. Screen size stays 834 ×
+1210, layout size 834 × 1124 and the scroll container 834 × 1048. During rebound, visual height and
+root panning change while the table briefly refits from 629.40625px to 619.40625px. The owner
+specifies a geometry-only policy independent of the pull's origin.
+
+`TableViewport` now derives normal page fits from layout/container geometry and normalizes root
+scrolling out of the owner's position. The old touch-origin/timer guard is replaced by
+`pageTableViewport`; no touch event or prior pull is required. Actual layout/container/flow changes
+still recompute, and editable keyboard focus or pinch zoom retain visual clipping. Read-only fields,
+checkboxes and ranges do not imply a virtual keyboard. The capture hook is removed.
+
+All 146 focused viewport/layout/Summary tests pass. Browser checks cover five page sizes across
+Summary, Regions and Announcements in light/dark portrait, landscape and desktop views. The six
+landscape replays use pure viewport changes and panned rebound without gestures, then verify that
+keyboard/zoom still clip and normal sizing restores. Desktop cases also retain page-request resize
+behavior. Native evidence and receipts are under
+`/tmp/opencode/current-session/summary-viewport-geometry/`. The deployed correction awaits final
+owner acceptance of the original native pull scenario.
+
+The owner's subsequent 12/14/2026 confirmation accepts the Summary correction and closes this item.
+
+## Milestone 11 Closeout Audit
+
+The owner accepts the UI refinements through Helm 512. A refreshed published Chromium sweep passes
+all 30 unique reference cases and 300 check groups, covering six iPad profiles plus the older iPad
+in both orientations/themes and two desktop theme cases. API responses remain synthetic and live
+application mutations are blocked. The first aggregate run reached its external 360-second limit;
+focused remaining-profile reruns complete the matrix, retaining the partial receipt and explicit
+test-only TLS bypass. Combined evidence is under
+`/tmp/opencode/current-session/m11-closeout-audit/combined-results.json`.
+
+The [acceptance audit](tablet-ui-acceptance.md#closeout-audit-12142026) reconciles stale generic
+pending entries against subsequent work. At the audit, three native follow-ups were unclosed; the
+subsequent owner acceptance closes Consistency dragging, the range reveal and the Helm 513 Summary
+bounce correction. Selected populated task/source-editor/New Coverage/Map/admin tablet journeys,
+physical keyboard/zoom/safe-area checks and VoiceOver/contrast/color-vision qualification remain.
+M11 remains in progress; M12 load/recovery/security work is not pulled into this closeout. No
+application change or deployment is made by this audit.
+
+## Touch-Safe Checkbox Picker Highlighting
+
+Helm 512 deploys the UI-only fix under the current tag. All seven Deployments are healthy; all 36
+non-hook resources and effective values match the expected render. Four published iPad application
+cases pass in both themes and orientations. The native capture hook is removed and container build
+stores are cleaned; the rollout receipt is under
+`/tmp/opencode/current-session/stale-picker-hover-rollout/`.
+
+The native iPad Simulator capture confirms two occurrences of Safari synthesizing mouseover at a
+previous compatibility mouse position while a different chart title remains held. The new option
+matches hover, not active, and its checked state does not change. The unrestricted shared hover rule
+painted the orange background until release.
+
+Checkbox-picker hover fills now require hover-capable fine-pointer media. A separate active rule
+retains genuine press feedback; checked marks, keyboard-focus outlines and popup selection behavior
+remain intact. The fix applies to the shared picker styling used across tabs rather than resetting
+touch coordinates or modifying chart gestures.
+
+Six full-workspace light/dark browser cases cover a preceding chart-area tap and a held title.
+Inspector-forced stale hover cannot paint a coarse-touch option, while fine-pointer hover and active
+press states still paint and checkbox values stay unchanged. Existing popup geometry,
+empty-selection guards and balanced-column/focus checks also pass. Native capture evidence is under
+`/tmp/opencode/current-session/stale-picker-hover/native-capture.json` and browser receipts are
+under `/tmp/opencode/current-session/stale-picker-hover/browser/`.
+
+## Height-Aware Balanced Workout-Type Columns
+
+Helm 511 deploys the UI-only change under the current tag. All seven Deployments are healthy; all 36
+non-hook resources and effective values match the expected render. Four published iPad application
+cases pass in both themes and orientations. The rollout receipt is under
+`/tmp/opencode/current-session/adaptive-type-columns-rollout/`; container build stores are removed.
+
+Summary and Stats type pickers now measure the available popup height rather than always planning
+for eight rows. The shared options component subtracts measured heading/footer and scrollbar space,
+respects the existing row size and option-height ceiling, and adds columns to fit the resulting
+capacity. Column lengths differ by at most one: 19 items now use 7/6/6 instead of 7/7/5; 16 items at
+a six-row capacity use 6/5/5. Columns return to 8/8 when sufficient height is restored.
+
+Resize/font observers and Radix placement-variable updates recalculate the capacity without relying
+on the list's current intrinsic height. The hidden measurement probe contributes no scroll extent.
+Checkbox state remains controlled and keyboard focus follows the same option if rebalancing moves it
+between columns. Existing title anchors, 18px below-title gaps, computed above-title placement,
+disabled empty Apply actions and transactional dismissal are preserved.
+
+All 203 focused component tests pass. Six full-workspace light/dark browser cases verify balanced
+columns and no vertical overflow, including controlled two-to-three-to-four-to-two column reflows
+with checked/focused option preservation. Four iPad application cases pass in portrait and
+landscape. Build, formatting, CSP, CSS and role-loading checks pass. Receipts are under
+`/tmp/opencode/current-session/adaptive-type-columns/`.
+
+## Consistency Filter Icon Alignment
+
+Helm 510 deploys the UI-only adjustment under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render.
+
+The chart-title filter icon now uses a 1px upward optical offset instead of 2px. The shared title
+layout and popup anchors are unchanged. Responsive browser checks assert the rendered 1px center
+offset in both themes across desktop and iPad portrait/landscape contexts. All six cases pass, along
+with build, formatting, CSP, CSS and role-loading checks. Receipts are under
+`/tmp/opencode/current-session/consistency-icon-one-pixel/` and
+`/tmp/opencode/current-session/consistency-icon-one-pixel-rollout/`.
+
+## Nonempty Summary And Stats Type Selections
+
+Helm 509 deploys the UI-only change under the current tag. All seven Deployments are healthy; all 36
+non-hook resources and effective values match the expected render.
+
+Summary Type and Consistency workout-type pickers disable their native Apply buttons unless at least
+one currently available type is checked. None may clear the draft; selecting a type or restoring All
+re-enables Apply. An empty options list cannot be applied. Cancel and outside dismissal retain their
+transactional behavior. Map's route-visibility picker intentionally still allows None to hide every
+route. The rule is scoped to the two type-filter consumers rather than the shared picker footer,
+preserving that exception and other filter contracts.
+
+All 193 focused component tests pass, including empty options, None/All transitions, rechecking the
+last option and Map applying an empty route selection. Six full-workspace Consistency browser cases
+and four published iPad application cases pass in both themes and orientations, including Summary's
+type-picker disabled state. Build, formatting, CSP, CSS and role-loading checks pass. Receipts are
+under `/tmp/opencode/current-session/nonempty-type-filters/` and
+`/tmp/opencode/current-session/nonempty-type-filters-rollout/`; container build stores are removed.
+
+## Fixed Consistency Below-Title Gap
+
+Helm 508 deploys the UI-only change under the current tag. All seven Deployments are healthy; all 36
+non-hook resources and effective values match the expected render.
+
+Every Consistency chart now uses a fixed 18px title-to-popup gap when the picker is below, including
+Active days. The above-title gap remains half the measured title-to-top-labeled-gridline distance
+plus 6px. The virtual anchor includes both complete gaps with a zero Radix side offset, preserving
+the existing above-title coordinates and collision handling without post-placement translations.
+Responsive browser checks exercise all seven charts on both sides of their titles in both themes.
+All 84 placement checks pass across desktop and iPad portrait/landscape contexts, alongside the 29
+Consistency component tests and build, formatting, CSP, CSS and role-loading checks. Receipts are
+under `/tmp/opencode/current-session/consistency-fixed-below/` and
+`/tmp/opencode/current-session/consistency-fixed-below-rollout/`.
+
+## Filter Popup Placement And Header Dismissal
+
+Helm 507 deploys the UI-only refinements under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render. Four published iPad
+application cases pass in both orientations and themes. The rollout receipt is under
+`/tmp/opencode/current-session/filter-popup-placement-rollout/`; container build stores are removed.
+
+Map's Show workout types popup moves down 2px using its Radix side offset. Consistency retains the
+computed half-gap and adds 3px below or 6px above. An expanded virtual title anchor supplies the
+unequal offsets to Radix without post-position CSS translations, preserving viewport collision
+handling and the title's left edge.
+
+All Consistency headers share the active picker reference. A header press that starts with a picker
+open dismisses it, discards its draft and consumes the disclosure click, including presses on
+another chart. Title holds do not reopen a picker during this dismissal. Subsequent normal clicks
+toggle sections as before, and consumed hold-release clicks still preserve newly opened pickers.
+
+Fifty-four component tests, six Consistency full-workspace theme/device cases and twelve Map-pane
+cases pass, including exact relative offsets, touch/mouse dismissal and preserved draft state.
+Build, formatting, CSP, CSS and role-loading checks pass. Receipts are under
+`/tmp/opencode/current-session/filter-popup-placement/`.
+
+## Independent Consistency Workout-Type Filters
+
+The title tooltip wrapper retains the disclosure's hand cursor, including when a section is closed.
+The title-sized blue filter symbol uses a 2px upward optical offset without changing header layout.
+The existing responsive browser checks verify both cursor inheritance and the rendered icon offset.
+Helm 506 deploys these UI refinements under the current tag, with seven healthy Deployments and
+exact effective-values/36-resource render verification. Six desktop/iPad theme-and-orientation cases
+pass; receipts are under `/tmp/opencode/current-session/consistency-title-polish/` and
+`/tmp/opencode/current-session/consistency-title-polish-rollout/`.
+
+Helm 504 deploys the API and UI under the current tag. Helm 505 preserves the original multicolumn
+checkbox viewport ceiling after extracting the shared styles. All seven Deployments are healthy; all
+36 non-hook resources and effective values match the expected render. The held Coverage runtime
+profile is preserved in the API build snapshot, and the canonical database remains schema 33.
+
+Each Consistency chart now owns a transactional workout-type picker on its expanded title text. The
+shared 500ms hold and styled title help do not apply to closed sections or empty header space.
+Ordinary disclosure clicks remain intact, and the whole header suppresses text selection and iOS
+callouts. The shared multicolumn checkbox options, None/All heading action and filter SVG are reused
+with Workout Log. Active filters appear in blue at title size.
+
+The popup gap is half the measured distance from the title bottom to the top labeled Y-gridline; the
+same offset applies above when below cannot fit. Width is bounded from the title's left anchor to
+the visible right inset, with internal column scrolling. Per-chart selections survive grouping,
+collapse and retained workspace returns and reset together only when the date-range scope changes.
+
+The owner-scoped API accepts an optional JSON `typeIds` list and filters before every aggregate.
+Omission means All and an empty list means None. Unfiltered range-local type options remain stable;
+distance options require a recorded normalized distance, including zero. Filtered requests are
+cached by context, grouping and normalized type set, while charts retain the unfiltered common
+calendar extent. No schema migration is needed.
+
+The full Go suite passes, along with real PostgreSQL owner-read tests for filtered sums/maxima,
+empty selections, invalid IDs, stable options and zero-distance eligibility. The 256 focused UI
+tests pass, including independent selections, grouping/retained-state preservation, date resets,
+title-only holds and late-response isolation. Six full Stats-workspace light/dark browser cases
+cover desktop and iPad portrait/landscape geometry, vertical flips and multicolumn scrolling. Four
+published iPad application cases pass. Native Safari read-only checks verify the deployed API's
+filtered results and stable calendar/options, plus prefixed text-selection/callout suppression on
+both title and empty header content. These checks do not replace physical-device gesture review.
+Receipts are under `/tmp/opencode/current-session/consistency-filters/`,
+`/tmp/opencode/current-session/consistency-api-rollout/` and
+`/tmp/opencode/current-session/consistency-ui-rollout/`, with the final UI receipt under
+`/tmp/opencode/current-session/consistency-ui-final-rollout/`. Disposable database and container
+build stores are removed after verification.
+
+## Map Type Filter And Narrower Direction Indicators
+
+Helm 503 deploys both UI refinements under the current tag. All seven Deployments are healthy; all
+36 non-hook resources and effective values match the expected render.
+
+Map's Show workout types popup now reuses the Workout Log's heading action and styling through
+`CheckboxPickerHeadingAction`. None appears only when every draft type is checked, with Deselect all
+styled help; all other states show All with Select all help. Both actions change the draft only.
+Cancel, outside dismissal and Escape still discard changes; Apply atomically updates all routes of
+the selected types. The existing trigger hold, keyboard access, anchor and route focus are retained.
+
+The original Safari triangles measure base-to-height ratios of approximately 1.24 and 1.28. The
+initial SVG used 1.33. Both directions now use a 15-by-12 shared path, narrowing the base by 6.25%
+to a ratio of 1.25 while preserving their center, height and layout slots.
+
+Focused component suites pass 201 tests. Twelve Map-pane theme/device cases exercise None/All,
+shared action typography and tooltips, draft cancellation, route virtualization, pane ownership and
+the retained canvas. Sixty shared-table cases verify the narrower SVG bounds and pinned alignment;
+four 11-inch iPad application cases pass in both orientations and themes. Receipts are under
+`/tmp/opencode/current-session/map-type-toggle/`.
+
+## Shared SVG Direction Indicators
+
+Helm 502 deploys the UI-only change under the current tag. All seven Deployments are healthy; all 36
+non-hook resources and effective values match the expected render.
+
+All seven sortable-header compositions now use the shared `SortIndicator`. The component and select
+menu scroll controls draw their triangles through one `TriangleIcon` primitive. Down reflects the
+same path as Up on a shared SVG grid, eliminating system fallback font baselines. The existing 2.5em
+table lane, heading colors, sort directions, accessible labels and header interactions are retained.
+The source-pattern check rejects font triangles and duplicate sort-indicator markup.
+
+The original native Safari font metrics put the downward triangle's center approximately 0.98 CSS
+pixels below the upward triangle. Native Safari checks of the SVG geometry at both heading weights
+and two font sizes measure zero center difference. Component suites pass 711 tests, and the 11-inch
+iPad application fixture passes portrait/landscape checks in both themes, including header
+long-press filtering. Sixty shared-table browser cases verify triangle bounds, inherited colors,
+fixed lanes and pinned header/body alignment at tablet and desktop pixel densities. The published
+application also passes all four 11-inch iPad theme/orientation cases, including explicit SVG-bound
+checks. Receipts are under `/tmp/opencode/current-session/svg-sort/`; the rollout receipt is under
+`/tmp/opencode/current-session/svg-sort-rollout/`. Temporary container build stores are removed.
+
+## Authentication Story Alignment
+
+Helm 501 deploys the UI-only story alignment under the current tag. All seven Deployments are
+healthy; all 36 non-hook resources and effective values match the expected render.
+
+The story kicker and supporting paragraph explicitly use left text alignment and the flex-start
+cross-axis anchor. Their left edge follows the logo icon, not the product-name text inset. The owner
+requested a 2px optical correction for the visible icon edge, so relative positioning moves both
+paragraphs right by exactly 2px without altering width or wrapping. Responsive checks compare both
+paragraph edges with the mark plus that optical correction and retain the accepted 4px caption
+offset.
+
+Eighteen light/dark public-frame cases pass across phone sizes, the tablet layout boundary,
+11-inch/13-inch iPad orientations and desktop. Both story paragraph edges are checked against the
+icon's layout edge plus 2px. Build, formatting, CSP, CSS and role-loading checks pass. Receipts are
+under `/tmp/opencode/current-session/story-alignment/`.
+
+## Permanent Authentication Caption Offset
+
+Helm 500 deploys the UI-only offset under the current tag. All seven Deployments are healthy; all 36
+non-hook resources and effective values match the expected render.
+
+The owner accepted a live 4px downward shift of the privacy caption. The shared `.auth-foot` rule
+now uses relative positioning with `top: 4px` at every breakpoint, preserving its in-flow space,
+horizontal inset and form layout. Public-frame geometry checks retain the 24px left inset and expect
+a 20px rendered bottom box inset, with the same 4px adjustment to ink bounds.
+
+Eighteen light/dark browser cases pass across small phones, the 768px layout boundary, 11-inch and
+13-inch iPad orientations and desktop. Build, formatting, CSP, CSS and role-loading checks pass.
+Receipts are under `/tmp/opencode/current-session/caption-four-pixels/`.
+
+## Visible Helm Widths And Optical Caption Insets
+
+Helm 499 deploys the UI-only refinements under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render.
+
+The Helm Value content floor now comes only from the flattened expansion/search-visible rows; closed
+descendants no longer retain excess horizontal range. Exposed rows below the vertical clip still
+contribute, so ordinary vertical scrolling does not resize the sheet. Expansion and flattened rows
+are memoized, and the measurement cache is keyed by that row set and font. The old 12rem fallback is
+replaced by the measured VALUE header/content minimum once data is measured; wide layouts may fill
+unused space but do not gain a blank scroll tail. Search/expansion changes stop pending touch
+momentum, refit the tracks and let native offset clamping remove unreachable space.
+
+The public privacy caption keeps its 1.5rem paragraph insets but uses line-height 1 to remove the
+extra visible space below the glyphs. Browser measurement found 24px paragraph spacing but 26px
+painted-bottom spacing before correction. A native Safari offscreen sample measured 25.61px before
+and 23.61px afterward against a 24px painted-left inset. The temporary sample was removed.
+
+Focused tests cover hidden nested values, open/close/search refitting, cached visible sets and
+short-value removal of the fallback scroll range. Browser cases close the tree while panned and
+verify that short visible values remove the range and reset the offset, then reopen it. Auth cases
+check ink metrics in addition to box bounds across phone, iPad and desktop in both themes. Active
+receipts are under `/tmp/opencode/current-session/visible-width/` and
+`/tmp/opencode/current-session/foot-visible/`.
+
+## Helm Value-Only Scrolling And Authentication Polish
+
+Helm 498 deploys the combined UI-only changes under the current tag. All seven Deployments are
+healthy; all 36 non-hook resources and effective values match the expected render.
+
+The reported native portrait table had a 749px scrollport and 749px sheet: three nominal minimum
+tracks fitted, so there was no horizontal range even though long values wrapped. Value now measures
+the full unfiltered tree, including collapsed children, with a cached hidden max-content probe.
+Redacted values are excluded and probes are removed. Dataset/font keys avoid remeasuring on every
+scroll/search; font loading invalidates measurements. Values retain their text rather than wrapping
+to manufacture a fit.
+
+Key stays pinned left and Source is now pinned right. Source width comes from the longest known
+state label plus its insets. Fixed 20px gutters separate the moving Value sheet from both pins;
+VALUE aligns to the text inside the highlight frame. The native preview measured tracks of 276px,
+1,061px and 122px, with aligned header/value text at x 352px and an exact 20px Source-side clipping
+gutter. The owner accepted the spacing/alignment.
+
+Pressed-row highlighting is keyed to identity with direct element refs. It follows both scroll axes
+and cannot be stolen by compatibility hover events; it hides when offscreen and restores when the
+row returns. Native pointer cancellation alone does not clear it. WebKit still withheld some new
+presses during native deceleration, including with non-passive touch-start observation. The iOS
+capability branch now uses table-scoped interruptible touch momentum, retaining pinch permission,
+selection, click/keyboard behavior, wheel/native input and reduced-motion handling. The owner
+confirmed that a new row press during a glide transfers selection and continues correctly. Temporary
+native instrumentation/styles were archived and removed.
+
+PublicFrame branding removes the hard line break and centers its one-line name beside the mark. The
+decorative radial pattern changes from ellipse to circle while keeping uniform scaling/rotation. The
+privacy caption remains in flow but is inset 1.5rem from the left/bottom of its auth panel,
+independent of larger responsive form padding. Native portrait probing changed caption insets from
+58.38px/20px to 24px/24px and confirmed the circle gradient.
+
+All 215 application/authentication/admin-shell and focused Helm/gesture/sizing tests pass. Browser
+checks cover long values, fixed Source, gutters/header alignment, persistent row identity, re-press
+during emulated Safari momentum, normal gesture behavior, and existing table pinning. Twenty-two
+public auth cases cover small phones, iPads and desktop in both themes. Active receipts are under
+`/tmp/opencode/current-session/helm-interruptible/` and
+`/tmp/opencode/current-session/auth-polish/`.
+
+## Helm Configuration Pinned Key And Horizontal Sheet
+
+Helm 497 deploys the UI-only change under the current tag. All seven Deployments are healthy; all 36
+non-hook resources and effective values match the expected render.
+
+The inspector no longer removes Source below an 1100px viewport breakpoint or stacks/hides columns
+on smaller screens. Actual scrollport width, root font size and measured insets determine all three
+tracks through the shared column-width fitter. Wide layouts retain their former flexible ratio.
+Constrained layouts cap Key's pinned track to leave a usable non-pinned sheet in which Source can be
+revealed completely. The fixed header and body share tracks/offsets, including scrollbar
+compensation, while the report retains its accepted 16px bottom fit.
+
+Key cells participate in the shared opaque `data-table-pin` paint rules. Padding moves inside the
+cells so backgrounds mask scrolling values across the whole row, including hover, without a pin
+divider/shadow. Native horizontal swipes work on body and header; an explicit interaction owner
+prevents old echoes/momentum from overwriting the active scroll surface. Per-view state retains both
+scroll axes, keyboard tree navigation changes only vertical position, and no-result copy stays
+centered in the visible scrollport. Search, expansion, help and redaction semantics remain intact.
+Real scrollbar reservation avoids a classic-gutter range mismatch found during testing.
+
+All 78 Helm/admin-shell/shared-sizing tests pass. Ten light/dark browser cases cover Mini/11-inch
+portrait, 11-inch/13-inch landscape and tall desktop, including active resizing, navigation
+pin/collapse, browser-generated touch panning, complete Source access, header alignment, opaque pin
+padding, per-mode restoration, keyboard and empty-search behavior. Eight shared pinning cases across
+five other tables also pass. Build, formatting, CSP, CSS and role-loading checks pass. Receipts are
+under `/tmp/opencode/current-session/helm-pinned/`.
+
+## Helm Configuration Landscape Height
+
+Helm 496 deploys the UI-only correction under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render. The canonical application
+schema and backend image references remain as verified in the preceding account-message rollout.
+
+The native 11-inch Safari landscape report (1210 × 748) calculated a 325.42px row viewport but CSS
+forced its old 15-row/510px minimum. The inspector ended at 912.58px, about 165px below the screen,
+and the report gained outer scrolling. Removing that minimum and using the standard 16px report
+bottom inset produced a 329.42px scrollport and an inspector ending at 732px exactly. The temporary
+native probe restored the original styles and scroll positions afterward.
+
+The tree now shrinks to the available visual/report height while retaining its 35-row ceiling and
+fixed column header. A Helm-specific report modifier reserves 16px below the inspector without
+changing other reports. Height measurement honors visual-viewport clipping/offsets and retains
+scroll-offset normalization, so outer scrolling cannot inflate the frame. Search, expansion,
+mode-specific internal scroll, hover/touch hints and navigation retention remain intact.
+
+All 72 Helm/admin-shell tests pass, including short-height, visual clipping/panning, outer-scroll
+invariance and resize checks. Eight light/dark browser cases cover 11-inch portrait/landscape,
+13-inch landscape and tall desktop. They verify exact bottom containment, active-report resizing,
+the 35-row cap, final-row access, pane preview/collapse and retained DOM/scroll. Build, formatting,
+CSP, CSS and role-loading checks pass. Receipts are under
+`/tmp/opencode/current-session/helm-height-cases/`.
+
+## Account Link Email Bodies And Canonical History
+
+Helm 495 deploys the account-message changes and canonical runtime under the current tag. All seven
+Deployments are healthy; all 36 non-hook resources and effective values match the expected render.
+API/worker/controller/future OSM executor images retain the held Coverage admission profile and
+matcher v85. The UI image remains the accepted tablet baseline.
+
+Invitation and password-reset subjects remain unchanged. Their plain-text bodies now contain the
+requested introduction, actual generated link and expiration warning as exactly three paragraphs
+separated by blank lines. Expiration uses the database-recorded token instant, never a reconstructed
+deadline. Invitations read the inviter's administrator date/clock/time-zone preferences; recovery
+reads the recipient's preferences, including administrator recovery. English date ordering matches
+the UI, the clock respects 12/24-hour preference, the instant's zone abbreviation follows the time,
+and seconds are omitted. Existing expiry durations, token escaping, recipient names, SMTP transport
+and generic recovery responses remain intact.
+
+The verifier-scoped recovery metadata helper is folded into 002. It preserves caller account/RLS
+context and exposes no direct administrator-preference table grant. Rejected-evidence persistence
+and its chosen-only count are folded into 013. Canonical source, runtime and live schema end at 033,
+with minimum runtime 32, baseline 27 and ledger 0-33. No later migration files or references remain.
+
+Fresh PostgreSQL/PostGIS and populated reconciliation tests pass under the non-superuser migration
+role. A rollback-only live rehearsal passed the exact held-profile readiness checks for API, general
+worker and Coverage worker. The committed reconciliation retains all 209,059 diagnostic evidence
+rows, the existing persistence routine's identity/owner/ACL/settings, and every retained Goose
+row/timestamp. It installs the exact email helper and reconciles only the obsolete tail entry;
+earlier migrations are not replayed. Repetition is idempotent and the normal migrator finds no work
+afterward.
+
+The full Go suite passes. Formatting cases cover all date/clock combinations, daylight-saving
+abbreviations, local date rollover, query-escaped links and exactly three body paragraphs. Native
+account lifecycle tests cover inviter, owner and administrator preference selection, actual stored
+expiries, unchanged generic/parallel recovery behavior, unknown verifiers and restored RLS context.
+The administrator resend path verifies the unchanged subject and full body over local SMTP. Active
+receipts are under `/tmp/opencode/current-session/account-release/`; disposable databases and
+container build stores are removed after verification.
+
+## Safari Bounce, Data Sync Rotation And 12px Insets
+
+Helm 494 deploys the UI-only changes under the current tag. All seven Deployments are healthy; all
+36 non-hook resources and effective values match the expected render.
+
+Range totals clipping insets increase from 8px to 12px while retaining zero extra first/last row
+padding and the 16px visual-bottom cap. The unrelated diagnostic-count padding was restored after an
+overly broad patch matched it; only the intended breakdown rule receives the inset change.
+
+Native Summary pulls recorded root/layout height 748px, a 672px owner and zero root/owner scroll
+offsets while visual heights contracted to 611px. The fitted frame stepped from 253.41px to 116.41px
+and back. `TableViewport` now uses a passive top-edge touch guard to retain its prior fit through
+that contraction and rebound. The guard does not prevent native scrolling or refresh. Real
+layout/rotation changes, scale and focus release it immediately; stable post-release visual changes
+are accepted after 400ms of quiet. Native owner acceptance of the deployed guard remains pending;
+captured-event browser replays pass.
+
+The Data Sync native rotation anomaly was isolated to stretched automatic rows in the Sources and
+Scope option grids. Before correction, landscape cards were 529.78px high, Sources 100.39px and
+Scope choices 168.39px; tab reactivation restored 391.44px cards and 64.39px choices. Two candidate
+changes to the outer layout and intrinsic/text sizing failed and were discarded. Explicit
+`grid-auto-rows: max-content` on the inner grids passed native rotation without a tab round-trip;
+the owner confirmed the result. Fixed 496px Automated width, outer balancing, controls and form
+state remain intact.
+
+All 401 Summary/Data Sync/table-sizing tests pass. Ten 72-type inset/overlay/filter cases pass.
+Thirty page-fitting cases plus six captured bounce replays pass for Summary, Regions and
+Announcements at the 11-inch landscape size. Twenty full-app cases cover one/multiple sources,
+11-inch/13-inch/desktop, both themes and rotated-versus-reactivated geometry/control state. Build,
+formatting, CSP, CSS and role-loading checks pass.
+
+At the owner's request, obsolete `/tmp/opencode` work was removed, reducing 92GB to 458MB and
+returning root filesystem usage from 91% to 38% (109GB free). Only active browser libraries, small
+rollout tools/receipts and current measurements were retained. Prior temporary receipt paths are
+historical. Active receipts now use `/tmp/opencode/current-session/`; do not accumulate per-rollout
+container stores after publication and verification.
+
+## Summary Closed-Panel Overflow And List Insets
+
+Helm 493 deploys the UI-only changes under the current tag. All seven Deployments are healthy; all
+36 non-hook resources and effective values match the expected render.
+
+The 11-inch Simulator Safari landscape viewport (1210 × 748) had a 672px Summary scroll owner but
+831px of scrollable content. The fitted Workout log was correct; invisible breakdown panels up to
+560px tall extended the scroll range by 159px. A temporary native CSS probe collapsed the hidden
+panels and reduced the scroll range to 672px exactly, then restored the prior scroll position.
+
+Closed breakdowns now have zero block size/padding and clipped descendants. Expanded breakdowns use
+a fixed padded shell around an independently scrolling list: 8px top/bottom clipping insets match
+row padding, without extra padding on the first/last rows. They may overlay the pager and retain the
+16px visual-viewport bottom cap. Keyboard scrolling targets the inner list; the card, page scroll
+and outer border remain stationary.
+
+Workout log filter popups now collide against their visible content owner with 16px margins. The
+preferred anchor offset moves from a post-placement CSS translation into Radix's placement inputs,
+so edge correction accounts for it. The boundary also applies to comparison menus, and wide type
+pickers respect the available width.
+
+All 141 Summary/filter/scheduler tests pass. Ten 72-type browser cases cover closed overflow,
+empty-footer touch dragging, scroll/clipping geometry, first/last row padding, foreground borders,
+header long presses and nested menu bounds. Ten full-app 11-inch/13-inch/desktop cases pass in both
+themes, with tablet viewport heights reduced by 86px to match observed Safari chrome. Build,
+formatting, CSP, CSS and role-loading checks pass. Receipts are under
+`/tmp/opencode/summary-scroll-insets/`.
+
+## Range Totals Post-Layout Reveal
+
+Helm 492 deploys the UI-only change under the current tag. All seven Deployments are healthy; all 36
+non-hook resources and effective values match the expected render.
+
+Range totals now remain at 30% opacity while Summary activation settles, then play the complete
+existing 500ms/ten-step reveal. The scheduler requires four consecutive callback-arrival intervals
+of at most 34ms; delayed frames reset the gate. Browsers with idle callbacks also require 5ms of
+remaining budget, while Safari uses the frame gate. No fixed activation sleep or forced layout read
+restarts the effect. Cleanup cancels queued frame/idle work on inactive tabs and superseded results;
+reduced motion skips both preparation and animation. Card nodes, focus, interactions and the fully
+opaque Workout log remain intact.
+
+The original native Safari tab-return samples skipped early levels across 156–171ms gaps. A
+temporary preview using the compiled source scheduler reached every level in five returns, starting
+after 548–648ms of activation and recording 17–33ms animation-frame gaps. Preview attributes/styles
+were restored. All 124 Summary/scheduler tests pass. Six local iPad Pro/desktop light/dark cases
+pass, including 90ms/70ms deliberately busy preparation frames and the complete 500ms reveal. Build,
+formatting, CSP, CSS and role-loading checks pass. Six aggregate overlay/border cases also pass,
+preserving the bounded breakout list and table layering in both themes. Receipts are under
+`/tmp/opencode/range-fade-probe/`. Deployed native owner acceptance remains separate.
+
+## Consistency Early Touch Ownership
+
+Helm 491 deploys the UI-only correction under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render.
+
+A live Simulator Safari demonstration captured four stalls among 24 chart gestures in 5,053 events
+with no dropped records. Each stalled gesture began with a horizontally dominant 2.5–3px move that
+the 4px activation gate left unclaimed. The sheet advanced only 20–25px before a noncancelable move
+and pointer cancellation ended application ownership; the touched scroller subsequently returned to
+its previous offset and synchronized peers back. This identifies a gesture-ownership failure, not
+evidence of an end-to-end frame-time improvement. The trace's temporary property hooks and listeners
+were removed, and raw evidence remains outside public documentation.
+
+The touch handler now reserves the first cancelable horizontal move below the activation gate,
+without beginning a drag or changing chart offsets until the existing threshold is crossed.
+Vertical/pinch gestures retain browser ownership. Regressions first failed on the old behavior for
+Week and Month, then passed with the fix. All 37 Consistency/chart/timeline tests and six local iPad
+Pro/desktop light/dark cases pass, including six successive chart-source switches per touch case.
+Build, formatting, CSP, CSS and role-loading checks pass. Native Safari owner confirmation after
+deployment remains pending. Receipts are under `/tmp/opencode/consistency-gesture-debug/`.
+
+## Road Coverage Unnamed Keyboard Toggle
+
+Helm 490 deploys the UI-only change under the current tag. All seven Deployments are healthy; all 36
+non-hook resources and effective values match the expected render.
+
+Road Coverage registers a dialog-owned, case-insensitive `U` command through the shared shortcut
+dispatcher. It clicks the existing Show unnamed roads and paths checkbox, preserving its loading
+capacity handling, page-1 reset and current focus. The checkbox declares `aria-keyshortcuts="U"`
+without a visual hint. Focused search input, composition, browser modifiers, open menus and a
+topmost child dialog retain ownership; holding the key does not repeatedly toggle. Outside the
+dialog, a configured base map can still use U as its initial.
+
+All 367 Map/dispatcher tests pass, including toggle/page reset, search typing, modifiers, repeat,
+hidden scopes, overlay ownership and base-map fallback checks. Pointer/touch browser runs cover 40
+Road Coverage layout cases with shortcut assertions in both themes. Build, formatting, CSP, CSS and
+role-loading checks pass. Receipts are under `/tmp/opencode/road-coverage-unnamed-shortcut/`.
+
+## Nonselectable Shared Paging Captions
+
+Helm 489 deploys the UI-only correction under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render. The 16 pager unit tests,
+eight spacing/nonselection browser cases and 60 table-text/theme/input cases pass. Build,
+formatting, CSP, CSS, role-loading and public-documentation checks pass.
+
+The Page x of y caption now suppresses standard/WebKit text selection and touch callouts together
+with its descendants and width-sample pseudo-elements. This supersedes the earlier intentionally
+selectable-caption contract, following rapid-tap selection observed in Safari. Shared pager spacing
+tests assert nonselection, first/last width stability and 16px gaps across all contexts; repeated
+button clicks plus caption dragging cannot produce a selection. No paging event or live-region
+behavior changes. Receipts are under `/tmp/opencode/paging-caption-selection/`.
+
+## Large Map Pane Visibility Cost
+
+Helm 488 deploys the UI-only correction under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render. Build, formatting, CSP,
+CSS, role-loading and public-documentation checks pass.
+
+The live Simulator contained 1,668 routes and 18,503 pane DOM nodes. Opening/closing processed that
+full control subtree while Stats only processed a short navigation menu, explaining the additional
+Map latency despite identical transition timing. WorkoutRouteList now renders a measured viewport
+window with eight-row overscan per edge above 100 routes. Padding preserves the full scroll range
+and focused-item offsets; ARIA set positions preserve list context. Small lists retain their
+existing rendering. Font/row-stride updates correct initial focus centering.
+
+The 1,668-route real MapLibre fixture passes in twelve profile/theme cases with fewer than 80
+mounted rows, full end-of-list access, independent canvas/camera, popup ownership, hold/zoom actions
+and zero horizontal shell scroll. All 327 Map/shared-pane tests pass. The owner's concurrent
+styles.css tweak is retained in the source snapshot. Receipts are under
+`/tmp/opencode/map-pane-latency/`.
+
+## Fixed Coverage Overlay And Immediate Rail Handoff
+
+Helm 487 deploys the UI-only refinements under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render. Build, formatting, CSP,
+CSS, role-loading and public-documentation checks pass.
+
+The accepted live overlay is permanent at the owner's final 269px width and 23px legend gap in all
+orientations/sizes. The route symbol is 25% smaller about its center, retaining the original 2px
+stroke via non-scaling path stroke. All shared pressed backgrounds use radius 17.5 rather than 18.5,
+1px smaller than the first implementation.
+
+NavigationPane now finishes its content/sideways-heading handoff at the measured collapsed width or
+width-transition end, with the existing timer retained only as fallback. This removes a visible
+post-slide wait and applies to Stats/admin/Map alike. Twenty card states verify exact dimensions,
+eight shared motion cases verify interpolation plus prompt handoff, and twelve real MapLibre cases
+retain route/zoom behavior, hold ownership and pin geometry. Unit/build/CSP/CSS/role checks pass.
+Receipts are under `/tmp/opencode/map-overlay-refinements/`.
+
+## Shared Circular Map Controls And Pane Reveal Preparation
+
+Helm 486 deploys the combined UI-only update under the current tag. All seven Deployments are
+healthy; all 36 non-hook resources and effective values match the expected render. Build,
+formatting, CSP, CSS, role-loading and public-documentation checks pass.
+
+Verification includes 329 shared-button/pane/Map tests, application-shell cases with three obsolete
+ancestor-scroll expectations updated to list-only scrolling, 12 real MapLibre pane/control cases,
+six diagnostic renderer cases, 20 overlay/legend cases and eight shared-pane motion cases. Cold
+lazy-shell route-link checks use an explicit bounded wait; focused reruns pass. Source snapshots
+retain the owner-approved natural overlay width and legend spacing.
+
+MapCircleButton replaces the imperative vendor zoom buttons and is reused by a third selected-route
+hold control. All three keep 44px geometry and 2px accent SVG symbols, mouse-only outline hover and
+an immediate pressed inner circle whose radius is 3px inside the outline. Its fill uses the same
+theme token as Fit. The route symbol redraws the supplied curved line and filled endpoint circles;
+its gap below zoom out is 24px versus the 8px zoom gap. It unmounts without a focused route and
+releases on pointer/key cancellation, blur, hidden tab, mode/route scope change and unmount.
+
+Keyboard and pointer holds now feed one visibility derivation: Routes hides other routes, production
+Coverage hides nonfocused coverage, diagnostics follows its existing raw-route-only Space behavior.
+Overlapping sources cannot restore prematurely; Shift+Space retains its separate rejected-layer
+rule. Road coverage legend labels are nowrap.
+
+Native width tracing confirms the pane did transition, but its first roughly 100ms of paint could be
+skipped while content became visible. Shared NavigationPane now prepares content before its 300ms
+reveal and delays keyboard focus transfer until completion for Stats/admin/Map alike. A closing pane
+checks current focus before restoring its rail so it cannot cancel an outside hold button by
+stealing focus. Unit and real-renderer tests cover these interactions; shared motion fixtures verify
+intermediate opening/closing widths and stationary content in both themes. Receipts are under
+`/tmp/opencode/map-circle-controls/`.
+
+## Map Overlay Text Selection Suppression
+
+Helm 485 deploys the UI-only update and explicitly approved local overlay layout edits under the
+current tag. All seven Deployments are healthy; all 36 non-hook resources and effective values match
+the expected render. Build, formatting, CSP, CSS, role and public-documentation checks pass.
+
+Map-stage noneditable content now disables standard/WebKit text selection and touch callouts,
+covering coverage cards, feedback, circular zoom controls and attribution text. Editable fields
+explicitly opt back into selection. Shared attribution styling also covers its non-Map consumers;
+real provider anchors restore default native callouts without event cancellation or rewritten hrefs,
+preserving Safari page-preview eligibility.
+
+A native candidate-style probe confirms none/none on ordinary overlays and none/default on real
+provider links. Twenty card cases test computed selection/drag behavior; twelve actual MapLibre pane
+cases verify controls, attribution links, editable exceptions and uncanceled context menus. Nine
+attribution/copy regressions pass. Separate local owner changes removed the normal card width cap
+and widened the legend column gap/top margin; rollout paused and received explicit approval to
+preserve/include those changes, with old spacing/width guards updated accordingly. Receipts are
+under `/tmp/opencode/map-overlay-selection/`.
+
+## Coverage Overlay Action Typography
+
+Helm 484 deploys the UI-only adjustment under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render.
+
+Coverage by road now inherits standard secondary-button typography, matching Fit routes rather than
+using the former 0.86rem / weight 550 override. The actual-card browser fixture compares computed
+family, size and weight at five widths in both themes; header/Fit/legend geometry remains correct.
+Build, formatting, CSP, CSS and role checks pass. Receipts are under
+`/tmp/opencode/coverage-button-font/`.
+
+## Compact Coverage Overlay Header Labels
+
+Helm 483 deploys the UI-only update under the current tag. All seven Deployments are healthy; all 36
+non-hook resources and effective values match the expected render. Build, formatting, CSP, CSS,
+role-loading and public-documentation checks pass.
+
+The diagnostic eyebrow/heading now reads Coverage diagnostics with its existing policy-version
+suffix. The normal coverage card replaces Checked routes plus the large Road coverage title with one
+compact Road coverage heading, centered against Fit using the diagnostic header composition. Legend
+top spacing is reduced so the first color bars have the same clearance below Fit as the button has
+above. Twenty actual-card width/theme cases verify the compact headings and geometry; six diagnostic
+renderer cases and five targeted component/shell regressions pass. Receipts are under
+`/tmp/opencode/coverage-overlay-headers/`.
+
+## Stable Dialog Position Through Keyboard Accessory Changes
+
+Helm 482 deploys the UI-only correction under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render. Build, formatting, CSP,
+CSS, role-loading and public-documentation checks pass.
+
+Native tracing confirms the two-step jump: layout height stays 1290px, visual height falls first to
+1224px and then 1219px, and unconditional visual centering moves the Custom date range dialog up
+33px and then 2.5px. The shared alignment policy now starts from layout centering and clamps only
+genuine visual-edge collisions, preserving both dialog and anchored calendar when they fit. The
+common 16px constraint and dynamic maximum height remain. Twelve real date-picker cases cover both
+fields, themes and representative portrait/desktop widths, with unchanged geometry through both
+steps and a genuine-clipping countercase. Thirty-two targeted dialog/date tests pass. Receipts are
+under `/tmp/opencode/dialog-accessory/`.
+
+## Map Rail Reload Scroll Regression
+
+Helm 481 deploys the UI-only correction under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render. Build, formatting, CSP,
+CSS, role-loading and public-documentation checks pass.
+
+The Simulator's closed pane had scrollLeft 29, shifting fixed content and the rail left while
+heading-top geometry remained correct. Deep-link/focused route centering used scrollIntoView, which
+could scroll the overflow-hidden shell ancestor after route data arrived. Route centering now
+updates only the list owner's vertical scrollTop; the automatic shell/content clip without being
+scroll containers. A temporary native probe immediately restores scrollLeft zero and the title's
+visible 17..34px span inside the 51px rail. The preview remains available until refresh.
+
+Twelve real-map focused-link cases verify closed-title containment, zero horizontal offsets,
+popup/dialog ownership, responsive transitions and retained canvas/camera. Four targeted route
+centering regressions plus build/format/CSP/CSS/role checks pass. Receipts are under
+`/tmp/opencode/map-strip-scroll/`.
+
+## Width-Driven Map Controls Pane
+
+Helm 480 deploys the UI-only update under the current tag. All seven Deployments are healthy; all 36
+non-hook resources and effective values match the expected render. The 449 shared-pane, Map and
+application-shell component tests pass, including isolated reruns after parallel-load timeouts.
+Twelve real-map automatic-pane cases, six diagnostic renderer cases and all 38 shared navigation
+cases pass, with the last long-running navigation case completed in a scoped continuation. Build,
+formatting, CSP, CSS, role and public-documentation checks pass.
+
+The Map now reuses NavigationPane automatic mode with a nominal minimum canvas of 696px beside the
+full 21rem pane, matching the reported 1032px portrait host. Narrow hosts reserve only the shared
+strip and expose controls by a 300ms clipped hover/tap overlay, with no manual collapse/pin action
+or browser-local preference changes. The rail title/chevrons reuse shared styling and center on the
+existing Workout Routes legend. A hidden shared-heading sample preserves the same strip width across
+different legend typography.
+
+Portaled date/style/type controls and the Custom date range dialog retain pane ownership; outside
+cursor/tap closes a preview. Width-boundary and retained-tab transitions reset temporary previews
+without remounting the canvas or route list. The old narrow bottom sheet is removed. Twelve real-map
+profile/theme cases verify threshold, portal/dialog interaction, retained camera/resize count and
+shared strip geometry. Six diagnostic renderer cases retain selection/feedback and synchronized
+visibility. Native initial geometry is captured without navigating or reloading the active tab.
+Receipts are under `/tmp/opencode/map-auto-pane/`.
+
+## Accepted Live Road Coverage Portrait Columns
+
+Helm 479 deploys the UI-only accepted preview under the current tag. All seven Deployments are
+healthy; all 36 non-hook resources and effective values match the expected render. Build,
+formatting, CSP, CSS, role-loading and public-documentation checks pass.
+
+The accepted Simulator preview is captured without rounding away its layout: Workouts control
+padding is 12.287109375px at the start and 8px at the end, yielding a visible label inset of
+14.28125px versus the search icon's 14.287109375px. No width-reduction padding remains. The
+Road/Path/Park responsive addition is now 2.25rem, including the extra 0.25rem from live review.
+Both rules are coarse-pointer portrait-only; desktop and landscape retain their prior styles. Forty
+real-table cases verify matched insets, a 36px road-column delta, complete headers and aligned pins.
+Twenty resize/page-size cases verify desktop restoration. Receipts are under
+`/tmp/opencode/road-accepted/`.
+
+## Portrait Road Coverage Count Width
+
+Helm 478 deploys the UI-only adjustment under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render. Build, formatting, CSP,
+CSS, role-loading and public-documentation checks pass.
+
+The Workouts count track is reduced by 0.5rem only in touch portrait. The label/arrow remain fully
+visible by reducing the header-control inline inset by 0.25rem per side. The focused regression
+exposed that standalone width-probe cells all appeared first-child; probes now preserve their real
+column index with zero-width placeholders, preventing portrait first-column styling from changing
+other header floors. Forty real-table cases verify exact count deltas and alignment, while 20 Road
+Coverage resize cases preserve landscape/desktop restoration and paging. Focused main-table,
+formatting/CSP/CSS/role checks pass. Receipts are under `/tmp/opencode/road-count-portrait/`.
+
+## Road Coverage Caption Reservation
+
+Helm 477 deploys this UI-only correction, retaining the portrait width increase from Helm 476 and
+the authorized public domains. All seven Deployments are healthy; all 36 non-hook resources and
+effective values match the expected render. Build, formatting, CSP, CSS, role-loading and public
+documentation checks pass.
+
+The shared pager already uses 16px slot-to-button gaps and tabular-digit width samples. Road
+Coverage could keep its 50,000-record loading reservation after early interaction, so a later
+587-page label could occupy a slot sized for 2,000 pages and appear over-padded. Once entities load,
+the dialog now uses the displayed total for caption sizing; loading-row capacity remains separate.
+Eighteen pager/deferred-loading tests pass. The browser fixture verifies first/last-page slot
+stability, equal label widths across Workout log/Task History/dialog footers, and exact shared side
+gaps for 1/12/587/2000-page totals in both themes at four widths. Receipts are under
+`/tmp/opencode/pagination-caption/`.
+
+## Portrait Road Coverage Identity Width
+
+The Road/Path/Park column receives an additional 2rem only in coarse-pointer portrait layouts. The
+shared sizing layer applies responsive additions after normal floor/preference fitting, then
+computes all pin offsets from final tracks. Other columns and landscape sizing are retained. Forty
+real-table cases verify complete headers, body alignment, action menus and exact 32px portrait
+deltas; 20 Road Coverage resize/page-size cases verify landscape/desktop restoration. Receipts are
+under `/tmp/opencode/road-portrait-width/`.
+
+## Shared 19px Large Report Heading Gap
+
+Helm 475 deploys the UI update and explicitly authorized local browser-domain routing/sign-in
+values. The initial values-drift guard blocked unrelated configuration changes until the owner
+confirmed them; the final rollout preserves that authorization. All seven Deployments are healthy,
+and all 36 non-hook resources/values match. Both public domains return HTTP 200 with verified TLS;
+six published iPad/desktop cases pass on the new browser domain.
+
+The accepted live debugger experiment is made permanent as `--report-heading-gap: 19px`. Both
+Consistency/New Coverage panes and only the active Storage Usage/Applied Chart Values admin panes
+opt into `.stats-report--titled` for their top inset; `.stats-heading` owns the bottom gap. Hidden
+retained Storage content cannot move the Regions/table-caption top inset. Other title styles and
+internal section gaps retain their existing spacing. Ninety Stats/admin component tests and
+portrait/desktop navigation geometry pass in both themes. Receipts are under
+`/tmp/opencode/report-heading-gap/`.
+
+## Next Run Frame Offset And Automated Width
+
+Helm 474 deploys the UI-only adjustment under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render. PST 12-hour browser cases
+assert the scoped frame transform and unchanged Summary/internal lettering in both themes.
+
+The Next run badge's outer box was mathematically centered with the time line in Safari, while its
+shared internal lettering had the existing 1px text offset. The owner clarifies that the rounded
+frame, not the lettering alone, needs a 1px upward shift. Only `.next-run-time > .timezone-badge` is
+translated; shared lettering and Summary badges retain their original positions. Automated sync uses
+the newly selected fixed width of 496px. PST 12-hour portrait/landscape and desktop checks assert
+the frame shift, unchanged internal text offset, unchanged Summary badge placement and exact panel
+width. Receipts are under `/tmp/opencode/pst-frame/`.
+
+## Intrinsically Sized Stacked Scope Frames
+
+Helm 473 deploys the UI-only adjustment under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render. Build, formatting, CSP,
+CSS, role-loading and public-documentation checks pass.
+
+Stacked Scope frames now reuse the Sources-style intrinsic sizing rule: half-form minimum,
+fit-content growth to the widest one-line subtext and full-form maximum. Both frames share one width
+without altering paired dates or the selected 500px Automated width. The native portrait probe grows
+both frames from 211px to 259.578125px and reduces both subtexts from two 16px lines to one; styles
+are removed after measurement. Portrait/landscape and desktop checks verify width, subtext height,
+equal frames and unaffected radio/date arrangements in both themes. Receipts are under
+`/tmp/opencode/scope-intrinsic/`.
+
+## Explicit Automated Sync Width
+
+Helm 472 deploys the UI-only correction under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render. Build, formatting, CSP,
+CSS, role-loading and public-documentation checks pass.
+
+The old 1.35:0.85 grid had a 20rem minimum rather than a fixed Automated width. After reviewing the
+actual archived widths, the owner explicitly selects 500px as the fixed track. The shared Data Sync
+width token applies it to side-by-side layouts; normal two-column metadata remains. Native portrait
+probe measurements are Manual 484px / Automated 500px, with the original workspace restored after
+inspection. Portrait Scope choices retain half-form widths and paired dates, and desktop/landscape
+Scope stays side-by-side. Browser cases verify the selected width in both orientations/themes and
+desktop. Receipts are under `/tmp/opencode/automated-500/`.
+
+## Sync Width Correction And Shared Viewport Bounds
+
+Helm 471 deploys the UI-only correction under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render. All 30 candidate tablet
+cases, 123 focused Summary/dialog tests, 72-type breakout pixel/keyboard/touch cases and targeted
+progress-dialog geometry pass. Build, formatting, CSP, CSS, role and public-documentation checks
+pass.
+
+The Simulator confirmed the prior portrait change incorrectly forced Automated sync to 240px with
+single-column fields and full-width stacked Scope choices. Side-by-side layouts now reserve its
+20rem preferred track and retain normal metadata columns. In the reported portrait frame, Manual
+sync is 664px, Automated sync is 320px, and stacked Scope choices are 301px, exactly matching Start
+date. Desktop/landscape Scope choices remain side-by-side. Temporary native probe styles are removed
+and the active workspace is restored after inspection.
+
+Shared dialog positioning now publishes visual-viewport height minus 32px and centers within its
+offset, preserving 16px top/bottom margins during constrained display and entry motion. Compact,
+Preferences, boundary and other modal caps consume this limit. Range totals expanded panels are
+independently capped above the same 16px bottom margin; only the breakout list scrolls. Mouse/Shift,
+keyboard and touch ownership plus the stationary original cards remain. The 72-type browser fixture
+verifies keyboard End and native touch panning without moving the card/page. Dialog/Summary focused
+tests and responsive browser checks pass. Receipts are under `/tmp/opencode/viewport-bounds/`.
+
+## Storage, Regions, Preferences And New Coverage Sizing
+
+Helm 470 deploys the combined UI-only follow-up under the current tag. All seven Deployments are
+healthy; all 36 non-hook resources and effective values match the expected render. All 30 candidate
+tablet/desktop cases pass. Region sizing/pinning checks, storage stacked/side-by-side geometry,
+owner/admin Preferences checks and application-shell regressions pass; stale diagnostics-heading and
+query-suffix expectations in one shell test are updated to the already-deployed contract. Build,
+formatting, CSP, CSS, role-loading and public-documentation checks pass.
+
+The same follow-up preserves Manual sync's usable portrait width by assigning the narrowed Automated
+sync panel a 15rem column. Only narrow touch portrait stacks Scope radios with the standard 8px
+label/frame gap; desktop and landscape keep two radio columns. The bounded Start/End date controls
+remain side-by-side. Automated metadata stacks rather than forcing Manual frames to shrink. Owner
+Preferences and administrator-exclusion tests pass, along with real portrait, landscape and desktop
+draft/geometry checks.
+
+Stacked Storage Usage now has equal inset-sized gaps above and below the centered pie/legend group,
+with unused X-axis line-box height removed only when stacked. Side-by-side axis height and placement
+are unchanged. The earlier Regions code diff identified Name/Status width transfers that were lost
+to a universal 13rem pin: preferred desktop frames restore that formula while constrained layouts
+keep the portrait Name width. Shared sizing accepts a responsive fixed-track policy while retaining
+readable floors and cumulative pin offsets. Wide browser fixtures measure Name around 311px and
+Status around 125px with the desktop scrollbar inset, versus the constrained 208px Name.
+
+Ordinary user Preferences in coarse-pointer tablet portrait now measures its content to the
+English-label checkbox boundary instead of stopping at the former height cap. The true viewport
+still limits short screens; administrators and nonportrait layouts retain their prior sizing. New
+Coverage now uses a fixed 45rem preferred frame and heading, clamped to available pane width, rather
+than halving each viewport. Focus/drafts/scroll and actual font loading remain observed. Focused
+tests and real-browser responsive geometry cover the four changes. Receipts are under
+`/tmp/opencode/responsive-followups/` and `/tmp/opencode/storage-region-sizing/`.
+
+## Shared Horizontal Content Inset
+
+Helm 469 deploys the UI-only update under the current tag. All seven Deployments are healthy; all 36
+non-hook resources and effective values match the expected render. The main-table sizing matrix, 38
+navigation cases, 40 table-pinning cases and 12 aggregate outline pixel cases pass. Long-running
+browser matrices are completed in scoped continuations after harness timeouts; formatting, CSP, CSS,
+role-loading and documentation checks pass.
+
+Non-Map content now uses one 16px safe-area-aware horizontal inset across Summary, Stats, Data Sync
+and every administrator report/table/settings pane. Summary's legacy width-reference token aliases
+the shared value rather than returning to 32/48px at larger breakpoints. Existing preferred width
+caps and page-centering remain; Map styling and internal panel/dialog insets are retained. Each
+previously full-width 20px-inset frame gains 8px of usable width. Table pin/header-body alignment
+checks and navigation width/centering checks use the new 32px total inset. Receipts are under
+`/tmp/opencode/content-insets/`.
+
+## Next Run Time And Zone Grouping
+
+Helm 468 deploys the UI-only correction under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render.
+
+The zone badge now follows the time/AM-PM text in a single inline-flex group. That group wraps
+together after the date, rather than keeping the badge beside the date's first line. The prior 2px
+translation is removed; the badge uses its natural vertical centering beside the time. Separate
+date/time formatting preserves date order, 12/24-hour preferences and explicit UTC fallback for
+unavailable zones. Five focused formatter cases and PST 12-hour portrait/landscape browser cases
+pass in both themes, including a second-line 6:00 PM/PST group in portrait. Receipts are under
+`/tmp/opencode/next-run-inline/`.
+
+## Next Run Time-Zone Alignment
+
+Helm 467 deploys the UI-only adjustment under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render.
+
+Next run now uses a non-wrapping flex row with a shrinkable date/time item and a non-shrinking zone
+badge aligned to its first line. The badge is shifted up exactly 2px. Native Safari showed the zone
+at 324.4375px below a two-line date block; the candidate puts it at 270.4375px beside the date's
+272.4375px first-line top while retaining the field's right boundary. The temporary style is removed
+after inspection. Published-app fixtures now include a scheduled instant and assert the alignment
+and field containment. Both themes/orientations and build/CSP/CSS/role checks pass. Receipts are
+under `/tmp/opencode/next-run-zone/`.
+
+## Badge Placement Follow-Up
+
+Helm 466 deploys the UI-only correction under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render. Build, formatting, CSP,
+CSS, role-loading and public-documentation checks pass.
+
+Shared badge centering had displaced Automated sync and Run detail header pills downward beside
+their kicker/title blocks. Sync-card headers now explicitly top-align their badge at the panel
+inset. Freshness heading rows center their name and Stale pill together, retaining equal standard
+top/bottom badge gaps and normal unbadged name positioning. The shared component continues to own
+intrinsic non-stretching dimensions and semantic colors. Native Safari probes confirm the header
+tops return to 113px / 662.25px in the reported layout; injected styles are removed after
+inspection. Real-browser placement assertions pass in both themes alongside all 64 shared badge
+cases. Receipts are under `/tmp/opencode/badge-position/`.
+
+## Data Sync Width And Single-Line Badges
+
+Helm 465 deploys the UI-only update under the current tag. All seven Deployments are healthy; all 36
+non-hook resources and effective values match the expected render. Build, formatting, CSP,
+dialog/map CSS, role-loading and public-documentation checks pass.
+
+All status pills now use shared StatusBadge: the job-state wrapper, automated schedule state and
+Stale. Common layout owns nowrap sizing, centering and no flex growth; two densities preserve their
+established dimensions and eight semantic tones preserve existing colors. Feature-local pill
+geometry and palette duplication is removed, and forced-colors styling is centralized. All 274
+component tests and 64 real-browser flex/grid palette/size/theme checks pass.
+
+Data Sync's operational, detail and history widths were all 936px in the reported 1032px portrait
+viewport because of 48px page insets. Standard 20px safe-area-aware insets now make those sections
+992px wide before their 90rem preferred cap. Existing internal Manual/Automated layout behavior is
+retained. The Stale badge was stretched to 40px by its flex row's wrapped source name; shared
+schedule/Stale badge styling now keeps a 25px single-line intrinsic height and centers it without
+growth. A temporary Safari probe verifies both changes and restores the active workspace.
+
+All 265 Data Sync component tests pass. The browser fixture now has a long stale source name and
+asserts full/preferred section widths plus single-line intrinsic badge dimensions, alongside the
+existing source-frame and Scope-radio contracts. Receipts are under
+`/tmp/opencode/data-sync-width/`.
+
+## Aggregate Outline Stacking Regression
+
+Helm 464 deploys the UI-only correction under the current tag. All seven Deployments are healthy;
+all 36 non-hook resources and effective values match the expected render. The 40 five-table pinning
+checks, 12 aggregate border pixel cases and build/CSP/CSS/role/documentation checks pass.
+
+The expanded outer aggregate outlines shared their x coordinates with the full-width Workout log
+frame. Its raised sticky/outline layers could paint over the Workouts left border and Energy right
+border, rather than an overflow container actually reducing their width. TableViewport now creates
+an isolated internal stacking context, and the aggregate section owns a foreground context above the
+log. A controlled old-state pixel regression fails; all 12 fixed outer-border cases pass across
+portrait, landscape, desktop and both themes. The unchanged pinned-column and aggregate interaction
+checks remain part of verification. Receipts are under `/tmp/opencode/aggregate-outline/`.
+
+## Shared Column Pinning And Readable Widths
+
+Helm 463 deploys the UI-only update under the current tag. All seven Deployments are healthy; all 36
+non-hook resources and effective values match the expected render. The application catalog,
+production matching and the held Coverage admission profile are retained. Build, formatting, CSP,
+CSS, role-loading and public-documentation checks pass.
+
+DataTable now owns measured header/content floors and optional left/right pinned groups with
+cumulative offsets shared by headers and body cells. No label can be reduced below its full name,
+reserved sort arrows and standard padding. Opaque pinned normal/hover surfaces mask scrolling middle
+cells without vertical separators or shadows. Focus scroll padding, font/resize updates, pooled rows
+and portal row actions remain integrated with the existing table scrollport.
+
+Users pins Username left and Status/actions right; Regions pins its consistent 13rem Name left and
+Status/actions right; Announcements pins Created left and Status/actions right; Workout log pins
+enabled Date/Type left and actions right; Road Coverage pins its first three identity columns left.
+Displayed values establish floors except Audience and the deliberately fixed region Name. The old
+competing region Name and road-column compression hooks are removed. Summary now uses standard 20px
+safe-area-aware inline insets rather than 48px at the reported portrait width.
+
+The five-table browser fixture passes intermediate/extreme scroll alignment, header completeness,
+value clipping and action-menu checks in portrait, landscape and desktop themes. A restored native
+Safari geometry probe independently confirms aligned two-left/one-right header/body pins. Shared
+helper/component tests and the full main-table page-size/row-height matrix pass; the existing Road
+Coverage resize test passes with desktop restoration and 10/50/100-record pages. Receipts are under
+`/tmp/opencode/table-pinning/`.
+
+## Portrait Table Width And Centered Stacked Storage
+
+Helm 462 deploys the UI-only follow-up under the current tag. All seven Deployments are healthy; all
+36 non-hook resources and effective values match the expected render. Build, formatting, CSP,
+dialog/map CSS, role-loading and public-documentation checks pass.
+
+The Users frame at 1032px portrait was limited to 748.8px despite 941px of padded pane space. The
+shared narrow rule was multiplying the current viewport-derived width by 80% before applying the
+64rem Users cap. It now clamps the preferred width directly to available space. A temporary native
+Safari style probe confirms a 941px frame with no unnecessary table scrolling and preserved
+focus/scroll; the active workspace is restored without reload. Announcements and other table
+compositions retain their own preferred maxima and column-scroll behavior.
+
+Stacked Storage Usage keeps its bar at full width and centers the combined pie/legend group.
+Side-by-side layout keeps its existing right alignment. The 60 typography/width cases include 360
+sizing checks, and all 38 navigation cases pass with real storage/chart geometry in both themes. The
+owner's iPad Pro 13-inch Simulator approval covers both role workspaces; broader M11 qualification
+remains in progress. Receipts are under `/tmp/opencode/portrait-table-width/`.
+
+## Diagnostic Selection Notice And Bold ID
+
+Helm 461 deploys the UI-only update under the current tag. All seven Deployments are healthy, and
+all 36 non-hook resources and effective values match the expected render. Receipts are under
+`/tmp/opencode/diagnostic-notice/`.
+
+The unselected review notice now uses the shared CircledIcon question variant and reads
+`Select a traversal on the map to see details and give feedback.` Its flex row centers icon and
+text; removing the old paragraph margin restores equal 12px clearance above/below whichever is
+taller. The orange ID copy action now uses weight 700. Six real-map viewport/theme cases verify the
+normal notice and a taller-icon variant, bold copy styling and all existing layout contracts. The
+focused copy/review component regression and build/CSP/CSS/role checks pass.
+
+## Diagnostic Copy Link And Long Tag Containment
+
+The segment ID now uses the shared orange TextAction with a styled `Copy segment ID` tooltip and the
+`OSM segment ID` label. The standalone copy icon and Copied state are removed; successful copy
+retains canvas focus return. Long tag values no longer establish an intrinsic grid minimum: details
+use a `minmax(0, 1fr)` track, the tag group clips to its content bounds, and an oversized pair takes
+its own line with its value ellipsized. Both feedback sets use the same bounded width and three
+equal columns. Existing spacing, wrapping separators and synchronized fades are retained.
+
+The `workouts:residential_*` keys originate in the importer residential-context classifier. They
+describe public-source shared-access classification, inferred home units and supporting OSM
+building-way/relation references; no private route contributes to those annotations. The long JSON
+example is now part of the browser fixture so its value cannot widen tags or feedback controls.
+
+Helm 460 deploys the UI-only follow-up under the current tag. All seven Deployments are healthy, and
+all 36 non-hook resources and values match the expected render. The 321 focused component tests and
+six actual MapLibre viewport/theme cases pass, including full-key preservation, isolated ellipsized
+value rows, symmetric clipping, matching button-set widths and stable copy behavior. Formatting,
+CSP, dialog/map CSS, role-loading and documentation checks pass. Receipts are under
+`/tmp/opencode/diagnostic-overflow/`.
+
+## Owner Diagnostic Details And Tags
+
+The diagnostic card now uses `Owner diagnostic | vNN` as its sole heading. Summary fields use pipe
+separators and primary-foreground distance/class/direction values. The OSM segment ID alone is
+emphasized. Standard 12px gaps are equal above and below count cards and between the summary, tag
+block, segment line and Expected result. The copy control stays centered on the segment line without
+increasing its text-row height.
+
+Public tags come from the canonical clipping query in the same frozen snapshot, for chosen and
+rejected evidence alike. The API adds an optional string map without changing stored diagnostic
+records or the application schema. The tag block sorts keys alphabetically, preserves whole
+key/value groups, and suppresses separators at each responsive line start. Normal line height keeps
+wrapped rows compact; long individual pairs can scroll without splitting. Real read-only OSM query
+verification, the full Go suite, 321 focused UI tests and six real-map layout/theme cases pass. Both
+original and narrowed tag widths retain correct separators and equal measured spacing.
+
+Helm 459 deploys the API/UI slice under the current image tag. All seven Deployments are healthy;
+all 36 non-hook resources and values match the expected render. The catalog, production matching and
+the held Coverage admission profile are retained. Formatting, CSP, CSS, role-loading and public
+documentation checks pass. Operational receipts are under `/tmp/opencode/diagnostic-tags/`.
+
+## Rejected Diagnostic Proximity And Fade
+
+The follow-up uses pure red `#FF0000` at 75% opacity and the existing 400ms raw-route transition for
+rejected paint and its gray highlight. Hit targets and lookup are disabled immediately; outgoing
+highlight geometry remains solely to finish the fade. Separate constant-opacity layers preserve
+actual MapLibre interpolation instead of relying on nontransitioning data-driven opacity changes.
+
+The reported long sidewalks are genuine imported source geometry, not a merge of different OSM ways.
+The prior diagnostic collector expanded every considered ID to its entire canonical line. The
+correction clips against the actual observation search areas, merges only overlapping nearby
+intervals, and retrieves each disjoint canonical portion from the same snapshot. Production
+selection, original segment IDs and selected-evidence counters remain unchanged. Source geometry and
+synthetic public-point PostGIS verification are retained in ignored operational receipts; private
+workout coordinates are not used for that verification.
+
+Helm 458 deploys API/UI images under the current tag with the current catalog and held Coverage
+admission profile retained. All seven Deployments are healthy and all 36 non-hook resources/values
+match the expected render. The full Go suite and 324 focused map component tests pass. Six real
+MapLibre viewport/theme cases record matching normalized raw/red/gray opacity throughout fade-out
+and fade-in. The independent read-only PostGIS check confirms every retained portion of the three
+reported public geometries lies within the synthetic nearby search buffers; separated contacts do
+not acquire connecting geometry. Build, formatting, CSP, CSS, role and documentation checks pass.
+Receipts are under `/tmp/opencode/diagnostic-proximity/`. Existing reviews need Rerun to obtain
+nearby-only geometry.
+
+## Safari Calendar Edge Clearance
+
+The Manual sync calendar flip is reproduced in Safari at scroll zero: the keyboard accessory reduces
+the visual viewport from 946px to 875px without changing the field's position. The calendar is
+364.5625px high and would end at about 865.3px, inside the visible viewport but 2.3px inside the
+former 12px collision margin. Radix therefore flips it above the field. The shared DateInput changes
+only its edge clearance to 8px; its below-field preference, 12px gap, end alignment and
+true-collision fallback remain. The original Safari focus/scroll and empty date drafts are restored
+after inspection. A controlled 12px baseline fails the accessory-resize regression, all eight
+corrected browser cases pass, and 292 DateInput/Data Sync/custom-range/Preferences tests pass.
+
+Helm 457 deploys the UI-only fix under the current `dev-20261210` tag. All seven Deployments are
+healthy; all 36 non-hook resources and effective values match the expected render. Build,
+formatting, CSP, dialog/map CSS, role-loading and public-documentation checks pass. Receipts are
+under `/tmp/opencode/date-calendar-viewport/`.
+
+## Table Readability And Diagnostic Review Follow-Up
+
+Helm 454 delivers the initial UI changes before diagnostic implementation: touch-capable data tables
+use body/heading weights 450/750 with the existing palette, Users caps at 64rem, and page buttons
+suppress selection/callouts while their caption stays selectable. The 20 typography cases, 38
+navigation/table cases, 76 focused component tests and six published application cases pass. An
+isolated Safari probe verifies both themes, unchanged full-opacity colors, the 1,024px Users width
+and button/caption selection styles without reloading the active workspace.
+
+Diagnostic rejected review adds a separate red layer below chosen evidence, theme-adjusted gray
+highlighting, stable review ordinals and state-dependent feedback availability. Space retains the
+raw-route-only behavior; Shift+Space also hides rejected geometry/highlights/hit targets and blocks
+their hover/click lookup until restored. The same-run candidate observer preserves memoized grouped
+queries and production selection; chosen counters remain unchanged. Six actual MapLibre browser
+cases verify render ordering, opacity, both shortcut states and hidden-feature picking in both
+themes. The 326 focused UI tests and full Go suite pass. Native PostgreSQL verifies bounds, owner
+feedback and cross-account isolation. A populated migration rehearsal under the non-superuser
+migration login preserves the old ledger prefix and object privileges. The live migration retains
+199,226 diagnostic evidence records and preserves the minimum-runtime/baseline contract. Rejected
+evidence is now folded into canonical migration 013, with final schema 33 / minimum 32 /
+baseline 27.
+
+Helm 455 deploys the API/UI slice. Its verification exposed the existing workers' exact-version
+readiness pin: minimum runtime alone does not permit mismatched catalog versions. Helm 456 refreshes
+the worker/controller and future OSM executor images for the adopted catalog, retaining the held
+Coverage admission profile and production matcher v85. All seven Deployments are healthy, all 36
+non-hook resources and values match the expected render, and six published iPad/desktop application
+cases pass. The current Harbor tag remains `dev-20261210` for all four application images. Final
+receipts are under `/tmp/opencode/coverage-rejected/`; the owned PostgreSQL fixture is removed.
+
+## Milestone 11 Tablet Foundation
+
+The [tablet acceptance matrix](tablet-ui-acceptance.md) includes all six owner-requested iPad sizes
+at DPR 2 in portrait/landscape and both themes. The older 768 × 1024 iPad and desktop regressions
+bring the initial Chromium run to 30 cases and 150 passing check groups. The runner uses synthetic
+API responses, blocks application mutations, checks viewport expansion as well as overflow and
+retains screenshots and structured receipts under `/tmp/opencode/m11-tablet-candidate/`.
+
+The initial slice fixes hidden primary tabs at the Mini's 744px portrait width and unwanted sign-in
+scaling at 768px. Shared navigation remains touch-reachable, labels stay on one line, narrow tablet
+headers use the existing compact account treatment and desktop account names remain visible. The
+existing sign-in composition now fits its viewport rather than forcing a 784px layout width.
+
+Preferences drafts and actual field focus survive viewport rotation, Cancel returns focus to the
+active workspace and Summary/Stats/Data Sync navigation preserves Summary DOM and Month selection.
+Mini Summary captures were reviewed in both themes and the corrected older-iPad sign-in capture
+retains readable controls within the viewport. Detailed Map, populated task, report/detail and
+administrator journeys remain pending, along with Safari, physical-device keyboard/zoom/safe-area
+and accessibility qualification. M11 remains in progress.
+
+Helm 424 deploys the UI image
+`sha256:124a5af31508b021f9e7f7f0dd21a3f72afd188f8204f2c2f7e4d1c2e4ad89f5` under the existing
+`dev-20261201` tag. All 30 published-asset matrix cases pass, as do ten published role-loading
+journeys and 184 focused authentication/shell/Preferences/administrator component tests. Build, CSP,
+dialog spacing and role-boundary checks pass. All seven Deployments are healthy; all 36 non-hook
+resources and effective Helm values match the expected render. Publication and rollout receipts are
+under `/tmp/opencode/m11-tablet/`; published browser receipts are under
+`/tmp/opencode/m11-tablet-published/` and `/tmp/opencode/m11-tablet-role-loading/`.
+
+## Milestone 11 Touch And Source Follow-Up
+
+Helm 425 adds aggregate touch gestures, intrinsic Manual sync source widths and the requested
+two-line Storage usage role-unavailable copy. Helm 426 applies the owner's overlay correction: touch
+previews overlap the Workout log like desktop previews rather than moving it. Tapping the same card
+closes it; tapping another transfers the single open preview. A 500 ms hold switches totals/averages
+once without a second toggle or dismissal on release. Mouse/Shift/keyboard behavior is retained.
+Separators now appear only between workout-type rows, with no divider after the last type and with
+the panel's outer border retained.
+
+Source frames share one intrinsic width with the existing half-width minimum, growing only as far as
+the widest type/status subtext requires and staying within the panel. Long names and additional
+failure details wrap without expanding the common width. Scope radio frames retain their previous
+sizing. The Storage usage notice reads:
+
+```text
+The PostgreSQL primary role is unavailable or ambiguous.
+Available storage measurements are independently shown.
+```
+
+All 30 final candidate and published matrix cases pass, including overlay positioning without
+Workout log movement, source alignment and subtext fitting, same/different-card gestures, release
+suppression and row border checks. The component checks pass for 116 Summary, 123 application and 14
+Storage usage tests. Final published runs use local Chromium after the remote browser endpoint
+became unavailable, with temporary downloaded shared libraries and an explicitly recorded test-only
+TLS-error bypass because that browser lacked the deployment CA. These are UI checks, not TLS
+qualification.
+
+Simulator Safari was attached through `ios-webkit`; after the owner-approved reload and sign-in, its
+actual viewport was 1376 × 946 CSS pixels at DPR 2 and scale 1. Sources subtext occupied one line
+and the source frame retained its Scope-frame minimum. Final overlay/divider verification in Safari
+remains pending: the debug connection stalled and the proxy is unavailable again. Simulator DOM
+event dispatch must not be described as native touch input or physical-device qualification.
+
+The final UI digest is `sha256:b5a563e5d1398f3c9eb6b9ac827adf7cb07dfec6bdd517a446fc53af1efa6a19`
+under the existing `dev-20261201` tag. All seven Deployments are healthy, all 36 non-hook resources
+and effective values match the expected render, and the other image pins, matcher v85 and one
+Coverage worker remain unchanged. Receipts are under `/tmp/opencode/m11-aggregate-overlay/`,
+`/tmp/opencode/m11-aggregate-overlay-candidate/` and
+`/tmp/opencode/m11-aggregate-overlay-published/`. The owner's Oregon build 156 log inspection is
+preserved separately in ignored internal notes; it did not alter the promoted region or run manual
+statistics maintenance.
+
+## Single-Source Sync Panel Alignment
+
+The owner's live comparison found Manual/Automated heights of 396.97px/397.22px in Chromium at 1920
+× 1080 and 401.38px/408.22px in Simulator Safari at 1376 × 946, DPR 2, scale 1. Different normal
+line-height metrics accumulated across headings and definition lists; padding matched, and the
+grid's start alignment left heights independent. The conditional two-column stretch fixes frame
+alignment with one source and New data only selected, without fixed heights or changes to
+multi-source/date-range layouts. A temporary Safari probe measured both at 408.22px and restored the
+original styles; published Chromium measured both at 397.22px at both widths and verified toggling
+Specific date range off/on restores the appropriate alignment.
+
+Helm 427 deploys UI digest
+`sha256:fc8f8530f95eaef5f481a03cadeee9aa506b2dc214128bc7339dc5834fe21adc`. All seven Deployments are
+healthy, and all 36 non-hook resources/effective values match. Build, CSP and Data Sync CSS checks
+pass. Private layout, build and rollout receipts are under `/tmp/opencode/m11-panel-heights/`.
+
+The owner refined the common-case contract: put the balancing space above Start sync, and normalize
+Safari typography to Chromium. Helm 428 retains the form grid, grows its last row and bottom-aligns
+the button. Explicit shared line heights and block-level flex schedule labels remove browser normal
+line-height and inline-baseline differences. Published Chromium at 1920 × 1080 and 1376 × 946, and a
+temporary Simulator Safari style probe, measure both panels at 391.4375px, with a 21.65625px gap
+above Start sync and the same 21px bottom inset. Date-range switching restores independent sizing;
+the full 30-case candidate tablet/desktop matrix passes. The UI digest is
+`sha256:85fd31e943a63f6c5ad1f6b258d33ffbf9770b3208d5498724429dd085a7b8f1`; all seven Deployments and
+36 rendered resources/effective values verify. Receipts are under `/tmp/opencode/m11-panel-fonts/`.
+No fixed panel height or Safari-specific offset is used.
+
+## Visible Main-Table Paging, Restored History And Full Rebuild
+
+Summary, Regions and Announcements opt into shared page-table fitting. The internal table is bounded
+by the current scroll owner's visible height after reserving the real footer, its bottom insets and
+the surrounding content chrome. The visible ceiling is 25 full rows, or the smaller preferred page
+size; preferences 50/75/100 still fetch and retain their entire pages. Main tables shrink by the
+needed pixel amount rather than dialog-style row increments. Sticky headers keep the ceiling
+consistent while scrolling. Busy replacement minimum heights obey the same limit, and cosmetic
+pixel-snap offsets do not consume footer flow space. Header/search/footer wrapping, resizing and
+navigation-width changes refit the same mounted scrollport. Dialog sizing and the approved exact
+8.875px empty progress allowance remain intact.
+
+The catalog API previously selected only the newest request, then discarded its overlay when
+cleared, losing View job progress despite a restored Ready baseline. An uncleared canceled/failed
+job still owns progress. After Clear, the reader now selects successful promoted history matching
+the displayed catalog build, or successful deletion history for an Available baseline. Unrelated
+generations and older stopped overlays cannot supply the restored link. Run details, clear audit
+events and finalization guards remain preserved. This is a read projection change without a
+production schema adoption or migration.
+
+The main-table browser checks cover all five page sizes across the full tablet/reference matrix, the
+current Safari-sized view and 500px–2200px desktop heights: 560 table/page-size checks across 38
+viewport/theme combinations, plus navigation and in-flight resize checks. Mini portrait retains its
+existing card composition. All 38 combined navigation/report cases, 281 focused UI tests and 30
+candidate plus 30 published application cases pass. Full `go test ./...`, including Helm tests,
+passes. An owned PostgreSQL 18 fixture verifies uncleared cancellation, Ready/Available restoration,
+wrong-generation exclusion, retained details/audit and required-finalization protection; its pod and
+local forward are removed. Build, formatting, CSP, dialog/map CSS, role-loading, Helm lint/render
+and documentation/privacy checks pass.
+
+A read-only GET through the existing Safari administrator session confirms Nevada is Ready with
+local generation 3/build 157 and the progress target is its successful build 157 request. The newer
+cleared cancellation remains in history. The active page was not navigated or reloaded; its older
+loaded UI bundle still needs a user refresh for the new main-table sizing.
+
+All four application images were rebuilt under the requested `dev-20261210` tag:
+
+- `workouts-api`: `sha256:b51537d25f18dc2e4c9897c47696c940b7a6a6da4f5243fd4b04475ade8ae3bb`
+- `workouts-worker`: `sha256:825edebdc9de8de81433df8441b39f310707161b3e08a57fb971110fcf4a4731`
+- `workouts-osm`: `sha256:b2c3a507519ff953d9c489042bb371b9b1d6ea93b9d76d9c5f9a32e80cc22310`
+- `workouts-ui`: `sha256:4ba8489d2a338b94fb828d0fed3b57d072d7f06467a37e3890c8cf335c999e66`
+
+Helm 453 deploys those references, with all seven Deployments healthy and every service pod
+replaced. Tiles was explicitly refreshed with its pinned upstream engine; telemetry sidecars keep
+their pinned upstream image. Effective values and 36 non-hook resources match the expected render.
+The held Coverage readiness/admission profile was checked against the live database before the
+snapshot build; matcher v85, one Coverage replica and existing runtime/schema contracts are
+retained. Production migration/bootstrap hooks were not run.
+
+After successful rollout and active-image checks, Harbor cleanup removed 77 superseded artifacts:
+API 13, worker 12, OSM 8 and UI 44. Each application repository now contains exactly one artifact,
+tagged only `dev-20261210`, matching its deployed or future-job digest. No unrelated repositories
+were changed. Build, native verification, rollout, live Nevada and before/after cleanup receipts are
+under `/tmp/opencode/dec10-release/`. M11 remains in progress.
+
+## Exact Legacy Empty Progress Allowance
+
+The quarter-row approximation in Helm 451 was not the original allowance. The archived pre-fit
+desktop implementation and stylesheet were rendered alongside the corrected component with the same
+fonts, running/completed histories and DPR 1/2. The legacy allowance is exactly 8.875 CSS pixels:
+frame 734.875px and dialog 897.875px for the unconstrained desktop reference. The corrected layout
+matches those dimensions exactly at both densities, rather than rounding to 8.5px or 9px.
+
+Region progress now passes that measured pixel allowance explicitly to `TableViewport`. It is not a
+row fraction and receives no device-pixel rounding. The existing whole-row fit reserves it on
+desktop and tablet whenever more tasks remain. At Home, only the next row's empty top padding is
+visible; its icon and text stay out of view. Compact histories still have no unnecessary extra slot,
+and the separate 20px outside bottom margin remains unchanged.
+
+Eight archived/current reference renders pass, including four exact geometry matches. Status-icon
+and task-text preview crops are byte-identical between old and corrected layouts at DPR 1/2, with
+zero visible foreground pixels. All 38 combined browser cases pass with processing, failure,
+completed and compact histories. Permanent pixel checks cover visible status/step/task/batch/time
+content in the Home preview band; exact painted height, not only a CSS variable, must match the
+legacy allowance. Focused suites pass 136 tests, and six published Pro 13/desktop smoke cases pass
+in both themes. Build, formatting, CSP, dialog/map CSS, role-loading and documentation/privacy
+checks pass. The active Safari page was not navigated or reloaded.
+
+Helm 452 deploys UI digest `sha256:6e7ab1d2dfafd4150231303dd986083208110af364aee914350f98b3137a66d7`
+under the retained `dev-20261201` tag. All seven Deployments are healthy, with 36 non-hook resources
+and effective values matching the expected render. Receipts are under
+`/tmp/opencode/m11-progress-exact/`, including the archived/current comparison and cropped-pixel
+evidence. M11 remains in progress.
+
+## Restore The Progress Partial-Row Preview
+
+The whole-row fitting change in Helm 450 removed the requested partial-row preview on desktop as
+well as tablet. Region progress now explicitly reserves a quarter-row preview inside its scrollport
+whenever more tasks remain, rounding the height to a device pixel. This allowance is separate from
+the unchanged 20px outside bottom margin and is reserved before choosing how many complete rows fit.
+Desktop shows up to 20 complete rows plus the preview; constrained tablets use the largest fitting
+complete-row count plus the same preview. Histories that fit entirely retain their compact height
+without an empty preview slot.
+
+All 38 combined browser cases pass with explicit assertions for preview height, partially visible
+row count and complete-row count at both Home and End. Desktop profiles are included rather than
+checking only the iPad layout. Processing/failure histories retain the preview, while three-task
+histories have none. Focused suites pass 136 tests: Regions 116, progress follow 12 and table-layout
+helpers 8. Six published Pro 13/desktop smoke cases pass in both themes. Build, formatting, CSP,
+dialog/map CSS, role-loading and documentation/privacy checks pass.
+
+A removed offscreen Safari reconstruction with published styles and the recorded native geometry
+confirms 19 complete rows plus 9px of task 20 at a 946px viewport height, and 20 complete rows plus
+9px of task 21 at 1000px. Frame/dialog heights are respectively 721px/889px and 756px/924px, with
+the outside bottom gap still 20px in both themes. This is reconstructed native layout evidence;
+functional interaction checks use Chromium. The active Safari page was not reloaded or navigated.
+
+Helm 451 deploys UI digest `sha256:5069d61c61ef187db67949c3c271c0c39562bfe2a113f1efd3a1b9ab1695deb3`
+under the retained `dev-20261201` tag. All seven Deployments are healthy, with 36 non-hook resources
+and effective values matching the expected render. Receipts are under
+`/tmp/opencode/m11-progress-preview/`. M11 remains in progress.
+
+## Whole-Row Region Progress Dialogs
+
+Region progress opts into shared `TableViewport` whole-row fitting. It measures the dialog's
+resolved height cap, actual title/status/error siblings, sticky header, borders, frame insets and
+horizontal scrollbar. Real data rows replace the sample once loaded, avoiding baseline differences
+between engines. The largest fitting integer count up to 20 sets the reservation; short histories
+use their actual count. Other tables keep their established sizing unless they opt in.
+
+The old fixed viewport-height estimate and three-pixel trim are removed. The progress frame cannot
+flex-shrink between row boundaries, and its 20px bottom margin remains unchanged. Font/viewport
+changes, wrapping, new failure/read-error chrome and data-table size changes recompute the fit.
+Observers are bounded to the active dialog and clean up on disposal. Existing task following, manual
+Home/End scrolling, focus, ten-second polling and lifecycle actions are unchanged.
+
+All 38 combined browser cases pass with 58-task processing history, inserted failure chrome and a
+three-task deletion history. Checks require complete last rows, maximal capacity, preserved bottom
+spacing, horizontal-scrollbar allowance and final-task reachability through native keyboard input.
+Focused suites pass 135 tests: Regions 116, progress-follow behavior 12 and table-layout helpers 7.
+All 30 candidate and 30 published application regression cases pass. Build, formatting, CSP,
+dialog/map CSS, role-loading and documentation/privacy checks pass. All progress data is synthetic
+in browser verification; no live region lifecycle actions were requested.
+
+The original Simulator inspection at 1376 × 946 measured a 705px frame under a fixed cap, clipping
+row 19 despite unused dialog space. A removed offscreen Safari reconstruction using its recorded
+88px heading, 58px status block, 43px table header and 35px rows, together with published styles and
+the fit calculation, confirms 19 full rows: frame 712px, dialog 880px and bottom gap 20px. At a
+1000px viewport height the same geometry fits 20 rows: frame 747px and dialog 915px, exactly one row
+taller. Both themes agree. This is reconstructed native layout evidence, separate from full
+physical-device qualification; the owner's active page was not reloaded, navigated or edited.
+
+Helm 450 deploys UI digest `sha256:2fce05110ab1b9869d7284905b01a637176435f0dfbbc1f0b885c1e4d75581dc`
+under the retained `dev-20261201` tag. All seven Deployments are healthy, with 36 non-hook resources
+and effective values matching the expected render. Receipts are under
+`/tmp/opencode/m11-progress-whole-rows/`. M11 remains in progress.
+
+## Larger Touch Help Targets And Announcement Footer Alignment
+
+Touch/pen value targets now extend 12px above/below/right and 4px left of visible text/icons,
+clamped to the owning cell. Shared cell-level delegation finds the nearest eligible tooltip in the
+touched cell, including padding outside its original inline trigger. It does not change text, row
+geometry, mouse hover or keyboard actions. Other controls and cells cannot lose their taps; farther
+empty space and values without help retain the default row action. One delegated listener set serves
+registered table help, rather than adding listeners or geometry scans per table row. Registration
+follows replaced asChild elements without losing active gestures on ordinary React updates. True
+window blur cancels gestures, while ordinary focus changes between controls do not. Selection,
+long-press, drag/cancellation and single-owner behavior remain intact.
+
+Safari allocated about 169.55px to the announcement footer's nested flex group even though its two
+112px controls and 20px gap needed 244px. The split Post/Send control consequently extended beyond
+the dialog. The group now uses two fixed 7rem grid tracks and a nonshrinking outer allocation,
+retaining the standard gap and equal Discard/split widths. Post/Send, validation/busy behavior and
+the full-group-width Save as draft menu remain unchanged.
+
+All 38 combined browser cases pass, including touch taps above/below/right of real Regions values,
+neighbor/control guards, remaining row actions, text selection and all earlier navigation/Helm
+checks. Each case checks create-banner, create-email and edit-banner footer geometry and draft menu
+sizing after animations settle. Focused suites pass 265 tests. All 30 candidate and 30 published
+application cases pass. Build, formatting, CSP, dialog/map CSS, role-loading and
+documentation/privacy checks pass. Browser fixtures reject writes; no announcement was published or
+sent during verification.
+
+An offscreen candidate-style probe on a clone of the active Safari editor preserves its 832 × 599px
+dialog size and confirms a 244px action group with 20px right/top/bottom insets in both themes. A
+removed published-style probe using synthetic markup independently confirms the same group and
+insets. It also verifies that points 6px above/below and 8px right of the text are outside the old
+trigger but inside its owning cell, with text remaining selectable. These are native layout checks;
+functional input uses Chromium and does not certify physical iPad selection menus. The owner's
+active page was not reloaded, navigated or edited by the probes.
+
+Helm 449 deploys UI digest `sha256:440f200f2ece492f6aceee15498c6f068bab3be4bdcd4fd19a11728e4b1040a9`
+under the retained `dev-20261201` tag. All seven Deployments are healthy, with 36 non-hook resources
+and effective values matching the expected render. Receipts are under
+`/tmp/opencode/m11-tooltip-halo/`. M11 remains in progress.
+
+## Shared Touch Table Help, Header Centering And Admin Insets
+
+`Tooltip` now shares touch/pen tap-to-pin behavior across HTML table cells and semantic grid cells.
+Short taps on enabled help show it immediately without firing an enclosing value button/link or the
+row's default action. Tap again to dismiss, or another value to transfer the sole owner. Hit testing
+uses actual text/icon geometry, so unused space inside a block-sized trigger remains row space.
+Plain/disabled-help values keep their default action. Regions Name and Workouts now expose help
+through touch; empty cell space, values without help and the ellipsis boundary action retain their
+established purpose. Helm tooltip-bearing keys/values pin help, while empty row space and summaries
+without help still toggle branches. Desktop hover and keyboard actions remain unchanged.
+
+The shared gesture helper never prevents pointer-down/up or context-menu defaults and never clears
+the user's selection. Holds, movement, cancellation and multiple pointers cannot become tooltip taps
+or accidental row actions. Selection, scrolling, resizing, outside press, Escape, context loss and
+hidden/recycled anchors dismiss touch-pinned help. Explicit InfoTip buttons keep their own
+controlled pinning. Table header filter/sort gestures remain outside this cell-value behavior.
+
+The header previously used space-between distribution, allowing unequal branding/profile widths to
+shift the tab group. Equal flexible side tracks now surround the intrinsic tab group, with symmetric
+safe-area-aware padding. Owner and administrator tabs center on the page independently of side
+widths. Long side text stays bounded rather than pushing tabs; compact branding/profile breakpoints
+and 44px account targets remain. The CSS guard now verifies equal tracks and symmetric safe-area
+insets instead of requiring the previous literal padding declaration.
+
+Administrator navigation used a one-pixel top-inset allowance only on table-caption pages. It now
+applies uniformly to Accounts, OSM Maps, Operations and Settings, so pinned headings and collapsed
+chevrons do not move between caption/non-caption reports or numeric tab changes.
+
+All 38 combined navigation/table cases, 34 header cases and 30 candidate plus 30 published
+application cases pass in light/dark themes. Header checks cover both roles and unequal short/long
+branding/profile variants. Table checks cover real Regions and Helm values, direct-text taps,
+no-dialog tooltip activation, selection retention, empty/no-help row actions, and a Chromium
+long-press input check at 1376 × 946. Focused component/application suites pass 220 tests. Build,
+formatting, CSP, dialog/map CSS, role-loading and documentation/privacy checks pass.
+
+A removed, offscreen Simulator Safari probe uses the deployed styles without navigating or reloading
+the owner's page. At 1376 × 946 in both themes, both header tab groups center at x 688. All four
+admin panes report heading inset 21px and collapsed-chevron center 29.5px relative to the pane. Text
+remains selectable, the actual Oregon text range is about 42.63px inside its 200px trigger, and
+pinned help has zero reveal delay. This is native layout/text-geometry evidence; functional input
+checks use Chromium and do not certify physical iPad selection-menu appearance.
+
+Helm 448 deploys UI digest `sha256:5dab8e6b46eeb87ee275348abe7738748f187037b74efa72cc237f701ce58407`
+under the retained `dev-20261201` tag. All seven Deployments are healthy, with 36 non-hook resources
+and effective values matching the expected render. Receipts are under
+`/tmp/opencode/m11-table-touch/`. M11 remains in progress.
+
+## Desktop-Capped Reports, Helm Touch Paths And Regions Name Fitting
+
+Storage Usage and Announcements retain their wider tablet layout but now share the desktop maximum
+of 72rem, clamped to available content width. The previous unrestricted tablet expansion is removed;
+desktop width rules and the compact tablet announcement tracks remain intact.
+
+Helm previously painted touched rows through Safari's native sticky hover while its path updater
+explicitly ignored touch. Row highlighting and path text now share one state. Touch/pen pointer
+capture selects the owning row for leaf keys/values, branch keys and branch summaries; release keeps
+the path/highlight paired, including through opening or closing the branch. Outside press,
+cancellation, blur/inactive workspaces, filtered-out rows and scrolling the selected row out of view
+clear both. Mouse hover remains supported. The hierarchy's 15–35-row viewport contract is unchanged.
+
+Regions preserves its established preferred tracks and desktop allocation, but reduces only Name
+when that table width exceeds the scrollport. The lower bound is 60% of the current preferred Name
+width; beyond that floor, preserve scrolling rather than compress other columns. The fitting helper
+preserves the combined non-Name width exactly, including the ellipsis action target, and restores
+preferred sizing when space returns. Hidden workspaces cannot overwrite their measured layout with
+zero-width geometry.
+
+All 38 combined browser cases pass with real component fixtures, including trusted touch taps on
+leaf keys/values, closing/opening branch keys and summaries, paired highlight/path checks,
+outside/search/scroll dismissal and mouse hover. Regions cases verify the full action boundary at
+the current collapsed iPad size. Focused suites pass 129 tests: Regions 115, Helm 11 and pure
+fitting checks 3. Build, formatting, CSP, role-loading and documentation/privacy checks pass.
+Fixture bundling now supplies the same rebuild-contract text/build metadata as Vite and omits unused
+MapLibre CSS; no live lifecycle commands or private data are used.
+
+A removed offscreen Simulator Safari probe uses deployed CSS, cloned Regions markup and the fitting
+calculation at 1376 × 946 in both themes. The original table is 1390px with Name 314.586654px;
+fitting gives table/scroll/client widths of 1283px and Name 207.578125px, above its 188.751993px
+minimum. Every other track remains unchanged. Both capped report frames measure 1152px. This is
+native layout evidence; functional touch checks use trusted Chromium input and do not imply a
+physical-device gesture qualification. The active Safari page was not reloaded or navigated.
+
+Helm 447 deploys UI digest `sha256:85d8a02d9e7ba56d1c2ad4d41d86cfbd074eecbe641d2496e30d206e974019cb`
+under the retained `dev-20261201` tag. All seven Deployments are healthy, with 36 non-hook resources
+and effective values matching the expected render. Receipts are under
+`/tmp/opencode/m11-caps-touch-regions/`. M11 remains in progress.
+
+## Tablet Report Widths And Helm Hierarchy Height
+
+Storage Usage uses the full padded content width through the supported tablets' 86rem upper width,
+while desktop retains its existing report-width limit. The wider chart frames let the full footnote
+fit on one line in the reported landscape view with navigation collapsed. Narrower portrait or
+pinned views continue wrapping normally rather than overflow or shrink the font.
+
+Announcements uses the same full tablet width. Delivery, Frequency and Status tracks compact at that
+breakpoint; Created/Expires tracks, complete sortable headings, audience truncation and the actions
+target remain intact. At 1366px/1376px landscape sizes, every column fits with navigation pinned or
+collapsed. A readable minimum and the established scroll fallback remain on narrower views. Desktop
+track widths remain unchanged.
+
+The Helm values body now measures the space below its report title, mode controls, release/search
+toolbar, legend and fixed header. It fills that space within 15–35 standard 34px rows, retaining the
+existing body clipping margins and bottom report inset. Font/wrapping changes, viewport resizing and
+tab return update the measurement without resetting hierarchy expansion or scroll. Including outer
+scroll position prevents the table growing as the page scrolls. The retained Helm workspace uses
+automatic height rather than reserving another full page below the title. When 15 rows fit, internal
+hierarchy scrolling reaches the final row without a second page scroll; shorter windows honor the
+minimum and allow ordinary outer scrolling.
+
+All 38 combined navigation/report browser cases pass: the full tablet matrix, desktop width
+regressions, the reported 1376 × 946 view and a tall desktop checking the 35-row cap. Real Storage
+Usage, Announcements and Helm components use synthetic metrics/notices/an 81-row hierarchy.
+Assertions cover footnote wrapping, complete columns/cells, sorting and actions, final-row
+visibility, 15/35-row bounds and retained DOM/scroll. Announcements and Helm component suites pass
+50 tests. Build, formatting, CSP, dialog/map CSS, role-loading and documentation/privacy checks
+pass.
+
+A removed offscreen Simulator Safari probe uses deployed CSS with synthetic storage markup and
+cloned table/inspector markup. At 1376 × 946 in both themes, collapsed storage is 1285px with a
+single-line footnote; pinned storage is 1000px and wraps the footnote. Announcements' scrollport is
+1283px collapsed or 998px pinned, with equal scroll/client widths and unclipped headings. Applying
+the same available-height calculation to the Helm clone gives 521.421875px, with report scroll
+height equal to its 870px client height. This is native layout evidence, separate from physical
+device interaction qualification; the active page was not reloaded or navigated.
+
+Helm 446 deploys UI digest `sha256:c6ef5b566ea42d9998b9a8478050438efd985ee4c0bc863086babb45b882e2df`
+under the retained `dev-20261201` tag. All seven Deployments are healthy, with 36 non-hook resources
+and effective values matching the expected render. Receipts are under
+`/tmp/opencode/m11-tablet-admin-fit/`. M11 remains in progress.
+
+## Immediate Content Fitting And Storage Width
+
+The reserved navigation column no longer transitions. Collapse and pin-open immediately place and
+size content at its final geometry; only the navigation surface retains its 300 ms animation.
+Temporary previews continue to overlay unchanged content, and the owner's SVG offsets remain
+untouched.
+
+Storage Usage previously took 80% of the remaining content area, unnecessarily shrinking when
+navigation was pinned despite unused space to its right. Its preferred width now uses the page-based
+report width, established maximum and page insets, clamped to the actual available content width.
+The section shifts right before shrinking and only reduces width when needed to stay within the
+padded content area.
+
+All 34 navigation browser cases pass with the real Storage Usage component and synthetic metrics.
+They assert immediate final content geometry in both directions, stationary previews, preferred
+storage widths and single-line PVC measurement metadata at roomy sizes. Storage/navigation component
+suites pass 20 tests; build, formatting, CSP, role-loading and documentation/privacy checks pass.
+
+An offscreen, removed Simulator Safari probe reproduces the old 1376px behavior: pinned storage
+width 800px and a two-line PVC measurement. The corrected deployed styles use 1000px at x 356 when
+pinned, and 1024px at x 176 when collapsed or previewed. The measurement stays on one line in all
+three states and both themes. Computed column transition is 0s while navigation remains 0.3s. This
+is native layout evidence, separate from physical-device gesture qualification; the active page was
+not reloaded or navigated.
+
+Helm 445 deploys UI digest `sha256:6e98916dc0d474bdd153c019bc29e6023174271e6aeaf4e20307b42c25cb8b11`
+under the retained `dev-20261201` tag. All seven Deployments are healthy, with 36 non-hook resources
+and effective values matching the expected render. Receipts are under
+`/tmp/opencode/m11-content-snap-storage/`. M11 remains in progress.
+
+## Page-Centered Content, Overlay Previews And Collapsed Shortcuts
+
+Width-limited Stats reports and administrator tables/forms/charts now reuse `page-centered` inside
+the report's inline-size container. Aim for the full page midpoint, clamping the position at the
+padded content edge when the desired center cannot fit beside navigation. Keep established width
+limits and shrink within available width on constrained tablets. Stats' standalone heading uses the
+same width as its active report, so the title and report share a center in both cases. Nested
+captions and headings move with their owning section.
+
+The shared navigation now separates its reserved column from its sliding surface. Only the saved
+pinned state changes that column's width. Hover/touch/keyboard previews overlay content and retain
+its collapsed-state geometry throughout opening and closing; pinning open fits content to the
+available width. Both surface and column retain the 300 ms transition, with reduced motion disabling
+both. The owner's CSS adjustments remain: open SVGs use `translate: 0.25rem 0` and strip SVGs use
+`translate: 1px 0`.
+
+Section shortcuts register against the visible pane rather than the collapsed, inert menu. Real
+Shift+Up/Down events invoke the existing section actions without opening navigation or focusing
+hidden controls. Active-tab, popup/modal, text-entry, modifier/composition and held-key guards
+remain shared. Rapid presses and wraparound retain their existing behavior.
+
+All 34 navigation-specific browser cases pass, including the full tablet matrix and 1920px/2560px
+desktop additions in both themes. Assertions cover full-page centers, constrained title/body
+alignment, no content movement during previews, fitting after pinning and real collapsed shortcut
+selection. All 30 candidate and 30 published tablet/desktop regression cases pass, including
+Consistency chart interactions. Focused component/application suites pass 119 tests; an older
+Consistency assertion is scoped to direct menu items/chart disclosures so the new pane toggle does
+not count as a report or chart section. Build, formatting, CSP, dialog/map CSS, role-loading and
+documentation/privacy checks pass.
+
+A removed offscreen iframe probe in Simulator Safari uses the deployed styles at 744px, 1376px and
+2560px in both themes. Report/title centers match at the full-page midpoints of 688px and 1280px on
+the wider views; 744px correctly uses the constrained content area. Collapsed and preview content
+positions and widths are identical in every case. This is native CSS/layout evidence, separate from
+physical-device keyboard or gesture qualification.
+
+Helm 444 deploys UI digest `sha256:5a71a7c19fb75287508613711c50d0d10786093f2c5662652688cb2ed91a72ee`
+under the retained `dev-20261201` tag. All seven Deployments are healthy, with 36 non-hook resources
+and effective values matching the expected render. Receipts are under
+`/tmp/opencode/m11-page-centered/` and `/tmp/opencode/m11-navigation-overlay/`. M11 remains in
+progress.
+
+## Navigation Chevron And Rail Insets
+
+Open-pane chevron glyphs move another 0.5rem right in both pinned and temporary preview states;
+their existing 44px targets remain in place. The collapsed rail gains 1px to the left of its
+sideways title. Its chevron stays at the previous horizontal position while the title moves 1px
+right. Vertical alignment, heading positions and 300 ms opening/closing remain unchanged.
+
+All 30 light/dark navigation cases pass, including explicit rail width, title offset, fixed strip
+chevron position and open-pane alignment checks. Build, formatting and CSP checks pass. A removed
+offscreen iframe in Simulator Safari compares old/new geometry using deployed styles: open glyphs
+move 8px, the rail gains 1px, strip chevrons move 0px and sideways titles move 1px in both themes.
+This is CSS/layout evidence rather than physical-device gesture qualification.
+
+Helm 443 deploys UI digest `sha256:153867b3d1cbb4b4311ac81a995c5b16383876551df3a906c9fefe011ac7df97`
+under the retained `dev-20261201` tag. All seven Deployments are healthy, with 36 non-hook resources
+and effective values matching the expected render. Receipts are under
+`/tmp/opencode/m11-navigation-insets/`.
+
+## Navigation Chevron Alignment And Faster Transitions
+
+The shared navigation heading wrapper now owns the original heading margins, so its chevrons center
+against the heading line rather than the heading plus its bottom spacing. The orange glyph also
+moves right to match the heading's left inset inside the pane border. The heading remains in place,
+and the click/tap target remains 44 × 44px. Both directions now animate over 300 ms, with collapsed
+content visibility switching at the same duration and reduced-motion behavior retained.
+
+All 30 navigation browser cases pass with explicit vertical alignment and edge-inset assertions for
+all five tabs, including preview, pinning, global persistence and date-menu ownership. Five
+component tests verify visibility timing and retained behavior. Build, formatting, CSP, role-loading
+boundaries and documentation/privacy checks pass. A temporary, removed iframe using the deployed
+styles in Simulator Safari confirms zero vertical center offset, the matching interior insets, 44px
+targets and a 0.3-second transition for all five headings in both themes. This is native layout
+evidence, separate from physical gesture qualification.
+
+Helm 442 deploys UI digest `sha256:836003a6e4a8cc2f68bd4919bd02aec0a964cb0670b1a3a62d4783e9df4b911f`
+under the retained `dev-20261201` tag. All seven Deployments are healthy and 36 non-hook resources
+and effective values match. Receipts are under `/tmp/opencode/m11-navigation-alignment/`.
+
+## Shared Collapsible Navigation And Boundary Viewports
+
+Stats, Accounts, OSM Maps, Operations and Settings now share `NavigationPane`. Orange chevrons
+beside the unchanged heading collapse the whole pane, including Stats' date control, through a
+half-second clipped width transition. The divider and report/table area move with it. The remaining
+strip measures the heading line height plus its normal inline insets, with right chevrons at the
+original heading position and bottom-to-top heading text below. The selected menu item's magenta
+treatment, controls and retained report/category state remain intact.
+
+Hover temporarily reopens the pane; right chevrons pin it open. Touch and keyboard can preview from
+the strip, with outside press/Escape dismissal and appropriate focus handoff. Date-range popups
+retain ownership even though they are portaled. Preview state ends on leaving the active tab; only
+the global pinned preference is stored in browser local storage. The default is open, and each
+browser keeps its own choice across reloads. Reduced motion removes the width transition. The Mini's
+744px layout now uses the same left navigation composition as the other supported tablets; the owner
+Map route list remains separate.
+
+The boundary dialog previously fitted a square map whose lower portion was outside its visible
+height cap. Its body now shrinks below the fixed heading, and MapLibre resizes to that actual host
+before fitting. Changed host dimensions trigger a refit, including rotation; theme-only changes at
+unchanged dimensions preserve the camera. Opening another region or reopening retains the same WebGL
+canvas and fits the requested boundary. Zero-size hosts cannot consume a fit request.
+
+All 30 navigation-specific browser cases and 36 real-MapLibre boundary cases pass in both themes.
+They cover intermediate animated widths, hidden controls, date-menu ownership, preview/pinning,
+global state/reload persistence, vertex containment, resize and retained canvases/cameras. Focused
+application/component suites total 338 passing tests; two stale shell assertions now include the
+already-supported 10-row preference. The full published tablet/desktop regression matrix passes all
+30 cases. Candidate regression coverage was completed in profile batches after the first combined
+command reached its external time limit. Build, formatting, CSP, dialog/map CSS, role-loading
+boundaries, Helm tests and documentation/privacy checks pass.
+
+A temporary, removed iframe in Simulator Safari checks the deployed styles without navigating or
+reloading the owner's page: at 1376 × 946, the dialog measures 1120 × 914 and its visible map host
+1118 × 823, with no vertical overflow. The navigation rail measures 51.71875px, uses the expected
+vertical text and reports a 0.5-second transition. This is native CSS/layout evidence, separate from
+physical-device gestures or complete Safari component qualification.
+
+Helm 441 deploys UI digest `sha256:176e69c897ba85977ad1ac6bad7105e9072cab59dfbcf49294c9d7e2bbba245d`
+under the retained `dev-20261201` tag. All seven Deployments are healthy; the 36 non-hook resources
+and effective values match the expected render. Receipts are under
+`/tmp/opencode/m11-boundary-navigation/`, `/tmp/opencode/m11-navigation-pane/` and
+`/tmp/opencode/m11-boundary-viewport/`. M11 remains in progress.
+
+## Touch Header Hover And Date/Time Joins
+
+The owner's Road Coverage opening repro is sticky Safari hover rather than click-through. Live
+inspection finds Earliest visit hovered with `aria-sort="none"`, no active/focus state, and actual
+focus on Close Road Coverage. Shared header hover fills now require hover-capable media; real press,
+sorted-column color and keyboard indicators remain. Isolated real-dialog checks open an overlapping
+wide button using mouse/touch, preserve initial sorting and focus, force stale hover to verify the
+touch/desktop distinction, then verify intentional tap/Enter sorting. Both themes and desktop-width
+restoration remain checked.
+
+The shared date helper changes only the Intl literal date/time join to `, ` before applying the
+existing preference-aware date ordering. Date-only/time-only displays, clock precision, 12/24-hour
+choice, time-zone conversion, DST and badges remain intact. Data Sync's invalid-zone fallback also
+retains the clock choice. A compiled-helper probe in real Simulator Safari converts its native
+`Dec 6, 2026 at 8:05 PM` to `Dec 6, 2026, 8:05 PM`, with all three date orders and both clocks
+verified. The focused 398 date/Summary/Data Sync tests pass, including explicit Safari-style `at`
+and comma parts. Desktop/touch Road Coverage suites each pass 20 layout cases. A single Mini
+automation race is addressed by waiting for the preceding popup's restored header focus before
+opening the next popup; the four-case Mini recheck and all 30 published cases pass. Formatting, CSP,
+role-loading boundaries and documentation/privacy checks pass.
+
+Helm 440 deploys UI digest `sha256:f431eb20837a8c1dfb84e080318960f0810116549f73760bb10a593edc4addde`
+under the retained `dev-20261201` tag. All seven Deployments and 36 non-hook resources/effective
+values match. Backend images/settings and the held Coverage profile remain unchanged. Receipts are
+under `/tmp/opencode/m11-header-hover-date/` and the mouse/touch layout folders linked from
+`docs/tablet-ui-acceptance.md`.
+
+## Ten-Row Preferences, Road Columns And Slider Targets
+
+Rows per page now offers 10 alongside 25/50/75/100 in both consoles, generated API enums, runtime
+configuration and Helm validation/comments/generated documentation. Helm, application and database
+defaults remain 25; existing saved preferences are not reset. Shared fixed-frame helpers cap visible
+capacity at 10 only for preference 10, otherwise 25. Preferred larger pages keep their full records
+and scroll within the frame. Regions, Announcements, Summary, Road Coverage and New visits use the
+shared cap; task artifacts use 10-record pages only for preference 10 and retain 25 otherwise, with
+separate cache/retained-height state.
+
+Road Coverage preserves its unconstrained widths. Its real table component measures complete headers
+and arrow lanes after Portal mount, reducing City/County/Region and four date tracks by 0.5rem when
+needed and assigning remaining width to the name column. Header minima win over compression; the
+smallest widths retain horizontal scrolling without ellipsized headings. Twenty light/dark resize
+cases from 744px to 1920px verify header visibility, 1376px all-column fitting, desktop restoration
+and 10/50/100-page behavior. Long body values keep their existing truncation/help.
+
+Numeric filter sliders have a 2.25rem native thumb box matching the normalized comparison-control
+height. Transparent borders enlarge hit testing while the painted padding box remains 1.5rem by
+1rem, with the prior outline/colors; forced-colors uses system fills. Mouse/touch probes grip six
+off-handle cardinal/diagonal points, with before/after captures in both themes. The integration
+matrix also exercises the real duration popup's off-handle dragging and transactional Cancel. Native
+range mapping, steps and keyboard semantics are retained.
+
+The admin database CHECK and preference-update allow-list are folded into 032 and adopted with exact
+old/new body hashes `3a7f752a1e4969dda6905992c6ed8270` / `5e355b99963acbf56e83fa8969b547dd`. A
+populated disposable rehearsal and guarded live transaction preserve table/function OIDs,
+security/search path/ACL/RLS, saved preferences, unrelated functions, schema 33 / minimum 32 /
+baseline 27 and Goose 0-33; the named CHECK alone is deliberately replaced. Native API tests save
+all five admin sizes and owner size 10, reject unsupported admin values and direct-table access, and
+retain the database default 25. Final strict API/worker/Coverage readiness passes; the deferred
+processing-admission profile remains held.
+
+Helm 438 keeps `dev-20261201` and deploys API
+`sha256:3c676c5a3722fc6de5cf0936c119839b8a760ad016b7ad90ff07291b962f7dbe`, worker/controller
+`sha256:55c63ee31ae2d4606db175c69ac06eb42e775c277ee142b09e162874f9efb3f0`, future updater
+`sha256:32ff5460500ca5bd71a7093a25d9210f6e17cff3007a3acd72b6d9787b3f9c40` and UI
+`sha256:69dbf0bfca0fbeeb36864735a11733d411eb051285540cf3833af54f8ce5695a`. All seven Deployments and
+36 non-hook resources/effective values verify. All 30 candidate/published tablet cases, 910 focused
+UI tests, native preference/adoption checks, repository-wide Go tests and Helm
+default/override/lint/render checks pass. Fixture pods/port forwards are removed. Private adoption,
+build and rollout receipts are under `/tmp/opencode/m11-ten-rows/`; layout and pointer/pixel
+receipts are under `/tmp/opencode/m11-road-layout-candidate/` and
+`/tmp/opencode/m11-slider-target/`.
+
+Helm 439 completes artifact page-one reset when switching back to a previously used size; old-size
+cache entries cannot restore an old page or height. The final UI digest is
+`sha256:1fd88e2c094ebdc1ad48e4b04f0b2ee2d63360041eaf0c41c836549b7b9b9863`. Dedicated size-change
+tests pass, and all seven Deployments/36 resources/effective values match. The final UI receipt is
+under `/tmp/opencode/m11-ten-rows/ui-r2/`.
+
+## Workout Header Native Callout Suppression
+
+The owner reported Safari's Copy/Find Selection/Look Up/Translate menu and selected column-name or
+sort-glyph text alongside the long-press filter. The header trigger and descendants now disable
+WebKit touch callouts and prefixed/standard text selection. Table data and portal popup controls
+keep their prior selection behavior. The consumed hold's compatibility mouse-down default is
+prevented so releasing touch does not refocus the header and dismiss the filter; ordinary
+sort/keyboard actions retain their existing behavior.
+
+The 17 filter tests pass, including hold/click/keyboard/cancellation behavior. Candidate browser
+cases hold both label and arrow with real touch or mouse input, retain the filter after release,
+cancel it without sorting and verify no text selection or table-cell selection regression. All 30
+candidate/published cases pass. Safari's published-CSS probe reports selection/callout `none` on all
+three header nodes without reloading the owner's current focused Map view; native OS-menu
+observation remains separate.
+
+Helm 437 deploys UI digest `sha256:6f5c8e4c0a1c9a6b6e12ed340af96f500ef3b5a89895b775bb9636fa48bbf560`
+under the existing `dev-20261201` tag. All seven Deployments and 36 non-hook resources/effective
+values verify. Other service images, matcher v85 and one Coverage worker are unchanged. Receipts are
+under `/tmp/opencode/m11-header-callout/`.
+
+## Shared Tablet Fields, Credits And Gold Stars
+
+Helm 429 deploys `SegmentedField` and `MapAttribution`. Safari's fieldset/legend behavior had placed
+the grouping buttons below their labels. The shared accessible flex group keeps the label/control
+frame on one row, vertically centered with a consistent 16px gap; narrower tablet strips shrink
+within that row. Live probes cover Show aggregate stats by, Show new visits by and Show chart
+values. The candidate/published 30-case matrix includes the older 768px portrait regression. Focused
+Stats, Helm settings, Map and boundary tests retain selection, keyboard and canvas behavior.
+
+Provider credits preserve configured text and punctuation, embed matching labels as links and append
+unmatched configured destinations with ` | ` separators. The owner Map and administrator boundary
+preview share the renderer. Tests cover Alidade Smooth's three embedded links, missing,
+repeated/overlapping labels, escaped text and family changes.
+
+Helm 431 replaces the font-dependent perfect-month emoji with a decorative 22px SVG and unique
+per-instance gold gradients. Live Simulator Safari verifies two integrated markers and restored
+Month grouping at 1376 × 946 CSS pixels, DPR 2 and scale 1; a rasterization probe confirms the
+lighter upper face and darker lower-right gold. Helm 432 subtly rounds/broadens the lower tips and
+deepens bottom shading after Playwright comparisons at actual size and DPR 1/2, including enlarged
+raster pixels on both themes. At the sampled DPR 2 lower band, the refined tips occupy 14 opaque
+pixels against 12 before. Award rules, placement and accessible bar meaning remain unchanged.
+Artwork receipts are under `/tmp/opencode/m11-star-refinement/`; initial SVG and shared-field
+matrices are under `/tmp/opencode/m11-svg-star/` and `/tmp/opencode/m11-map-attribution-r2/`.
+
+## Consistency Sheet Panning And Rendering
+
+The owner reported broken Safari touch panning, then visible follower lag and late bar reveal. Helm
+434 enables native touch movement and prevents duplicate programmed peer events from stealing scroll
+ownership. The owner confirms movement is synchronized but estimates visible follower delay; the
+samples do not establish that the Simulator alone caused that delay.
+
+Helm 435 drives horizontal touch/mouse/wheel movement through one shared offset update. Vertical
+touch movement and pinch zoom retain their native path. Any newly needed bar window is committed
+before offsets expose it, with viewport-sized runway and a touch-anchor node retained until release.
+The owner confirms that follower mismatch and blank reveal are gone, while reporting some remaining
+frame skipping. Data is already loaded; virtualization is a bounded DOM/render policy, not a
+per-period network fetch.
+
+Helm 436 reuses that mounted runway until nearing its edge, recenters after release and caches pane
+bounds between layout changes. Axis/font measurement and repeated range rebuilding are removed from
+ordinary moves. In local Chromium 300px iPad-profile comparisons, prior 8–17 ms handler spikes
+become roughly 0.1–0.4 ms, with zero bar mounts/removals during the sampled drag; refill happens
+after release. These are handler/render-work measurements, not iPad end-to-end frame-rate
+certification. The focused 34 chart/timeline tests and all 30 candidate/published cases pass,
+including trusted touch input, same-event peer alignment and complete mounted coverage while
+dragging, plus desktop mouse/wheel input. The owner accepts Simulator Safari scrolling after Helm
+436: "Much better. Works great now." This closes the reported lag/blank-reveal/frame-skipping
+follow-up for the Simulator; broader M11 physical-device qualification remains separate.
+
+Receipts are under `/tmp/opencode/m11-sheet-scroll/`, `/tmp/opencode/m11-scroll-render-baseline/`,
+`/tmp/opencode/m11-scroll-render-final/` and `/tmp/opencode/m11-scroll-smooth/`. Passive diagnostic
+globals may be lost on reload; empty recordings are not reclassified as gesture-timing evidence. The
+final UI digest is `sha256:74f7df5b17aa4ce2e1cb91352b8ff51235f1175c8de00f709ef328feb2c5c6e3` under
+the retained `dev-20261201` tag. All seven Deployments are healthy; 36 non-hook resources and
+effective values match the Helm 436 render.
+
+Final repository-wide Go tests, UI formatting/CSP/dialog/Data Sync/role-loading checks, Helm
+lint/render checks and regenerated installer-guide tests pass. Documentation formatting/privacy
+checks cover 81 Markdown files and 57 public documents/values comments. The broad M11 journey and
+physical-device/accessibility matrix remains in progress rather than being inferred from this slice.
+
+## OSM Administrative Finalization
+
+The owner clarified promotion as the administrator-visible completion boundary. The physical
+partition swap may precede required cleanup/statistics, but the new generation number and Ready
+status remain withheld until finalization and the successful stopped-executor outcome are confirmed.
+Catalog projection checks the activated build's durable statistics receipt and pending regional GC;
+the API independently masks an unfinished request's matching cached generation. The controller
+rejects unfinished finalization or a failed Kubernetes Job despite an earlier success
+acknowledgement.
+
+Failure retains valid activated data and resumes the same build's remaining finalization under the
+updater lock, without another download, derivation, validation or partition swap. The existing final
+validate/finalize task reopens until completion. Statistics gets a cancellable 90-minute transaction
+budget, 45-minute statement timeout and retained five-second lock timeout, no longer sharing the old
+15-minute post-swap budget. No independent Kubernetes maintenance Job is added.
+
+Failed finalization cannot be cleared instead of retried. Older clear audits do not permanently hide
+such failures: the same request is available for Resume, and a retained clear marker does not hide a
+later resumed execution. Audit history is preserved.
+
+Native PostgreSQL fixtures pass statistics privilege/cancellation/receipt checks, catalog/controller
+handoff and Job-exit checks, API visibility/legacy-clear/resume behavior, and the real managed
+executor's injected statistics-lock failure followed by a fresh-execution retry with invalid
+pipeline paths proving no rebuild. Installer-defined catalog privileges are used. The administrator
+foundation, APP schema 33/OSM schema 12 migrations and repository-wide Go checks pass; targeted
+native checks cover the later guards. Fixture pods and port forwards are removed after use.
+
+The only live SQL change is catalog-runtime SELECT on the statistics receipt. Its guarded
+transaction asserts unchanged OID/owner/rows/unrelated ACL entries and denial of writes. Fresh
+migration 011 and the idempotent role script include that grant. Schema/Goose versions remain APP 33
+and OSM 12, with no runtime function adoption or live ANALYZE. Oregon build 156's captured post-swap
+timeout and already-recovered statistics are preserved in ignored internal notes.
+
+Helm 430 deploys the core finalization changes, Helm 431 adds the clear guard and Helm 433 preserves
+the retry route for older cleared failures. Final image digests are API
+`sha256:61c8b1cbecab8b0fbb0ccec572fe0d8566df8c7307e8d5e37a691af11e325a1d`, worker/controller
+`sha256:95e73443af5425472b0ca6c10745c89b544cf79fcd184abc7b2f3c8ccdd39e67` and future updater Jobs
+`sha256:a521ff5a095a5664d98b3508338d1196bb33bdfd502600fe1a54006ba58794da`. Osmium 1.19.0 and
+osm2pgsql 2.3.1, canonical stage fences, matcher v85 and one Coverage worker are retained. The
+separately deferred Coverage processing-admission profile stays held; snapshot readiness is verified
+against live API/worker/Coverage roles. Private profile/build/native/grant/rollout receipts are
+under `/tmp/opencode/osm-finalization/`.
 
 ## Database And OSM Reorganization
 
@@ -4242,8 +6577,8 @@ region-management source adds nullable counters plus execution-scoped sequence d
 Successful batch/promotion/cleanup increments survive pause/failure/resume without counting idle
 time or failed attempts. No per-batch start/end records are added. Unknown historical totals stay
 omitted. The Generation lookup matches promoted generation history independently of newer
-failed/cleared attempts. Source/schema are 35, minimum 32, baseline 27; the original 0-34 ledger
-prefix and public RPC OID are preserved. Secrets and Martin remain intact.
+failed/cleared attempts. The feature is folded into the canonical schema 33, minimum 32, baseline
+27; the retained ledger prefix and public RPC OID are preserved. Secrets and Martin remain intact.
 
 Summary aggregate hints now use two lines: Click to view averages; press and hold shift / key to
 hover over averages by workout type, substituting totals in both places when appropriate. Existing
@@ -4767,13 +7102,14 @@ disposal/replacement of the exact chart-owned emptyDir UID acknowledges abandone
 Live/unverified roots block purge. The worker's namespace-only Role permits **get pods**, not Secret
 reads or pod mutation; live authorization checks confirm that restriction.
 
-the earlier account-deletion addition raises schema/minimum runtime to **34/34**, retaining baseline
-**27** and every original **0-33** Goose row/timestamp before appending 34. Old writers were drained
-before the fence. Up passed under the restricted migration login on a complete SHA-256-verified
-restored live backup. An isolated purge of the restored @foo's **35 workouts / 15 routes** verified
-every private scope zero and unchanged other- account counts. **Live @foo remains active and
-untouched** for the owner's test. External Local/iCloud export archives, public OSM, backups/WAL and
-physical lost- volume media remain within their documented operator/infrastructure boundaries.
+The earlier account-deletion addition is folded into the canonical history through **033**,
+retaining baseline **27**, minimum runtime **32** and the retained Goose prefix/timestamps. Old
+writers were drained before the fence. Up passed under the restricted migration login on a complete
+SHA-256-verified restored live backup. An isolated purge of the restored @foo's **35 workouts / 15
+routes** verified every private scope zero and unchanged other- account counts. **Live @foo remains
+active and untouched** for the owner's test. External Local/iCloud export archives, public OSM,
+backups/WAL and physical lost- volume media remain within their documented operator/infrastructure
+boundaries.
 
 Verification: Go suite, generated/format/vet and chart checks pass; all **1000 UI tests** pass.
 Native synthetic cases exercise active ingest and staging drain, coalescing/authorization/CSRF, no

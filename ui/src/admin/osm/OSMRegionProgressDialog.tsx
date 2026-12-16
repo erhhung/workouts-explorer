@@ -14,6 +14,9 @@ import type { OSMRegion, RegionUpdate, RegionUpdateStep } from "./osmRegions";
 import { elapsedTotal, exactBytes, osmBytes, updateElapsedLabel } from "./osmRegions";
 import { osmTaskDescriptions } from "./osmTaskDescriptions";
 
+// Exact empty overscan from the pre-fit desktop layout, without device-pixel rounding.
+const PROGRESS_PREVIEW_PIXELS = 8.875;
+
 const deletionDescriptions: Record<string, string> = {
   "detach-region":
     "Stop using this region's processed map data and identify the data to remove. Keep its processing history.",
@@ -339,6 +342,8 @@ export function OSMRegionProgressDialog({
           )}
           <TableViewport
             stickyHeader
+            fitDialogRows
+            previewPixels={PROGRESS_PREVIEW_PIXELS}
             scrollRef={scroll}
             scrollLabel="Region update steps"
             className="data-table-scroll"

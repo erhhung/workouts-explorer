@@ -1,5 +1,52 @@
 # Application Database Migrations
 
+## Account Email Preferences
+
+The canonical history ends at 033. Migration 002 owns
+`read_password_reset_email_preferences(bytea)`, a verifier-scoped security-definer lookup of the
+recorded expiration and recipient time-zone, clock and date preferences. It retains the existing
+token-issuance/replacement contract and restores the caller's account context after reading an
+owner's RLS-protected preferences. Administrator recovery reads administrator preferences; missing
+preferences use the same UTC/12-hour/month-first defaults as the application. Only the API role may
+execute the lookup, and runtime readiness pins its body and grants.
+
+Existing installations adopt the exact function and required grants without replaying 002. A guarded
+canonical-history reconciliation must retain ledger rows and timestamps through 033, baseline 27,
+minimum runtime 32, private records and existing diagnostic function identities. Coordinate the
+canonical runtime images with the adopted catalog before completing rollout.
+
+## Diagnostic Rejected Evidence
+
+Migration 013 defines the diagnostic evidence CHECK as `matched`, `ambiguous` and `rejected`. The
+existing persistence function keeps its signature, identity, owner, grants and security path; its
+portion-count validation counts only chosen evidence. Exact known legacy/new body fingerprints guard
+the replacement. No production coverage evidence or matching authority changes.
+
+Canonical application schema remains 33, with minimum runtime 32 and baseline 27. Adopt the folded
+contract on existing installations without replaying earlier migrations. Populated verification
+checks retained rows, function/table identities and privileges, RLS, owner-only feedback and
+unchanged canonical historical ledger entries. Retain all existing rejected review evidence.
+
+## Ten-Row Preferences
+
+Folded 032 expands `administrator_preferences.page_size` and
+`update_admin_console_preferences(uuid,jsonb,boolean,text)` to accept 10 alongside 25, 50, 75
+and 100. The table/default configuration remains 25. Owner preferences already support a value of
+10; the shared UI, API enums and installer defaults validation now expose the same five choices.
+
+Existing APP 33 installations require a guarded adoption, not a replay of 032. Replace only the
+named validated page-size CHECK and the effective preference-update body. Pin the old body hash
+`3a7f752a1e4969dda6905992c6ed8270` and the corrected hash `5e355b99963acbf56e83fa8969b547dd`.
+Runtime readiness checks the new hash and exact validated five-value constraint. The intended CHECK
+replacement changes that constraint's identity; preserve the table/function OIDs, owner/ACL,
+security/search path/volatility, RLS, existing preferences, unrelated routines, schema 33 / minimum
+32 / baseline 27 and Goose 0-33. Do not reset stored page sizes or activate deferred Coverage work.
+
+Rehearse against populated disposable preferences before deployment. Coordinate the adopted body
+with its exact runtime readiness fingerprint. The native rehearsal also verifies administrator and
+owner API saves, unsupported administrator values, direct-table write denial and the unchanged
+database default of 25.
+
 ## Pending Coverage Supersession Readers
 
 An additive `superseded` retry reason recognizes a complete set of authoritative queued/running
@@ -475,7 +522,7 @@ runtime fences and readiness checks use 32.
 
 A full protected live backup was restored and the exact reconciliation rehearsed under the migration
 role. The quiet-writer live reconciliation changes only the three version-gated function bodies,
-schema/minimum metadata and superseded Goose 33/34 rows. Original Goose 0-32 rows/timestamps,
+schema/minimum metadata and superseded post-prefix Goose rows. Original Goose 0-32 rows/timestamps,
 sequence high-water, application data and relation identities remain intact. Function definitions
 match a fresh 001-032 installation; table/constraint/policy and trigger catalogs match the live
 before-image. Pre-existing structural differences from fresh are not repaired.

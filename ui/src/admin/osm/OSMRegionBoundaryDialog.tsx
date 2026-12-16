@@ -4,6 +4,7 @@ import type { GeoJSONSource, Map as LibreMap } from "maplibre-gl";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type BaseMapsConfig } from "../../common/api";
 import * as Dialog from "../../common/components/Dialog";
+import { MapAttribution } from "../../common/components/MapAttribution";
 import type { OSMRegion } from "./osmRegions";
 
 export type RegionBoundary = { id: string; geometry: Polygon | MultiPolygon };
@@ -90,7 +91,8 @@ export function OSMRegionBoundaryDialog({
   const installedStyle = useRef<string | undefined>(undefined),
     installedGeometry = useRef<Polygon | MultiPolygon | undefined>(undefined),
     fitRequest = useRef(0),
-    fittedRequest = useRef(-1);
+    fittedRequest = useRef(-1),
+    fittedViewport = useRef<{ width: number; height: number } | undefined>(undefined);
   const boundary = useQuery({
     queryKey: ["admin-osm-region-boundary", region?.id],
     queryFn: ({ signal }) =>
@@ -116,6 +118,9 @@ export function OSMRegionBoundaryDialog({
       geometry?.id !== selected.current.id
     )
       return;
+    const width = host.current.clientWidth,
+      height = host.current.clientHeight;
+    if (!width || !height) return;
     const feature = { type: "Feature" as const, properties: {}, geometry: geometry.geometry };
     const source = instance.getSource("admin-region-boundary") as GeoJSONSource | undefined;
     if (!source) {
@@ -143,9 +148,15 @@ export function OSMRegionBoundaryDialog({
     } else if (installedGeometry.current !== geometry.geometry) source.setData(feature);
     installedGeometry.current = geometry.geometry;
     instance.resize();
-    if (fittedRequest.current !== fitRequest.current) {
+    // Fit only after resizing to the visible host, including dialog/rotation changes.
+    if (
+      fittedRequest.current !== fitRequest.current ||
+      fittedViewport.current?.width !== width ||
+      fittedViewport.current?.height !== height
+    ) {
       instance.fitBounds(boundaryBounds(geometry.geometry), { padding: 40, duration: 0 });
       fittedRequest.current = fitRequest.current;
+      fittedViewport.current = { width, height };
     }
     setDisplayed(geometry.id);
     setLoaded(true);
@@ -347,12 +358,7 @@ export function OSMRegionBoundaryDialog({
               )}
               {family && (
                 <div className="map-attribution">
-                  <span>{family.attribution.text}</span>
-                  {family.attribution.links.map((link) => (
-                    <a key={link.url} href={link.url} target="_blank" rel="noreferrer">
-                      {link.label}
-                    </a>
-                  ))}
+                  <MapAttribution attribution={family.attribution} />
                 </div>
               )}
             </div>

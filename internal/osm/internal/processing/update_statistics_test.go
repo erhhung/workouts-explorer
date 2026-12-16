@@ -97,7 +97,7 @@ func TestUpdateStatisticsSQLContract(t *testing.T) {
 }
 
 func TestUpdateStatisticsTransactionOrderingAndBounds(t *testing.T) {
-	for _, callerTimeout := range []time.Duration{time.Hour, time.Second} {
+	for _, callerTimeout := range []time.Duration{3 * time.Hour, time.Hour, time.Second} {
 		ctx, cancel := context.WithTimeout(context.Background(), callerTimeout)
 		tx := &statisticsTxStub{}
 		db := &statisticsDBStub{tx: tx}
@@ -105,14 +105,14 @@ func TestUpdateStatisticsTransactionOrderingAndBounds(t *testing.T) {
 			t.Fatal(err)
 		}
 		deadline, ok := db.ctx.Deadline()
-		limit := min(callerTimeout, 30*time.Minute)
+		limit := min(callerTimeout, 90*time.Minute)
 		if !ok || time.Until(deadline) <= 0 || time.Until(deadline) > limit {
 			t.Fatalf("maintenance deadline=%v, want <=%v", deadline, limit)
 		}
 		if !errors.Is(db.ctx.Err(), context.Canceled) {
 			t.Fatal("maintenance context was not cleaned up")
 		}
-		want := []string{`SET LOCAL statement_timeout='10min'; SET LOCAL lock_timeout='5s'`, updateStatisticsPrivileges}
+		want := []string{`SET LOCAL statement_timeout='45min'; SET LOCAL lock_timeout='5s'`, updateStatisticsPrivileges}
 		want = append(want, updateStatisticsStatements...)
 		want = append(want, "commit", "rollback")
 		if !reflect.DeepEqual(tx.events, want) {
@@ -126,7 +126,7 @@ func TestUpdateStatisticsTransactionOrderingAndBounds(t *testing.T) {
 }
 
 func TestUpdateStatisticsFailuresRollbackAndRetry(t *testing.T) {
-	failures := []string{"begin", `SET LOCAL statement_timeout='10min'; SET LOCAL lock_timeout='5s'`, updateStatisticsPrivileges, "denied", "commit"}
+	failures := []string{"begin", `SET LOCAL statement_timeout='45min'; SET LOCAL lock_timeout='5s'`, updateStatisticsPrivileges, "denied", "commit"}
 	failures = append(failures, updateStatisticsStatements...)
 	for _, failure := range failures {
 		t.Run(failure, func(t *testing.T) {

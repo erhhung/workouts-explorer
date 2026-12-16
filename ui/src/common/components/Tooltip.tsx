@@ -14,6 +14,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { dateTimeFormatter } from "../formatters";
+import { allowsHover, beginsHover, HOVER_INPUT_CHANGE } from "../hoverInput";
+import { isTouchPointer, touchesTooltipValue, useTableTooltipTouch } from "./useTableTooltipTouch";
 
 let activePortalTooltip: { id: string; close: () => void } | undefined;
 
@@ -59,6 +61,9 @@ export function Tooltip({
   rootRef,
   onBlur,
   onDismiss,
+  touchTableValue = true,
+  touchValue = false,
+  anchorOrigin = "edge",
 }: {
   id?: string;
   content: string;
@@ -82,6 +87,9 @@ export function Tooltip({
   rootRef?: Ref<HTMLSpanElement>;
   onBlur?: (event: FocusEvent<HTMLSpanElement>) => void;
   onDismiss?: () => void;
+  touchTableValue?: boolean;
+  touchValue?: boolean;
+  anchorOrigin?: "edge" | "center";
 }) {
   const generatedId = useId();
   const tooltipId = id ?? generatedId;
@@ -96,10 +104,58 @@ export function Tooltip({
     placementPointer?: { x: number; y: number };
   }>({ hovered: false, focused: false, pointerDismissed: false });
   const [open, setOpen] = useState(false);
+  const [touchPinned, setTouchPinned] = useState(false);
+  const touchPin = useRef(false);
+  const touchOwner = useRef({ content, label });
+  const isPinned = pinned || touchPinned;
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const pointerFrame = useRef<number | undefined>(undefined);
+  const placedAnchor = useRef<DOMRect | undefined>(undefined);
+  const tableTouch = useTableTooltipTouch({
+    enabled:
+      portal &&
+      enabled &&
+      !suppressed &&
+      (touchTableValue || touchValue) &&
+      Boolean(content.trim()),
+    standalone: touchValue,
+    trigger: triggerRef,
+    onTap: (point) => {
+      if (touchPin.current) {
+        close();
+        return;
+      }
+      touchPin.current = true;
+      touchOwner.current = { content, label };
+      setTouchPinned(true);
+      interaction.current.hovered = false;
+      interaction.current.focused = false;
+      interaction.current.pointerDismissed = false;
+      interaction.current.pointer = point;
+      interaction.current.placementPointer = point;
+      place(true);
+    },
+    onCancel: () => close(),
+  });
+
+  useEffect(() => {
+    const changed = () => {
+      if (allowsHover()) return;
+      interaction.current.hovered = false;
+      if (!interaction.current.focused && !touchPin.current && !pinned) close();
+    };
+    document.addEventListener(HOVER_INPUT_CHANGE, changed);
+    return () => document.removeEventListener(HOVER_INPUT_CHANGE, changed);
+  }, [pinned]);
 
   function close() {
+    if (touchPin.current) {
+      touchPin.current = false;
+      setTouchPinned(false);
+      interaction.current.hovered = false;
+      interaction.current.focused = false;
+      interaction.current.pointerDismissed = true;
+    }
     if (pointerFrame.current !== undefined) cancelAnimationFrame(pointerFrame.current);
     pointerFrame.current = undefined;
     if (activePortalTooltip?.id === tooltipId) activePortalTooltip = undefined;
@@ -127,12 +183,13 @@ export function Tooltip({
   }
 
   function place(activate = false) {
-    if (!enabled || suppressed || (interaction.current.pointerDismissed && !pinned)) return;
+    const pinnedNow = pinned || touchPin.current;
+    if (!enabled || suppressed || (interaction.current.pointerDismissed && !pinnedNow)) return;
     if (!activate && activePortalTooltip?.id !== tooltipId) {
       setOpen(false);
       return;
     }
-    if (!interaction.current.hovered && !interaction.current.focused && !pinned) {
+    if (!interaction.current.hovered && !interaction.current.focused && !pinnedNow) {
       close();
       return;
     }
@@ -170,6 +227,7 @@ export function Tooltip({
       return;
     }
     if (activePortalTooltip?.id !== tooltipId) activePortalTooltip?.close();
+    placedAnchor.current = anchor;
     activePortalTooltip = { id: tooltipId, close };
     const hovering = interaction.current.hovered && interaction.current.pointer;
     // Fixed help follows through the reveal delay, then retains that cursor position.
@@ -181,24 +239,38 @@ export function Tooltip({
         getComputedStyle(bubbleRef.current).visibility !== "visible")
     )
       interaction.current.placementPointer = interaction.current.pointer;
-    const pointer = hovering || pinned ? interaction.current.placementPointer : undefined;
+    const pointer =
+      (hovering || pinnedNow) && (anchorOrigin !== "center" || (Boolean(hovering) && allowsHover()))
+        ? interaction.current.placementPointer
+        : undefined;
     const gap = cursorTooltipGap();
     const center = pointer?.x ?? anchor.left + anchor.width / 2;
-    const above = (pointer?.y ?? anchor.top) - bubble.height - gap;
-    const below = (pointer?.y ?? anchor.bottom) + gap;
-    setPosition({
+    const anchorY = anchorOrigin === "center" ? anchor.top + anchor.height / 2 : undefined;
+    const above = (pointer?.y ?? anchorY ?? anchor.top) - bubble.height - gap;
+    const below = (pointer?.y ?? anchorY ?? anchor.bottom) + gap;
+    const next = {
       left: Math.max(8, Math.min(center - bubble.width / 2, window.innerWidth - bubble.width - 8)),
       top: Math.max(
         8,
         Math.min(above >= 8 ? above : below, window.innerHeight - bubble.height - 8),
       ),
-    });
+    };
+    setPosition((previous) =>
+      previous.left === next.left && previous.top === next.top ? previous : next,
+    );
     setOpen(true);
   }
   const latestPlace = useRef(place);
   latestPlace.current = place;
 
   useEffect(() => {
+    if (
+      touchPin.current &&
+      (touchOwner.current.content !== content || touchOwner.current.label !== label)
+    ) {
+      close();
+      return;
+    }
     if (
       interaction.current.focused &&
       (!acceptsFocus(document.activeElement) ||
@@ -209,22 +281,25 @@ export function Tooltip({
       if (!interaction.current.hovered) close();
     }
     if (!enabled || suppressed) close();
-    else if (portal && (interaction.current.hovered || interaction.current.focused || pinned)) {
+    else if (portal && (interaction.current.hovered || interaction.current.focused || isPinned)) {
       if (interaction.current.hovered) interaction.current.hovered = pointerInside();
-      if (pinned || !activePortalTooltip || activePortalTooltip.id === tooltipId)
-        place(pinned || !activePortalTooltip);
+      if (isPinned || !activePortalTooltip || activePortalTooltip.id === tooltipId)
+        place(isPinned || !activePortalTooltip);
     } else if (portal) close();
   }, [
     enabled,
     portal,
     content,
+    label,
     singleLine,
     multiline,
     tooltipId,
     keyboardFocusOnly,
     followPointer,
     pinned,
+    touchPinned,
     suppressed,
+    anchorOrigin,
   ]);
 
   useEffect(
@@ -238,7 +313,7 @@ export function Tooltip({
   useEffect(() => {
     if (!portal || !enabled || !open) return;
     function escape(event: globalThis.KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" || (touchPin.current && event.key === "Tab")) {
         interaction.current.focused = false;
         interaction.current.hovered = false;
         interaction.current.pointerDismissed = true;
@@ -246,11 +321,26 @@ export function Tooltip({
       }
     }
     function follow() {
+      if (touchPin.current) {
+        close();
+        return;
+      }
       // Wheel scrolling can move disabled controls without a reliable pointerleave.
       if (interaction.current.hovered) interaction.current.hovered = pointerInside();
       place();
     }
     function pointerDown(event: globalThis.PointerEvent) {
+      if (touchPin.current) {
+        const trigger = triggerRef.current;
+        if (
+          isTouchPointer(event) &&
+          trigger &&
+          touchesTooltipValue(trigger, event.target, event.clientX, event.clientY, touchValue)
+        )
+          return;
+        close();
+        return;
+      }
       interaction.current.focused = false;
       if (!(event.target instanceof Node && triggerRef.current?.contains(event.target)))
         interaction.current.hovered = false;
@@ -264,24 +354,75 @@ export function Tooltip({
       interaction.current.focused = false;
       close();
     }
+    function selection() {
+      if (touchPin.current && document.getSelection()?.isCollapsed === false) close();
+    }
+    function visibility() {
+      if (document.hidden) blur();
+    }
+    const trigger = triggerRef.current,
+      initialBounds = trigger?.getBoundingClientRect();
+    let layoutFrame = 0,
+      lastBounds = placedAnchor.current ?? initialBounds;
+    const followLayout = () => {
+      if (!trigger || activePortalTooltip?.id !== tooltipId) return;
+      const bounds = trigger.getBoundingClientRect();
+      if (
+        !lastBounds ||
+        bounds.left !== lastBounds.left ||
+        bounds.top !== lastBounds.top ||
+        bounds.width !== lastBounds.width ||
+        bounds.height !== lastBounds.height
+      ) {
+        lastBounds = bounds;
+        follow();
+      }
+      layoutFrame = requestAnimationFrame(followLayout);
+    };
+    const observer =
+      trigger && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            const bounds = trigger.getBoundingClientRect();
+            if (bounds.width !== initialBounds?.width || bounds.height !== initialBounds?.height)
+              follow();
+          })
+        : undefined;
+    if (trigger) observer?.observe(trigger);
+    layoutFrame = requestAnimationFrame(followLayout);
     window.addEventListener("scroll", follow, true);
     window.addEventListener("resize", follow);
     window.addEventListener("keydown", escape);
     window.addEventListener("pointerdown", pointerDown, true);
     window.addEventListener("blur", blur);
+    document.addEventListener("selectionchange", selection);
+    document.addEventListener("visibilitychange", visibility);
     return () => {
       window.removeEventListener("scroll", follow, true);
       window.removeEventListener("resize", follow);
       window.removeEventListener("keydown", escape);
       window.removeEventListener("pointerdown", pointerDown, true);
       window.removeEventListener("blur", blur);
+      document.removeEventListener("selectionchange", selection);
+      document.removeEventListener("visibilitychange", visibility);
+      observer?.disconnect();
+      cancelAnimationFrame(layoutFrame);
     };
-  }, [portal, enabled, open, keyboardFocusOnly, followPointer, pinned, suppressed]);
+  }, [
+    portal,
+    enabled,
+    open,
+    keyboardFocusOnly,
+    followPointer,
+    pinned,
+    touchPinned,
+    suppressed,
+    anchorOrigin,
+  ]);
 
   const bubble = (
     <span
       ref={portal ? bubbleRef : undefined}
-      className={`tooltip-content${portal ? " tooltip-content--portal" : ""}${singleLine ? " tooltip-content--single-line" : ""}${multiline ? " tooltip-content--multiline" : ""}${portal && open ? " is-open" : ""}${pinned ? " is-pinned" : ""}${interaction.current.focused ? " is-focused" : ""}${bubbleClassName ? ` ${bubbleClassName}` : ""}`}
+      className={`tooltip-content${portal ? " tooltip-content--portal" : ""}${singleLine ? " tooltip-content--single-line" : ""}${multiline ? " tooltip-content--multiline" : ""}${portal && open ? " is-open" : ""}${isPinned ? " is-pinned" : ""}${interaction.current.focused ? " is-focused" : ""}${bubbleClassName ? ` ${bubbleClassName}` : ""}`}
       style={portal ? position : undefined}
       id={tooltipId}
       role="tooltip"
@@ -299,6 +440,7 @@ export function Tooltip({
     ...(portal
       ? {
           onPointerEnter: (event: ReactPointerEvent<HTMLSpanElement>) => {
+            if (!allowsHover(event)) return;
             rememberPointer(event);
             interaction.current.placementPointer = undefined;
             interaction.current.hovered = true;
@@ -306,6 +448,13 @@ export function Tooltip({
             place(true);
           },
           onPointerDownCapture: () => {
+            if (tableTouch.active()) {
+              interaction.current.hovered = false;
+              interaction.current.focused = false;
+              interaction.current.pointerDismissed = true;
+              if (!touchPin.current) close();
+              return;
+            }
             if (!dismissOnPointerDown) return;
             // Cancel the CSS reveal delay and stay dismissed for this hover.
             interaction.current.pointerDismissed = true;
@@ -313,7 +462,15 @@ export function Tooltip({
             close();
           },
           onPointerMove: (event: ReactPointerEvent<HTMLSpanElement>) => {
+            if (!allowsHover(event)) return;
             rememberPointer(event);
+            if (!interaction.current.hovered && beginsHover(event)) {
+              interaction.current.hovered = true;
+              interaction.current.placementPointer = undefined;
+              interaction.current.pointerDismissed = dismissOnPointerDown && Boolean(event.buttons);
+              place(true);
+              return;
+            }
             if (
               (!followPointer &&
                 bubbleRef.current &&
@@ -329,13 +486,15 @@ export function Tooltip({
               latestPlace.current();
             });
           },
-          onPointerLeave: () => {
+          onPointerLeave: (event: ReactPointerEvent<HTMLSpanElement>) => {
+            if (!allowsHover(event)) return;
             interaction.current.hovered = false;
             if (dismissOnPointerLeave) interaction.current.focused = false;
-            if (!interaction.current.focused && !pinned) close();
+            if (!interaction.current.focused && !isPinned) close();
             else if (followPointer) place();
           },
           onFocus: (event: FocusEvent<HTMLSpanElement>) => {
+            if (tableTouch.active()) return;
             if (!interaction.current.hovered) interaction.current.placementPointer = undefined;
             interaction.current.focused = acceptsFocus(event.target);
             interaction.current.focusedElement = event.target;
@@ -346,7 +505,7 @@ export function Tooltip({
           onBlur: (event: FocusEvent<HTMLSpanElement>) => {
             if (event.currentTarget.contains(event.relatedTarget)) return;
             interaction.current.focused = false;
-            if (!interaction.current.hovered && !pinned) close();
+            if (!interaction.current.hovered && !isPinned) close();
           },
         }
       : {}),
@@ -410,6 +569,7 @@ export function InfoTip({ id, content, label }: { id?: string; content: string; 
       label={label}
       portal
       followPointer
+      anchorOrigin="center"
       asChild
       focusable={false}
       pinned={open}
@@ -418,6 +578,7 @@ export function InfoTip({ id, content, label }: { id?: string; content: string; 
       className={`info-tip${open ? " is-open" : ""}${dismissed ? " is-dismissed" : ""}`}
       onBlur={blur}
       onDismiss={() => setOpen(false)}
+      touchTableValue={false}
     >
       <button
         type="button"

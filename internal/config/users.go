@@ -83,8 +83,8 @@ func loadUsers(pageMaximum int) (*Users, error) {
 	if p.CustomDateRanges < 1 || p.CustomDateRanges > 5 {
 		return nil, fmt.Errorf("users.defaultPreferences.customDateRanges must be between 1 and 5")
 	}
-	if !slices.Contains([]int{25, 50, 75, 100}, p.TableRowsPerPage) || p.TableRowsPerPage > pageMaximum {
-		return nil, fmt.Errorf("users.defaultPreferences.tableRowsPerPage must be 25, 50, 75 or 100 and not exceed api.pageSizeMaximum")
+	if !slices.Contains([]int{10, 25, 50, 75, 100}, p.TableRowsPerPage) || p.TableRowsPerPage > pageMaximum {
+		return nil, fmt.Errorf("users.defaultPreferences.tableRowsPerPage must be 10, 25, 50, 75 or 100 and not exceed api.pageSizeMaximum")
 	}
 	seen := map[string]bool{}
 	for _, column := range p.WorkoutColumns {

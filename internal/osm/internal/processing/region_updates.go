@@ -70,6 +70,12 @@ type RegionUpdate struct {
 	Steps                  []RegionUpdateStep `json:"steps,omitempty"`
 }
 
+const RegionUpdateClearedSQL = `NOT(promoted AND state='failed') AND EXISTS(
+    SELECT 1 FROM app.osm_region_update_events cleared
+    WHERE cleared.update_id=app.osm_region_updates.id AND cleared.event_type='osm.region_update_clear'
+        AND cleared.id>COALESCE((SELECT max(resumed.id) FROM app.osm_region_update_events resumed
+            WHERE resumed.update_id=app.osm_region_updates.id AND resumed.event_type='osm.region_update_resume'),0))`
+
 const RegionUpdateJSON = `jsonb_build_object('id',upper(replace(id::text,'-','')),'regionId',region_id,'state',state,'queued',NOT slot_held AND state IN('waiting','canceling'),'phase',phase,
     'operation',operation,'monitorDatabaseStorage',monitor_database_storage,'storagePolicyRevision',storage_policy_revision,'buildId',generation_id,'resumable',resumable,'promoted',promoted,'currentOrder',current_order,
     'createdAt',created_at,'startedAt',started_at,'finishedAt',finished_at,'error',error_summary,'elapsedTotal',elapsed_total_ms/1000.0,
@@ -79,7 +85,7 @@ const RegionUpdateJSON = `jsonb_build_object('id',upper(replace(id::text,'-','')
         WHERE started.update_id=app.osm_region_updates.id AND started.event_type='start' AND started.task_order=current_order
           AND started.id>COALESCE((SELECT max(boundary.id) FROM app.osm_region_update_events boundary
               WHERE boundary.update_id=app.osm_region_updates.id AND boundary.event_type IN('complete','finish','osm.region_update_resume')),0)) END,
-    'cleared',EXISTS(SELECT 1 FROM app.osm_region_update_events cleared WHERE cleared.update_id=app.osm_region_updates.id AND cleared.event_type='osm.region_update_clear')) || (
+    'cleared',(` + RegionUpdateClearedSQL + `)) || (
     WITH boundaries AS (
         SELECT event_type,happened_at,count(*) FILTER(WHERE event_type IN('finish','executor.failed','executor.stopped','osm.region_update_resume'))
             OVER(ORDER BY happened_at,id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS execution

@@ -7,11 +7,13 @@ import * as Dialog from "../../common/components/Dialog";
 import { PageNavigation } from "../../common/components/PageNavigation";
 import { useTabActive } from "../../common/components/RetainedTab";
 import { SearchField } from "../../common/components/SearchField";
+import { SortIndicator } from "../../common/components/SortIndicator";
 import { TableActionMenuContent } from "../../common/components/TableActionMenuContent";
 import { TableViewport } from "../../common/components/TableViewport";
 import { TextAction } from "../../common/components/TextAction";
 import { Tooltip } from "../../common/components/Tooltip";
 import { tableEmptyMessage } from "../../common/tableMessages";
+import { tableVisibleRowLimit } from "../../common/tableLayout";
 import { useAdminPreferences } from "../AdminPreferences";
 import { AnnouncementDialog } from "./AnnouncementDialog";
 import {
@@ -129,7 +131,10 @@ export function AdminAnnouncements({
   };
   const disabled = command.isPending || query.isPending || query.isPlaceholderData;
   return (
-    <section className="data-table-section data-table-section--narrow">
+    <section
+      className="data-table-section data-table-section--narrow announcements-section page-centered"
+      data-paging-region
+    >
       <TableCaption title="Announcements" id={headingId}>
         <TextAction
           ref={create}
@@ -166,11 +171,13 @@ export function AdminAnnouncements({
         </div>
       )}
       <TableViewport
+        fitPageRows
+        scrollLabel="Announcement rows"
         flush
         scrollRef={scroll}
         stickyHeader
         className="data-table-scroll"
-        rowSlots={prefs.pageSize}
+        rowSlots={tableVisibleRowLimit(prefs.pageSize)}
         rowClassName="data-table-row-measure"
         rowSample={<span className="data-table-row-sample">Sample announcement</span>}
         busy={query.isFetching}
@@ -184,14 +191,19 @@ export function AdminAnnouncements({
                 : undefined
         }
       >
-        <DataTable className="announcements-table" ref={table}>
+        <DataTable
+          className="announcements-table"
+          ref={table}
+          pinnedColumns={{ left: [0], right: [5, 6] }}
+          fitContentColumns={[0, 2, 3, 4, 5, 6]}
+        >
           <colgroup>
             <col style={{ width: "13rem" }} />
             <col />
-            <col style={{ width: "8.5rem" }} />
-            <col style={{ width: "11rem" }} />
+            <col style={{ width: "var(--announcement-delivery-width, 8.5rem)" }} />
+            <col style={{ width: "var(--announcement-frequency-width, 11rem)" }} />
             <col style={{ width: "13rem" }} />
-            <col style={{ width: "8rem" }} />
+            <col style={{ width: "var(--announcement-status-width, 8rem)" }} />
             <col className="data-table-actions-col" />
           </colgroup>
           <thead>
@@ -224,13 +236,9 @@ export function AdminAnnouncements({
                     }}
                   >
                     <span className="column-label">{column.label}</span>
-                    <span className="sort-indicator" aria-hidden="true">
-                      {sort.field === column.field
-                        ? sort.direction === "asc"
-                          ? "\u25b2"
-                          : "\u25bc"
-                        : "\u25b2 \u25bc"}
-                    </span>
+                    <SortIndicator
+                      direction={sort.field === column.field ? sort.direction : undefined}
+                    />
                   </button>
                 </th>
               ))}

@@ -295,12 +295,13 @@ async function screenshot(page, name, cdp, vision = "none") {
 }
 
 async function controls(page, open) {
-  const trigger = page.getByRole("button", { name: "Routes and controls", exact: true });
-  if (!(await trigger.isVisible())) return;
-  const sheet = page.locator("#mobile-map-sheet");
-  if (open && !(await sheet.isVisible())) await trigger.click();
-  if (!open && (await sheet.isVisible()))
-    await page.getByRole("button", { name: "Close Routes and controls" }).click();
+  const pane = page.getByRole("complementary", { name: "Map controls" });
+  if (open && (await pane.getAttribute("data-open")) === "false")
+    await pane.getByRole("button", { name: "Preview Workout Routes navigation" }).click();
+  if (!open && (await pane.getAttribute("data-pinned")) === "false") {
+    const r = await page.locator(".map-stage").boundingBox();
+    await page.mouse.click(r.x + r.width - 20, r.y + r.height / 2);
+  }
 }
 
 async function overflow(page) {

@@ -22,7 +22,7 @@
             "firstWeekday": {"enum": ["monday", "sunday"], "default": "monday"},
             "preferEnglishMapLabels": {"type": "boolean", "default": false},
             "customDateRanges": {"type": "integer", "minimum": 1, "maximum": 5, "default": 5},
-            "tableRowsPerPage": {"type": "integer", "enum": [25, 50, 75, 100], "default": 25},
+            "tableRowsPerPage": {"type": "integer", "enum": [10, 25, 50, 75, 100], "default": 25},
             "workoutColumns": {"type": "array", "maxItems": 8, "uniqueItems": true, "items": {"enum": ["date", "type", "duration", "distance", "pace", "calories", "heartRate", "elevationGain"]}, "default": ["date", "type", "duration", "distance"]}
           }
         }

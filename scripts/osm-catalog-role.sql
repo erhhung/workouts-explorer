@@ -15,3 +15,13 @@ $role$;
 ALTER ROLE workouts_osm_catalog SET statement_timeout='30s';
 ALTER ROLE workouts_osm_catalog SET lock_timeout='5s';
 ALTER ROLE workouts_osm_catalog SET idle_in_transaction_session_timeout='30s';
+
+-- Existing schema-11+ installations need the same read-only finalization receipt
+-- access that a fresh migration grants. Do not widen write/maintenance privileges.
+DO $receipt$
+BEGIN
+    IF to_regclass('osm_catalog.statistics_maintenance') IS NOT NULL THEN
+        GRANT SELECT ON osm_catalog.statistics_maintenance TO workouts_osm_catalog;
+    END IF;
+END;
+$receipt$;

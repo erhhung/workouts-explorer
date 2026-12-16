@@ -2,6 +2,7 @@ import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { hoverPolicy } from "./build/hoverPolicy";
 
 const version = readFileSync(fileURLToPath(new URL("../VERSION", import.meta.url)), "utf8").trim();
 if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version))
@@ -13,6 +14,7 @@ const builtAt = new Date(epoch ? Number(epoch) * 1000 : Date.now()).toISOString(
 const buildInfo = { version, builtAt };
 
 export default defineConfig({
+  css: { postcss: { plugins: [hoverPolicy()] } },
   define: { __APP_BUILD_INFO__: JSON.stringify(buildInfo) },
   plugins: [
     {

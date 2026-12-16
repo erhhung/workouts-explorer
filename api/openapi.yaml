@@ -1142,6 +1142,13 @@ paths:
         - {$ref: '#/components/parameters/Timezone'}
         - {name: groupBy, in: query, schema: {$ref: '#/components/schemas/ConsistencyGrouping'}}
         - {name: firstWeekday, in: query, schema: {type: string, enum: [monday, sunday]}}
+        - name: typeIds
+          in: query
+          description: >-
+            Optional JSON-encoded array of up to 256 unique workout type IDs. Omit for all
+            types; an empty array selects none. Filtering precedes every aggregate.
+            Available filter options always describe the unfiltered selected range.
+          schema: {type: string, maxLength: 12288}
       responses:
         '200': {description: Consistency aggregates for the entire range, content: {application/json: {schema: {$ref: '#/components/schemas/ConsistencyReport'}}}}
         '400': {$ref: '#/components/responses/Problem'}
@@ -1538,7 +1545,12 @@ paths:
       description: Owner-only experimental matcher diagnostic using production matching limits (50000 original points and 12000 sampled points). Matching parity requires identical input, OSM snapshot and effective rules including road geometry; diagnostic what-if configuration can differ. A timeout is inconclusive, not a production matching failure. The required body is an empty object; cookie authentication also requires `X-CSRF-Token`.
       tags: [workouts]
       security: [{bearerAuth: []}, {cookieAuth: []}]
-      parameters: [{$ref: '#/components/parameters/CSRFToken'}]
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+        - name: includeRejected
+          in: query
+          description: Include bounded considered-but-unselected public segments for owner feedback without changing production matching or selected-evidence counts.
+          schema: {type: boolean, default: false}
       requestBody:
         required: true
         content: {application/json: {schema: {type: object, additionalProperties: false, maxProperties: 0}}}
@@ -1759,13 +1771,20 @@ components:
     ConsistencyReport:
       type: object
       additionalProperties: false
-      required: [range, groupBy, firstWeekday, undatedWorkoutCount, buckets]
+      required: [range, groupBy, firstWeekday, undatedWorkoutCount, buckets, filterOptions]
       properties:
         range: {$ref: '#/components/schemas/ResolvedDateRange'}
         groupBy: {$ref: '#/components/schemas/ConsistencyGrouping'}
         firstWeekday: {type: string, enum: [monday, sunday]}
         undatedWorkoutCount: {type: integer, format: int64, minimum: 0}
         buckets: {type: array, maxItems: 20000, items: {$ref: '#/components/schemas/ConsistencyBucket'}}
+        filterOptions:
+          type: object
+          additionalProperties: false
+          required: [types, distanceTypes]
+          properties:
+            types: {type: array, items: {$ref: '#/components/schemas/WorkoutType'}, description: Types used by nondeleted dated workouts in the unfiltered visible range.}
+            distanceTypes: {type: array, items: {$ref: '#/components/schemas/WorkoutType'}, description: "In-range types with at least one recorded distance measurement, including zero."}
     PublicConfig:
       type: object
       additionalProperties: false
@@ -2141,7 +2160,7 @@ components:
         timezone: {type: string, minLength: 1, maxLength: 64}
         clockFormat: {type: string, enum: [12h, 24h]}
         dateFormat: {type: string, enum: [mm/dd/yyyy, dd/mm/yyyy, yyyy/mm/dd]}
-        pageSize: {type: integer, enum: [25, 50, 75, 100]}
+        pageSize: {type: integer, enum: [10, 25, 50, 75, 100]}
         initialized: {type: boolean, readOnly: true}
     AdminPreferencesPatch:
       type: object
@@ -2152,7 +2171,7 @@ components:
         timezone: {type: string, minLength: 1, maxLength: 64}
         clockFormat: {type: string, enum: [12h, 24h]}
         dateFormat: {type: string, enum: [mm/dd/yyyy, dd/mm/yyyy, yyyy/mm/dd]}
-        pageSize: {type: integer, enum: [25, 50, 75, 100]}
+        pageSize: {type: integer, enum: [10, 25, 50, 75, 100]}
     ApplicationSettings:
       type: object
       additionalProperties: false
@@ -3431,8 +3450,12 @@ components:
         direction: {type: string, enum: [forward, reverse]}
         regionId: {type: string}
         generation: {type: integer, format: int64, minimum: 1}
-        traversedMeters: {type: number, format: double, exclusiveMinimum: true, minimum: 0}
-        evidenceClass: {type: string, enum: [matched, ambiguous]}
+        traversedMeters: {type: number, format: double, exclusiveMinimum: true, minimum: 0, description: Geometry length in meters; rejected candidate length does not assert traversal.}
+        evidenceClass: {type: string, enum: [matched, ambiguous, rejected]}
+        tags:
+          type: object
+          description: Public OSM tags from the same frozen segment snapshot; returned for review and not persisted with diagnostic evidence.
+          additionalProperties: {type: string}
     CoverageDiagnosticEvidenceFeature:
       type: object
       additionalProperties: false

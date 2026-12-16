@@ -21,6 +21,7 @@ import {
 import { DataTable, TableCaption, TableEmptyMessage } from "../../common/components/DataTable";
 import * as Dialog from "../../common/components/Dialog";
 import { PreferenceSelect } from "../../common/components/PreferenceSelect";
+import { SortIndicator } from "../../common/components/SortIndicator";
 import { TableActionMenuContent } from "../../common/components/TableActionMenuContent";
 import { TableCellValue } from "../../common/components/TableCellValue";
 import { TextAction } from "../../common/components/TextAction";
@@ -597,9 +598,15 @@ export function DataSourcesDialog({
                               }
                             >
                               <span className="column-label">{label}</span>
-                              <span className="sort-indicator" aria-hidden="true">
-                                {sort.column === column ? (sort.ascending ? "▲" : "▼") : "▲ ▼"}
-                              </span>
+                              <SortIndicator
+                                direction={
+                                  sort.column === column
+                                    ? sort.ascending
+                                      ? "asc"
+                                      : "desc"
+                                    : undefined
+                                }
+                              />
                             </button>
                           </th>
                         ))}

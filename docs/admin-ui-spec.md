@@ -10,8 +10,9 @@ administrator-triggered reset-email action is out of scope.
 
 Views marked for a future release, including OSM Update history, are deliberately deferred. Richer
 lifecycle detail and separate operational/audit consoles are not additional closeout requirements.
-Tablet-specific work remains M11; comprehensive load/recovery validation, public publication and
-production operating/security qualification remain M12-M14 respectively.
+Tablet UI/UX is accepted in the [M11 closeout](development-progress.md#milestone-11-closeout);
+comprehensive load/recovery validation, public publication and production operating/security
+qualification remain M12-M14 respectively.
 
 ### Implementation Status
 
@@ -149,8 +150,16 @@ data and authorization remain separate from Summary, Map, Stats and Data Sync.
   modifier/IME/editing/menu/dialog ownership. The compact Sign out uses scoped padding, pale-red
   danger hover and an in-flight duplicate-submit guard without changing label, dimensions or
   disabled styling.
-- Reuse Stats' left-nav hierarchy, selected treatment, fixed shell and independent content
-  scrolling. Do not add broad categories as an unstructured settings page.
+- Reuse Stats' shared `NavigationPane`, selected treatment, fixed shell and independent content
+  scrolling. Accounts, OSM Maps, Operations and Settings share its browser-local pinned state, 300
+  ms clipped reveal and hover/touch/keyboard preview. Collapse the complete pane; retain each tab's
+  category selection. Temporary previews overlay rather than resize content; pinning open reserves
+  the full column. Collapse and pin-open fit content immediately, without sliding or resizing
+  animation. Center width-limited content on the page midpoint when it fits, clamped to its
+  available padded bounds otherwise. Shift+Up/Down works with collapsed navigation and preserves
+  existing editing/dialog/menu ownership. See the
+  [responsive contract](functional-spec.md#feature-use-the-responsive-interface). Do not add broad
+  categories as an unstructured settings page.
 - Reuse Summary/Road Coverage tables, row actions, shared pagination and frozen dialog sizing; reuse
   Data Sync for task history, progress, events and logs. Fetch before swapping compatible
   rows/detail and prepare menu eligibility before revealing actions. Pending old actions are inert,
@@ -176,7 +185,9 @@ data and authorization remain separate from Summary, Map, Stats and Data Sync.
 ### Users
 
 - The reviewed UI assumes roughly ten users: show all directory rows, without search or pagination,
-  in a centered table **80% of Workout log's width**, clamped to available content width. Reuse
+  in a centered table with a preferred width of **64rem**, clamped to the full available content
+  width. Do not take a percentage of the current viewport first: portrait must use all remaining
+  space inside standard margins. This matches the reviewed 1024px width on wider layouts. Reuse
   Workout log's frame, headers, sort indicators, row height, hover, truncated-value help and
   right-aligned ellipsis actions.
 - Replace the page-level Administration/Users heading pair with the uppercase **Users** section
@@ -495,16 +506,21 @@ promotion/reconciliation logic.
   that current-task prefix in the dialog. Log instructions use **Review the updater pod logs for
   this job.** Preserve a specific validation-gate cause when available rather than replacing it with
   an exit-code fallback.
-- Its sole table is ordered and unsortable, with no search or page buttons, a scrollable viewport
-  capped at the existing twenty-row size and ten-second open-dialog polling. Lists of twenty steps
-  or fewer fit their actual header and rows without unused reserved space or clipping the last row;
-  longer lists retain the established sizing. Viewport bounds and horizontal scrolling still apply.
-  Columns are Step, Task, Batch, Started and Finished. The step number is right-aligned in a shared
-  lane and every row reserves icon space, including unstarted tasks.
-  Completed/running/failed/canceled marks are green check/spinner/red X/gray X; local timestamps
-  refer to the first batch start and whole-task finish. Missing or inapplicable values use muted
-  `n/a`. Stopped outcomes get the shared framed error/status summary. See
-  [the region update guide](osm-region-updates.md).
+- Its sole task table is ordered and unsortable, with no search or page buttons and ten-second
+  open-dialog polling. Show up to twenty whole rows plus the exact legacy 8.875px partial-row
+  allowance when more tasks remain, on desktop and tablet alike. At Home the partial row is empty
+  padding, with its icon and text just outside the clip. Reserve that exact height without rounding
+  along with the measured title/status/error chrome, sticky header, borders and scrollbar before
+  selecting the largest fitting whole-row count. Preserve the separate 20px bottom gap; do not clip
+  a whole row or remove the intentional partial-row preview to meet the height cap. Short
+  inventories reserve only their actual rows unless the viewport requires fewer. Font, wrapping,
+  error and viewport changes recompute the fit without replacing the scrollport or changing
+  manual/follow behavior. Horizontal scrolling remains available when required. Columns are Step,
+  Task, Batch, Started and Finished. The step number is right-aligned in a shared lane and every row
+  reserves icon space, including unstarted tasks. Completed/running/failed/canceled marks are green
+  check/spinner/red X/gray X; local timestamps refer to the first batch start and whole-task finish.
+  Missing or inapplicable values use muted `n/a`. Stopped outcomes get the shared framed
+  error/status summary. See [the region update guide](osm-region-updates.md).
 - Opening progress focuses its scrollable step table. Native Up/Down and Home/End scroll that list
   without moving the underlying page; polling preserves focus and scroll. Closing returns to the
   invoking status/menu action or its surviving fallback.
@@ -530,6 +546,10 @@ promotion/reconciliation logic.
 - Clear job status hides the latest stopped outcome, restoring Available without a promoted
   generation or Ready with one. Preserve run/audit history and region data, reject active work and
   do not revive an older failed overlay.
+- An uncleared canceled/failed job remains the progress target. After clearing it, restore View job
+  progress from a successful promoted job matching the catalog's displayed build ID, or a successful
+  deletion when the restored baseline is Available. Do not substitute unrelated-generation history
+  or resurrect an older stopped overlay; if no matching history exists, leave progress unavailable.
 - Status-cell actions preserve semantic normal colors in both themes: running/ pending/stopping
   yellow, failed/deleting red, paused/canceled muted gray, Ready green and Available normal text.
   Shared cell hover still uses the accent.
@@ -583,13 +603,12 @@ promotion/reconciliation logic.
   generation, Workouts is success green when the workout and current-route counts are equal, and
   running yellow when fewer routes are current. Zero of zero is complete. Without a generation, it
   retains the normal text color.
-- After the initial column adjustment, reduce Downloaded and Status by 10% each and transfer both
-  released widths to Name. Preserve the fixed ellipsis track and shared header/action boundary at
-  every responsive table width.
-- Database usage's width allocation is 25% smaller than the initial Regions table; transfer that
-  complete allocation to Name. Status consumes the remaining data-column width, leaving only the
-  shared fixed-width ellipsis column. Its cell-wide header hover must reach the ellipsis trigger's
-  padded boundary rather than leaving spare space in the action column.
+- Pin Name on the left at 13rem in constrained tablet layouts; at the full preferred desktop frame
+  restore the original wider Name and narrower Status sizing formula. Pin Status and the fixed
+  ellipsis track on the right. All other columns fit their complete headers/sort arrows and
+  displayed values without ellipses. Let the unpinned middle scroll when those minimums cannot fit,
+  instead of compressing header text. Use the shared DataTable sizing/pinning machinery. Pinned
+  surfaces and padding mask scrolling content without vertical dividers or shadows.
 - Date displays the local short calendar date; its tooltip gives exact local
   date/time/seconds/time-zone abbreviation. PBF size and Database usage tooltips contain only
   grouped exact bytes. Database usage always has one decimal place. Downloaded shows the recorded
@@ -617,11 +636,13 @@ promotion/reconciliation logic.
 - Ready is green, Downloading/Processing yellow, Failed/Deleting red, and Available ordinary theme
   text. These are region lifecycle states, not catalog-refresh states: a global metadata refresh
   must not label every region Processing.
-- Paginate at **25** rows. Keep current row/cell nodes mounted through compatible paging, sorting,
-  searching and polling; hide unused slots on a short last page. Preserve the unfiltered viewport
-  capacity through searches and filters. The Regions footer has unchecked-by-default **Show all
-  regions** on the left and standard page buttons on the right. Unchecked excludes only Available.
-  Reserve exactly 25 row slots even when the filtered/default view has one row.
+- Paginate using the administrator's **10, 25, 50, 75 or 100** preference. Keep current row/cell
+  nodes mounted through compatible paging, sorting, searching and polling; hide unused slots on a
+  short last page. Preserve the unfiltered viewport capacity through searches and filters. The
+  Regions footer has unchecked-by-default **Show all regions** on the left and standard page buttons
+  on the right. Unchecked excludes only Available. Reserve 10 visible row slots for preference 10,
+  otherwise 25, even when the filtered/default view has one row. Larger preferred pages retain all
+  records within the scrolling frame.
 - Regions owns its `osm-regions-*` search/footer/checkbox/name/status/map hooks; equal properties
   may share CSS selector groups with Road Coverage, but Regions must not inherit Road Coverage's
   checkbox positioning. The Regions box omits Road Coverage's +1px downshift, moving only that box
@@ -645,14 +666,20 @@ promotion/reconciliation logic.
 - While a refresh is pending/running, replace the action with a yellow, non-clickable **Refreshing
   catalogs** help label. Tooltip progress reads **123 of 554 regions cataloged**; partial-result
   help uses ** — ** before **cached values retained**. Do not leave a gray clickable-looking action.
-- A row click or its native keyboard name action opens **View boundaries**; the ellipsis menu is
+- A row click or its native keyboard name action opens **View boundaries**. On touch devices,
+  tapping Name, Workouts or any other value with enabled help pins its tooltip instead. Empty cell
+  space and values without help retain the boundaries action, and the ellipsis menu's **View
+  boundaries** remains available. Long-press text selection remains native. The ellipsis menu is
   independent. The modal title is the region name, with top-right X dismissal. Use the theme's
   **Streets** MapTiler style and a magenta boundary: 25% fill and a five-pixel outline, both below
   every base-map symbol/text label. Boundary line segments use rounded joins at their corners. Set
   `line-round-limit: 0` as well as `line-join: round`; MapLibre's default 1.05 otherwise converts
   shallow round joins back to miters at obtuse corners. Fit the boundary when opened and restore
-  focus to the source row action. The canvas is square at the existing dialog width; shorter screens
-  scroll the bounded dialog with a sticky heading/X rather than squashing the map height.
+  focus to the source row action. Prefer a square canvas at the existing dialog width, but shrink
+  its height to the visible space below the heading on shorter screens. Resize the map before
+  fitting and refit when its actual host dimensions change, including rotation. The full padded
+  boundary, attribution and heading/X remain visible without scrolling the dialog. Theme changes at
+  unchanged dimensions preserve the user's camera.
 - Keep one map/WebGL canvas alive across dismissals and subsequent region examinations. Park its DOM
   node while the modal portal is absent; reopening reparents/resizes it, replaces the boundary data
   and fits the selected extent. Theme changes replace style on that same map. Only session/workspace
@@ -757,14 +784,14 @@ use.
 ### Storage Usage
 
 The content heading is **Storage Usage**. Reuse Consistency's section cards, disclosures and
-spacing. Sort the observed read/write primary first and open it initially, followed by initially
-collapsed read-only replicas. Titles identify the actual pod: **Read/write primary:
-postgresql-postgresql-0** or **Read-only replica: postgresql-postgresql-1**. Retain deliberate
-disclosure choices during refresh, main-tab retention and OSM sidebar-page navigation, including
-Storage usage to Regions and back. Retain the storage component within its session-bound workspace,
-with polling paused while hidden. A new login/browser reload resets to defaults; untouched sections
-follow an observed role change. Determine roles from PostgreSQL exporter observations, not pod
-ordinals.
+spacing, including the shared bounded `DisclosureChevron`. Sort the observed read/write primary
+first and open it initially, followed by initially collapsed read-only replicas. Titles identify the
+actual pod: **Read/write primary: postgresql-postgresql-0** or **Read-only replica:
+postgresql-postgresql-1**. Retain deliberate disclosure choices during refresh, main-tab retention
+and OSM sidebar-page navigation, including Storage usage to Regions and back. Retain the storage
+component within its session-bound workspace, with polling paused while hidden. A new login/browser
+reload resets to defaults; untouched sections follow an observed role change. Determine roles from
+PostgreSQL exporter observations, not pod ordinals.
 
 Each section shows a horizontal filesystem-usage bar on the left and a two-slice used-space pie
 chart on the right. Match the measured Consistency bar thickness and rounded ends. Display total
@@ -774,11 +801,27 @@ inset, or just outside its right end when the padded text does not fit. Use them
 only for the inside label. Whole-GiB axis ticks target ten-percent intervals; narrow views can omit
 alternate labels rather than overlap them.
 
-At desktop widths, center the section group at 80% of its previous report width; narrow screens
-retain the available width. Use a 108px pie circle (25% smaller than the original 144px circle),
-with the circle/legend group flush to the content right edge. Allocate remaining width to the bar
-and leave twice the card's inner padding between the capacity label and pie. Vertically center the
-complete bar block, including its metadata and axis, on the pie circle.
+At desktop widths, prefer 80% of the page-based report width, with the established report maximum
+and page insets. Clamp to the available content width rather than taking 80% of that remaining width
+again. Pinning navigation shifts the section right and consumes available room before shrinking it;
+narrow screens retain the available width. Use a 108px pie circle (25% smaller than the original
+144px circle), with the circle/legend group flush to the content right edge while side-by-side.
+Allocate remaining width to the bar and leave twice the card's inner padding between the capacity
+label and pie. Vertically center the complete bar block, including its metadata and axis, on the pie
+circle.
+
+At tablet widths through 86rem, Storage Usage can widen up to the desktop maximum of 72rem, clamped
+to the padded content width. Its explanatory footnote stays on one line when it fits; narrower
+portrait or pinned layouts wrap normally rather than overflow or reduce the font size.
+
+When charts stack vertically, keep the bar chart at the full available width and center the combined
+pie/legend group horizontally within the section frame. Retain its normal internal gap and the
+established vertical spacing; do not carry the desktop right alignment into stacked mode.
+
+In stacked mode, match the vertical gap from the bar X-axis to the pie/legend group to the group's
+bottom gap inside the section frame. Use the section inset for that gap and a natural axis line box,
+eliminating unused axis height. Side-by-side alignment, axis height and horizontal spacing remain
+unchanged.
 
 Above the track, show **data-postgresql-postgresql-0** in foreground text followed by
 ` — measured on 11/27/2026 at 11:54:55 AM`, using the browser's local time and the shared formatter
@@ -797,23 +840,34 @@ inside-only readability shadow. The explanatory footer is:
 > and overhead.
 
 Use foreground emphasis for the two application/category names. A failed refresh with accepted data
-says **Storage usage could not be refreshed. Showing the last available measurements.** Keep the
-accepted sections and disclosure choices. The right-end capacity label prefers the actual requested
-PVC size from `kube_persistentvolumeclaim_resource_requests_storage_bytes`: a `50Gi` request is
-53,687,091,200 bytes and displays **50 GiB**. This is separate from measured usable filesystem
-capacity: 53,619,982,336 bytes is 49.9375 GiB. Keep used/free percentages and the resulting bar fill
-based on that usable capacity. Derive automatic X-axis tick intervals and positions from the same
-requested-or-fallback capacity shown at the bar end; do not force a final tick at that capacity. For
-example, a 50-GiB request naturally includes 50 in five-GiB ticks, while a 63-GiB request can end
-its regular ticks at 60. The capacity label's shared tooltip explains both sizes. Requested size is
-optional: missing, stale, ambiguous or unsupported request measurements fall back to filesystem
-size, without suppressing valid filesystem charts. Non-PVC observations can likewise display their
-filesystem size without a requested size. Do not fabricate a rounded PVC request or a zero. Primary
-identification requires exactly one fresh, unambiguous writable-primary report. Zero or multiple
-reports produce a visible topology warning without suppressing storage measurements. Never choose a
-primary based on pod ordinal or freshness. Missing or ambiguous pod roles use **Role unavailable:
-pod-name**, initially expanded; known replicas remain initially collapsed. Deliberate disclosure
-choices still survive role changes and recovery.
+uses this explicit two-line message:
+
+```text
+Prometheus metrics could not be queried.
+Showing the last available measurements.
+```
+
+Place this notice in normal page flow below the Storage Usage title and above the first section,
+with the shared report-title gap above and below it. Do not overlay the storage panels. Keep Retry
+in the notice; a successful refresh removes the notice and restores the ordinary title-to-section
+spacing. Storage topology feedback uses the same in-flow placement.
+
+Keep the accepted sections and disclosure choices. The right-end capacity label prefers the actual
+requested PVC size from `kube_persistentvolumeclaim_resource_requests_storage_bytes`: a `50Gi`
+request is 53,687,091,200 bytes and displays **50 GiB**. This is separate from measured usable
+filesystem capacity: 53,619,982,336 bytes is 49.9375 GiB. Keep used/free percentages and the
+resulting bar fill based on that usable capacity. Derive automatic X-axis tick intervals and
+positions from the same requested-or-fallback capacity shown at the bar end; do not force a final
+tick at that capacity. For example, a 50-GiB request naturally includes 50 in five-GiB ticks, while
+a 63-GiB request can end its regular ticks at 60. The capacity label's shared tooltip explains both
+sizes. Requested size is optional: missing, stale, ambiguous or unsupported request measurements
+fall back to filesystem size, without suppressing valid filesystem charts. Non-PVC observations can
+likewise display their filesystem size without a requested size. Do not fabricate a rounded PVC
+request or a zero. Primary identification requires exactly one fresh, unambiguous writable-primary
+report. Zero or multiple reports produce a visible topology warning without suppressing storage
+measurements. Never choose a primary based on pod ordinal or freshness. Missing or ambiguous pod
+roles use **Role unavailable: pod-name**, initially expanded; known replicas remain initially
+collapsed. Deliberate disclosure choices still survive role changes and recovery.
 
 Consistency and Storage Usage share a disclosure hit target extended 12px above and below its
 original title-height rectangle. Offset that padding with equal negative margins: the visible title,
@@ -842,13 +896,25 @@ recover each section on refresh. A query-wide failure or inability to safely ide
 membership retains accepted charts with visible recovery feedback. No new database credentials, SQL
 size scans or schema adoption are needed.
 
-Without configured Prometheus querying, show no report heading/charts. Reuse the future-release
-notice's centered positioning and frame dimensions, but use the application orange frame and this
-explicit line break:
+When Prometheus querying fails before any snapshot is available, show no report heading/charts.
+Reuse `NoContentNotice`'s centered positioning, dimensions and typography, with a red error border
+and this explicit line break:
 
 ```text
-Storage usage information not available because
-Prometheus metrics querying is not configured.
+Storage Usage requires Prometheus metrics, but
+the Prometheus service is currently unavailable.
+```
+
+Continue active-page polling so the charts return when metrics recover. Accepted snapshots retain
+the existing refresh-failure feedback and disclosure choices.
+
+Without configured Prometheus querying, show no report heading/charts. Reuse the same
+`NoContentNotice` error framing, centered positioning and frame dimensions, with this explicit line
+break:
+
+```text
+Storage usage information is not available because
+Prometheus metrics querying was never configured.
 ```
 
 The display is independent of the processing storage-monitoring preference. Existing
@@ -885,11 +951,16 @@ The complete table/editor/delivery contract is in
   (descending default), Audience, Delivery, Frequency, Expires and Status. The right action is
   Create an announcement; search hints Search announcements. Use Regions' row metrics and bold
   status style, and dimmed italic n/a for inapplicable e-mail Frequency/Expires. The centered
-  section, heading and search share Users' width. Expires dates become yellow within 24 hours and
-  gray like Expired status after expiration; ordinary polling updates colors in place. Audience
-  receives all added space while other column widths stay fixed. Audience usernames clip on one
-  line; each has full-name help and a help cursor, and full names are searchable. All users stays
-  plain text without a tooltip.
+  section, heading and search reuse the shared narrow-section composition; Announcements keeps its
+  72rem maximum while Users has its own 64rem cap. On tablet screens through 86rem, use the
+  available content width up to the same desktop maximum of 72rem, and compact Delivery, Frequency
+  and Status tracks while retaining complete headers, date tracks and the actions target. At the
+  1366px/1376px iPad landscape widths, every column fits without horizontal scrolling with
+  navigation pinned or collapsed. Preserve readable minimum tracks and the existing scroll fallback
+  on narrower views. Expires dates become yellow within 24 hours and gray like Expired status after
+  expiration; ordinary polling updates colors in place. Audience receives all added space while
+  other column widths stay fixed. Audience usernames clip on one line; each has full-name help and a
+  help cursor, and full names are searchable. All users stays plain text without a tooltip.
 - Delivery is Banner/E-mail and is disabled on Edit; Copy starts a new record and can change
   Delivery. Audience is All users/Specific users. Specific users opens a transactional Select users
   popup of active users, filled by column, one/two columns and at most five visible rows, with
@@ -904,9 +975,11 @@ The complete table/editor/delivery contract is in
   and Post, marking only the date field red.
 - E-mail has full-width Subject above three-line Message. Message focus goes to the end except a
   pointer's explicit caret position. Empty blur is red. Keep a conditional error area above the
-  footer. Discard and split Post/Send have equal widths and balanced footer insets; the draft menu
-  spans both actions. Retain the editor on error and coalesce busy submissions. Disable both primary
-  and draft actions while any visible input has a red validation frame; correcting all marked inputs
+  footer. Discard and split Post/Send occupy two fixed 7rem grid tracks with the shared inset as
+  their gap. The group must reserve its full intrinsic width in Safari rather than overflowing a
+  smaller nested flex allocation. Keep equal top/bottom/right footer insets; the draft menu spans
+  both actions. Retain the editor on error and coalesce busy submissions. Disable both primary and
+  draft actions while any visible input has a red validation frame; correcting all marked inputs
   restores them, and Discard remains available for validation errors. While posting/sending/saving,
   disable Discard and close and block Escape/outside dismissal, including the e-mail
   delivery-polling phase after the request finishes. Keep Post/Send labels stable while busy; use
@@ -1073,32 +1146,67 @@ expand/collapse individually; each view retains expansion and scroll state withi
 session. Search keeps matching ancestry visible and does not discard the normal expansion state.
 
 Use a fixed-width font for keys/values and the application font for controls and metadata. Keys keep
-the same neutral color. An expandable row has a hand cursor throughout; clicking its key, value or
-empty area toggles exactly once, including when default-value help is visible. Leaf keys have a help
-cursor. Leaf values without an available tooltip use the text-selection cursor and support normal
-selection/copy; values with chart-default or redaction help retain the help cursor. Values use
-type-specific colors. Object/array summaries such as `8 keys` and `2 items` use the standard n/a
-gray (`--text-faint`), italic styling and no value tooltip, background or outline. They describe
-structure, not a compared scalar value; key-help tooltips and branch toggles remain available.
-**Override** scalar values have translucent yellow backgrounds, **Override=default** values
-translucent gray backgrounds, and **Chart default** values none. Each override highlight has a
-rounded, outward1px solid outline in its legend color. Retain textual/accessible state names.
-Redacted values use a red circle-slash SVG and the exact tooltip **Sensitive value redacted**.
+the same neutral color. An expandable row has a hand cursor throughout; mouse/keyboard activation of
+its key, value or empty area toggles exactly once, including when default-value help is visible.
+Touch taps on tooltip-bearing keys/values pin help instead; empty row space and summaries without
+tooltips still toggle the branch. Leaf keys have a help cursor. Leaf values without an available
+tooltip use the text-selection cursor and support normal selection/copy; values with chart-default
+or redaction help retain the help cursor. Values use type-specific colors. Object/array summaries
+such as `8 keys` and `2 items` use the standard n/a gray (`--text-faint`), italic styling and no
+value tooltip, background or outline. They describe structure, not a compared scalar value; key-help
+tooltips and branch toggles remain available. **Override** scalar values have translucent yellow
+backgrounds, **Override=default** values translucent gray backgrounds, and **Chart default** values
+none. Each override highlight has a rounded, outward 1px solid outline in its legend color. Retain
+textual/accessible state names. Redacted values use a red circle-slash SVG and the exact tooltip
+**Sensitive value redacted**.
 
-The22rem search uses the OSM Regions field composition with **Search key or value** as its
+The 22rem search uses the OSM Regions field composition with **Search key or value** as its
 placeholder and accessible label, shrinking only to fit narrow screens. Below it, align the
 comparison legend/counts right. At left show only the currently hovered row's dotted path, in the
-table keys' fixed-width font, size and color; clear it off rows, on blur or inactive views. Quote
+table keys' fixed-width font, size and color. Mouse hover and touch/pen selection share the same
+highlight/path state: tapping a leaf key/value, branch key or branch summary always displays that
+row's path, including after opening or closing the branch. Touch release does not clear it. Clear on
+outside press, blur, inactive views, or when the selected row disappears. During scrolling, retain
+the pressed row's identity rather than retargeting the row under the original screen coordinate.
+Hide the visible highlight/path while that row is offscreen and restore it if the row returns.
+Passive compatibility mouse events must not steal touch selection; another press or explicit
+keyboard navigation can take over. Native scroll cancellation alone does not clear selection. Quote
 literal keys containing path punctuation, for example
 `ingress.annotations."nginx.ingress.kubernetes.io/proxy-read-timeout"`. The fixed, opaque header
 labels are **Key**, **Value**, **Source**, retaining their all-caps style. The header is outside the
 body scrollport, with bright `--border-strong` dividers above/below. Reserve the measured body
 scrollbar gutter in the header so its columns stay aligned. The tree uses Regions' solid `--surface`
-background and `--row-hover` highlight. Its body scrollport has16px top/bottom clipping margins and
-max-height75rem; scrollbar tracks never extend into the header. The legend line has balanced compact
-vertical insets matching its standard right inset. **Override** Source text uses its legend swatch
-color. There is no explanatory footer. Chart metadata uses the separator `|`, for example **Chart
-0.1.0 | Release 7**.
+background and `--row-hover` highlight. Its body scrollport has 16px top/bottom clipping margins and
+fills the available report height up to 35 standard 34px rows. The 510px fallback is not a minimum:
+short landscape/visual viewports may show fewer than 15 rows. Measure below the title, controls,
+release/search toolbar, legend and fixed column header, and reserve a 16px bottom inset for the
+inspector frame. Honor visual-viewport offsets and clipping. Resize on viewport, font and wrapping
+changes without resetting expansion or scroll. The retained workspace does not reserve another full
+page height below the title. When the chrome fits, scrolling the hierarchy alone exposes the last
+row without a second page scroll. Scrollbar tracks never extend into the header. The legend line has
+balanced compact vertical insets matching its standard right inset. **Override** Source text uses
+its legend swatch color. There is no explanatory footer. Chart metadata uses the separator `|`, for
+example **Chart 0.1.0 | Release 7**.
+
+Keep all three columns available at every screen width. Use the actual table scrollport width, root
+font size and cell insets to choose tracks. Measure Value only from rows exposed by the current
+expansion and search state, including exposed rows below the vertical scrollport. Closed descendants
+must not contribute. Refit and clamp pan offsets when rows are collapsed or filtered; ordinary
+vertical scrolling must not change the width. Retain a measured header minimum rather than the old
+12rem fallback once content is measured. Never wrap or clip text merely to make nominal tracks fit.
+Cache measurements by visible row set/font and invalidate them after fonts load. Keep Key pinned
+left and Source pinned right; only Value moves horizontally. Source fits the longest predictable
+state label, Override=default, plus its insets. Keep 20px gutters between value frames/text and both
+fixed columns. Align VALUE with the value text, accounting for chip padding, and keep all header
+labels visible during panning. Reuse opaque normal/hover pin backgrounds without a divider/shadow.
+
+The fixed header and body share tracks and offsets, including measured scrollbar compensation. Each
+view retains both scroll offsets. Keyboard tree navigation scrolls vertically without resetting the
+horizontal sheet, and no-result copy stays centered in the visible scrollport. On iOS, use
+interruptible, table-scoped touch momentum so contacts are not swallowed during native deceleration:
+every new press immediately stops the old glide and selects its current row. Keep wheel/mouse and
+keyboard behavior, pinch-zoom permission, long-press selection and reduced-motion handling. Do not
+change gesture behavior on other reports or platforms.
 
 Key tooltips use Helm-doc comments; changed-value tooltips show sanitized chart defaults, or exactly
 **Chart default not defined** when no chart default exists. Use shared delayed, keyboard-accessible

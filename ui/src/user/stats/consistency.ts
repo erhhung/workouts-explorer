@@ -218,10 +218,11 @@ export function consistencyChartSlots(
 ) {
   const slot = labelWidth + CONSISTENCY_BAR_GAP;
   const width = Math.max(viewportWidth, leading + (count ? (count - 1) * slot + labelWidth : 0));
-  const first = Math.min(count, Math.max(0, Math.floor((scrollLeft - leading) / slot) - 2));
+  const runway = Math.max(2, Math.ceil(viewportWidth / slot));
+  const first = Math.min(count, Math.max(0, Math.floor((scrollLeft - leading) / slot) - runway));
   const last = Math.max(
     first,
-    Math.min(count, Math.ceil((scrollLeft + viewportWidth - leading) / slot) + 3),
+    Math.min(count, Math.ceil((scrollLeft + viewportWidth - leading) / slot) + runway + 1),
   );
   return { width, first, last, slot };
 }

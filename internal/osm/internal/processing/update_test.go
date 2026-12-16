@@ -89,6 +89,12 @@ func TestPromotionLogSeparatesRegionalGenerationAndBuildID(t *testing.T) {
 	updater.Store = promotedNumberStore{store}
 	var output bytes.Buffer
 	updater.Log = &output
+	store.statisticsHook = func(context.Context) error {
+		if strings.Contains(output.String(), "Promoted geofabrik:") {
+			t.Fatal("promotion was announced before required statistics completed")
+		}
+		return nil
+	}
 	if _, err := updater.Run(context.Background(), "geofabrik:norcal"); err != nil {
 		t.Fatal(err)
 	}
@@ -1067,7 +1073,7 @@ func TestUpdaterPostCommitStatisticsFailureAndCancellationAreReplayed(t *testing
 					return ctx.Err()
 				}
 				updater := newTestUpdater(t, base, updatePipelineStub{events: &base.events, validation: validUpdateReport()})
-				if _, err := updater.Run(context.Background(), "geofabrik:norcal"); !errors.Is(err, failure) || !strings.Contains(err.Error(), "promoted; statistics refresh remains retryable") {
+				if _, err := updater.Run(context.Background(), "geofabrik:norcal"); !errors.Is(err, failure) || !strings.Contains(err.Error(), "finalization remains retryable: statistics refresh") {
 					t.Fatalf("expected post-commit maintenance error, got %v", err)
 				}
 				if !base.promoted || len(base.failures) != 0 || contains(base.events, "drop-schema") {

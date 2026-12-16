@@ -60,7 +60,7 @@ func TestInvalidUserSettingsFailClosed(t *testing.T) {
 		`{"defaultPreferences":{"units":"us"}}`, `{"defaultPreferences":{"clockFormat":"12"}}`,
 		`{"defaultPreferences":{"dateFormat":"mdy"}}`, `{"defaultPreferences":{"firstWeekday":"mon"}}`,
 		`{"defaultPreferences":{"customDateRanges":0}}`, `{"defaultPreferences":{"customDateRanges":6}}`,
-		`{"defaultPreferences":{"tableRowsPerPage":10}}`, `{"defaultPreferences":{"tableRowsPerPage":125}}`,
+		`{"defaultPreferences":{"tableRowsPerPage":15}}`, `{"defaultPreferences":{"tableRowsPerPage":125}}`,
 		`{"defaultPreferences":{"workoutColumns":["date","date"]}}`,
 		`{"defaultPreferences":{"workoutColumns":["heart-rate"]}}`,
 		`{"defaultPreferences":{"workoutColumns":null}}`,
@@ -75,5 +75,16 @@ func TestInvalidUserSettingsFailClosed(t *testing.T) {
 	t.Setenv("USERS_JSON", `{"defaultPreferences":{"tableRowsPerPage":75}}`)
 	if _, err := loadUsers(50); err == nil {
 		t.Fatal("initial page size exceeded the API ceiling")
+	}
+}
+
+func TestTenRowUserDefault(t *testing.T) {
+	t.Setenv("USERS_JSON", `{"defaultPreferences":{"tableRowsPerPage":10}}`)
+	settings, err := loadUsers(25)
+	if err != nil || settings.DefaultPreferences.TableRowsPerPage != 10 {
+		t.Fatal("10-row preference was rejected", err)
+	}
+	if DefaultUsers().DefaultPreferences.TableRowsPerPage != 25 {
+		t.Fatal("default table page size changed")
 	}
 }

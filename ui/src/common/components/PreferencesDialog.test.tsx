@@ -59,9 +59,64 @@ test("the map-label checkbox follows Workout columns, has no subtext and saves i
   expect(field.previousElementSibling).toBe(columns);
   expect(field.querySelector(".field-hint")).toBeNull();
   expect(checkbox).not.toBeChecked();
+  await userEvent.click(within(dialog).getByRole("combobox", { name: "Table rows per page" }));
+  expect(
+    screen.getAllByRole("option").map((option) => option.textContent?.replace(/\u2713/g, "")),
+  ).toEqual(["10", "25", "50", "75", "100"]);
+  await userEvent.click(screen.getByRole("option", { name: "10" }));
   await userEvent.click(checkbox);
   await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   await waitFor(() => expect(saved).toHaveBeenCalled());
   expect(patch?.preferEnglishMapLabels).toBe(true);
+  expect(patch?.pageSize).toBe(10);
   expect(saved.mock.calls[0][1].preferEnglishMapLabels).toBe(true);
+});
+
+test("administrator Preferences never adopts the owner portrait height policy", () => {
+  const media = vi.fn((query: string) => ({
+    matches: true,
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  vi.stubGlobal("matchMedia", media);
+  try {
+    render(
+      <PreferencesDialog
+        administrator
+        open
+        onOpenChange={vi.fn()}
+        onCloseFocus={vi.fn()}
+        profile={{
+          id: "A".repeat(32),
+          username: "administrator",
+          fullName: "Administrator",
+          email: "administrator@example.test",
+        }}
+        preferences={{
+          theme: "dark",
+          units: "metric",
+          timezone: "UTC",
+          firstWeekday: "monday",
+          clockFormat: "24h",
+          dateFormat: "mm/dd/yyyy",
+          workoutColumns: ["date"],
+          pageSize: 25,
+          customDateRangeLimit: 3,
+          recentCustomDateRanges: [],
+          coverageDiagnosticsEnabled: false,
+          initialized: true,
+        }}
+        csrfToken="fixture"
+        pageSizeMaximum={100}
+        onSaved={vi.fn()}
+      />,
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveClass("preferences-dialog--administrator");
+    expect(dialog.style.getPropertyValue("--preferences-portrait-height")).toBe("");
+    expect(media.mock.calls.some(([query]) => query.includes("orientation: portrait"))).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

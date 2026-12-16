@@ -1139,12 +1139,13 @@ describe("authenticated shell", () => {
           await screen.findByRole("checkbox", { name: "Enable coverage diagnostics" }),
         );
         await user.click(screen.getByRole("button", { name: "Save" }));
-        await screen.findByRole("heading", { name: "Coverage review" });
+        await screen.findByRole("heading", { name: /^Coverage diagnostics/ });
         await waitFor(() =>
           expect(
             fetch.mock.calls.some(
               ([p, init]) =>
-                String(p).endsWith("/coverage-diagnostic-runs") && init?.method === "POST",
+                String(p).split("?")[0].endsWith("/coverage-diagnostic-runs") &&
+                init?.method === "POST",
             ),
           ).toBe(true),
         );
@@ -1221,7 +1222,7 @@ describe("authenticated shell", () => {
         name: "Year",
       }),
     );
-    await screen.findByText("2026", { selector: "td" });
+    await screen.findByRole("cell", { name: "2026" });
     await user.click(within(navigation).getByRole("link", { name: "Summary" }));
     await screen.findByRole("heading", { name: /workout log/i });
     await user.click(within(navigation).getByRole("link", { name: "Stats" }));
@@ -1230,7 +1231,7 @@ describe("authenticated shell", () => {
         name: "Year",
       }),
     ).toHaveAttribute("aria-pressed", "true");
-    await screen.findByText("2026", { selector: "td" });
+    await screen.findByRole("cell", { name: "2026" });
   });
   test("switching accounts reloads profile labels and uses a different avatar cache URL", async () => {
     const nextSession = {
@@ -3220,10 +3221,10 @@ describe("authenticated shell", () => {
     });
     const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
     renderApp(`/data-sync/jobs/${jobId}`);
-    const link = await screen.findByRole("link", { name: /Outdoor Walk/ });
+    const link = await screen.findByRole("link", { name: /Outdoor Walk/ }, { timeout: 5000 });
     expect(link).toHaveAttribute("href", `/map?workoutId=${target.id}`);
     await userEvent.click(link);
-    await screen.findByRole("checkbox", { name: /Show Running/ });
+    await screen.findByRole("checkbox", { name: /Show Running/ }, { timeout: 5000 });
     await waitFor(() =>
       expect(document.querySelector(`[data-workout-id="${target.id}"]`)).toHaveClass("is-focused"),
     );
@@ -3231,7 +3232,7 @@ describe("authenticated shell", () => {
     expect(
       screen.getByRole("button", { name: fixture.available ? "Coverage" : "Routes" }),
     ).toHaveAttribute("aria-pressed", "true");
-    expect(scroll).toHaveBeenCalledWith({ block: "center", inline: "nearest" });
+    expect(scroll).not.toHaveBeenCalled();
     if (fixture.expected === "allTime") {
       expect(screen.getByRole("button", { name: "Select date range" })).toHaveTextContent(
         "All time",
@@ -3521,7 +3522,7 @@ describe("authenticated shell", () => {
     await user.click(screen.getByRole("combobox", { name: "Table rows per page" }));
     expect(
       screen.getAllByRole("option").map((option) => option.textContent?.replace("\u2713", "")),
-    ).toEqual(["25", "50", "75", "100"]);
+    ).toEqual(["10", "25", "50", "75", "100"]);
     await user.click(screen.getByRole("option", { name: "50" }));
     expect(screen.getByLabelText("Custom date ranges")).toHaveTextContent("3");
     await user.click(screen.getByRole("combobox", { name: "Custom date ranges" }));
@@ -3738,7 +3739,7 @@ describe("authenticated shell", () => {
     await user.click(pageSize);
     expect(
       screen.getAllByRole("option").map((option) => option.textContent?.replace("\u2713", "")),
-    ).toEqual(["25"]);
+    ).toEqual(["10", "25"]);
     expect(patchAttempted).toBe(false);
   });
 

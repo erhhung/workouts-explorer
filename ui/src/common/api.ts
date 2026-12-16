@@ -113,6 +113,7 @@ export interface ConsistencyReport {
   firstWeekday: Preferences["firstWeekday"];
   undatedWorkoutCount: number;
   buckets: ConsistencyBucket[];
+  filterOptions?: { types: WorkoutType[]; distanceTypes: WorkoutType[] };
 }
 
 export interface Workout {
@@ -447,7 +448,8 @@ export interface CoverageDiagnosticEvidenceProperties {
   regionId: string;
   generation: number;
   traversedMeters: number;
-  evidenceClass: "matched" | "ambiguous";
+  evidenceClass: "matched" | "ambiguous" | "rejected";
+  tags?: Record<string, string>;
 }
 
 export interface CoverageDiagnosticEvidenceFeature {

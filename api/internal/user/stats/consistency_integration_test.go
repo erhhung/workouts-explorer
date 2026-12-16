@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"testing"
 	"time"
@@ -96,6 +97,47 @@ func TestConsistencyOwnerReadsIntegration(t *testing.T) {
 	if maximumDistance.Value != "5.5" || maximumCalories.Value != "300.25" {
 		t.Fatal("incorrect maxima")
 	}
+	if len(monthly.FilterOptions.Types) != 2 || len(monthly.FilterOptions.DistanceTypes) != 2 {
+		t.Fatalf("unfiltered type options=%#v", monthly.FilterOptions)
+	}
+	running := read(base + "&typeIds=" + url.QueryEscape(`["`+apicore.CompactUUID(fixture.RunningID)+`"]`))
+	runDistance, _ := running.Buckets[0].Distance.Get()
+	if running.Buckets[0].WorkoutCount != 1 || running.Buckets[0].ActiveDays != 1 || running.Buckets[0].Duration != "240.125" || runDistance.Value != "5.5" || len(running.FilterOptions.Types) != 2 {
+		t.Fatalf("running filter or stable options=%#v", running)
+	}
+	var cyclingID string
+	for _, item := range monthly.FilterOptions.Types {
+		if item.Key == "cycling" {
+			cyclingID = item.Id
+		}
+	}
+	cycling := read(base + "&groupBy=month&typeIds=" + url.QueryEscape(`["`+cyclingID+`"]`))
+	cyclingDistance, _ := cycling.Buckets[0].LongestDistance.Get()
+	cyclingCalories, _ := cycling.Buckets[0].HighestCalories.Get()
+	if cycling.Buckets[0].WorkoutCount != 1 || cyclingDistance.Value != "3" || cyclingCalories.Value != "150.25" {
+		t.Fatalf("maxima were not filtered: %#v", cycling)
+	}
+	for _, filter := range []string{`[]`, `["` + apicore.CompactUUID(uuid.New()) + `"]`} {
+		none := read(base + "&typeIds=" + url.QueryEscape(filter))
+		if len(none.Buckets) != 2 || len(none.FilterOptions.Types) != 2 {
+			t.Fatal("filter changed the calendar or available types")
+		}
+		for _, bucket := range none.Buckets {
+			distance, _ := bucket.Distance.Get()
+			if bucket.WorkoutCount != 0 || bucket.ActiveDays != 0 || distance.Value != "0" || !bucket.LongestDistance.IsNull() {
+				t.Fatalf("empty filtered bucket=%#v", bucket)
+			}
+		}
+	}
+	noDistance := read("/api/stats/consistency?startDate=2026-03-09&endDate=2026-03-09")
+	if len(noDistance.FilterOptions.Types) != 1 || len(noDistance.FilterOptions.DistanceTypes) != 0 {
+		t.Fatalf("distance types must have in-range measurements: %#v", noDistance.FilterOptions)
+	}
+	for _, invalid := range []string{`null`, `{}`, `[null]`, `["bad"]`, `["` + fixture.RunningID.String() + `","` + apicore.CompactUUID(fixture.RunningID) + `"]`} {
+		if got := apitestutil.RouteOwnerRead(handler, base+"&typeIds="+url.QueryEscape(invalid), bearer); got.Code != 400 {
+			t.Fatalf("invalid typeIds %s status=%d", invalid, got.Code)
+		}
+	}
 	partial := read("/api/stats/consistency?startDate=2026-03-08&endDate=2026-03-08&groupBy=week")
 	if len(partial.Buckets) != 1 || partial.Buckets[0].WorkoutCount != 1 || partial.Buckets[0].Duration != "120.125" {
 		t.Fatal("partial bucket included out-of-range workouts")
@@ -176,6 +218,25 @@ func TestConsistencyOwnerReadsIntegration(t *testing.T) {
 	dedup, err := statsapi.QueryConsistency(ctx, tx, apicore.ResolvedRange{Start: start, End: end, Timezone: "UTC"}, generated.ConsistencyGroupingMonth, "monday")
 	if err != nil || dedup.Buckets[0].ActiveDays != 2 || dedup.Buckets[0].WorkoutCount != 3 {
 		t.Fatalf("active day dedup=%#v err=%v", dedup, err)
+	}
+	dance, unused := uuid.New(), uuid.New()
+	if _, err := tx.Exec(ctx, `INSERT INTO app.workout_types(id,account_id,type_key,provider_label) VALUES
+		($1,$3,'cardio_dance','Cardio Dance'),($2,$3,'unused_type','Unused type')`, dance, unused, account); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE app.workouts SET workout_type_id=$1 WHERE id=$2`, dance, ids[2]); err != nil {
+		t.Fatal(err)
+	}
+	applicable, err := statsapi.QueryConsistency(ctx, tx, apicore.ResolvedRange{Start: start, End: end, Timezone: "UTC"}, generated.ConsistencyGroupingMonth, "monday")
+	if err != nil || len(applicable.FilterOptions.Types) != 3 || len(applicable.FilterOptions.DistanceTypes) != 2 {
+		t.Fatalf("only used, applicable types=%#v err=%v", applicable.FilterOptions, err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE app.workout_aggregates SET value=0,unit='km' WHERE workout_id=$1 AND metric='distance'`, ids[2]); err != nil {
+		t.Fatal(err)
+	}
+	zeroDistance, err := statsapi.QueryConsistency(ctx, tx, apicore.ResolvedRange{Start: start, End: end, Timezone: "UTC"}, generated.ConsistencyGroupingMonth, "monday")
+	if err != nil || len(zeroDistance.FilterOptions.DistanceTypes) != 3 {
+		t.Fatalf("zero is a recorded distance: %#v err=%v", zeroDistance.FilterOptions, err)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE app.workouts SET local_start_date=NULL WHERE id=$1`, ids[0]); err != nil {
 		t.Fatal(err)

@@ -47,6 +47,7 @@ type Config struct {
 	Limits                  Limits
 	RecoverProcessingLimits bool
 	MemoizeSnapshot         bool
+	ObserveCandidates       func([]osm.MatcherObservation, []osm.MatcherCandidate)
 }
 
 type Counts struct {
@@ -124,6 +125,10 @@ func Evaluate(ctx context.Context, snapshot Snapshot, observations []coverage.Ge
 			}
 		}
 		snapshot = newCachedSnapshot(snapshot)
+	}
+	if cfg.ObserveCandidates != nil {
+		// Observe complete reads after memoization, preserving grouped overflow recovery.
+		snapshot = candidateObserver{Snapshot: snapshot, observe: cfg.ObserveCandidates}
 	}
 	points := coverage.SampleGeographicObservations(observations, cfg.Sampling, cfg.Rules)
 	if err := ctx.Err(); err != nil {

@@ -1,6 +1,11 @@
 import { readApplicationStyles } from "./ui-source.mjs";
+import { readFileSync } from "node:fs";
 
 const styles = readApplicationStyles().replace(/\s+/g, " ");
+const component = readFileSync(
+  new URL("../src/user/data-sync/DataSync.tsx", import.meta.url),
+  "utf8",
+);
 const checks = [
   ["dark focus token", styles.includes("--focus: #8f744d")],
   ["light focus token", styles.includes("--focus: #6f7f77")],
@@ -50,20 +55,28 @@ const checks = [
   ],
   [
     "filled semantic statuses",
-    ["succeeded", "failed", "partially_succeeded", "canceled", "running"].every((status) =>
-      new RegExp(`\\.sync-status--[^}]*${status}|\\.sync-status--${status}`).test(styles),
+    Object.entries({
+      succeeded: "success",
+      failed: "error",
+      partially_succeeded: "partial",
+      canceled: "neutral",
+      running: "running",
+    }).every(
+      ([status, tone]) =>
+        new RegExp(`${status}:\\s*"${tone}"`).test(component) &&
+        styles.includes(`.status-badge--${tone}`),
     ) &&
-      styles.includes("background: var(--status-success)") &&
-      styles.includes("background: var(--status-error)"),
+      styles.includes("background: var(--status-badge-color)") &&
+      styles.includes("--status-badge-color: var(--status-success)") &&
+      styles.includes("--status-badge-color: var(--status-error)"),
   ],
   [
     "schedule state fills",
-    styles.includes(".schedule-state--enabled") && styles.includes(".schedule-state--disabled"),
+    component.includes('tone={snapshot.data.schedule.enabled ? "success" : "neutral"}') &&
+      styles.includes(".status-badge--success") &&
+      styles.includes(".status-badge--neutral"),
   ],
-  [
-    "forced color statuses",
-    /\.sync-status, \.schedule-state\s*\{[^}]+forced-color-adjust: auto/.test(styles),
-  ],
+  ["forced color statuses", /\.status-badge\s*\{[^}]+forced-color-adjust: auto/.test(styles)],
   [
     "three-column results",
     /\.result-counts\s*\{[^}]+grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/.test(styles),

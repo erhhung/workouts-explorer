@@ -383,6 +383,13 @@ func TestM10AdminFoundationIntegration(t *testing.T) {
 		if !strings.Contains(transcript(), "Subject: Your Workouts Explorer invitation") {
 			t.Fatal("full-router resend did not send an SMTP message")
 		}
+		var resent generated.Invitation
+		if err := json.Unmarshal(response.Body.Bytes(), &resent); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(transcript(), "You have been invited to try out Workouts Explorer. Please follow this registration link to get started:\r\n\r\n"+strings.TrimRight(cfg.PublicURL, "/")+"/register?token=") || !strings.Contains(transcript(), "\r\n\r\nNote that this link will expire at "+resent.ExpiresAt.UTC().Format("Jan 2, 2006, 3:04 PM MST")+".") {
+			t.Fatal("full-router resend did not preserve the three-paragraph body or recorded expiry")
+		}
 	})
 	t.Run("usage is a fenced aggregate and does not leak tenant scope", func(t *testing.T) {
 		if !database.Ready(ctx, db) {

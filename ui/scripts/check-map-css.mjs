@@ -156,7 +156,7 @@ if (
   !/\.coverage-diagnostic-fit:disabled\s*\{[^}]*color:\s*var\(--disabled\)[^}]*cursor:\s*not-allowed/.test(
     css,
   ) ||
-  !/\.coverage-diagnostic-copy\s*\{[^}]*cursor:\s*pointer/.test(css)
+  !/\.coverage-diagnostic-segment-id\s*\{[^}]*cursor:\s*pointer/.test(css)
 )
   throw new Error(
     "Coverage diagnostic actions must expose accent hover borders and pointer cursors",
@@ -177,9 +177,7 @@ if (
 )
   throw new Error("Map mode controls must be equal joined segments inside one rounded frame");
 if (
-  !/@media \(min-width:\s*48rem\)[\s\S]*\.map-sidebar\s*\{[^}]*padding:\s*var\(--space-4\)/.test(
-    css,
-  ) ||
+  !/\.map-page \.navigation-pane-content\s*\{[^}]*overflow:\s*clip/.test(css) ||
   !/\.map-stage\s*\{[^}]*--map-overlay-inset:\s*var\(--space-3\)/.test(css) ||
   !/@media \(min-width:\s*48rem\)[\s\S]*\.map-stage\s*\{[^}]*--map-overlay-inset:\s*var\(--space-4\)/.test(
     css,
@@ -190,21 +188,12 @@ if (
   !/\.coverage-overview-card\s*\{[^}]*top:\s*var\(--map-overlay-inset\)[^}]*left:\s*var\(--map-overlay-inset\)/.test(
     css,
   ) ||
-  !/\.map-canvas \.maplibregl-ctrl-top-right\s*\{[^}]*margin:\s*var\(--map-overlay-inset\)/.test(
-    css,
-  ) ||
-  !/\.map-canvas \.maplibregl-ctrl-top-right \.maplibregl-ctrl\s*\{[^}]*margin:\s*0\s*;/.test(css)
-)
-  throw new Error(
-    "Map cards and zoom controls must share responsive insets without MapLibre's inner margin",
-  );
-if (
-  !/\.coverage-overview-card\s*\{[^}]*width:\s*min\(25rem,\s*calc\(100%\s*-\s*2\s*\*\s*var\(--map-overlay-inset\)\s*-\s*2\.65rem\s*-\s*var\(--space-2\)\)\)/.test(
+  !/\.map-circular-controls\s*\{[^}]*top:\s*var\(--map-overlay-inset\)[^}]*right:\s*var\(--map-overlay-inset\)/.test(
     css,
   )
 )
   throw new Error(
-    "Coverage overview must reserve the zoom button column and a gutter on narrow maps",
+    "Map cards and zoom controls must share responsive insets without MapLibre's inner margin",
   );
 if (
   !/\.map-route-popup\s*\{[^}]*z-index:\s*8\s*;[^}]*pointer-events:\s*none/.test(css) ||
@@ -251,20 +240,16 @@ if (
   )
 )
   throw new Error("Map route popups must auto-size two aligned detail columns");
-if (
-  !/\.map-canvas \.maplibregl-ctrl-group button\s*\{[^}]*border-radius:\s*50%[^}]*color:\s*var\(--accent\)/.test(
-    css,
-  )
-)
+if (!/\.map-circle-button\s*\{[^}]*border-radius:\s*50%[^}]*color:\s*var\(--accent\)/.test(css))
   throw new Error("Map zoom controls must remain circular and use the accent color");
 if (!/\.map-canvas \.maplibregl-canvas:focus-visible\s*\{[^}]*outline:\s*0/.test(css))
   throw new Error("The focused map canvas must not draw a border over diagnostic geometry");
 if (
-  !/\.maplibregl-ctrl-group button:not\(:disabled\):hover[^}]*background-color:\s*var\(--map-control\)\s*!important/.test(
+  !/\.map-circle-button\[data-hovered="true"\]:not\(:disabled\) \.map-circle-outline\s*\{[^}]*stroke:\s*var\(--accent\)/.test(
     css,
   )
 )
-  throw new Error("Map zoom controls must override MapLibre's lazy hover background");
+  throw new Error("Shared circular map controls must highlight their outline only for mouse hover");
 if (/\.map-route-list li:hover[^}]*#c026ff/.test(css))
   throw new Error(
     "Map route highlighting must use the delayed interaction state rather than immediate CSS hover",
@@ -272,20 +257,25 @@ if (/\.map-route-list li:hover[^}]*#c026ff/.test(css))
 if (!/\.avatar-trigger:hover\s*\{[^}]*background:\s*transparent/.test(css))
   throw new Error("Account menu trigger must retain its background on hover");
 if (
-  !/@media \(min-width:\s*48rem\)[\s\S]*\.app-header\s*\{[^}]*padding-inline:\s*max\(var\(--space-3\),\s*env\(safe-area-inset-left\)\)\s*max\(var\(--space-3\),\s*env\(safe-area-inset-right\)\)/.test(
+  !/--header-side-inset:\s*max\(var\(--space-3\),\s*env\(safe-area-inset-left\),\s*env\(safe-area-inset-right\)\)/.test(
+    css,
+  ) ||
+  !/@media \(min-width:\s*46\.5rem\)[\s\S]*\.app-header\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+minmax\(0,\s*1fr\)/.test(
+    css,
+  ) ||
+  !/@media \(min-width:\s*48rem\)[\s\S]*\.app-header\s*\{[^}]*padding-inline:\s*var\(--header-side-inset\)/.test(
     css,
   )
 )
-  throw new Error("Desktop header edge spacing must match its vertical spacing");
+  throw new Error(
+    "Header tabs require equal side tracks and symmetric safe-area-aware edge spacing",
+  );
 if (/\.app-header\s*\{[^}]*padding-inline:\s*var\(--space-(?:8|12)\)/.test(css))
   throw new Error("Wide layouts must not override the header's equal edge spacing");
-const zoomSVG = /\.map-canvas \.maplibregl-ctrl-icon > svg\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+const zoomSVG = /\.map-circle-button > svg\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
 if (
-  !/\.maplibregl-ctrl-group \.maplibregl-ctrl-icon\s*\{[^}]*display:\s*grid[^}]*place-items:\s*center/.test(
-    css,
-  ) ||
   !/display:\s*block/.test(zoomSVG) ||
-  !/stroke:\s*currentColor/.test(zoomSVG) ||
+  !/\.map-circle-symbol\s*\{[^}]*stroke:\s*currentColor/.test(css) ||
   /(?:transform|font-size|font-weight):/.test(zoomSVG) ||
   /\.maplibregl-ctrl-zoom-(?:in|out)::(?:before|after)/.test(css)
 )

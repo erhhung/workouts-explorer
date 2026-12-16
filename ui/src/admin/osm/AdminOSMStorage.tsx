@@ -4,6 +4,8 @@ import { api } from "../../common/api";
 import { useDateFormat } from "../../common/components/DateFormat";
 import { useTabActive } from "../../common/components/RetainedTab";
 import { Tooltip } from "../../common/components/Tooltip";
+import { NoContentNotice } from "../../common/components/NoContentNotice";
+import { DisclosureChevron } from "../../common/components/DisclosureChevron";
 import { formatEnglishDate, type DateFormat } from "../../common/date";
 import { dateTimeFormatter } from "../../common/formatters";
 import { useAdminPreferences } from "../AdminPreferences";
@@ -252,9 +254,7 @@ function StorageSection({ node, active }: { node: StorageNode; active: boolean }
               : {node.pod}
               {!hasVolumeMeasurements(node) && " — storage unavailable"}
             </span>
-            <svg viewBox="0 0 24 24" aria-hidden="true" className={open ? "is-open" : ""}>
-              <path d="m5 9 7 7 7-7" fill="none" stroke="currentColor" strokeWidth="2" />
-            </svg>
+            <DisclosureChevron open={open} />
           </button>
         </h2>
       </div>
@@ -309,18 +309,28 @@ export function AdminOSMStorage({ polling }: { polling: number }) {
       document.fonts?.removeEventListener("loadingdone", measure);
     };
   }, [active, query.data?.configured]);
+  if (query.isError && !query.data)
+    return (
+      <div className="osm-storage-unavailable">
+        <NoContentNotice tone="error">
+          Storage Usage requires Prometheus metrics, but
+          <br />
+          the Prometheus service is currently unavailable.
+        </NoContentNotice>
+      </div>
+    );
   if (query.data?.configured === false)
     return (
       <div className="osm-storage-unavailable">
-        <div className="sync-feedback future-release-placeholder content-state-message" role="note">
-          Storage usage information not available because
+        <NoContentNotice tone="error">
+          Storage usage information is not available because
           <br />
-          Prometheus metrics querying is not configured.
-        </div>
+          Prometheus metrics querying was never configured.
+        </NoContentNotice>
       </div>
     );
   return (
-    <div className="osm-storage-page" ref={root} aria-busy={query.isFetching}>
+    <div className="osm-storage-page page-centered" ref={root} aria-busy={query.isFetching}>
       <span
         className="consistency-date-measure osm-storage-bar-measure"
         ref={barMeasure}
@@ -338,10 +348,11 @@ export function AdminOSMStorage({ polling }: { polling: number }) {
         </p>
       )}
       {query.isError && (
-        <div className="map-banner stats-report-feedback" role="alert">
+        <div className="map-banner osm-storage-feedback" role="alert">
           <span>
-            Storage usage could not be refreshed.{" "}
-            {query.data ? "Showing the last available measurements." : "Please try again."}
+            Prometheus metrics could not be queried.
+            <br />
+            Showing the last available measurements.
           </span>
           <button className="secondary" onClick={() => void query.refetch()}>
             Retry
@@ -351,8 +362,17 @@ export function AdminOSMStorage({ polling }: { polling: number }) {
       {query.data && (
         <>
           {query.data.issue && (
-            <div className="map-banner stats-report-feedback" role="status">
-              {query.data.issue}
+            <div className="map-banner osm-storage-feedback" role="status">
+              {query.data.issue ===
+              "The PostgreSQL primary role is unavailable or ambiguous. Available storage measurements are shown independently." ? (
+                <span>
+                  The PostgreSQL primary role is unavailable or ambiguous.
+                  <br />
+                  Available storage measurements are independently shown.
+                </span>
+              ) : (
+                query.data.issue
+              )}
             </div>
           )}
           <div className="consistency-sections">

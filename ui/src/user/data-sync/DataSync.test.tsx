@@ -702,7 +702,7 @@ describe("DataSync", () => {
     });
   });
 
-  test.each([25, 50, 75, 100])(
+  test.each([10, 25, 50, 75, 100])(
     "requests the preferred %d jobs per history page",
     async (pageSize) => {
       const fetch = baseFetch((path) =>
@@ -720,6 +720,71 @@ describe("DataSync", () => {
     },
   );
 
+  test.each([10, 50, 100])(
+    "uses 10 artifact records only for the ten-row preference (%i)",
+    async (pageSize) => {
+      const expected = pageSize === 10 ? 10 : 25,
+        requests: string[] = [];
+      baseFetch((path) => {
+        if (path.startsWith("/api/jobs?"))
+          return json({
+            pagination: { page: 1, pageSize, totalItems: 0, totalPages: 0 },
+            items: [],
+          });
+        if (path.includes("/logs?")) {
+          requests.push(path);
+          return json({
+            pagination: { page: 1, pageSize: expected, totalItems: 0, totalPages: 0 },
+            items: [],
+          });
+        }
+      });
+      renderDataSync(JOB_ID, vi.fn(), 30, { ...preferences, pageSize });
+      const region = await screen.findByRole("region", { name: "Selected run" });
+      await userEvent.click(await within(region).findByRole("button", { name: /Logs/ }));
+      await within(region).findByText("No logs recorded.");
+      expect(requests).toEqual([`/api/jobs/${JOB_ID}/logs?page=1&pageSize=${expected}`]);
+    },
+  );
+  test("artifact page-size changes reset page one even when returning to the old size", async () => {
+    const requests: string[] = [];
+    baseFetch((path) => {
+      if (path.startsWith("/api/jobs?"))
+        return json({
+          pagination: { page: 1, pageSize: 10, totalItems: 0, totalPages: 0 },
+          items: [],
+        });
+      if (path.includes("/logs?")) {
+        requests.push(path);
+        const params = new URL("https://fixture.example" + path).searchParams;
+        const size = Number(params.get("pageSize")),
+          page = Number(params.get("page"));
+        return json(artifactPage("logs", page, size, 3, JOB_ID, size));
+      }
+    });
+    const view = renderDataSync(JOB_ID);
+    const region = await screen.findByRole("region", { name: "Selected run" });
+    await userEvent.click(await within(region).findByRole("button", { name: /Logs/ }));
+    await within(region).findByText(/logs-page-1-row-0$/);
+    await userEvent.click(
+      within(screen.getByRole("navigation", { name: "Logs pages" })).getByRole("button", {
+        name: "Next",
+      }),
+    );
+    await within(region).findByText(/logs-page-2-row-0$/);
+    view.rerenderPreferences({ ...preferences, pageSize: 10 });
+    await waitFor(() =>
+      expect(requests.at(-1)).toBe(`/api/jobs/${JOB_ID}/logs?page=1&pageSize=10`),
+    );
+    await within(region).findByText(/logs-page-1-row-0$/);
+    view.rerenderPreferences({ ...preferences, pageSize: 75 });
+    await waitFor(() =>
+      expect(screen.getByRole("navigation", { name: "Logs pages" })).toHaveTextContent(
+        "Page 1 of 3",
+      ),
+    );
+    expect(within(region).queryByText(/logs-page-2-row-0$/)).not.toBeInTheDocument();
+  });
   test("changing history page size resets page one and excludes old-size replies", async () => {
     let releaseOld!: (value: Response) => void;
     let releaseNew!: (value: Response) => void;
@@ -5042,6 +5107,14 @@ describe("DataSync", () => {
       "America/Los_Angeles (UTC-8:00)",
     ],
     [
+      "winter PST 12-hour",
+      "2026-01-15T20:30:00Z",
+      "America/Los_Angeles",
+      "12h" as const,
+      "PST",
+      "America/Los_Angeles (UTC-8:00)",
+    ],
+    [
       "half-hour offset",
       "2026-08-07T02:00:00Z",
       "Asia/Kolkata",
@@ -5069,6 +5142,15 @@ describe("DataSync", () => {
       expect(badge).toHaveTextContent(badgeText);
       expect(badge).toHaveAccessibleDescription(description);
       expect(badge).not.toHaveAttribute("title");
+      const timeGroup = badge.closest(".next-run-time");
+      expect(timeGroup).not.toBeNull();
+      expect(timeGroup?.querySelector(".next-run-time-text")).toHaveTextContent(
+        new Intl.DateTimeFormat("en-US", {
+          timeStyle: "short",
+          timeZone: timezone,
+          hour12: clockFormat === "12h",
+        }).format(new Date(nextRunAt)),
+      );
       expect(
         within(card).getByText("Next run").closest("div")?.querySelector("dd .next-run-value"),
       ).toHaveTextContent(expectedDateTime);

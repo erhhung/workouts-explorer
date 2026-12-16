@@ -76,6 +76,7 @@ func RegionProcessingStatus(promoted bool, importerVersion, derivationVersion in
 type RegionUpdate = processingimpl.RegionUpdate
 
 const RegionUpdateJSON = processingimpl.RegionUpdateJSON
+const RegionUpdateClearedSQL = processingimpl.RegionUpdateClearedSQL
 
 type RegionUpdateStep = processingimpl.RegionUpdateStep
 

@@ -58,12 +58,16 @@ import {
 } from "../../common/contentScroll";
 import { formatDateOnly, formatEnglishDate, type DateFormat } from "../../common/date";
 import { dateTimeFormatter, numberFormatter } from "../../common/formatters";
+import { LONG_PRESS_DELAY } from "../../common/interaction";
+import { allowsHover, beginsHover, HOVER_INPUT_CHANGE } from "../../common/hoverInput";
 import { tableEmptyMessage } from "../../common/tableMessages";
+import { tableRowSlots } from "../../common/tableLayout";
 import { CustomDateRangeDialog } from "../components/CustomDateRangeDialog";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { useRecentDateRanges } from "../components/RecentDateRanges";
 import { initialRange } from "../dateRanges";
 import { WorkoutColumnFilter } from "./WorkoutColumnFilter";
+import { scheduleSummaryReveal } from "./summaryReveal";
 import {
   WORKOUT_COLUMN_LABELS as COLUMN_LABELS,
   columnFilterEnabled,
@@ -241,7 +245,7 @@ function localInstant(
   if (knownDate && validDate(knownDate)) {
     const date = new Date(`${knownDate}T00:00:00Z`);
     return {
-      dateTime: `${formatEnglishDate(date, { dateStyle: "medium", timeZone: "UTC" }, preferences.dateFormat)} at time unavailable`,
+      dateTime: `${formatEnglishDate(date, { dateStyle: "medium", timeZone: "UTC" }, preferences.dateFormat)}, time unavailable`,
       weekday: dateTimeFormatter("en-US", { weekday: "short", timeZone: "UTC" }).format(date),
       zoneLabel: "TZ unavailable",
       zoneTitle: "Recorded offset/time zone unavailable",
@@ -728,12 +732,17 @@ function AggregateGrid({
   useLayoutEffect(() => {
     const grid = gridRef.current;
     if (!grid || !tabActive || !ready) return;
-    // A ready result can arrive without a painted loading frame. Restart the
-    // reveal explicitly without remounting cards or losing their focus.
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     grid.classList.remove("is-revealing");
-    void grid.offsetWidth;
-    grid.classList.add("is-revealing");
-    return () => grid.classList.remove("is-revealing");
+    grid.classList.add("is-reveal-pending");
+    const cancel = scheduleSummaryReveal(() => {
+      grid.classList.add("is-revealing");
+      grid.classList.remove("is-reveal-pending");
+    });
+    return () => {
+      cancel();
+      grid.classList.remove("is-reveal-pending", "is-revealing");
+    };
   }, [tabActive, ready, revision, scope]);
   const change = (label: string, expanded: boolean) =>
     setOwner((current) => (expanded ? label : current === label ? undefined : current));
@@ -765,6 +774,21 @@ function AggregateCard({
   const cardRef = useRef<HTMLElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const tabActive = useTabActive();
+  const toggleMode = useRef(onToggleMode);
+  toggleMode.current = onToggleMode;
+  const touchPress = useRef<
+    | {
+        pointerId: number;
+        x: number;
+        y: number;
+        expanded: boolean;
+        consumed: boolean;
+      }
+    | undefined
+  >(undefined);
+  const pressTimer = useRef<number | undefined>(undefined);
+  const [touchPreview, setTouchPreview] = useState(false);
   const previewChange = useRef(onPreviewChange);
   const focusSuppressed = useRef(false);
   previewChange.current = onPreviewChange;
@@ -782,13 +806,29 @@ function AggregateCard({
   const showHintTimer = useRef<number | undefined>(undefined);
   const hideHintTimer = useRef<number | undefined>(undefined);
   const visible = expanded;
+  function cancelPress() {
+    window.clearTimeout(pressTimer.current);
+    pressTimer.current = undefined;
+  }
+  function cancelTouch() {
+    cancelPress();
+    if (touchPress.current) touchPress.current.consumed = true;
+  }
   function clearHint() {
     window.clearTimeout(showHintTimer.current);
     window.clearTimeout(hideHintTimer.current);
     setHint(undefined);
   }
+  useEffect(() => {
+    const changed = () => {
+      if (!allowsHover()) clearHint();
+    };
+    document.addEventListener(HOVER_INPUT_CHANGE, changed);
+    return () => document.removeEventListener(HOVER_INPUT_CHANGE, changed);
+  }, []);
   function startPreview(event: PointerEvent<HTMLButtonElement>) {
-    if (event.pointerType !== "mouse") return;
+    if (!allowsHover(event) || event.pointerType !== "mouse") return;
+    setTouchPreview(false);
     focusSuppressed.current = false;
     interaction.current.pointerPreview = true;
     interaction.current.original = true;
@@ -804,6 +844,7 @@ function AggregateCard({
     }, 750);
   }
   function closePreview() {
+    cancelTouch();
     interaction.current.pointerPreview = false;
     interaction.current.shift = false;
     interaction.current.extended = false;
@@ -840,8 +881,43 @@ function AggregateCard({
     focusSuppressed.current = true;
     closePreview();
   }
+  useLayoutEffect(() => {
+    const panel = panelRef.current,
+      card = cardRef.current;
+    if (!visible || !panel || !card) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const viewport = window.visualViewport;
+      const bottom = (viewport?.offsetTop || 0) + (viewport?.height || window.innerHeight) - 16;
+      const top = Math.max(panel.getBoundingClientRect().top, card.getBoundingClientRect().bottom);
+      panel.style.maxHeight = Math.max(0, bottom - top) + "px";
+    };
+    const schedule = (event?: Event) => {
+      if (event?.target === panel) return;
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    const observer =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => schedule());
+    observer?.observe(card);
+    window.addEventListener("scroll", schedule, true);
+    window.visualViewport?.addEventListener("resize", schedule);
+    window.visualViewport?.addEventListener("scroll", schedule);
+    panel.addEventListener("transitionend", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener("scroll", schedule, true);
+      window.visualViewport?.removeEventListener("resize", schedule);
+      window.visualViewport?.removeEventListener("scroll", schedule);
+      panel.removeEventListener("transitionend", schedule);
+      panel.style.removeProperty("max-height");
+    };
+  }, [visible, breakdown]);
   useEffect(() => {
     if (!visible) {
+      setTouchPreview(false);
       clearHint();
       setShiftHeld(false);
       interaction.current.shift = false;
@@ -872,8 +948,11 @@ function AggregateCard({
     const focus = (event: FocusEvent) => {
       if (event.target instanceof Node && !cardRef.current?.contains(event.target)) closePreview();
     };
+    const outside = (event: globalThis.PointerEvent) => {
+      if (event.target instanceof Node && !cardRef.current?.contains(event.target)) closePreview();
+    };
     const pointerMoved = (event: globalThis.PointerEvent | MouseEvent) => {
-      if ("pointerType" in event && event.pointerType && event.pointerType !== "mouse") return;
+      if (!allowsHover(event)) return;
       if (!interaction.current.pointerPreview && !interaction.current.extended) return;
       const bounds = buttonRef.current?.getBoundingClientRect();
       const original =
@@ -904,6 +983,7 @@ function AggregateCard({
     window.addEventListener("resize", closePreview);
     document.addEventListener("visibilitychange", visibility);
     document.addEventListener("focusin", focus);
+    document.addEventListener("pointerdown", outside, true);
     document.addEventListener("pointermove", pointerMoved, true);
     document.addEventListener("mousemove", pointerMoved, true);
     return () => {
@@ -914,11 +994,38 @@ function AggregateCard({
       window.removeEventListener("resize", closePreview);
       document.removeEventListener("visibilitychange", visibility);
       document.removeEventListener("focusin", focus);
+      document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("pointermove", pointerMoved, true);
       document.removeEventListener("mousemove", pointerMoved, true);
       clearHint();
     };
   }, [visible]);
+  useEffect(() => {
+    if (!tabActive) cancelTouch();
+    const pointerDown = (event: globalThis.PointerEvent) => {
+      if (touchPress.current && event.pointerId !== touchPress.current.pointerId) cancelTouch();
+    };
+    const hidden = () => {
+      if (document.visibilityState === "hidden") cancelTouch();
+    };
+    window.addEventListener("pointerup", cancelPress, true);
+    window.addEventListener("pointercancel", cancelTouch, true);
+    window.addEventListener("blur", cancelTouch);
+    window.addEventListener("resize", cancelTouch);
+    window.addEventListener("scroll", cancelTouch, true);
+    document.addEventListener("pointerdown", pointerDown, true);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      cancelTouch();
+      window.removeEventListener("pointerup", cancelPress, true);
+      window.removeEventListener("pointercancel", cancelTouch, true);
+      window.removeEventListener("blur", cancelTouch);
+      window.removeEventListener("resize", cancelTouch);
+      window.removeEventListener("scroll", cancelTouch, true);
+      document.removeEventListener("pointerdown", pointerDown, true);
+      document.removeEventListener("visibilitychange", hidden);
+    };
+  }, [tabActive]);
   useEffect(() => {
     const keyboardIntent = (event: KeyboardEvent) => {
       if (event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey)
@@ -934,9 +1041,9 @@ function AggregateCard({
   return (
     <article
       ref={cardRef}
-      className={`aggregate-card${routeCount !== undefined ? " aggregate-card-with-routes" : ""}${visible ? " is-visible" : ""}${visible && shiftHeld ? " is-shift-held" : ""}`}
+      className={`aggregate-card${routeCount !== undefined ? " aggregate-card-with-routes" : ""}${visible ? " is-visible" : ""}${visible && touchPreview ? " is-touch-expanded" : ""}${visible && shiftHeld ? " is-shift-held" : ""}`}
       onPointerLeave={(event) => {
-        if (event.pointerType !== "mouse") return;
+        if (!allowsHover(event) || event.pointerType !== "mouse") return;
         if (
           event.relatedTarget instanceof Node &&
           event.currentTarget.contains(event.relatedTarget)
@@ -953,6 +1060,17 @@ function AggregateCard({
       }}
       onClick={(event) => {
         const original = event.target instanceof Node && buttonRef.current?.contains(event.target);
+        const press = touchPress.current;
+        touchPress.current = undefined;
+        // Safari may retarget a gap tap's compatibility click into a neighboring button.
+        if (!press && event.detail !== 0 && !allowsHover(event)) return;
+        if (original && press && event.detail !== 0) {
+          if (!press.consumed) {
+            setTouchPreview(true);
+            previewChange.current(!press.expanded);
+          }
+          return;
+        }
         if (!original && !(visible && (event.shiftKey || interaction.current.shift))) return;
         clearHint();
         onToggleMode();
@@ -964,8 +1082,46 @@ function AggregateCard({
         aria-expanded={visible}
         aria-controls={panelId}
         onPointerEnter={startPreview}
+        onPointerDown={(event) => {
+          if (event.isPrimary === false) {
+            cancelTouch();
+            return;
+          }
+          cancelPress();
+          touchPress.current = undefined;
+          if (event.pointerType !== "touch" && event.pointerType !== "pen") return;
+          if (event.button !== 0 || !tabActive) return;
+          focusSuppressed.current = true;
+          interaction.current.pointerPreview = false;
+          interaction.current.extended = false;
+          clearHint();
+          const press = {
+            pointerId: event.pointerId,
+            x: event.clientX,
+            y: event.clientY,
+            expanded: visible,
+            consumed: false,
+          };
+          touchPress.current = press;
+          pressTimer.current = window.setTimeout(() => {
+            pressTimer.current = undefined;
+            press.consumed = true;
+            setTouchPreview(true);
+            previewChange.current(true);
+            toggleMode.current();
+          }, LONG_PRESS_DELAY);
+        }}
         onPointerMove={(event) => {
+          const press = touchPress.current;
+          if (
+            press &&
+            event.pointerId === press.pointerId &&
+            Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10
+          )
+            cancelTouch();
           if (event.pointerType === "mouse") {
+            if (!allowsHover(event)) return;
+            if (!interaction.current.pointerPreview && beginsHover(event)) startPreview(event);
             interaction.current.original = true;
             interaction.current.point = { x: event.clientX, y: event.clientY };
           }
@@ -973,7 +1129,12 @@ function AggregateCard({
           if (hint) setHint(hintPosition.current);
         }}
         onPointerLeave={(event) => {
-          if (event.pointerType === "mouse") {
+          if (
+            (event.pointerType === "touch" || event.pointerType === "pen") &&
+            pressTimer.current !== undefined
+          )
+            cancelTouch();
+          if (event.pointerType === "mouse" && allowsHover(event)) {
             interaction.current.original = false;
             interaction.current.point = { x: event.clientX, y: event.clientY };
             if (event.shiftKey || interaction.current.shift) interaction.current.extended = true;
@@ -982,19 +1143,28 @@ function AggregateCard({
           }
         }}
         onFocus={(event) => {
-          if (!focusSuppressed.current && event.currentTarget.matches(":focus-visible"))
+          if (!focusSuppressed.current && event.currentTarget.matches(":focus-visible")) {
+            setTouchPreview(false);
             previewChange.current(true);
+          }
         }}
-        onBlur={closePreview}
+        onBlur={() => {
+          if (!touchPreview) closePreview();
+        }}
+        onContextMenu={(event) => {
+          if (touchPress.current) event.preventDefault();
+        }}
         aria-pressed={averages}
         onKeyDown={(event) => {
+          if (["Escape", "Enter", " ", "Tab"].includes(event.key)) cancelTouch();
           if (event.key === "Escape") {
             closePreview();
             return;
           }
           if (event.altKey || event.ctrlKey || event.metaKey) return;
-          const panel =
-            event.currentTarget.parentElement?.querySelector<HTMLElement>(".aggregate-breakdown");
+          const panel = event.currentTarget.parentElement?.querySelector<HTMLElement>(
+            ".aggregate-breakdown-list",
+          );
           if (!visible || !panel || panel.scrollHeight <= panel.clientHeight) return;
           if (!/^(auto|scroll)$/.test(getComputedStyle(panel).overflowY)) return;
           const rowHeight =
@@ -1045,7 +1215,7 @@ function AggregateCard({
         inert={!visible}
         tabIndex={-1}
         onPointerMove={(event) => {
-          if (event.pointerType !== "mouse") return;
+          if (!allowsHover(event) || event.pointerType !== "mouse") return;
           interaction.current.original = false;
           interaction.current.point = { x: event.clientX, y: event.clientY };
           if (event.shiftKey || interaction.current.shift) interaction.current.extended = true;
@@ -1061,16 +1231,18 @@ function AggregateCard({
           buttonRef.current?.focus({ preventScroll: true });
         }}
       >
-        {breakdown.length ? (
-          breakdown.map((entry) => (
-            <span key={entry.id}>
-              <b>{entry.label}</b>
-              <em>{entry.value}</em>
-            </span>
-          ))
-        ) : (
-          <span>No workout types</span>
-        )}
+        <div className="aggregate-breakdown-list">
+          {breakdown.length ? (
+            breakdown.map((entry) => (
+              <span key={entry.id}>
+                <b>{entry.label}</b>
+                <em>{entry.value}</em>
+              </span>
+            ))
+          ) : (
+            <span>No workout types</span>
+          )}
+        </div>
       </div>
     </article>
   );
@@ -1177,8 +1349,11 @@ function WorkoutTable({
       </div>
       <div className="workout-log-viewport">
         <TableViewport
+          fitPageRows
+          stickyHeader
+          scrollLabel="Workout log rows"
           className={`data-table-scroll${loading ? " is-loading" : ""}`}
-          rowSlots={Math.max(1, Math.min(unfilteredTotal, preferences.pageSize))}
+          rowSlots={tableRowSlots(unfilteredTotal, preferences.pageSize)}
           scrollRef={tableScroll}
           rowClassName="data-table-row-measure"
           rowSample={<span className="data-table-row-sample">Sample workout</span>}
@@ -1193,7 +1368,15 @@ function WorkoutTable({
           }
           busy={busy}
         >
-          <DataTable>
+          <DataTable
+            pinnedColumns={{
+              left: columns.flatMap((column, index) =>
+                column === "date" || column === "type" ? [index] : [],
+              ),
+              right: [columns.length],
+            }}
+            fitContentColumns
+          >
             <colgroup>
               {columns.map((column, index) => (
                 <col key={column} style={{ width: `${columnWidths[index]}%` }} />
@@ -2426,7 +2609,13 @@ export function Summary({
           <div
             ref={workoutResultsRef}
             className="workout-results"
-            style={workoutResultsMinHeight ? { minHeight: workoutResultsMinHeight } : undefined}
+            style={
+              workoutResultsMinHeight
+                ? {
+                    minHeight: `min(${workoutResultsMinHeight}px, var(--page-table-max-height, ${workoutResultsMinHeight}px))`,
+                  }
+                : undefined
+            }
             aria-busy={workoutsQuery.isFetching}
           >
             <WorkoutTable

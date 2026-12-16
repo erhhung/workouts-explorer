@@ -214,8 +214,11 @@ func TestOpenAPIContract(t *testing.T) {
 		}
 	}
 	properties := document.Components.Schemas["CoverageDiagnosticEvidenceProperties"].Value
-	if len(properties.Properties) != 7 {
-		t.Fatalf("diagnostic evidence exposes %d properties, want 7", len(properties.Properties))
+	if len(properties.Properties) != 8 {
+		t.Fatalf("diagnostic evidence exposes %d properties, want 8", len(properties.Properties))
+	}
+	if properties.Properties["tags"].Value.AdditionalProperties.Schema.Value.Type == nil || !properties.Properties["tags"].Value.AdditionalProperties.Schema.Value.Type.Is("string") {
+		t.Fatal("diagnostic tags must be public string values")
 	}
 	lower := strings.ToLower(string(apitestutil.OpenAPIDocument()))
 	for _, forbidden := range []string{"database_url", "authorization: bearer", "set-cookie: workouts_session=", "configenvelope", "wrappedkeynonce", "payloadnonce"} {

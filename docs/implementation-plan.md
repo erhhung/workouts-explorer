@@ -15,10 +15,11 @@ verification/release readiness move to **10, 11 and 12**. **GitHub Project Publi
 **Milestone 13**, and production deployment/scaling/security moves to **14**. Publication includes
 GitHub Actions CI, public release artifacts and human-facing installation/usage documentation.
 Forward references throughout the documentation use this sequence. Historical decision dates,
-measured results and completed M1-M8 acceptance remain unchanged. M9 Stats/New Coverage is complete
-and accepted; M10's first admin authentication/ workspace slice is deployed, with remaining
-administration in progress. Public publication remains M13 work. See the
-[foundation checkpoint](development-progress.md#milestone-10-foundation). See the
+measured results and completed M1-M8 acceptance remain unchanged. M9 Stats/New Coverage and the
+accepted M10 administrator scope and M11 tablet-focused UI/UX are complete. M12 verification and
+release readiness are next; public publication remains M13 work. See the
+[M10 closeout](development-progress.md#milestone-10-closeout) and
+[tablet acceptance matrix](tablet-ui-acceptance.md). See the
 [admin UI specification](admin-ui-spec.md),
 [M9 closeout](development-progress.md#milestone-9-closeout) and retained
 [initial implementation record](development-progress.md#stats-and-new-coverage-initial-implementation).
@@ -1547,6 +1548,22 @@ complete by this administrator feature closeout.
 - Alert rule tests from synthetic metrics: broader operational qualification remains M12/M14
 
 ## Milestone 11: Tablet-Focused UI/UX
+
+**Complete and accepted, 12/15/2026.** The owner reviewed all outstanding M11 journeys, reports no
+additional unresolved issues, and gives full acceptance through Helm 524. See the
+[M11 closeout](development-progress.md#milestone-11-closeout) and
+[final acceptance](tablet-ui-acceptance.md#full-owner-acceptance-12152026).
+
+The [tablet acceptance matrix](tablet-ui-acceptance.md) retains all six owner-requested iPad sizes
+at DPR 2, both orientations/themes, the older iPad and desktop regressions, the published 30-case
+reference run, native Simulator captures and focused follow-up results. Owner acceptance closes the
+remaining Sync/source-editor, New Coverage and administrator journey gates in addition to the
+earlier Map/Road Coverage acceptance.
+
+Closure is based on the reviewed scope and recorded evidence. Separately unrecorded physical-device,
+external-keyboard, zoom/safe-area and dedicated accessibility results remain qualification notes,
+not inferred test passes or open M11 gates. The synthetic Map highlight assertion remains a
+non-blocking automation follow-up. M12-M14 retain verification, publication and production scope.
 
 ### Outcome
 

@@ -65,13 +65,14 @@ requests.
 
 ## Table And Boundaries
 
-The table uses the Users/Workout log composition, Road Coverage search/footer, 25-row pages, stable
-page slots and an unchecked **Show all regions** filter. The default view hides Available regions
-but retains a full 25-row viewport. Checking it includes all catalog regions. Number/date values
-right-align within a shared left-anchored column extent; missing values are muted `n/a`. Provider
-display labels are plain text with HTML breaks removed and raw path slugs humanized. Regions'
-aligned section/header/search/table/footer have a scoped 80rem maximum; the shared Workout log
-maximum stays 90rem. Magenta boundary outlines use rounded line joins while retaining their
+The table uses the Users/Workout log composition, Road Coverage search/footer, preferred-size pages,
+stable page slots and an unchecked **Show all regions** filter. The default view hides Available
+regions but retains a full viewport of 10 rows for preference 10, otherwise 25. Larger page sizes
+keep all records inside that scrolling viewport. Checking it includes all catalog regions.
+Number/date values right-align within a shared left-anchored column extent; missing values are muted
+`n/a`. Provider display labels are plain text with HTML breaks removed and raw path slugs humanized.
+Regions' aligned section/header/search/table/footer have a scoped 80rem maximum; the shared Workout
+log maximum stays 90rem. Magenta boundary outlines use rounded line joins while retaining their
 five-pixel width and label/overlay order. Title casing applies generically to region words and
 hyphenated components, with common prepositions/articles kept lowercase and acronyms preserved. It
 does not match a list of specific region names; French Polynesia, voivodeship and kraj labels follow
@@ -87,13 +88,14 @@ theme-appropriate Streets map. Its magenta fill is 25% opaque with a 5px outline
 labels/symbols, and opening fits the boundary extent. The same map and WebGL canvas persist through
 dismissals, region changes and theme swaps; the map is disposed only on actual workspace/session
 teardown. Geometry is requested per region through the admin-only cached boundary endpoint and is
-excluded from bulk list responses. Opening boundaries never contacts Geofabrik. The canvas is square
-at the retained dialog width, with dialog scrolling on short screens. Regions uses its own CSS
-hooks; Road Coverage checkbox placement is not inherited. Admin 1-4 and arrow paging work while
-search is unfocused; typing, menus and modal dialogs keep their keyboard guards. Refreshing replaces
-the action with a yellow help label and a **completed of total regions cataloged** tooltip. Polish
-voivodeship and Czech/Slovak kraj labels are title-cased while provider-qualified IDs stay
-unchanged.
+excluded from bulk list responses. Opening boundaries never contacts Geofabrik. The canvas prefers a
+square at the retained dialog width and shrinks to the visible height below the heading on shorter
+screens. Fit against that measured viewport after resizing the map, and refit when its dimensions
+change. Regions uses its own CSS hooks; Road Coverage checkbox placement is not inherited. Admin 1-4
+and arrow paging work while search is unfocused; typing, menus and modal dialogs keep their keyboard
+guards. Refreshing replaces the action with a yellow help label and a **completed of total regions
+cataloged** tooltip. Polish voivodeship and Czech/Slovak kraj labels are title-cased while
+provider-qualified IDs stay unchanged.
 
 The initial boundary-only slice kept lifecycle entries disabled. Managed Download/Reprocess/View
 progress and Pause/Resume/Cancel are now handled by the

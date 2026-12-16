@@ -157,6 +157,7 @@ type MatcherClippedPortion struct {
 	SourceToFraction   float64
 	GeoJSON            json.RawMessage
 	LengthMeters       float64
+	Tags               json.RawMessage `json:",omitempty"`
 }
 
 type MatcherSegmentRef struct {
@@ -754,7 +755,7 @@ WITH requested AS (
 ), clipped AS (
     SELECT requested.ordinal,segment.segment_id,segment.region_id,segment.generation_id,
            segment.derivation_version,segment.logical_path_id,segment.locality_relation_id,
-           segment.source_way_id,segment.source_way_version,requested.forward,
+            segment.source_way_id,segment.source_way_version,segment.tags,requested.forward,
            requested.source_from_fraction,requested.source_to_fraction,
            CASE WHEN requested.forward THEN
                ST_LineSubstring(segment.geom,requested.source_from_fraction,requested.source_to_fraction)
@@ -770,7 +771,7 @@ WITH requested AS (
 SELECT ordinal,segment_id,region_id,generation_id,derivation_version,logical_path_id,
        locality_relation_id,source_way_id,source_way_version,forward,
        source_from_fraction,source_to_fraction,ST_AsGeoJSON(geom)::jsonb,
-       ST_Length(geom::geography)
+        ST_Length(geom::geography),tags
 FROM clipped
 ORDER BY ordinal
 LIMIT $7`
@@ -830,6 +831,7 @@ func (s *MatcherSnapshot) ClipPortions(ctx context.Context, refs []MatcherPortio
 			&portion.SourceWayID, &portion.SourceWayVersion, &isForward,
 			&portion.SourceFromFraction, &portion.SourceToFraction, &portion.GeoJSON,
 			&portion.LengthMeters,
+			&portion.Tags,
 		); err != nil {
 			return nil, fmt.Errorf("scan OSM matcher clipped portion: %w", err)
 		}

@@ -44,7 +44,7 @@ func refreshUpdateStatistics(ctx context.Context, db interface {
 func refreshUpdateStatisticsWithReceipt(ctx context.Context, db interface {
 	Begin(context.Context) (pgx.Tx, error)
 }, receipt bool) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Minute)
 	defer cancel()
 	tx, err := db.Begin(ctx)
 	if err != nil {
@@ -57,7 +57,7 @@ func refreshUpdateStatisticsWithReceipt(ctx context.Context, db interface {
 	}()
 	// Keep settings local to this maintenance transaction, never to the pool or
 	// promotion transaction. These locks allow ordinary SELECT readers to proceed.
-	if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout='10min'; SET LOCAL lock_timeout='5s'`); err != nil {
+	if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout='45min'; SET LOCAL lock_timeout='5s'`); err != nil {
 		return err
 	}
 	var generations []byte

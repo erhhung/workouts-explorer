@@ -175,12 +175,15 @@ test("empty table, type ordering, defaults, limits and Cancel clear the editor",
   await screen.findByText("No data sources to display.");
   expect(screen.getByRole("dialog", { name: "Data Sources" })).toBeInTheDocument();
   expect(screen.getAllByRole("columnheader").map((el) => el.textContent)).toEqual([
-    "Name▲",
-    "Type▲ ▼",
-    "Auto Sync▲ ▼",
-    "Status▲ ▼",
+    "Name",
+    "Type",
+    "Auto Sync",
+    "Status",
     "Actions",
   ]);
+  expect(
+    screen.getAllByRole("columnheader").map((header) => header.getAttribute("aria-sort")),
+  ).toEqual(["ascending", "none", "none", "none", null]);
   const user = await newSource();
   expect(screen.getByLabelText("Name")).toHaveValue("Health Auto Export iCloud Drive");
   expect(screen.getByLabelText("Name")).toHaveAttribute("maxlength", "200");

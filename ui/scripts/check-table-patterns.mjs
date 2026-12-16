@@ -20,6 +20,18 @@ for (const file of files) {
     throw Error(
       `${path.relative(root, file)} retains shared UI under a domain-specific name: ${match[0]}`,
     );
+  if (!/\.test\.tsx?$/.test(file)) {
+    if (/[\u25b2\u25bc]|&#(?:9650|9660);|\\u25[bB][2cC]/.test(source))
+      throw Error(
+        `${path.relative(root, file)} must use the shared SVG TriangleIcon/SortIndicator.`,
+      );
+    if (
+      file.endsWith(".tsx") &&
+      !file.endsWith("/SortIndicator.tsx") &&
+      /className=["']sort-indicator["']/.test(source)
+    )
+      throw Error(`${path.relative(root, file)} duplicates the shared SortIndicator markup.`);
+  }
 }
 for (const file of [
   "common/components/DataTable.tsx",
@@ -27,6 +39,8 @@ for (const file of [
   "common/components/TableViewport.tsx",
   "common/components/TableCellValue.tsx",
   "common/components/TableActionMenuContent.tsx",
+  "common/components/SortIndicator.tsx",
+  "common/components/TriangleIcon.tsx",
   "common/tableLayout.ts",
 ]) {
   if (!files.includes(path.join(root, file))) throw Error(`Missing shared table primitive ${file}`);
@@ -39,6 +53,7 @@ for (const name of [
   "TableViewport",
   "SearchField",
   "TableCellValue",
+  "SortIndicator",
 ]) {
   uses[name] = files.filter(
     (file) => !file.endsWith(".test.tsx") && readFileSync(file, "utf8").includes(`<${name}`),
