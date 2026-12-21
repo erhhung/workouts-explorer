@@ -51,6 +51,56 @@ func TestAllowAdminPasswordDefaultsAndOverrides(t *testing.T) {
 	}
 }
 
+func TestScratchStorageUploadSelectionFlag(t *testing.T) {
+	t.Setenv("API_DATABASE_URL", "postgresql://database.invalid/workouts")
+	setAccountLifecycleConfig(t)
+	for _, fixture := range []struct {
+		value string
+		want  bool
+	}{{"", false}, {"false", false}, {"true", true}} {
+		t.Setenv("SCRATCH_STORAGE_ENABLED", fixture.value)
+		cfg, err := LoadAPI()
+		if err != nil || cfg.ScratchStorageEnabled != fixture.want {
+			t.Fatalf("scratch flag %q: enabled=%t err=%v", fixture.value, cfg.ScratchStorageEnabled, err)
+		}
+	}
+	t.Setenv("SCRATCH_STORAGE_ENABLED", "sometimes")
+	if _, err := LoadAPI(); err == nil {
+		t.Fatal("invalid scratch flag accepted")
+	}
+}
+
+func TestAbandonedUploadTTL(t *testing.T) {
+	t.Setenv("API_DATABASE_URL", "postgresql://database.invalid/workouts")
+	t.Setenv("WORKER_DATABASE_URL", "postgresql://database.invalid/workouts")
+	t.Setenv("OSM_DATABASE_URL", "postgresql://database.invalid/osm")
+	setAccountLifecycleConfig(t)
+	for _, fixture := range []struct {
+		raw   string
+		want  time.Duration
+		valid bool
+	}{
+		{"", 30 * time.Minute, true}, {"48h", 48 * time.Hour, true}, {"30m", 30 * time.Minute, true}, {"1s", time.Second, true},
+		{"0h", 0, false}, {"-1h", 0, false}, {"later", 0, false},
+	} {
+		t.Setenv("FILE_UPLOAD_ABANDONED_TTL", fixture.raw)
+		cfg, err := LoadWorker()
+		api, apiErr := LoadAPI()
+		if fixture.valid && (err != nil || cfg.AbandonedUploadTTL != fixture.want) {
+			t.Fatalf("%q: %v %v", fixture.raw, cfg.AbandonedUploadTTL, err)
+		}
+		if !fixture.valid && err == nil {
+			t.Fatalf("invalid TTL accepted: %q", fixture.raw)
+		}
+		if fixture.valid && (apiErr != nil || api.FileUploadSettings().AbandonedTTL != fixture.want) {
+			t.Fatalf("API timeout differs from worker: %q %v %v", fixture.raw, api.FileUploadSettings(), apiErr)
+		}
+		if !fixture.valid && apiErr == nil {
+			t.Fatalf("API accepted invalid timeout: %q", fixture.raw)
+		}
+	}
+}
+
 func TestOTLPEndpointDefaultsAndOverrides(t *testing.T) {
 	t.Setenv("API_DATABASE_URL", "postgresql://database.invalid/workouts")
 	t.Setenv("WORKER_DATABASE_URL", "postgresql://database.invalid/workouts")

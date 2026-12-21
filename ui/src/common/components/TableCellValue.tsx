@@ -4,9 +4,13 @@ import { Tooltip } from "./Tooltip";
 export function TableCellValue({
   text,
   alternateText,
+  className,
+  dir,
 }: {
   text: string;
   alternateText?: string | null;
+  className?: string;
+  dir?: "ltr" | "rtl" | "auto";
 }) {
   const other = alternateText?.trim();
   const alternate = other && other !== text.trim() ? other : undefined;
@@ -43,7 +47,7 @@ export function TableCellValue({
       singleLine={!alternate}
       multiline={Boolean(alternate)}
     >
-      <span ref={ref} className="table-cell-value">
+      <span ref={ref} className={`table-cell-value${className ? ` ${className}` : ""}`} dir={dir}>
         {text}
       </span>
     </Tooltip>

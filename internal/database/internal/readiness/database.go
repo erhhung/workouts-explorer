@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const SupportedSchemaVersion = 33
+const SupportedSchemaVersion = 34
 
 const CoreSQL = `SELECT (` + basecheck.RuntimeBaseReadinessSQL + `) AND (` + accountcheck.RuntimeAdminAccountsReadinessSQL + `)`
 

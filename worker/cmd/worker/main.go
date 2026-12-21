@@ -140,6 +140,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		CoverageMinTraversalMeters: cfg.CoverageMinTraversalMeters,
 		CoverageBatchSize:          cfg.CoverageBatchSize,
 		StagingRoot:                stagingRoot,
+		UploadRoot:                 cfg.ScratchStorageRoot,
 	})
 	checks := workerapp.NewRunnerWithOptions(db, logger, keys, cfg.LocalSourceRoots, workerapp.RunnerOptions{
 		ConnectionChecksOnly: true,
@@ -182,6 +183,12 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	}
 	if catalog != nil {
 		components = append(components, supervisedComponent{name: "OSM catalog refresh", run: catalog.Run})
+	}
+	if cfg.ScratchStorageEnabled {
+		uploads := workerapp.NewUploadMaintenanceRunner(db, cfg.ScratchStorageRoot, cfg.AbandonedUploadTTL, logger)
+		components = append(components, supervisedComponent{name: "upload maintenance", run: uploads.Run})
+		dispatch := workerapp.NewUploadIngestDispatcher(db, cfg.ScratchStorageRoot, keys, logger)
+		components = append(components, supervisedComponent{name: "upload dispatch", run: dispatch.Run})
 	}
 	return supervise(workerCtx, config.ShutdownTimeout(), components...)
 }

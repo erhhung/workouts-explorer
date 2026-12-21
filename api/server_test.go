@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -58,6 +59,18 @@ func TestPublicConfigExposesEffectiveValidationPolicy(t *testing.T) {
 	}
 	if public.PasswordMinimumLength != 12 || public.PageSizeMaximum != 100 || public.Features.CoverageMatcherDiagnostics {
 		t.Fatalf("public policy passwordMinimum=%d pageMaximum=%d", public.PasswordMinimumLength, public.PageSizeMaximum)
+	}
+}
+
+func TestPublicUploadSelectionFollowsScratchStorage(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		server := apiapp.NewServer(&apicore.Server{Config: config.API{ScratchStorageEnabled: enabled}})
+		response := httptest.NewRecorder()
+		server.GetPublicConfig(response, httptest.NewRequest(http.MethodGet, "/api/config", nil))
+		var public generated.PublicConfig
+		if err := json.Unmarshal(response.Body.Bytes(), &public); err != nil || public.Features.FileUploads != enabled {
+			t.Fatalf("scratch enabled=%t response=%s err=%v", enabled, response.Body.String(), err)
+		}
 	}
 }
 
@@ -128,6 +141,47 @@ func TestOversizedRequestUsesProblemDetails(t *testing.T) {
 		var problem generated.Problem
 		if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil || problem.Status != http.StatusRequestEntityTooLarge || problem.RequestId == "" {
 			t.Fatalf("invalid oversized Problem Details: %v %#v", err, problem)
+		}
+	}
+}
+
+type unreadUploadBody struct{ reads *int }
+
+func (b unreadUploadBody) Read([]byte) (int, error) { *b.reads++; return 0, io.ErrUnexpectedEOF }
+
+func TestUploadStreamAuthenticatesBeforeReadingOrJSONValidation(t *testing.T) {
+	handler := apitestutil.TestHandler(t)
+	for _, contentType := range []string{"application/octet-stream", "application/json"} {
+		reads := 0
+		request := httptest.NewRequest(http.MethodPut, "/api/uploads/11111111111111111111111111111111/files/22222222222222222222222222222222", unreadUploadBody{reads: &reads})
+		request.Header.Set("Content-Type", contentType)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusUnauthorized || reads != 0 {
+			t.Fatalf("type=%s status=%d reads=%d body=%s", contentType, response.Code, reads, response.Body.String())
+		}
+	}
+}
+
+func TestMapTileRoutesKeepPrivateHeadersOnRejectedRequests(t *testing.T) {
+	handler := apitestutil.TestHandler(t)
+	for _, kind := range []string{"route", "coverage"} {
+		for _, coordinate := range []string{"1", "invalid"} {
+			path := "/api/maps/11111111111111111111111111111111/" + kind + "-tiles/1/" + coordinate + "/0/0.pbf"
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+			want := http.StatusUnauthorized
+			if coordinate == "invalid" {
+				want = http.StatusBadRequest
+			}
+			if response.Code != want || response.Header().Get("Cache-Control") != "private, no-store" {
+				t.Fatal(path, response.Code, response.Header(), response.Body.String())
+			}
+			for _, token := range []string{"Cookie", "Authorization", "Accept-Encoding"} {
+				if !strings.Contains(response.Header().Get("Vary"), token) {
+					t.Fatal("missing private tile variation", token, response.Header())
+				}
+			}
 		}
 	}
 }

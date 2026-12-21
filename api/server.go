@@ -98,7 +98,7 @@ func NewHandlerContext(ctx context.Context, cfg config.API, db *pgxpool.Pool, lo
 	router.Use(securityHeaders(csp))
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, "/api/map-selections/") &&
+			if strings.HasPrefix(r.URL.Path, "/api/maps/") &&
 				(strings.Contains(r.URL.Path, "/route-tiles/") || strings.Contains(r.URL.Path, "/coverage-tiles/")) {
 				apicore.PrivateTileHeaders(w)
 			}
@@ -106,6 +106,15 @@ func NewHandlerContext(ctx context.Context, cfg config.API, db *pgxpool.Pool, lo
 		})
 	})
 	router.Handle("/swagger/*", swagger)
+	// The streaming route owns its byte budget and deadline; JSON middleware
+	// would otherwise buffer private file bodies before authentication.
+	router.Put("/api/uploads/{sessionId}/files/{fileId}", func(w http.ResponseWriter, r *http.Request) {
+		var csrf *string
+		if value := r.Header.Get("X-CSRF-Token"); value != "" {
+			csrf = &value
+		}
+		server.TransferWorkoutUploadFile(w, r, chi.URLParam(r, "sessionId"), chi.URLParam(r, "fileId"), generated.TransferWorkoutUploadFileParams{XCSRFToken: csrf})
+	})
 
 	validated := chi.NewRouter()
 	validated.Use(requestBodyLimit(config.MaxRequestBodyBytes))
@@ -184,7 +193,7 @@ func (s *Server) GetPublicConfig(w http.ResponseWriter, _ *http.Request) {
 		PasswordMinimumLength:  passwordMinimum,
 		PageSizeMaximum:        pageSizeMaximum,
 		BaseMaps:               publicBaseMaps(s.Config.BaseMaps),
-		Features:               generated.PublicFeatures{CoverageMatcherDiagnostics: s.Config.CoverageDiagnostics.Enabled},
+		Features:               generated.PublicFeatures{CoverageMatcherDiagnostics: s.Config.CoverageDiagnostics.Enabled, FileUploads: s.Config.ScratchStorageEnabled},
 	}
 	apicore.WriteJSON(w, http.StatusOK, response)
 }

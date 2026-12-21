@@ -18,3 +18,6 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- printf "%dh" (mul $days 24) -}}
 {{- else -}}{{- $value -}}{{- end -}}
 {{- end }}
+{{- define "workouts.scratch.claimName" -}}
+{{- .Values.persistence.scratchStorage.existingClaim | default (printf "%s-scratch-storage" (include "workouts.fullname" .)) -}}
+{{- end }}

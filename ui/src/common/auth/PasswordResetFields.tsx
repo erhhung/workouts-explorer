@@ -1,5 +1,6 @@
 import { TextField } from "../components/FormFields";
 import type { usePasswordResetValidation } from "./passwordResetValidation";
+import { passwordFieldHint } from "./fieldHints";
 
 export function PasswordResetFields({
   validation,
@@ -15,13 +16,13 @@ export function PasswordResetFields({
     onEdit?.();
   };
   return (
-    <div className="password-reset-fields">
+    <div className="auth-fields">
       <TextField
         label="New password"
         name="password"
         type="password"
         autoComplete="new-password"
-        placeholder={`At least ${minimum} characters`}
+        placeholder={passwordFieldHint(minimum)}
         minLength={minimum}
         maxLength={512}
         value={validation.entries.password}
@@ -60,7 +61,7 @@ export function RecoveryActions({
   pendingLabel?: string;
 }) {
   return (
-    <div className="password-reset-actions">
+    <div className="auth-actions">
       <button type="submit" className="primary" disabled={pending || disabled}>
         {pending ? pendingLabel : primary}
       </button>

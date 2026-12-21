@@ -35,7 +35,7 @@ func TestTileAuthorizationCacheAndFetchIntegration(t *testing.T) {
 					bearer := apitestutil.InsertTestSession(t, apiDB, principal, "bearer", "")
 					server := apitestutil.IntegrationServer(t, apiDB, &apitestutil.RecordingSender{})
 					created := httptest.NewRecorder()
-					request := httptest.NewRequest(http.MethodPost, "/api/map-selections", strings.NewReader(`{"startDate":"2026-03-07","endDate":"2026-03-09"}`))
+					request := httptest.NewRequest(http.MethodPost, "/api/maps", strings.NewReader(`{"startDate":"2026-03-07","endDate":"2026-03-09"}`))
 					request.Header.Set("Authorization", "Bearer "+bearer)
 					server.CreateMapSelection(created, request, generated.CreateMapSelectionParams{})
 					var selection generated.MapSelection
@@ -95,7 +95,7 @@ func TestTileAuthorizationCacheAndFetchIntegration(t *testing.T) {
 					t.Cleanup(server.MapTiles().Close)
 					get := func() *httptest.ResponseRecorder {
 						w := httptest.NewRecorder()
-						r := httptest.NewRequest(http.MethodGet, "/api/map-selections/"+selection.Id, nil)
+						r := httptest.NewRequest(http.MethodGet, "/api/maps/"+selection.Id, nil)
 						r.Header.Set("Authorization", "Bearer "+bearer)
 						if coverage {
 							server.GetMapSelectionCoverageTile(w, r, generated.MapSelectionID(selection.Id), selection.DataGeneration, 0, 0, 0)
@@ -142,7 +142,7 @@ func TestTileSlowDeliveryBackpressureIntegration(t *testing.T) {
 		return r
 	}
 	created := httptest.NewRecorder()
-	server.CreateMapSelection(created, request(http.MethodPost, "/api/map-selections",
+	server.CreateMapSelection(created, request(http.MethodPost, "/api/maps",
 		`{"startDate":"2026-03-07","endDate":"2026-03-09"}`), generated.CreateMapSelectionParams{})
 	var selection generated.MapSelection
 	if created.Code != 201 || json.Unmarshal(created.Body.Bytes(), &selection) != nil {
@@ -238,7 +238,7 @@ func TestTileCachedDeliveryAuthorizationAfterEncoderAdmissionIntegration(t *test
 				principal, account := apitestutil.InsertSourceTestUser(t, adminDB)
 				bearer := apitestutil.InsertTestSession(t, apiDB, principal, "bearer", "")
 				server := apitestutil.IntegrationServer(t, apiDB, &apitestutil.RecordingSender{})
-				request := httptest.NewRequest(http.MethodPost, "/api/map-selections", strings.NewReader(`{"startDate":"2026-03-07","endDate":"2026-03-09"}`))
+				request := httptest.NewRequest(http.MethodPost, "/api/maps", strings.NewReader(`{"startDate":"2026-03-07","endDate":"2026-03-09"}`))
 				request.Header.Set("Authorization", "Bearer "+bearer)
 				created := httptest.NewRecorder()
 				server.CreateMapSelection(created, request, generated.CreateMapSelectionParams{})

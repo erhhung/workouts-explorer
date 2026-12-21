@@ -12,7 +12,7 @@ import (
 )
 
 func TestIngestPhaseReadinessContract(t *testing.T) {
-	if readinessimpl.SupportedSchemaVersion != 33 || !strings.Contains(readinessimpl.FullSQL, " AND ("+ingestcheck.RuntimeIngestPhaseReadinessSQL+")") {
+	if readinessimpl.SupportedSchemaVersion != 34 || !strings.Contains(readinessimpl.FullSQL, " AND ("+ingestcheck.RuntimeIngestPhaseReadinessSQL+")") {
 		t.Fatal("runtime30 must compose the schema29 phase contract")
 	}
 	for _, required := range []string{

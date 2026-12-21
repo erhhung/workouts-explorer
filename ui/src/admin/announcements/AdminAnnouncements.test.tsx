@@ -216,7 +216,7 @@ async function pendingAction(label: "Post" | "Send") {
   const button = screen.getByRole("button", { name: label });
   await waitFor(() => expect(button).toBeDisabled());
   expect(button).toHaveTextContent(label);
-  expect(button.closest(".announcement-submit")).toHaveAttribute("aria-busy", "true");
+  expect(button.closest(".combo-button")).toHaveAttribute("aria-busy", "true");
   expect(screen.getByRole("button", { name: "Announcement save options" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Discard" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Close announcement" })).toBeDisabled();

@@ -58,8 +58,8 @@ func TestViewportPlan(t *testing.T) {
 
 func viewportTestSelection(now time.Time) generated.MapSelection {
 	return generated.MapSelection{Id: "0123456789ABCDEF0123456789ABCDEF", DataGeneration: 7, ExpiresAt: now.Add(30 * time.Minute),
-		RouteTileUrl:    "/api/map-selections/0123456789ABCDEF0123456789ABCDEF/route-tiles/7/{z}/{x}/{y}.pbf",
-		CoverageTileUrl: "/api/map-selections/0123456789ABCDEF0123456789ABCDEF/coverage-tiles/7/{z}/{x}/{y}.pbf"}
+		RouteTileUrl:    "/api/maps/0123456789ABCDEF0123456789ABCDEF/route-tiles/7/{z}/{x}/{y}.pbf",
+		CoverageTileUrl: "/api/maps/0123456789ABCDEF0123456789ABCDEF/coverage-tiles/7/{z}/{x}/{y}.pbf"}
 }
 
 func TestViewportSourceURLsAndExpiry(t *testing.T) {

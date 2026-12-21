@@ -910,6 +910,112 @@ paths:
         '403': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
+  /api/uploads:
+    post:
+      operationId: createWorkoutUploadSession
+      description: Registers the entire owner-scoped selection before transferring bytes. A repeated requestId with the same manifest returns the original session; a changed manifest is rejected.
+      tags: [uploads]
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      parameters: [{$ref: '#/components/parameters/CSRFToken'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/WorkoutUploadCreate'}}}
+      responses:
+        '201': {description: Durable upload inventory, content: {application/json: {schema: {$ref: '#/components/schemas/WorkoutUploadSession'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/uploads/{sessionId}:
+    parameters:
+      - {name: sessionId, in: path, required: true, schema: {$ref: '#/components/schemas/CompactUUID'}}
+    get:
+      operationId: getWorkoutUploadSession
+      description: Reconciles transfer acceptance and file processing states for the session owner without extending its lifetime.
+      tags: [uploads]
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      responses:
+        '200': {description: Current upload inventory, content: {application/json: {schema: {$ref: '#/components/schemas/WorkoutUploadSession'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/uploads/{sessionId}/heartbeat:
+    parameters:
+      - {name: sessionId, in: path, required: true, schema: {$ref: '#/components/schemas/CompactUUID'}}
+    post:
+      operationId: heartbeatWorkoutUploadSession
+      description: Checks whether the upload can continue without extending transfer inactivity. API and worker share api.fileUpload.abandonedTTL (default 30m); expired, canceled or abandoned sessions cannot be resumed.
+      tags: [uploads]
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      parameters: [{$ref: '#/components/parameters/CSRFToken'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false}}}}
+      responses:
+        '200': {description: Current upload inventory, content: {application/json: {schema: {$ref: '#/components/schemas/WorkoutUploadSession'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/uploads/{sessionId}/cancellation:
+    parameters:
+      - {name: sessionId, in: path, required: true, schema: {$ref: '#/components/schemas/CompactUUID'}}
+    post:
+      operationId: cancelWorkoutUploadSession
+      description: Durably fences the whole upload session and requests cancellation of all its active batch jobs. Repeated cancellation is idempotent; previously committed workouts are retained.
+      tags: [uploads]
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      parameters: [{$ref: '#/components/parameters/CSRFToken'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false}}}}
+      responses:
+        '200': {description: Cancellation durably recorded, content: {application/json: {schema: {$ref: '#/components/schemas/WorkoutUploadSession'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/uploads/{sessionId}/files/{fileId}:
+    parameters:
+      - {name: sessionId, in: path, required: true, schema: {$ref: '#/components/schemas/CompactUUID'}}
+      - {name: fileId, in: path, required: true, schema: {$ref: '#/components/schemas/CompactUUID'}}
+    get:
+      operationId: getWorkoutUploadFile
+      description: Returns one owner-scoped file receipt without reading the whole manifest or extending session liveness. Used only while that file's admission is unconfirmed.
+      tags: [uploads]
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      responses:
+        '200': {description: Authoritative single-file receipt, content: {application/json: {schema: {$ref: '#/components/schemas/WorkoutUploadFile'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    put:
+      operationId: transferWorkoutUploadFile
+      description: Streams one registered file, bounded to its declared size and 64 MiB, a 30-second read-inactivity timeout and a 15-minute hard receive deadline. Acceptance follows durable file close/checksum and a fenced database commit. An already accepted file returns its prior receipt without replacing its input.
+      tags: [uploads]
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CSRFToken'}
+        - {name: X-Upload-Retry-ID, in: header, required: false, schema: {$ref: '#/components/schemas/CompactUUID'}}
+      requestBody: {required: true, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+      responses:
+        '200': {description: Durably accepted file receipt, content: {application/json: {schema: {$ref: '#/components/schemas/WorkoutUploadFile'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/uploads/{sessionId}/files/{fileId}/interruption:
+    parameters:
+      - {name: sessionId, in: path, required: true, schema: {$ref: '#/components/schemas/CompactUUID'}}
+      - {name: fileId, in: path, required: true, schema: {$ref: '#/components/schemas/CompactUUID'}}
+    post:
+      operationId: interruptWorkoutUploadFile
+      description: Reconciles an interrupted transfer in the same open session. Accepted bytes are never replaced; a live receiver must close before retry. With allowRetry, an unused network retry keeps the slot pending; otherwise an unstarted interrupted slot becomes failed. Does not extend the session lifetime.
+      tags: [uploads]
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      parameters: [{$ref: '#/components/parameters/CSRFToken'}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, properties: {allowRetry: {type: boolean, default: false}}, additionalProperties: false}}}}
+      responses:
+        '200': {description: Authoritative file receipt, content: {application/json: {schema: {$ref: '#/components/schemas/WorkoutUploadFile'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/uploads/{sessionId}/files/{fileId}/retry:
+    parameters:
+      - {name: sessionId, in: path, required: true, schema: {$ref: '#/components/schemas/CompactUUID'}}
+      - {name: fileId, in: path, required: true, schema: {$ref: '#/components/schemas/CompactUUID'}}
+    post:
+      operationId: retryWorkoutUploadFile
+      description: Reserves a network retry within the session's captured limit. Repeating the same requestId returns the same receipt. Its ID must accompany the replacement PUT, fencing delayed earlier requests. Accepted bytes are immutable and completed input is never reopened.
+      tags: [uploads]
+      security: [{bearerAuth: []}, {cookieAuth: []}]
+      parameters: [{$ref: '#/components/parameters/CSRFToken'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [requestId], properties: {requestId: {$ref: '#/components/schemas/CompactUUID'}}, additionalProperties: false}
+      responses:
+        '200': {description: Authoritative retry or previously accepted receipt, content: {application/json: {schema: {$ref: '#/components/schemas/WorkoutUploadFile'}}}}
+        default: {$ref: '#/components/responses/Problem'}
   /api/ingest:
     post:
       operationId: createIngest
@@ -942,7 +1048,7 @@ paths:
         - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
         - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 1000, default: 25}}
         - {name: status, in: query, description: Filters the projected display status before counting and pagination. Superseded coverage parents are excluded from failed and partially_succeeded filters without changing their execution status., schema: {$ref: '#/components/schemas/JobDisplayStatus'}}
-        - {name: operation, in: query, schema: {type: string, enum: [manual_sync, automated_sync, workout_deletion, coverage_update]}}
+        - {name: operation, in: query, schema: {type: string, enum: [manual_sync, manual_upload, automated_sync, workout_deletion, coverage_update]}}
       responses:
         '200': {description: Top-level task history, content: {application/json: {schema: {$ref: '#/components/schemas/JobList'}}}}
         '400': {$ref: '#/components/responses/Problem'}
@@ -1249,7 +1355,7 @@ paths:
         '404': {$ref: '#/components/responses/Problem'}
         '422': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
-  /api/map-selections:
+  /api/maps:
     post:
       operationId: createMapSelection
       description: >-
@@ -1272,7 +1378,7 @@ paths:
         '413': {$ref: '#/components/responses/Problem'}
         '415': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
-  /api/map-selections/{mapSelectionId}:
+  /api/maps/{mapSelectionId}:
     parameters: [{$ref: '#/components/parameters/MapSelectionID'}]
     delete:
       operationId: deleteMapSelection
@@ -1287,7 +1393,7 @@ paths:
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
-  /api/map-selections/{mapSelectionId}/route-tiles/{generation}/{z}/{x}/{y}.pbf:
+  /api/maps/{mapSelectionId}/route-tiles/{generation}/{z}/{x}/{y}.pbf:
     parameters:
       - {$ref: '#/components/parameters/MapSelectionID'}
       - {name: generation, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
@@ -1308,7 +1414,7 @@ paths:
         '404': {$ref: '#/components/responses/Problem'}
         '502': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
-  /api/map-selections/{mapSelectionId}/coverage-tiles/{generation}/{z}/{x}/{y}.pbf:
+  /api/maps/{mapSelectionId}/coverage-tiles/{generation}/{z}/{x}/{y}.pbf:
     parameters:
       - {$ref: '#/components/parameters/MapSelectionID'}
       - {name: generation, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
@@ -1329,7 +1435,7 @@ paths:
         '404': {$ref: '#/components/responses/Problem'}
         '502': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
-  /api/map-selections/{mapSelectionId}/coverage/paths:
+  /api/maps/{mapSelectionId}/coverage/paths:
     parameters: [{$ref: '#/components/parameters/MapSelectionID'}]
     get:
       operationId: listMapSelectionCoveragePaths
@@ -1361,7 +1467,7 @@ paths:
         '404': {$ref: '#/components/responses/Problem'}
         '422': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
-  /api/map-selections/{mapSelectionId}/coverage-focus/{workoutId}:
+  /api/maps/{mapSelectionId}/coverage-focus/{workoutId}:
     parameters:
       - {$ref: '#/components/parameters/MapSelectionID'}
       - {$ref: '#/components/parameters/WorkoutID'}
@@ -1379,7 +1485,7 @@ paths:
         '403': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
-  /api/map-selections/{mapSelectionId}/coverage/{entityKind}/{entityId}:
+  /api/maps/{mapSelectionId}/coverage/{entityKind}/{entityId}:
     parameters:
       - {$ref: '#/components/parameters/MapSelectionID'}
       - {name: entityKind, in: path, required: true, schema: {type: string, enum: [path, park]}}
@@ -1398,7 +1504,7 @@ paths:
         '403': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
-  /api/map-selections/{mapSelectionId}/coverage/{entityKind}/{entityId}/stats:
+  /api/maps/{mapSelectionId}/coverage/{entityKind}/{entityId}/stats:
     parameters:
       - {$ref: '#/components/parameters/MapSelectionID'}
       - {name: entityKind, in: path, required: true, schema: {type: string, enum: [path, park]}}
@@ -1800,9 +1906,10 @@ components:
     PublicFeatures:
       type: object
       additionalProperties: false
-      required: [coverageMatcherDiagnostics]
+      required: [coverageMatcherDiagnostics, fileUploads]
       properties:
         coverageMatcherDiagnostics: {type: boolean}
+        fileUploads: {type: boolean, description: Whether JSON file selection is enabled by shared scratch storage. Selection alone does not start an upload.}
     BaseMapAttributionLink:
       type: object
       additionalProperties: false
@@ -2331,7 +2438,7 @@ components:
     Preferences:
       type: object
       additionalProperties: false
-      required: [theme, units, timezone, firstWeekday, clockFormat, dateFormat, workoutColumns, pageSize, customDateRangeLimit, recentCustomDateRanges, coverageDiagnosticsEnabled, preferEnglishMapLabels, initialized]
+      required: [theme, units, timezone, firstWeekday, clockFormat, dateFormat, workoutColumns, pageSize, customDateRangeLimit, recentCustomDateRanges, coverageDiagnosticsEnabled, preferEnglishMapLabels, maxConcurrentUploads, initialized]
       properties:
         theme: {type: string, enum: [dark, light]}
         units: {type: string, enum: [imperial, metric]}
@@ -2353,6 +2460,7 @@ components:
           items: {type: string, pattern: '^\d{4}-\d{2}-\d{2}/\d{4}-\d{2}-\d{2}$'}
         coverageDiagnosticsEnabled: {type: boolean}
         preferEnglishMapLabels: {type: boolean, default: false, description: Prefer available English map/entity names with native-name fallback; otherwise prefer native names with English fallback.}
+        maxConcurrentUploads: {type: integer, minimum: 1, maximum: 5, default: 2, description: Maximum parallel browser file transfers. Missing stored values use users.defaultPreferences.maxConcurrentUploads.}
         initialized: {type: boolean}
         dateRange: {$ref: '#/components/schemas/DateRangePreference'}
     PreferencesPatch:
@@ -2371,6 +2479,7 @@ components:
         customDateRangeLimit: {type: integer, minimum: 1, maximum: 5}
         coverageDiagnosticsEnabled: {type: boolean}
         preferEnglishMapLabels: {type: boolean}
+        maxConcurrentUploads: {type: integer, minimum: 1, maximum: 5}
         dateRange: {$ref: '#/components/schemas/DateRangePreference'}
     HealthAutoExportLocalConfig:
       type: object
@@ -2503,6 +2612,52 @@ components:
       required: [items]
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/Source'}}
+    WorkoutUploadCreate:
+      type: object
+      additionalProperties: false
+      required: [requestId, files]
+      properties:
+        requestId: {$ref: '#/components/schemas/CompactUUID'}
+        files:
+          type: array
+          minItems: 1
+          maxItems: 10000
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, bytes]
+            properties:
+              name: {type: string, minLength: 1, maxLength: 255}
+              bytes: {type: integer, format: int64, minimum: 0}
+    WorkoutUploadSession:
+      type: object
+      additionalProperties: false
+      required: [id, state, maxConcurrentUploads, files]
+      properties:
+        id: {$ref: '#/components/schemas/CompactUUID'}
+        state: {type: string, enum: [receiving, finished, cancel_requested, canceled, abandoned]}
+        maxConcurrentUploads: {type: integer, minimum: 1, maximum: 5}
+        maxRetriesPerFile: {type: integer, minimum: 0, maximum: 10}
+        abandonedTTLSeconds: {type: number, format: double, minimum: 1, readOnly: true, description: Configured transfer-inactivity window shared by API and worker.}
+        expiresAt: {type: string, format: date-time, readOnly: true, description: Server-computed transfer inactivity deadline.}
+        serverTime: {type: string, format: date-time, readOnly: true, description: Server time accompanying the deadline so clients can estimate expiry without assuming synchronized clocks.}
+        files: {type: array, items: {$ref: '#/components/schemas/WorkoutUploadFile'}}
+    WorkoutUploadFile:
+      type: object
+      additionalProperties: false
+      required: [id, batchId, ordinal, name, format, bytes, receivedBytes, transferState, processingState]
+      properties:
+        id: {$ref: '#/components/schemas/CompactUUID'}
+        batchId: {$ref: '#/components/schemas/CompactUUID'}
+        ordinal: {type: integer, minimum: 1}
+        name: {type: string}
+        format: {type: string}
+        bytes: {type: integer, format: int64, minimum: 0}
+        receivedBytes: {type: integer, format: int64, minimum: 0}
+        transferState: {type: string, enum: [pending, receiving, accepted, failed, canceled]}
+        processingState: {type: string, enum: [pending, processing, succeeded, failed, canceled]}
+        retryAvailable: {type: boolean, description: An unaccepted pending slot still has a network retry available.}
+        failure: {type: string, maxLength: 1024}
     IngestCreate:
       type: object
       additionalProperties: false
@@ -2536,11 +2691,13 @@ components:
         For current and historical ingest parents and source children with failed or partially_succeeded execution status,
         displays partially_succeeded only when workoutsCreated or workoutsUpdated is positive, otherwise failed.
         Successful files, skips, and unchanged workouts alone do not count as imported data.
-        Succeeded ingest jobs, including empty syncs, and queued, running, or canceled jobs keep their execution status.
+        Succeeded ingest jobs, including empty syncs, and queued or running jobs keep their execution status.
+        Terminal canceled upload jobs and source children display abandoned when their batch was abandoned
+        after transfer-session expiry. Explicit cancellations retain canceled. Execution fencing is unchanged.
         Superseded applies only to top-level failed or partially succeeded coverage attempts whose retry eligibility
          reason is already_current or superseded; the latter proves that newer queued/running targets own every
          unresolved route. Route attempts keep their execution status. Workout deletion is unchanged.
-      enum: [queued, running, succeeded, partially_succeeded, failed, canceled, superseded]
+      enum: [queued, running, succeeded, partially_succeeded, failed, canceled, abandoned, superseded]
     JobTrigger:
       type: string
       enum: [manual, scheduled, system]
@@ -2549,12 +2706,14 @@ components:
       additionalProperties: false
       required: [current, total, filesDiscovered, filesSkipped, filesSucceeded, filesFailed, workoutsCreated, workoutsUpdated, workoutsUnchanged, workoutsRejected]
       properties:
-        current: {type: integer, format: int64, minimum: 0}
-        total: {type: integer, format: int64, minimum: 0}
-        filesDiscovered: {type: integer, format: int64, minimum: 0}
-        filesSkipped: {type: integer, format: int64, minimum: 0}
-        filesSucceeded: {type: integer, format: int64, minimum: 0}
-        filesFailed: {type: integer, format: int64, minimum: 0}
+        totalKnown: {type: boolean, description: "Whether discovery has established the processing scope, including a known empty scope."}
+        current: {type: integer, format: int64, minimum: 0, description: "For ingest jobs: completed processing attempts plus failed uploads; read/parse failures count once, while checkpoint skips and canceled inputs do not advance processing."}
+        total: {type: integer, format: int64, minimum: 0, description: "For ingest jobs: frozen source processing scope excluding checkpoint skips, or original upload selection size."}
+        filesDiscovered: {type: integer, format: int64, minimum: 0, description: "In-scope source inventory or upload selection size; distinct from the processing scope."}
+        filesSkipped: {type: integer, format: int64, minimum: 0, description: Files skipped without parsing because their checkpoints are still valid.}
+        filesSucceeded: {type: integer, format: int64, minimum: 0, description: Successfully processed files including parsed files with unchanged workouts.}
+        filesFailed: {type: integer, format: int64, minimum: 0, description: "Files that failed to read or process, including manual upload transfer failures; disjoint from filesSucceeded."}
+        uploadsFailed: {type: integer, format: int64, minimum: 0, description: "Manual upload transfer failures, already included in filesFailed; excluded from completed processing attempts."}
         workoutsCreated: {type: integer, format: int64, minimum: 0}
         workoutsUpdated: {type: integer, format: int64, minimum: 0}
         workoutsCreatedWithRoute: {type: integer, format: int64, minimum: 0, description: "Created import events with a nonempty route. Omitted when historical snapshots are unknown."}
@@ -2722,10 +2881,11 @@ components:
       required: [id, trigger, status, progress, createdAt, updatedAt]
       properties:
         id: {$ref: '#/components/schemas/CompactUUID'}
-        operation: {type: string, enum: [data_sync, workout_deletion, coverage_update]}
+        operation: {type: string, enum: [data_sync, manual_upload, workout_deletion, coverage_update]}
         trigger: {$ref: '#/components/schemas/JobTrigger'}
         status: {$ref: '#/components/schemas/JobStatus'}
         displayStatus: {$ref: '#/components/schemas/JobDisplayStatus'}
+        cancelRequested: {type: boolean, description: Cancellation has been requested; active jobs are presented as Canceling.}
         progress: {$ref: '#/components/schemas/JobProgress'}
         routeStats: {$ref: '#/components/schemas/CoverageRouteStats'}
         createdAt: {type: string, format: date-time}
@@ -2738,7 +2898,7 @@ components:
       required: [id, trigger, status, attempt, progress, children, retriedByJobIds, createdAt, updatedAt, cancelRequested]
       properties:
         id: {$ref: '#/components/schemas/CompactUUID'}
-        operation: {type: string, enum: [data_sync, workout_deletion, coverage_update]}
+        operation: {type: string, enum: [data_sync, manual_upload, workout_deletion, coverage_update]}
         parentJobId: {$ref: '#/components/schemas/CompactUUID'}
         trigger: {$ref: '#/components/schemas/JobTrigger'}
         status: {$ref: '#/components/schemas/JobStatus'}
@@ -2810,6 +2970,15 @@ components:
       type: object
       additionalProperties: {oneOf: [{type: string}, {type: integer, format: int64, minimum: 0}]}
       maxProperties: 8
+    JobFileSource:
+      type: object
+      additionalProperties: false
+      required: [displayName, sourceType]
+      properties:
+        sourceId: {$ref: '#/components/schemas/CompactUUID'}
+        generation: {type: integer, format: int64, minimum: 1}
+        displayName: {type: string}
+        sourceType: {type: string}
     JobFile:
       type: object
       additionalProperties: false
@@ -2817,9 +2986,10 @@ components:
       properties:
         id: {$ref: '#/components/schemas/CompactUUID'}
         jobId: {$ref: '#/components/schemas/CompactUUID'}
-        source: {$ref: '#/components/schemas/JobSourceContext'}
+        source: {$ref: '#/components/schemas/JobFileSource'}
+        uploadOrdinal: {type: integer, minimum: 1, description: Original selection ordinal for a browser-upload inventory entry. Configured-source identifiers are omitted when not applicable.}
         basename: {type: string, minLength: 1, maxLength: 4096}
-        state: {type: string, enum: [discovered, processing, succeeded, failed]}
+        state: {type: string, enum: [discovered, processing, succeeded, failed, upload_pending, uploading, processing_pending, upload_failed, processing_failed, upload_canceled, processing_canceled]}
         sizeBytes: {type: integer, format: int64, minimum: 0}
         processingStartedAt: {type: string, format: date-time}
         processedAt: {type: string, format: date-time}
@@ -2831,7 +3001,10 @@ components:
       type: object
       additionalProperties: false
       required: [pagination, items]
-      properties: {pagination: {$ref: '#/components/schemas/Pagination'}, items: {type: array, items: {$ref: '#/components/schemas/JobFile'}}}
+      properties:
+        pagination: {$ref: '#/components/schemas/Pagination'}
+        items: {type: array, items: {$ref: '#/components/schemas/JobFile'}}
+        failureCount: {type: integer, format: int64, minimum: 0, description: Total upload or processing failures before filtering/paging. Canceled entries are excluded.}
     JobEvent:
       type: object
       additionalProperties: false
@@ -3123,8 +3296,8 @@ components:
           description: Union of the selected workouts' non-null Coverage bounds. Null when the selection has no displayable applied Coverage geometry.
         workouts: {type: array, items: {$ref: '#/components/schemas/MapSelectionWorkout'}}
         focusedWorkoutId: {allOf: [{$ref: '#/components/schemas/CompactUUID'}], nullable: true}
-        routeTileUrl: {type: string, pattern: '^/api/map-selections/[0-9A-F]{32}/route-tiles/[1-9][0-9]*/\{z\}/\{x\}/\{y\}\.pbf$'}
-        coverageTileUrl: {type: string, pattern: '^/api/map-selections/[0-9A-F]{32}/coverage-tiles/[1-9][0-9]*/\{z\}/\{x\}/\{y\}\.pbf$'}
+        routeTileUrl: {type: string, pattern: '^/api/maps/[0-9A-F]{32}/route-tiles/[1-9][0-9]*/\{z\}/\{x\}/\{y\}\.pbf$'}
+        coverageTileUrl: {type: string, pattern: '^/api/maps/[0-9A-F]{32}/coverage-tiles/[1-9][0-9]*/\{z\}/\{x\}/\{y\}\.pbf$'}
         coverageDisplayPolicy:
           type: string
           description: Versioned canonical coverage display identity policy bound to this selection.
@@ -3600,7 +3773,7 @@ components:
     SummaryTotals:
       type: object
       additionalProperties: false
-      required: [count, duration, distance, distanceCount, energy, routeCount, routedDistance]
+      required: [count, duration, distance, distanceCount, energy, energyCount, routeCount, routedDistance]
       properties:
         count: {type: integer, format: int64, minimum: 0}
         duration: {type: string, pattern: '^[0-9]+(?:\.[0-9]+)?$'}
@@ -3614,6 +3787,11 @@ components:
           minimum: 0
           description: Number of workouts with a non-null kilometer distance measurement, including positive and measured zero distances, regardless of GPS route availability. Missing measurements and other units are excluded. Divide distance by distanceCount for the average per measured workout, not by count or routeCount.
         energy: {allOf: [{$ref: '#/components/schemas/ExactMetric'}], nullable: true}
+        energyCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Number of workouts with a non-null total energy measurement in kcal, including measured zeros. Missing measurements and other units are excluded. Divide energy by energyCount for the average per measured workout.
         routeCount:
           type: integer
           format: int64

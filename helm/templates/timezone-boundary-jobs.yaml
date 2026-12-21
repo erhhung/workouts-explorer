@@ -33,7 +33,7 @@ spec:
             - {name: LOG_FORMAT, value: {{ .Values.logging.format | quote }} }
             - {name: TIMEZONE_BOUNDARY_ARCHIVE, value: /tmp/timezones.geojson.zip}
             - {name: TIMEZONE_BOUNDARY_RELEASE, value: {{ .Values.osm.timezoneBoundaries.release | quote }}}
-            - {name: TIMEZONE_BOUNDARY_SOURCE_URL, value: {{ .Values.osm.timezoneBoundaries.sourceUrl | quote }}}
+            - {name: TIMEZONE_BOUNDARY_SOURCE_URL, value: {{ .Values.osm.timezoneBoundaries.sourceURL | quote }}}
             - {name: TIMEZONE_BOUNDARY_SHA256, value: {{ .Values.osm.timezoneBoundaries.sha256 | quote }}}
             - name: OSM_MIGRATION_DATABASE_URL
               valueFrom: {secretKeyRef: {name: {{ required "osm.writerDatabaseSecret.name is required" .Values.osm.writerDatabaseSecret.name }}, key: {{ required "osm.writerDatabaseSecret.key is required" .Values.osm.writerDatabaseSecret.key }}}}

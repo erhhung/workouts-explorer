@@ -130,7 +130,7 @@ func TestCanonicalActivityOwnerReadsPostgreSQL(t *testing.T) {
 					t.Fatalf("export display=%+v err=%v", body, err)
 				}
 			}
-			response := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/map-selections", `{"startDate":"2026-03-07","endDate":"2026-03-09"}`, bearer)
+			response := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/maps", `{"startDate":"2026-03-07","endDate":"2026-03-09"}`, bearer)
 			var selection generated.MapSelection
 			if response.Code != http.StatusCreated || json.Unmarshal(response.Body.Bytes(), &selection) != nil || len(selection.Workouts) != 2 {
 				t.Fatalf("selection status=%d body=%s", response.Code, response.Body.String())

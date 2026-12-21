@@ -37,7 +37,7 @@ for setting in 'MAP_TILE_CONCURRENCY: "4"' 'MAP_TILE_QUEUE_SIZE: "64"' \
 done
 helm template workouts-explorer helm \
   --set api.mapTiles.concurrency=1,api.mapTiles.queueSize=0,api.mapTiles.cacheBytes=0,api.mapTiles.cacheEntries=1 \
-  --set-string api.mapTiles.cacheTtl=5m,api.mapTiles.queueTimeout=100ms,api.mapTiles.requestTimeout=5s >"$changed"
+  --set-string api.mapTiles.cacheTTL=5m,api.mapTiles.queueTimeout=100ms,api.mapTiles.requestTimeout=5s >"$changed"
 for setting in 'MAP_TILE_CONCURRENCY: "1"' 'MAP_TILE_QUEUE_SIZE: "0"' \
   'MAP_TILE_CACHE_BYTES: "0"' 'MAP_TILE_CACHE_ENTRIES: "1"' \
   'MAP_TILE_CACHE_TTL: "5m"' 'MAP_TILE_QUEUE_TIMEOUT: "100ms"' 'MAP_TILE_REQUEST_TIMEOUT: "5s"'; do
@@ -54,7 +54,7 @@ if [ -z "$checksum" ] || [ "$checksum" = "$changed_checksum" ]; then
 fi
 for setting in concurrency=0 concurrency=17 queueSize=-1 queueSize=257 \
   cacheBytes=-1 cacheBytes=134217729 cacheEntries=0 cacheEntries=4097 \
-  cacheTtl=999ms cacheTtl=301s cacheTtl=6m queueTimeout=99ms queueTimeout=3001ms \
+  cacheTTL=999ms cacheTTL=301s cacheTTL=6m queueTimeout=99ms queueTimeout=3001ms \
   queueTimeout=4s requestTimeout=4s requestTimeout=16s unknown=1; do
   if helm template workouts-explorer helm --set "api.mapTiles.$setting" >/dev/null 2>&1; then
     printf '%s\n' "Private API tile schema accepted invalid setting $setting" >&2

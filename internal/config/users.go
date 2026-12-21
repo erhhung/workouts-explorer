@@ -20,6 +20,7 @@ type UserInvitations struct {
 
 type UserDefaultPreferences struct {
 	PreferEnglishMapLabels bool     `json:"preferEnglishMapLabels"`
+	MaxConcurrentUploads   int      `json:"maxConcurrentUploads"`
 	Theme                  string   `json:"theme"`
 	Units                  string   `json:"units"`
 	ClockFormat            string   `json:"clockFormat"`
@@ -33,7 +34,7 @@ type UserDefaultPreferences struct {
 func DefaultUsers() Users {
 	return Users{Invitations: UserInvitations{ExpirationDays: 7}, DefaultPreferences: UserDefaultPreferences{
 		Theme: "dark", Units: "imperial", ClockFormat: "12h", DateFormat: "mm/dd/yyyy", FirstWeekday: "monday",
-		CustomDateRanges: 5, TableRowsPerPage: 25, WorkoutColumns: []string{"date", "type", "duration", "distance"},
+		CustomDateRanges: 5, TableRowsPerPage: 25, MaxConcurrentUploads: 2, WorkoutColumns: []string{"date", "type", "duration", "distance"},
 	}}
 }
 
@@ -63,6 +64,9 @@ func loadUsers(pageMaximum int) (*Users, error) {
 		}
 	}
 	p := users.DefaultPreferences
+	if p.MaxConcurrentUploads < 1 || p.MaxConcurrentUploads > 5 {
+		return nil, fmt.Errorf("users.defaultPreferences.maxConcurrentUploads must be between 1 and 5")
+	}
 	if users.Invitations.ExpirationDays < 1 || users.Invitations.ExpirationDays > 30 {
 		return nil, fmt.Errorf("users.invitations.expirationDays must be between 1 and 30")
 	}

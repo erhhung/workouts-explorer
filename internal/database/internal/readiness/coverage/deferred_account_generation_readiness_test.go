@@ -12,7 +12,7 @@ import (
 )
 
 func TestDeferredGenerationRuntimeReadinessComposition(t *testing.T) {
-	if readinessimpl.SupportedSchemaVersion != 33 {
+	if readinessimpl.SupportedSchemaVersion != 34 {
 		t.Fatalf("runtime version = %d, want 33", readinessimpl.SupportedSchemaVersion)
 	}
 	if !strings.HasPrefix(readinessimpl.FullSQL, "SELECT ("+readinessimpl.CoreSQL+") AND ("+coveragecheck.RuntimeDeferredReadinessSQL+") AND ("+coveragecheck.RuntimeCohortReadinessSQL+")") {

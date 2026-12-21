@@ -1,0 +1,29 @@
+{{- $scratch := .Values.persistence.scratchStorage -}}
+{{- if $scratch.enabled -}}
+{{- if $scratch.existingClaim -}}
+{{- $claim := lookup "v1" "PersistentVolumeClaim" .Release.Namespace $scratch.existingClaim -}}
+{{- if $claim -}}
+{{- if not (has "ReadWriteMany" $claim.spec.accessModes) -}}
+{{- fail "persistence.scratchStorage.existingClaim must have ReadWriteMany access mode" -}}
+{{- end -}}
+{{- if and $claim.spec.volumeMode (ne $claim.spec.volumeMode "Filesystem") -}}
+{{- fail "persistence.scratchStorage.existingClaim must use Filesystem volume mode" -}}
+{{- end -}}
+{{- end -}}
+{{- else }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "workouts.scratch.claimName" . }}
+  labels: {{- include "workouts.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteMany]
+  volumeMode: Filesystem
+  {{- if $scratch.storageClass }}
+  storageClassName: {{ $scratch.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $scratch.size | quote }}
+{{- end }}
+{{- end }}

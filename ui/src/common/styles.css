@@ -415,29 +415,29 @@ h2 {
   gap: var(--space-5);
   margin-top: var(--space-8);
 }
-.password-reset-page .auth-card h1 {
+.auth-page .auth-card h1 {
   max-width: none;
   white-space: nowrap;
   font-size: clamp(1.8rem, 10cqi, 3.1rem);
 }
-.password-reset-page .lede {
+.auth-page .lede {
   margin-bottom: 0;
 }
-.password-reset-page .stack {
+.auth-page .stack {
   gap: var(--space-8);
 }
-.password-reset-fields,
-.password-reset-actions {
+.auth-fields,
+.auth-actions {
   display: grid;
   gap: var(--space-5);
 }
-.password-reset-actions .primary,
-.password-reset-actions .secondary,
+.auth-actions .primary,
+.auth-actions .secondary,
 .login-page .primary {
   justify-content: center;
   text-align: center;
 }
-.password-reset-page .auth-card {
+.auth-page .auth-card {
   container-type: inline-size;
 }
 .forgot-password-page .lede {
@@ -468,10 +468,6 @@ h2 {
 }
 .shell[hidden] {
   display: none;
-}
-.password-reset-validation .field input[aria-invalid="true"] {
-  border-color: var(--error);
-  box-shadow: inset 0 0 0 2px var(--error);
 }
 .field {
   display: grid;
@@ -541,6 +537,10 @@ h2 {
   border-style: dashed;
   background: var(--canvas-deep);
   cursor: not-allowed;
+}
+.auth-page.auth-validation .field input[aria-invalid="true"] {
+  border-color: var(--error);
+  box-shadow: inset 0 0 0 2px var(--error);
 }
 .field input[aria-invalid="true"],
 .field textarea[aria-invalid="true"] {
@@ -700,6 +700,51 @@ h2 {
 }
 .primary:hover {
   background: var(--accent-strong);
+}
+.combo-button {
+  display: inline-flex;
+  min-width: max-content;
+  min-height: 3rem;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: transparent;
+}
+.combo-button > .primary {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: 0;
+  background: var(--accent);
+  white-space: nowrap;
+}
+.combo-button > .primary.combo-button-caret {
+  flex: 0 0 2rem;
+  padding: 0;
+}
+.combo-button-caret > .disclosure-chevron {
+  color: inherit;
+}
+.combo-button > .primary:not(:disabled):hover {
+  background: var(--accent-strong);
+}
+.combo-button > .primary:disabled {
+  color: var(--text-muted);
+  background: var(--surface-soft);
+}
+.combo-button[aria-busy="true"],
+.combo-button[aria-busy="true"] > .primary {
+  cursor: wait;
+}
+.menu-content.combo-button-menu [role="menuitem"] {
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: nowrap;
+}
+.combo-button-menu {
+  width: max-content;
+  min-width: 0;
 }
 .secondary {
   border: 1px solid var(--border-strong);
@@ -2512,6 +2557,10 @@ h2 {
   width: 100%;
   height: 100%;
 }
+.circle-x-icon {
+  display: block;
+  flex: 0 0 auto;
+}
 @keyframes coverage-status-spin {
   to {
     transform: rotate(360deg);
@@ -3348,13 +3397,15 @@ h2 {
 .sync-status-text--superseded {
   color: var(--status-success-text);
 }
-.sync-status-text--partially_succeeded {
+.sync-status-text--partially_succeeded,
+.sync-status-text--canceling {
   color: var(--partial-status);
 }
 .sync-status-text--failed {
   color: var(--error);
 }
-.sync-status-text--canceled {
+.sync-status-text--canceled,
+.sync-status-text--abandoned {
   color: var(--text-muted);
 }
 .date-input-control {

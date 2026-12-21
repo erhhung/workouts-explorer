@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const e = require("./evidence.cjs");
 const profile = require("./profile.cjs");
-const observation = require("../../ui/scripts/coverage-viewport-observation.cjs");
+const observation = require("../../ui/scripts/tests/coverage-viewport-observation.cjs");
 
 function viewportFixture(ns) {
   const binding = {
@@ -436,7 +436,7 @@ if (require.main === module) {
       path = require("node:path"),
       vm = require("node:vm");
     const script = fs.readFileSync(
-      path.join(__dirname, "../../ui/scripts/coverage-viewport-acceptance.mjs"),
+      path.join(__dirname, "../../ui/scripts/tests/coverage-viewport-acceptance.mjs"),
       "utf8",
     );
     // Execute the actual page.evaluate callback without running its CLI/cluster setup.
@@ -444,7 +444,7 @@ if (require.main === module) {
     const end = script.indexOf("\n        },\n        {", start);
     assert.ok(start > 0 && end > start, "source replacement callback must remain identifiable");
     const sourceID = "private-workout-routes",
-      template = "https://fixture.invalid/api/map-selections/FRESH/route-tiles/1/{z}/{x}/{y}.pbf";
+      template = "https://fixture.invalid/api/maps/FRESH/route-tiles/1/{z}/{x}/{y}.pbf";
     const target = {
       width: 3095,
       height: 1973,
@@ -524,7 +524,7 @@ if (require.main === module) {
       URL,
       location: { origin: "https://fixture.invalid" },
     });
-    callback({ sourceID, template, target, prefix: "/api/map-selections/fresh/route-tiles/" });
+    callback({ sourceID, template, target, prefix: "/api/maps/fresh/route-tiles/" });
     assert.deepEqual(oldCache, []);
     assert.ok(calls.indexOf("removeSource") < calls.indexOf("listen"));
     assert.deepEqual(style.layers, layers);
@@ -574,7 +574,7 @@ if (require.main === module) {
       sourceId: sourceID,
       error: {
         message: "old request",
-        url: "https://fixture.invalid/api/map-selections/OLD/route-tiles/1/15/1/1.pbf",
+        url: "https://fixture.invalid/api/maps/OLD/route-tiles/1/15/1/1.pbf",
       },
     });
     probe.errorListener({ error: { message: "no URL available" } });

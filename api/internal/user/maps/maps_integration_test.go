@@ -76,14 +76,17 @@ func TestMapSelectionSessionIsolationIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	created := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/map-selections", `{"startDate":"2026-03-07","endDate":"2026-03-09"}`, firstBearer)
+	created := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/maps", `{"startDate":"2026-03-07","endDate":"2026-03-09"}`, firstBearer)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create status=%d body=%s", created.Code, created.Body.String())
 	}
-	apitestutil.ValidateRecordedResponse(t, http.MethodPost, "/api/map-selections", created)
+	apitestutil.ValidateRecordedResponse(t, http.MethodPost, "/api/maps", created)
 	var selection generated.MapSelection
 	if err := json.Unmarshal(created.Body.Bytes(), &selection); err != nil {
 		t.Fatal(err)
+	}
+	if created.Header().Get("Location") != "/api/maps/"+selection.Id || !strings.HasPrefix(selection.RouteTileUrl, "/api/maps/"+selection.Id+"/") || !strings.HasPrefix(selection.CoverageTileUrl, "/api/maps/"+selection.Id+"/") {
+		t.Fatal("map scope response links", created.Header(), selection.RouteTileUrl, selection.CoverageTileUrl)
 	}
 	if selection.CoverageDisplayPolicy != "coverage-display-identity-v1" || selection.CoverageDisplayRevision < 1 {
 		t.Fatalf("selection must return prepared display metadata: %+v", selection)
@@ -110,8 +113,8 @@ func TestMapSelectionSessionIsolationIntegration(t *testing.T) {
 	}
 	if readiness := selection.Workouts[0].CoverageReadiness; readiness.MapDataStatus != generated.CoverageReadinessMapDataStatusReady ||
 		readiness.ProcessingStatus != generated.CoverageReadinessProcessingStatusCurrent ||
-		readiness.ResultStatus != generated.CoverageReadinessResultStatusCurrent {
-		t.Fatalf("current workout readiness=%+v", readiness)
+		readiness.ResultStatus != generated.CoverageReadinessResultStatusNoMatches {
+		t.Fatalf("current empty workout readiness=%+v", readiness)
 	}
 	if readiness := selection.Workouts[1].CoverageReadiness; readiness.MapDataStatus != generated.CoverageReadinessMapDataStatusPending ||
 		readiness.ProcessingStatus != generated.CoverageReadinessProcessingStatusUnprocessed ||
@@ -124,7 +127,7 @@ func TestMapSelectionSessionIsolationIntegration(t *testing.T) {
 	if !strings.Contains(selection.CoverageTileUrl, "/coverage-tiles/") || !strings.HasSuffix(selection.CoverageTileUrl, "/{z}/{x}/{y}.pbf") {
 		t.Fatalf("unexpected coverage tile URL %q", selection.CoverageTileUrl)
 	}
-	pathsResponse := apitestutil.RouteMapRequest(handler, http.MethodGet, "/api/map-selections/"+selection.Id+"/coverage/paths?generation="+
+	pathsResponse := apitestutil.RouteMapRequest(handler, http.MethodGet, "/api/maps/"+selection.Id+"/coverage/paths?generation="+
 		strconv.FormatInt(selection.DataGeneration, 10), "", firstBearer)
 	var paths generated.RoadCoverageList
 	if pathsResponse.Code != http.StatusOK || json.Unmarshal(pathsResponse.Body.Bytes(), &paths) != nil ||
@@ -132,7 +135,7 @@ func TestMapSelectionSessionIsolationIntegration(t *testing.T) {
 		t.Fatalf("empty coverage paths status=%d body=%s", pathsResponse.Code, pathsResponse.Body.String())
 	}
 	for _, query := range []string{"&bulk=false&page=2&pageSize=100", "&bulk=true"} {
-		response := apitestutil.RouteMapRequest(handler, http.MethodGet, "/api/map-selections/"+selection.Id+"/coverage/paths?generation="+
+		response := apitestutil.RouteMapRequest(handler, http.MethodGet, "/api/maps/"+selection.Id+"/coverage/paths?generation="+
 			strconv.FormatInt(selection.DataGeneration, 10)+query, "", firstBearer)
 		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &paths) != nil ||
 			len(paths.Items) != 0 || paths.Pagination.TotalItems != 0 || paths.Pagination.TotalPages != 0 {
@@ -144,22 +147,23 @@ func TestMapSelectionSessionIsolationIntegration(t *testing.T) {
 		if query != "&bulk=true" && (paths.Pagination.Page != 2 || paths.Pagination.PageSize != 100) {
 			t.Fatalf("nonbulk pagination changed: %+v", paths.Pagination)
 		}
-		apitestutil.ValidateRecordedResponse(t, http.MethodGet, "/api/map-selections/"+selection.Id+"/coverage/paths", response)
+		apitestutil.ValidateRecordedResponse(t, http.MethodGet, "/api/maps/"+selection.Id+"/coverage/paths", response)
 	}
 	var sessionID string
 	if err := adminDB.QueryRow(ctx, `SELECT session_id::text FROM app.map_selections WHERE account_id=$1 AND id=$2`, accountID, selection.Id).Scan(&sessionID); err != nil {
 		t.Fatal(err)
 	}
 	var tile []byte
-	if err := tileDB.QueryRow(ctx, `SELECT app.raw_route_mvt(0,0,0,json_build_object(
+	// The fixture's short route collapses at world-zoom MVT precision.
+	if err := tileDB.QueryRow(ctx, `SELECT app.raw_route_mvt(12,852,1552,json_build_object(
 		'target_account_id',$1::text,'target_session_id',$2::text,'target_selection_id',$3::text,'target_generation',$4::bigint))`,
 		accountID, sessionID, selection.Id, selection.DataGeneration).Scan(&tile); err != nil {
 		t.Fatalf("tile role could not execute the approved MVT function: %v", err)
 	}
 	if len(tile) == 0 {
-		t.Fatal("approved world tile did not contain selected route features")
+		t.Fatal("approved viewport tile did not contain selected route features")
 	}
-	if _, err := tileDB.Exec(ctx, `SELECT app.raw_route_mvt(0,0,0,json_build_object(
+	if _, err := tileDB.Exec(ctx, `SELECT app.raw_route_mvt(12,852,1552,json_build_object(
 		'target_account_id',$1::text,'target_session_id',$2::text,'target_selection_id',$3::text,
 		'target_generation',$4::bigint,'unexpected','value'))`, accountID, sessionID, selection.Id, selection.DataGeneration); err == nil {
 		t.Fatal("tile function accepted an additional Martin query parameter")
@@ -189,7 +193,7 @@ func TestMapSelectionSessionIsolationIntegration(t *testing.T) {
 		if err := tx.Commit(ctx); err != nil {
 			t.Fatal(err)
 		}
-		created := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/map-selections", `{"startDate":"2026-03-07","endDate":"2026-03-09","workoutIds":["`+apicore.CompactUUID(fixture.Workouts[1])+`"],"focusedWorkoutId":"`+apicore.CompactUUID(fixture.Workouts[1])+`"}`, firstBearer)
+		created := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/maps", `{"startDate":"2026-03-07","endDate":"2026-03-09","workoutIds":["`+apicore.CompactUUID(fixture.Workouts[1])+`"],"focusedWorkoutId":"`+apicore.CompactUUID(fixture.Workouts[1])+`"}`, firstBearer)
 		var snapshot generated.MapSelection
 		if created.Code != http.StatusCreated || json.Unmarshal(created.Body.Bytes(), &snapshot) != nil {
 			t.Fatalf("snapshot selection status=%d body=%s", created.Code, created.Body.String())
@@ -197,7 +201,7 @@ func TestMapSelectionSessionIsolationIntegration(t *testing.T) {
 		if len(snapshot.Workouts) != 1 || snapshot.Workouts[0].Id != apicore.CompactUUID(fixture.Workouts[1]) {
 			t.Fatalf("expected a subset excluding the matched workout: %+v", snapshot.Workouts)
 		}
-		path := "/api/map-selections/" + snapshot.Id + "/coverage/paths?generation=" + strconv.FormatInt(snapshot.DataGeneration, 10)
+		path := "/api/maps/" + snapshot.Id + "/coverage/paths?generation=" + strconv.FormatInt(snapshot.DataGeneration, 10)
 		baseline := apitestutil.RouteMapRequest(handler, http.MethodGet, path+"&pageSize=1", "", firstBearer)
 		var page generated.RoadCoverageList
 		if baseline.Code != http.StatusOK || json.Unmarshal(baseline.Body.Bytes(), &page) != nil ||
@@ -205,7 +209,7 @@ func TestMapSelectionSessionIsolationIntegration(t *testing.T) {
 			t.Fatalf("nonbulk coverage status=%d body=%s", baseline.Code, baseline.Body.String())
 		}
 		canonicalID := page.Items[0].EntityId
-		statsPath := "/api/map-selections/" + snapshot.Id + "/coverage/path/" + canonicalID + "/stats?generation=" + strconv.FormatInt(snapshot.DataGeneration, 10)
+		statsPath := "/api/maps/" + snapshot.Id + "/coverage/path/" + canonicalID + "/stats?generation=" + strconv.FormatInt(snapshot.DataGeneration, 10)
 		t.Run("entity statistics", func(t *testing.T) {
 			response := apitestutil.RouteMapRequest(handler, http.MethodGet, statsPath, "", firstBearer)
 			var stats generated.RoadCoverageEntity
@@ -252,7 +256,7 @@ func TestMapSelectionSessionIsolationIntegration(t *testing.T) {
 		advanced := false
 		config := apiDB.Config()
 		config.ConnConfig.Tracer = apitestutil.MapCoverageQueryHook(func(ctx context.Context, query pgx.TraceQueryStartData) {
-			if advanced || !strings.Contains(query.SQL, "FROM app.map_selection_coverage_entities(") {
+			if advanced || !strings.Contains(query.SQL, "FROM app.map_selection_coverage_entities_bilingual(") {
 				return
 			}
 			advanced = true
@@ -291,7 +295,7 @@ func TestMapSelectionSessionIsolationIntegration(t *testing.T) {
 		}
 	})
 
-	selectionPath := "/api/map-selections/" + selection.Id
+	selectionPath := "/api/maps/" + selection.Id
 	foreignSessionDelete := apitestutil.RouteMapRequest(handler, http.MethodDelete, selectionPath, "", secondBearer)
 	if foreignSessionDelete.Code != http.StatusNoContent {
 		t.Fatalf("foreign-session delete status=%d", foreignSessionDelete.Code)
@@ -308,11 +312,11 @@ func TestMapSelectionSessionIsolationIntegration(t *testing.T) {
 		t.Fatalf("owned selection remains: count=%d err=%v", remaining, err)
 	}
 
-	missing := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/map-selections", `{"startDate":"2026-03-07","endDate":"2026-03-09","workoutIds":["FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"]}`, firstBearer)
+	missing := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/maps", `{"startDate":"2026-03-07","endDate":"2026-03-09","workoutIds":["FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"]}`, firstBearer)
 	if missing.Code != http.StatusNotFound {
 		t.Fatalf("missing workout status=%d body=%s", missing.Code, missing.Body.String())
 	}
-	focusOutsideSubset := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/map-selections", `{"startDate":"2026-03-07","endDate":"2026-03-09","workoutIds":["`+apicore.CompactUUID(fixture.Workouts[0])+`"],"focusedWorkoutId":"`+apicore.CompactUUID(fixture.Workouts[1])+`"}`, firstBearer)
+	focusOutsideSubset := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/maps", `{"startDate":"2026-03-07","endDate":"2026-03-09","workoutIds":["`+apicore.CompactUUID(fixture.Workouts[0])+`"],"focusedWorkoutId":"`+apicore.CompactUUID(fixture.Workouts[1])+`"}`, firstBearer)
 	if focusOutsideSubset.Code != http.StatusBadRequest {
 		t.Fatalf("focus outside subset status=%d body=%s", focusOutsideSubset.Code, focusOutsideSubset.Body.String())
 	}
@@ -425,11 +429,11 @@ func TestMapSelectionFocusedMembershipIntegration(t *testing.T) {
 			if test.explicit != nil {
 				body += `,"workoutIds":["` + apicore.CompactUUID(*test.explicit) + `"]`
 			}
-			response := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/map-selections", body+`}`, bearer)
+			response := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/maps", body+`}`, bearer)
 			if response.Code != test.status {
 				t.Fatalf("status=%d want=%d body=%s", response.Code, test.status, response.Body.String())
 			}
-			apitestutil.ValidateRecordedResponse(t, http.MethodPost, "/api/map-selections", response)
+			apitestutil.ValidateRecordedResponse(t, http.MethodPost, "/api/maps", response)
 			if test.status != http.StatusCreated {
 				var afterSelections, afterWorkouts int
 				if err := adminDB.QueryRow(ctx, `SELECT

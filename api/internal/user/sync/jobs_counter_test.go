@@ -18,10 +18,10 @@ func TestJobRouteCounterSerialization(t *testing.T) {
 			t.Run(kind+"/known="+map[bool]string{true: "true", false: "false"}[known], func(t *testing.T) {
 				row := make(apitestutil.ActivityDisplayRow, 60)
 				row[0], row[2], row[3] = uuid.New(), kind, "running"
-				row[19], row[20] = int64(516), int64(33)
+				row[20], row[21] = int64(516), int64(33)
 				if known {
 					created, updated := int64(491), int64(0)
-					row[23], row[24] = &created, &updated
+					row[24], row[25] = &created, &updated
 				}
 				detail, _, err := syncapi.ScanJobDetail(row)
 				if err != nil {
@@ -63,5 +63,16 @@ func TestDataSyncRouteCounterScan(t *testing.T) {
 				t.Fatalf("nullable snapshot counters: %+v", item.Progress)
 			}
 		}
+	}
+}
+
+func TestAbandonedUploadKeepsCanceledExecutionEvidence(t *testing.T) {
+	row := make(apitestutil.ActivityDisplayRow, 60)
+	row[0], row[2], row[3] = uuid.New(), "manual_upload", "canceled"
+	abandoned := generated.JobDisplayStatusAbandoned
+	row[50] = &abandoned
+	detail, _, err := syncapi.ScanJobDetail(row)
+	if err != nil || detail.Status != "canceled" || detail.DisplayStatus == nil || *detail.DisplayStatus != abandoned {
+		t.Fatalf("abandonment projection changed execution evidence: %+v %v", detail, err)
 	}
 }

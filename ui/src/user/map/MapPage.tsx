@@ -62,6 +62,7 @@ import { TextAction } from "../../common/components/TextAction";
 import { AUTO_HIDE_TOOLTIP_MS, cursorTooltipGap, Tooltip } from "../../common/components/Tooltip";
 import { formatDateOnly, formatEnglishDate, type DateFormat } from "../../common/date";
 import { useKeyboardShortcut } from "../../common/keyboardShortcuts";
+import { CircleXIcon } from "../../common/components/CircleXIcon";
 import { allowsHover, beginsHover, HOVER_INPUT_CHANGE } from "../../common/hoverInput";
 import { installMapTouch } from "./mapTouch";
 import { FIELD_POPUP_OFFSET } from "../../common/popupGeometry";
@@ -494,7 +495,7 @@ export function privateRouteTileUnauthorized(event: unknown) {
   if (tileError.error?.status !== 401) return false;
   if (tileError.sourceId === ROUTES_SOURCE || tileError.sourceId === COVERAGE_SOURCE) return true;
   try {
-    return /^\/api\/map-selections\/[^/]+\/(?:route|coverage)-tiles\/[^/]+\/[^/]+\/[^/]+\/[^/]+\.pbf$/.test(
+    return /^\/api\/maps\/[^/]+\/(?:route|coverage)-tiles\/[^/]+\/[^/]+\/[^/]+\/[^/]+\.pbf$/.test(
       new URL(tileError.error.url ?? "", window.location.origin).pathname,
     );
   } catch {
@@ -2418,7 +2419,7 @@ function MapCanvas({
                   throw new DOMException("Aborted", "AbortError");
                 try {
                   return await api<RoadCoverageEntity>(
-                    `/api/map-selections/${encodeURIComponent(activeSelection.id)}/coverage/${entityKind}/${encodeURIComponent(entityID)}/stats?generation=${activeSelection.dataGeneration}`,
+                    `/api/maps/${encodeURIComponent(activeSelection.id)}/coverage/${entityKind}/${encodeURIComponent(entityID)}/stats?generation=${activeSelection.dataGeneration}`,
                     { signal: requestController.signal },
                   );
                 } catch (error) {
@@ -3288,48 +3289,48 @@ function WorkoutRouteList({
                 <span
                   className={`coverage-route-status coverage-route-status--${coverageStatus.kind}`}
                 >
-                  {coverageStatus.kind !== "pending" && (
-                    <svg
-                      viewBox="0 0 16 16"
-                      width="16"
-                      height="16"
+                  {coverageStatus.kind === "failed" || coverageStatus.kind === "unavailable" ? (
+                    <CircleXIcon
+                      color={
+                        coverageStatus.kind === "failed"
+                          ? "var(--status-error)"
+                          : "var(--status-neutral)"
+                      }
                       aria-hidden="true"
-                      focusable="false"
-                    >
-                      <circle
-                        cx="8"
-                        cy="8"
-                        r="8"
-                        fill={
-                          coverageStatus.kind === "current"
-                            ? "var(--status-success)"
-                            : coverageStatus.kind === "stale"
-                              ? "var(--running-status)"
-                              : coverageStatus.kind === "failed"
-                                ? "var(--status-error)"
-                                : "var(--status-neutral)"
-                        }
-                      />
-                      <path
-                        d={
-                          coverageStatus.kind === "current"
-                            ? "M4.5 8L7 10.5L11.5 5.5"
-                            : coverageStatus.kind === "stale"
-                              ? "M6.5 3.5L8 8L11.5 9.5"
-                              : coverageStatus.kind === "failed"
-                                ? "M8 3.5V8.5"
-                                : "M5 5L11 11M11 5L5 11"
-                        }
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                      {coverageStatus.kind === "failed" && (
-                        <circle cx="8" cy="11.5" r="0.85" fill="currentColor" />
-                      )}
-                    </svg>
+                    />
+                  ) : (
+                    coverageStatus.kind !== "pending" && (
+                      <svg
+                        viewBox="0 0 16 16"
+                        width="16"
+                        height="16"
+                        aria-hidden="true"
+                        focusable="false"
+                      >
+                        <circle
+                          cx="8"
+                          cy="8"
+                          r="8"
+                          fill={
+                            coverageStatus.kind === "current"
+                              ? "var(--status-success)"
+                              : "var(--running-status)"
+                          }
+                        />
+                        <path
+                          d={
+                            coverageStatus.kind === "current"
+                              ? "M4.5 8L7 10.5L11.5 5.5"
+                              : "M6.5 3.5L8 8L11.5 9.5"
+                          }
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    )
                   )}
                   <span className="visually-hidden">{coverageStatus.label}</span>
                 </span>
@@ -3837,7 +3838,7 @@ function RoadCoverageDialog({
         bulk: "true",
       });
       return api<RoadCoverageList>(
-        `/api/map-selections/${encodeURIComponent(selection.id)}/coverage/paths?${params}`,
+        `/api/maps/${encodeURIComponent(selection.id)}/coverage/paths?${params}`,
         { signal: controller.signal },
       );
     };
@@ -4665,7 +4666,7 @@ export default function MapPage({
       selectedWorkoutIds !== undefined && !catalogLoadedRef.current;
     const removeSelection = (id: string) =>
       api<void>(
-        `/api/map-selections/${encodeURIComponent(id.toUpperCase())}`,
+        `/api/maps/${encodeURIComponent(id.toUpperCase())}`,
         { method: "DELETE" },
         csrfToken,
       ).catch(() => undefined);
@@ -4674,7 +4675,7 @@ export default function MapPage({
         if (!current()) throw new DOMException("Map selection canceled", "AbortError");
         try {
           return await api<MapSelection>(
-            "/api/map-selections",
+            "/api/maps",
             {
               method: "POST",
               body: JSON.stringify(
@@ -4920,7 +4921,7 @@ export default function MapPage({
     let timer: number | undefined;
     const removeSelection = (id: string) =>
       api<void>(
-        `/api/map-selections/${encodeURIComponent(id.toUpperCase())}`,
+        `/api/maps/${encodeURIComponent(id.toUpperCase())}`,
         { method: "DELETE" },
         csrfToken,
       ).catch(() => undefined);
@@ -4934,7 +4935,7 @@ export default function MapPage({
       }
       try {
         const created = await api<MapSelection>(
-          "/api/map-selections",
+          "/api/maps",
           {
             method: "POST",
             body: JSON.stringify(
@@ -5036,7 +5037,7 @@ export default function MapPage({
       coverageFocusCacheRef.current.clear();
       if (activeSelectionRef.current)
         void api<void>(
-          `/api/map-selections/${encodeURIComponent(activeSelectionRef.current)}`,
+          `/api/maps/${encodeURIComponent(activeSelectionRef.current)}`,
           { method: "DELETE" },
           csrfToken,
         ).catch(() => undefined);
@@ -5178,7 +5179,7 @@ export default function MapPage({
       activeSelectionRef.current === selection.id;
     setCoverageFocus(undefined);
     void api<CoverageFocusFeatureCollection>(
-      `/api/map-selections/${encodeURIComponent(selection.id)}/coverage-focus/${encodeURIComponent(targetID)}?generation=${selection.dataGeneration}`,
+      `/api/maps/${encodeURIComponent(selection.id)}/coverage-focus/${encodeURIComponent(targetID)}?generation=${selection.dataGeneration}`,
       { signal: controller.signal },
       csrfToken,
     )
@@ -5811,7 +5812,7 @@ export default function MapPage({
     }, COVERAGE_DETAIL_TIMEOUT_MS);
     coverageDetailRequestRef.current = { controller, timer };
     void api<RoadCoverageDetail>(
-      `/api/map-selections/${encodeURIComponent(selection.id)}/coverage/${entity.entityKind}/${encodeURIComponent(entity.entityId)}?generation=${selection.dataGeneration}`,
+      `/api/maps/${encodeURIComponent(selection.id)}/coverage/${entity.entityKind}/${encodeURIComponent(entity.entityId)}?generation=${selection.dataGeneration}`,
       { signal: controller.signal },
     )
       .then((detail) => {
@@ -5974,7 +5975,7 @@ export default function MapPage({
                 ? "Loading workout routes..."
                 : selectionError
                   ? "Workout routes could not be loaded."
-                  : "No workout routes in this range."}
+                  : "No workouts in this date range."}
             </p>
           )}
         </div>

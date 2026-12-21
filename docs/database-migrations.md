@@ -956,9 +956,9 @@ prior applied coverage.
 ### Targeted Entity Statistics
 
 030 also adds `app.map_selection_coverage_entity_stats(uuid,uuid,uuid,bigint,text,uuid)` for
-`GET /api/map-selections/{mapSelectionId}/coverage/{entityKind}/{entityId}/stats`. It returns the
-same 21 ordered metadata fields as the list/detail readers, serialized as `RoadCoverageEntity`, with
-raw bounds but no geometry or expanded fit bounds. The API uses a read-only transaction. The STABLE
+`GET /api/maps/{mapSelectionId}/coverage/{entityKind}/{entityId}/stats`. It returns the same 21
+ordered metadata fields as the list/detail readers, serialized as `RoadCoverageEntity`, with raw
+bounds but no geometry or expanded fit bounds. The API uses a read-only transaction. The STABLE
 security-definer function validates active account/session, selection expiry and current generation
 before facts in the same statement snapshot; missing scope/entity returns no row and the API
 returns 404. It never invokes the full-list/detail functions, scans segment geometry or runs

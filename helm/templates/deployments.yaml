@@ -122,6 +122,9 @@ spec:
           resources: {{- toYaml .Values.api.resources | nindent 12 }}
           volumeMounts:
             - {name: source-keyring, mountPath: /var/run/secrets/workouts-source, readOnly: true}
+            {{- if .Values.persistence.scratchStorage.enabled }}
+            - {name: scratch-disk, mountPath: /scratch}
+            {{- end }}
             {{- if .Values.helmConfiguration.enabled }}
             - {name: helm-configuration, mountPath: /var/run/helm-configuration, readOnly: true}
             {{- end }}
@@ -138,6 +141,11 @@ spec:
             secretName: {{ required "sources.keyringSecret.name is required" .Values.sources.keyringSecret.name }}
             defaultMode: 0440
             items: [{key: {{ required "sources.keyringSecret.key is required" .Values.sources.keyringSecret.key }}, path: keyring.json}]
+        {{- if .Values.persistence.scratchStorage.enabled }}
+        - name: scratch-disk
+          persistentVolumeClaim:
+            claimName: {{ include "workouts.scratch.claimName" . }}
+        {{- end }}
         {{- if .Values.helmConfiguration.enabled }}
         - name: helm-configuration
           configMap: {name: {{ include "workouts.fullname" . }}-helm-config-snapshot}
@@ -277,6 +285,9 @@ spec:
             - {name: SCHEDULER_LEASE_DURATION, value: {{ .Values.worker.schedulerLeaseDuration | quote }}}
             - {name: COVERAGE_MIN_TRAVERSAL_METERS, value: {{ .Values.worker.coverageMinTraversalMeters | quote }}}
             - {name: WORKER_STAGING_ROOT, value: {{ .Values.worker.staging.root | quote }}}
+            - {name: SCRATCH_STORAGE_ENABLED, value: {{ .Values.persistence.scratchStorage.enabled | quote }}}
+            - {name: FILE_UPLOAD_ABANDONED_TTL, value: {{ .Values.api.fileUpload.abandonedTTL | quote }}}
+            - {name: SCRATCH_STORAGE_ROOT, value: {{ ternary "/scratch" "" .Values.persistence.scratchStorage.enabled | quote }}}
             - name: POD_NAMESPACE
               valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
             - {name: OSM_AUTO_ADD_REGIONS, value: {{ .Values.osm.autoAddRegions | quote }}}
@@ -300,6 +311,9 @@ spec:
           volumeMounts:
             - {name: source-keyring, mountPath: /var/run/secrets/workouts-source, readOnly: true}
             - {name: staging, mountPath: {{ .Values.worker.staging.root }}}
+            {{- if .Values.persistence.scratchStorage.enabled }}
+            - {name: scratch-disk, mountPath: /scratch}
+            {{- end }}
             - {name: database-tls, mountPath: /tls/prod-db, readOnly: true}
             {{- if .Values.sources.nfs.enabled }}
             - {name: local-sources, mountPath: {{ .Values.sources.nfs.mountPath }}, readOnly: true}
@@ -308,6 +322,11 @@ spec:
         - name: staging
           emptyDir:
             sizeLimit: {{ .Values.worker.staging.sizeLimit }}
+        {{- if .Values.persistence.scratchStorage.enabled }}
+        - name: scratch-disk
+          persistentVolumeClaim:
+            claimName: {{ include "workouts.scratch.claimName" . }}
+        {{- end }}
         - name: source-keyring
           secret:
             secretName: {{ required "sources.keyringSecret.name is required" .Values.sources.keyringSecret.name }}

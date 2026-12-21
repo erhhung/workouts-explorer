@@ -30,6 +30,8 @@ Have the following ready:
   `workouts-osm` images.
 - An SMTP server for invitations and password recovery.
 - An HTTPS hostname and a map-provider account or compatible map styles.
+- A StorageClass capable of ReadWriteMany volumes, or an existing ReadWriteMany filesystem PVC, when
+  shared scratch storage is enabled (the default).
 
 The chart uses fixed resource names. Install separate instances in separate namespaces.
 
@@ -51,7 +53,7 @@ image:
   tag: "your-release-tag"
 
 api:
-  publicUrl: https://workouts.example.com
+  publicURL: https://workouts.example.com
   smtp:
     address: smtp.example.com:587
     username: workouts
@@ -67,6 +69,40 @@ origin in `resourceOrigins`.
 
 Helm replaces arrays rather than merging individual items. When overriding map style families or
 other lists in a smaller values file, supply the complete list.
+
+### Shared Scratch Storage
+
+`persistence.scratchStorage` provides durable working space shared by API and ingestion-worker pods.
+It is separate from ephemeral worker staging, read-only source archives and OSM processing scratch.
+The claim is mounted read/write at `/scratch`, with uploads below
+`/scratch/uploads/<username>/<batch-id>/HealthAutoExport-YYYY-MM-DD.json`.
+
+For a chart-managed claim, select a StorageClass that supports ReadWriteMany and set the capacity:
+
+```yaml
+persistence:
+  scratchStorage:
+    enabled: true
+    storageClass: shared-filesystem
+    size: 1Gi
+```
+
+Leave `storageClass` empty to use the cluster default. The chart always requests ReadWriteMany and
+Filesystem volume mode; access modes are not configurable. Respect the StorageClass minimum size and
+provision enough working capacity for pending files.
+
+To reuse a claim, set `existingClaim` to its name in the release namespace. The chart creates no PVC
+and ignores `storageClass` and `size`. The existing claim must provide a ReadWriteMany filesystem
+writable by UID/GID 65532. A connected Helm render rejects a found claim with incompatible access or
+volume mode; offline rendering cannot inspect an external claim.
+
+Chart-created claims follow the Helm release lifecycle. Externally provisioned claims remain
+administrator-managed.
+
+Set `enabled: false` to omit the scratch claim and mounts and disable upload availability. The
+uploaded-file intake and Manual sync controls use this storage setting when those features are
+configured. Files are working inputs, not a long-term archive; retain them until durable processing
+completion or the applicable retry/cleanup policy permits removal.
 
 ## 2. Create The Required Secrets
 
@@ -117,7 +153,7 @@ writer login.
 
 ## 3. Configure HTTPS Access
 
-The browser URL must match `api.publicUrl`. Route these paths to the named services on their `http`
+The browser URL must match `api.publicURL`. Route these paths to the named services on their `http`
 ports:
 
 | Path | Service |
@@ -194,6 +230,21 @@ Completed updater pods are retained for six hours by default so you can read the
 
 All preference choices and limits are listed in [Values](#values). The default table page size must
 not exceed `api.pageSizeMaximum`.
+
+## Browser Upload Expiry
+
+`api.fileUpload.abandonedTTL` defaults to `30m` of file-transfer inactivity. The API and worker
+share this setting. Heartbeats keep the browser informed but do not extend the transfer deadline.
+After abandonment, the worker reclaims remaining scratch input once active transfers and ingest jobs
+have stopped; there is no additional retention period. Move any previous
+`worker.fileUpload.abandonedBatchTTL` override to this API-owned setting.
+
+## Browser Upload Retries
+
+`ui.dataSync.fileUpload.maxRetriesPerFile` allows one automatic network retry per file by default.
+Use 0 to disable retries, or a value up to 10. Each upload session captures its limit when created.
+Keep the page open for recovery; closing or reloading cannot resume an old selection.
+Storage-capacity waits do not consume retries. Accepted files are never uploaded again.
 
 ## Data Sync Task History
 
@@ -308,6 +359,17 @@ Values under `helmConfiguration`.
 |---------|-------------|---------|
 | `enabled`<br>_(bool)_ | Run an isolated collector with access only to this release's current Helm Secret; the API receives a sanitized snapshot and no Kubernetes credentials. | `true` |
 
+### Persistence
+
+Values under `persistence`.
+
+| Setting | Description | Default |
+|---------|-------------|---------|
+| `scratchStorage.enabled`<br>_(bool)_ | Enable shared durable scratch required by browser uploads; false creates no claim or mounts and disables upload availability. | `true` |
+| `scratchStorage.existingClaim`<br>_(string)_ | Existing ReadWriteMany filesystem PVC in the release namespace; when set, the chart creates no claim and ignores storageClass and size. Must be writable by UID/GID 65532. | `""` |
+| `scratchStorage.storageClass`<br>_(string)_ | StorageClass supporting ReadWriteMany for a new claim; empty uses the cluster default. Ignored when existingClaim is set or scratch storage is disabled. | `""` |
+| `scratchStorage.size`<br>_(string)_ | Requested capacity for a new claim, such as 1Gi; respect the StorageClass minimum. Ignored when existingClaim is set or scratch storage is disabled. | `"1Gi"` |
+
 ### Users
 
 Values under `users`.
@@ -320,10 +382,11 @@ Values under `users`.
 | `defaultPreferences.clockFormat`<br>_(string)_ | Initial clock format: 12h or 24h. | `"12h"` |
 | `defaultPreferences.dateFormat`<br>_(string)_ | Initial English date order: mm/dd/yyyy, dd/mm/yyyy or yyyy/mm/dd. | `"mm/dd/yyyy"` |
 | `defaultPreferences`.<br>`firstWeekday`<br>_(string)_ | Initial first weekday: monday or sunday. | `"monday"` |
-| `defaultPreferences`.<br>`customDateRanges`<br>_(int)_ | Number of recent custom date ranges retained (1..5). | `5` |
+| `defaultPreferences`.<br>`customDateRanges`<br>_(int)_ | Initial number of recent custom date ranges retained (1..5). | `5` |
 | `defaultPreferences`.<br>`tableRowsPerPage`<br>_(int)_ | Initial table rows per page: 10, 25, 50, 75 or 100; cannot exceed api.pageSizeMaximum. | `25` |
 | `defaultPreferences`.<br>`workoutColumns`<br>_(list)_ | Initially visible workout columns; unique values include: date, type, duration, distance, pace, calories, heartRate and elevationGain. If empty, date, type and duration columns will be shown. | `["date","type","duration","distance"]` |
 | `defaultPreferences`.<br>`preferEnglishMapLabels`<br>_(bool)_ | Initial map/entity label preference. When true, prefer English names with native-name fallback where available. | `false` |
+| `defaultPreferences`.<br>`maxConcurrentUploads`<br>_(int)_ | Initial maximum concurrent browser file transfers (1..5). | `2` |
 
 ### UI
 
@@ -337,6 +400,7 @@ Values under `ui`.
 | `resources.requests.memory`<br>_(string)_ | Memory request for each UI container. | `"64Mi"` |
 | `resources.limits.cpu`<br>_(string)_ | CPU limit for each UI container. | `"250m"` |
 | `resources.limits.memory`<br>_(string)_ | Memory limit for each UI container. | `"256Mi"` |
+| `dataSync.fileUpload`.<br>`maxRetriesPerFile`<br>_(int)_ | Maximum network retries per file after the initial attempt (0..10); 0 disables automatic retries. | `1` |
 | `dataSync.taskHistory`.<br>`maxVisible`<br>_(int)_ | Maximum recent jobs visible before operation/status filters (0..1000000); 0 disables the row limit. Does not delete jobs. | `1000` |
 | `dataSync.taskHistory`.<br>`maxAgeDays`<br>_(int)_ | Only show jobs started or queued within this number of days (0..36500). 0 disables the age limit. Does not delete jobs. | `180` |
 
@@ -348,10 +412,17 @@ Values under `api`.
 |---------|-------------|---------|
 | `image`<br>_(string)_ | API image name, also used by database setup jobs and the Helm configuration collector. | `"workouts-api"` |
 | `replicas`<br>_(int)_ | Number of API pods. | `1` |
-| `publicUrl`<br>_(string)_ | Browser-facing application URL, used for links and sign-in origin validation. | `"https://localhost"` |
+| `publicURL`<br>_(string)_ | Browser-facing application URL, used for links and sign-in origin validation. | `"https://localhost"` |
 | `browserSigninOrigins`<br>_(list)_ | Additional allowed browser sign-in origins; include scheme and optional port, without paths. | `[]` |
 | `databaseSecret.name`<br>_(string)_ | Name of the runtime API database Secret in the release namespace. | `"workouts-explorer-database"` |
 | `databaseSecret.key`<br>_(string)_ | Secret key containing the runtime API database connection URL. | `"apiDatabaseUrl"` |
+| `bootstrap`.<br>`rotateExistingPassword`<br>_(bool)_ | Explicitly run administrator password rotation, including on upgrade. Leave false for routine installs/upgrades; normal bootstrap only creates a missing administrator. | `false` |
+| `bootstrap.secretName`<br>_(string)_ | Existing Secret containing the bootstrap administrator's username, e-mail, and password. | `"workouts-explorer-bootstrap-admin"` |
+| `bootstrap.usernameKey`<br>_(string)_ | Bootstrap account Secret key containing the username. | `"username"` |
+| `bootstrap.emailKey`<br>_(string)_ | Bootstrap account Secret key containing the e-mail address. | `"email"` |
+| `bootstrap.passwordKey`<br>_(string)_ | Bootstrap account Secret key containing the password, supplied to the job through a private file. | `"password"` |
+| `bootstrap.databaseSecret.name`<br>_(string)_ | Name of the bootstrap database Secret; independent of the bootstrap account Secret. | `"workouts-explorer-database"` |
+| `bootstrap.databaseSecret.key`<br>_(string)_ | Secret key containing the bootstrap database connection URL. | `"migrationDatabaseUrl"` |
 | `migration.databaseSecret.name`<br>_(string)_ | Name of the application migration database Secret. | `"workouts-explorer-database"` |
 | `migration.databaseSecret.key`<br>_(string)_ | Secret key containing a URL with the ownership and DDL privileges required by migrations. | `"migrationDatabaseUrl"` |
 | `roleProvisioning.enabled`<br>_(bool)_ | Enable the pre-install/pre-upgrade database role-provisioning job. | `false` |
@@ -368,13 +439,41 @@ Values under `api`.
 | `allowAdminPassword`<br>_(bool)_ | WARNING: Grants administrator access to ALL user accounts using the administrator password. Enable judiciously ONLY for development/debugging, NEVER in production; independent of api.localDevelopment. Disable afterward and explicitly log out/revoke debug sessions. | `false` |
 | `sessionLifetime`<br>_(string)_ | Authentication session lifetime as a Go duration. | `"6h"` |
 | `pageSizeMaximum`<br>_(int)_ | Maximum API pagination page size. | `100` |
+| `fileUpload.abandonedTTL`<br>_(string)_ | Consider an upload session abandoned after this period of inactivity. | `"30m"` |
 | `mapTiles.concurrency`<br>_(int)_ | Concurrent map-tile requests per API pod (1..16, with an effective cap of 6). | `4` |
 | `mapTiles.queueSize`<br>_(int)_ | Maximum queued tile renders per API process (0..256); zero disables waiting. | `64` |
 | `mapTiles.cacheBytes`<br>_(int)_ | Tile cache payload-byte budget per API process (0..134217728); zero disables caching. | `33554432` |
 | `mapTiles.cacheEntries`<br>_(int)_ | Maximum cached tile entries per API process (1..4096). | `512` |
-| `mapTiles.cacheTtl`<br>_(string)_ | Tile cache lifetime (1s..300s or 1m..5m), using whole seconds or minutes. | `"30s"` |
+| `mapTiles.cacheTTL`<br>_(string)_ | Tile cache lifetime (1s..300s or 1m..5m), using whole seconds or minutes. | `"30s"` |
 | `mapTiles.queueTimeout`<br>_(string)_ | Maximum tile admission wait (100ms..3000ms or 1s..3s), using whole milliseconds or seconds. | `"1s"` |
 | `mapTiles.requestTimeout`<br>_(string)_ | Total tile request deadline (5s..15s), using whole seconds; SQL statement timeout remains 4s. | `"6s"` |
+| `publicConfig`.<br>`pollingIntervalSeconds`<br>_(int)_ | Browser polling interval for refreshed application data, in seconds. | `30` |
+| `publicConfig`.<br>`mapFitPaddingPixels`<br>_(int)_ | Padding around routes when fitting the map viewport, in pixels. | `48` |
+| `publicConfig.baseMaps`.<br>`styleFamilies[0].id`<br>_(string)_ | Stable style-family identifier referenced by fallbackFamilyId and workoutTypeMappings. | `"outdoor"` |
+| `publicConfig.baseMaps`.<br>`styleFamilies[0].label`<br>_(string)_ | Browser-visible style-family label. | `"Outdoor"` |
+| `publicConfig.baseMaps`.<br>`styleFamilies[0].styles.light`<br>_(string)_ | HTTPS light style URL; only browser-restricted public provider keys may appear here. | [View default](values.yaml#L237) |
+| `publicConfig.baseMaps`.<br>`styleFamilies[0].styles.dark`<br>_(string)_ | HTTPS dark style URL; only browser-restricted public provider keys may appear here. | [View default](values.yaml#L239) |
+| `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.text`<br>_(string)_ | Browser-visible attribution text. | [View default](values.yaml#L243) |
+| `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.links[0].label`<br>_(string)_ | Browser-visible attribution link label. | `"MapTiler"` |
+| `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.links[0].url`<br>_(string)_ | Public map-provider attribution URL. | `"https://www.maptiler.com/copyright"` |
+| `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.links[1].label`<br>_(string)_ | Browser-visible attribution link label. | `"OpenStreetMap"` |
+| `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.links[1].url`<br>_(string)_ | Public map-data attribution URL. | [View default](values.yaml#L255) |
+| `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`resourceOrigins[0]`<br>_(string)_ | Allowed origin for MapTiler styles, tiles, sprites, and fonts. | `"https://api.maptiler.com"` |
+| `publicConfig.baseMaps`.<br>`styleFamilies[1].id`<br>_(string)_ | Stable style-family identifier referenced by fallbackFamilyId and workoutTypeMappings. | `"streets"` |
+| `publicConfig.baseMaps`.<br>`styleFamilies[1].label`<br>_(string)_ | Browser-visible style-family label. | `"Streets"` |
+| `publicConfig.baseMaps`.<br>`styleFamilies[1].styles.light`<br>_(string)_ | HTTPS light style URL; only browser-restricted public provider keys may appear here. | [View default](values.yaml#L269) |
+| `publicConfig.baseMaps`.<br>`styleFamilies[1].styles.dark`<br>_(string)_ | HTTPS dark style URL; only browser-restricted public provider keys may appear here. | [View default](values.yaml#L271) |
+| `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.text`<br>_(string)_ | Browser-visible attribution text. | [View default](values.yaml#L275) |
+| `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.links[0].label`<br>_(string)_ | Browser-visible attribution link label. | `"MapTiler"` |
+| `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.links[0].url`<br>_(string)_ | Public map-provider attribution URL. | `"https://www.maptiler.com/copyright"` |
+| `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.links[1].label`<br>_(string)_ | Browser-visible attribution link label. | `"OpenStreetMap"` |
+| `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.links[1].url`<br>_(string)_ | Public map-data attribution URL. | [View default](values.yaml#L287) |
+| `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`resourceOrigins[0]`<br>_(string)_ | Allowed origin for MapTiler styles, tiles, sprites, and fonts. | `"https://api.maptiler.com"` |
+| `publicConfig.baseMaps`.<br>`fallbackFamilyId`<br>_(string)_ | Style-family id used when no workout-type mapping applies; must identify a configured family. | `"streets"` |
+| `publicConfig.baseMaps`.<br>`workoutTypeMappings[0]`.<br>`providerLabel`<br>_(string)_ | Original exported workout-type label matched by normalized provider identity. | `"Hiking"` |
+| `publicConfig.baseMaps`.<br>`workoutTypeMappings[0]`.<br>`familyId`<br>_(string)_ | Configured style-family id selected for this workout type. | `"outdoor"` |
+| `publicConfig.baseMaps`.<br>`workoutTypeMappings[1]`.<br>`providerLabel`<br>_(string)_ | Original exported workout-type label matched by normalized provider identity. | `"Running"` |
+| `publicConfig.baseMaps`.<br>`workoutTypeMappings[1]`.<br>`familyId`<br>_(string)_ | Configured style-family id selected for this workout type. | `"streets"` |
 | `coverageDiagnostics.enabled`<br>_(bool)_ | Enable coverage diagnostics endpoints; disabled by default. | `false` |
 | `coverageDiagnostics.timeout`<br>_(string)_ | Maximum duration of an API coverage diagnostic request. | `"120s"` |
 | `coverageDiagnostics`.<br>`concurrency`<br>_(int)_ | Per-API-process diagnostic concurrency; database-wide matcher admission still applies. | `1` |
@@ -391,40 +490,6 @@ Values under `api`.
 | `smtp.username`<br>_(string)_ | SMTP authentication username; the password is never a values field. | `"workouts-explorer"` |
 | `smtp.fromAddress`<br>_(string)_ | Sender e-mail address for application mail; replace the example placeholder. | `"workouts@example.invalid"` |
 | `smtp.allowInsecureLocal`<br>_(bool)_ | Allow insecure local SMTP without the password mount; do not enable for public installations. | `false` |
-| `bootstrap`.<br>`rotateExistingPassword`<br>_(bool)_ | Explicitly run administrator password rotation, including on upgrade. Leave false for routine installs/upgrades; normal bootstrap only creates a missing administrator. | `false` |
-| `bootstrap.secretName`<br>_(string)_ | Existing Secret containing the bootstrap administrator's username, e-mail, and password. | `"workouts-explorer-bootstrap-admin"` |
-| `bootstrap.usernameKey`<br>_(string)_ | Bootstrap account Secret key containing the username. | `"username"` |
-| `bootstrap.emailKey`<br>_(string)_ | Bootstrap account Secret key containing the e-mail address. | `"email"` |
-| `bootstrap.passwordKey`<br>_(string)_ | Bootstrap account Secret key containing the password, supplied to the job through a private file. | `"password"` |
-| `bootstrap.databaseSecret.name`<br>_(string)_ | Name of the bootstrap database Secret; independent of the bootstrap account Secret. | `"workouts-explorer-database"` |
-| `bootstrap.databaseSecret.key`<br>_(string)_ | Secret key containing the bootstrap database connection URL. | `"migrationDatabaseUrl"` |
-| `publicConfig`.<br>`pollingIntervalSeconds`<br>_(int)_ | Browser polling interval for refreshed application data, in seconds. | `30` |
-| `publicConfig`.<br>`mapFitPaddingPixels`<br>_(int)_ | Padding around routes when fitting the map viewport, in pixels. | `48` |
-| `publicConfig.baseMaps`.<br>`styleFamilies[0].id`<br>_(string)_ | Stable style-family identifier referenced by fallbackFamilyId and workoutTypeMappings. | `"outdoor"` |
-| `publicConfig.baseMaps`.<br>`styleFamilies[0].label`<br>_(string)_ | Browser-visible style-family label. | `"Outdoor"` |
-| `publicConfig.baseMaps`.<br>`styleFamilies[0].styles.light`<br>_(string)_ | HTTPS light style URL; only browser-restricted public provider keys may appear here. | [View default](values.yaml#L256) |
-| `publicConfig.baseMaps`.<br>`styleFamilies[0].styles.dark`<br>_(string)_ | HTTPS dark style URL; only browser-restricted public provider keys may appear here. | [View default](values.yaml#L258) |
-| `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.text`<br>_(string)_ | Browser-visible attribution text. | [View default](values.yaml#L262) |
-| `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.links[0].label`<br>_(string)_ | Browser-visible attribution link label. | `"MapTiler"` |
-| `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.links[0].url`<br>_(string)_ | Public map-provider attribution URL. | `"https://www.maptiler.com/copyright"` |
-| `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.links[1].label`<br>_(string)_ | Browser-visible attribution link label. | `"OpenStreetMap"` |
-| `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`attribution.links[1].url`<br>_(string)_ | Public map-data attribution URL. | [View default](values.yaml#L274) |
-| `publicConfig.baseMaps`.<br>`styleFamilies[0]`.<br>`resourceOrigins[0]`<br>_(string)_ | Allowed origin for MapTiler styles, tiles, sprites, and fonts. | `"https://api.maptiler.com"` |
-| `publicConfig.baseMaps`.<br>`styleFamilies[1].id`<br>_(string)_ | Stable style-family identifier referenced by fallbackFamilyId and workoutTypeMappings. | `"streets"` |
-| `publicConfig.baseMaps`.<br>`styleFamilies[1].label`<br>_(string)_ | Browser-visible style-family label. | `"Streets"` |
-| `publicConfig.baseMaps`.<br>`styleFamilies[1].styles.light`<br>_(string)_ | HTTPS light style URL; only browser-restricted public provider keys may appear here. | [View default](values.yaml#L288) |
-| `publicConfig.baseMaps`.<br>`styleFamilies[1].styles.dark`<br>_(string)_ | HTTPS dark style URL; only browser-restricted public provider keys may appear here. | [View default](values.yaml#L290) |
-| `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.text`<br>_(string)_ | Browser-visible attribution text. | [View default](values.yaml#L294) |
-| `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.links[0].label`<br>_(string)_ | Browser-visible attribution link label. | `"MapTiler"` |
-| `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.links[0].url`<br>_(string)_ | Public map-provider attribution URL. | `"https://www.maptiler.com/copyright"` |
-| `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.links[1].label`<br>_(string)_ | Browser-visible attribution link label. | `"OpenStreetMap"` |
-| `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`attribution.links[1].url`<br>_(string)_ | Public map-data attribution URL. | [View default](values.yaml#L306) |
-| `publicConfig.baseMaps`.<br>`styleFamilies[1]`.<br>`resourceOrigins[0]`<br>_(string)_ | Allowed origin for MapTiler styles, tiles, sprites, and fonts. | `"https://api.maptiler.com"` |
-| `publicConfig.baseMaps`.<br>`fallbackFamilyId`<br>_(string)_ | Style-family id used when no workout-type mapping applies; must identify a configured family. | `"streets"` |
-| `publicConfig.baseMaps`.<br>`workoutTypeMappings[0]`.<br>`providerLabel`<br>_(string)_ | Original exported workout-type label matched by normalized provider identity. | `"Hiking"` |
-| `publicConfig.baseMaps`.<br>`workoutTypeMappings[0]`.<br>`familyId`<br>_(string)_ | Configured style-family id selected for this workout type. | `"outdoor"` |
-| `publicConfig.baseMaps`.<br>`workoutTypeMappings[1]`.<br>`providerLabel`<br>_(string)_ | Original exported workout-type label matched by normalized provider identity. | `"Running"` |
-| `publicConfig.baseMaps`.<br>`workoutTypeMappings[1]`.<br>`familyId`<br>_(string)_ | Configured style-family id selected for this workout type. | `"streets"` |
 | `resources.requests.cpu`<br>_(string)_ | CPU request for each API or associated job container. | `"25m"` |
 | `resources.requests.memory`<br>_(string)_ | Memory request for each API or associated job container. | `"64Mi"` |
 | `resources.limits.cpu`<br>_(string)_ | CPU limit for each API or associated job container. | `"250m"` |
@@ -436,7 +501,7 @@ Values under `tileServer`.
 
 | Setting | Description | Default |
 |---------|-------------|---------|
-| `image`<br>_(string)_ | Complete Martin image reference, independent of the application registry/tag settings. | [View default](values.yaml#L349) |
+| `image`<br>_(string)_ | Complete Martin image reference, independent of the application registry/tag settings. | [View default](values.yaml#L373) |
 | `replicas`<br>_(int)_ | Number of Martin tile-server pods. | `1` |
 | `databaseSecret.name`<br>_(string)_ | Name of the tile-server database Secret. | `"workouts-explorer-database"` |
 | `databaseSecret.key`<br>_(string)_ | Secret key containing the tile-server database connection URL. | `"tilesDatabaseUrl"` |
@@ -534,7 +599,7 @@ Values under `osm`.
 | `regionUpdates`.<br>`writerDatabaseSecret.key`<br>_(string)_ | Primary-aware updater URL key. | `"osmUpdateDatabaseUrl"` |
 | `regionUpdates.storageMetrics`.<br>`databaseNames[0]`<br>_(string)_ | OSM map database attributed to Workouts Explorer. | `"osm"` |
 | `regionUpdates`.<br>`storageMetrics.enabled`<br>_(bool)_ | Opt in to external filesystem metrics. No PostgreSQL exporter is required. | `false` |
-| `regionUpdates`.<br>`storageMetrics.prometheusURL`<br>_(string)_ | Required when enabled; no runtime endpoint is assumed when omitted. | [View default](values.yaml#L588) |
+| `regionUpdates`.<br>`storageMetrics.prometheusURL`<br>_(string)_ | Required when enabled; no runtime endpoint is assumed when omitted. | [View default](values.yaml#L612) |
 | `regionUpdates.storageMetrics`.<br>`prometheusServiceIP`<br>_(string)_ | Optional DNS override for isolated clusters; applied to the URL hostname. | `""` |
 | `regionUpdates.storageMetrics`.<br>`availableMetric`<br>_(string)_ | Prometheus metric for available PostgreSQL disk space, in bytes. | `"kubelet_volume_stats_available_bytes"` |
 | `regionUpdates.storageMetrics`.<br>`capacityMetric`<br>_(string)_ | Filesystem capacity metric, in bytes. | `"kubelet_volume_stats_capacity_bytes"` |
@@ -551,8 +616,8 @@ Values under `osm`.
 | `regionUpdates.jobResources`.<br>`limits.ephemeral-storage`<br>_(string)_ | Updater scratch limit. | `"60Gi"` |
 | `timezoneBoundaries.enabled`<br>_(bool)_ | Run the timezone boundary import before installation and upgrade. | `true` |
 | `timezoneBoundaries.release`<br>_(string)_ | Timezone boundary release identifier recorded by the importer. | `"2026c"` |
-| `timezoneBoundaries.sourceUrl`<br>_(string)_ | Public HTTPS URL of the timezone boundary GeoJSON ZIP archive. | [View default](values.yaml#L639) |
-| `timezoneBoundaries.sha256`<br>_(string)_ | Expected SHA-256 checksum of the downloaded timezone boundary archive. | [View default](values.yaml#L641) |
+| `timezoneBoundaries.sourceURL`<br>_(string)_ | Public HTTPS URL of the timezone boundary GeoJSON ZIP archive. | [View default](values.yaml#L663) |
+| `timezoneBoundaries.sha256`<br>_(string)_ | Expected SHA-256 checksum of the downloaded timezone boundary archive. | [View default](values.yaml#L665) |
 | `resources.requests.cpu`<br>_(string)_ | CPU request for each OSM job container. | `"25m"` |
 | `resources.requests.memory`<br>_(string)_ | Memory request for each OSM job container. | `"64Mi"` |
 | `resources.limits.cpu`<br>_(string)_ | CPU limit for each OSM job container. | `"250m"` |
@@ -580,12 +645,12 @@ Values under `otel`.
 | Setting | Description | Default |
 |---------|-------------|---------|
 | `enabled`<br>_(bool)_ | Opt in to SDK export and UI/Martin collector sidecars. Disabled by default. | `false` |
-| `endpoint`<br>_(string)_ | External OTLP endpoint, required when otel.enabled is true; no backend is provisioned by this chart. | [View default](values.yaml#L690) |
+| `endpoint`<br>_(string)_ | External OTLP endpoint, required when otel.enabled is true; no backend is provisioned by this chart. | [View default](values.yaml#L714) |
 | `environment`<br>_(string)_ | Deployment environment label attached to telemetry when enabled. | `"development"` |
 | `serviceNamespace`<br>_(string)_ | Service namespace attached to telemetry when enabled. | `"workouts-explorer"` |
 | `trustedCASecret.name`<br>_(string)_ | Existing collector CA Secret name; empty falls back to api.trustedCASecret.name and key. | `""` |
 | `trustedCASecret.key`<br>_(string)_ | PEM CA bundle key used only when otel.trustedCASecret.name is nonempty. | `"ca.crt"` |
-| `collector.image`<br>_(string)_ | Complete collector image reference, independent of application registry/tag settings. | [View default](values.yaml#L707) |
+| `collector.image`<br>_(string)_ | Complete collector image reference, independent of application registry/tag settings. | [View default](values.yaml#L731) |
 | `collector.resources`.<br>`requests.cpu`<br>_(string)_ | CPU request for each metrics collector sidecar. | `"25m"` |
 | `collector.resources`.<br>`requests.memory`<br>_(string)_ | Memory request for each metrics collector sidecar. | `"64Mi"` |
 | `collector.resources.limits.cpu`<br>_(string)_ | CPU limit for each metrics collector sidecar. | `"250m"` |
@@ -621,7 +686,7 @@ Values under `ingress`.
 |---------|-------------|---------|
 | `enabled`<br>_(bool)_ | Create both Ingress and Certificate resources; requires an ingress controller, cert-manager, and StepClusterIssuer step-issuer. | `false` |
 | `className`<br>_(string)_ | Ingress class name; empty leaves controller selection to cluster defaults. | `""` |
-| `annotations`<br>_(object)_ | Annotations applied to the Ingress resource. | `{}` |
+| `annotations`<br>_(object)_ | Controller-specific annotations. For Nginx file uploads, allow a 64m request body and disable proxy request buffering; the API enforces its own per-route limits. | `{}` |
 | `host`<br>_(string)_ | Primary browser-facing hostname; required when ingress is enabled. | `""` |
 | `additionalHosts`<br>_(list)_ | Additional browser-facing hostnames included in ingress rules and certificate DNS names. | `[]` |
 | `tlsSecretName`<br>_(string)_ | TLS Secret consumed by the ingress controller; normally match certificateSecretName. | `"workouts-explorer-ingress-tls"` |

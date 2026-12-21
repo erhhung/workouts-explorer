@@ -21,6 +21,19 @@ helmConfiguration:
   # -- Run an isolated collector with access only to this release's current Helm Secret; the API receives a sanitized snapshot and no Kubernetes credentials.
   enabled: true
 
+# -- Persistent application volumes; separate from ephemeral ingest staging and OSM processing scratch.
+persistence:
+  # -- Shared ReadWriteMany filesystem mounted at /scratch in API and ingestion-worker pods; uploads use the uploads subdirectory.
+  scratchStorage:
+    # -- Enable shared durable scratch required by browser uploads; false creates no claim or mounts and disables upload availability.
+    enabled: true
+    # -- Existing ReadWriteMany filesystem PVC in the release namespace; when set, the chart creates no claim and ignores storageClass and size. Must be writable by UID/GID 65532.
+    existingClaim: ""
+    # -- StorageClass supporting ReadWriteMany for a new claim; empty uses the cluster default. Ignored when existingClaim is set or scratch storage is disabled.
+    storageClass: ""
+    # -- Requested capacity for a new claim, such as 1Gi; respect the StorageClass minimum. Ignored when existingClaim is set or scratch storage is disabled.
+    size: 1Gi
+
 # -- Invitation policy and initial preferences for newly registered users; saved preferences are not overwritten.
 users:
   # -- Invitation token policy; changes apply to new invitations and resends, not existing tokens.
@@ -40,7 +53,7 @@ users:
     dateFormat: mm/dd/yyyy
     # -- Initial first weekday: monday or sunday.
     firstWeekday: monday
-    # -- Number of recent custom date ranges retained (1..5).
+    # -- Initial number of recent custom date ranges retained (1..5).
     customDateRanges: 5
     # -- Initial table rows per page: 10, 25, 50, 75 or 100; cannot exceed api.pageSizeMaximum.
     tableRowsPerPage: 25
@@ -52,8 +65,10 @@ users:
       - distance
     # -- Initial map/entity label preference. When true, prefer English names with native-name fallback where available.
     preferEnglishMapLabels: false
+    # -- Initial maximum concurrent browser file transfers (1..5).
+    maxConcurrentUploads: 2
 
-# -- Browser UI served by nginx.
+# -- Browser UI served by Nginx.
 ui:
   # -- UI image name, combined with image.registry, image.tag, and optional image.digests.
   image: workouts-ui
@@ -75,8 +90,12 @@ ui:
       # -- Memory limit for each UI container.
       memory: 256Mi
 
-  # -- Data Sync display settings; these do not change import or coverage processing.
+  # -- Data Sync display and browser upload settings.
   dataSync:
+    # -- Recovery of browser file transfers while the upload page remains open.
+    fileUpload:
+      # -- Maximum network retries per file after the initial attempt (0..10); 0 disables automatic retries.
+      maxRetriesPerFile: 1
     # -- History visibility across all pages; records are retained in the database.
     taskHistory:
       # -- Maximum recent jobs visible before operation/status filters (0..1000000); 0 disables the row limit. Does not delete jobs.
@@ -92,7 +111,7 @@ api:
   replicas: 1
 
   # -- Browser-facing application URL, used for links and sign-in origin validation.
-  publicUrl: https://localhost
+  publicURL: https://localhost
   # -- Additional allowed browser sign-in origins; include scheme and optional port, without paths.
   browserSigninOrigins: []
 
@@ -102,6 +121,25 @@ api:
     name: workouts-explorer-database
     # -- Secret key containing the runtime API database connection URL.
     key: apiDatabaseUrl
+
+  # -- Install-only administrator creation hook; existing credentials are preserved. Explicit password rotation can run the hook on upgrade.
+  bootstrap:
+    # -- Explicitly run administrator password rotation, including on upgrade. Leave false for routine installs/upgrades; normal bootstrap only creates a missing administrator.
+    rotateExistingPassword: false
+    # -- Existing Secret containing the bootstrap administrator's username, e-mail, and password.
+    secretName: workouts-explorer-bootstrap-admin
+    # -- Bootstrap account Secret key containing the username.
+    usernameKey: username
+    # -- Bootstrap account Secret key containing the e-mail address.
+    emailKey: email
+    # -- Bootstrap account Secret key containing the password, supplied to the job through a private file.
+    passwordKey: password
+    # -- Existing Secret reference for database access with administrator-bootstrap privileges, not runtime API credentials.
+    databaseSecret:
+      # -- Name of the bootstrap database Secret; independent of the bootstrap account Secret.
+      name: workouts-explorer-database
+      # -- Secret key containing the bootstrap database connection URL.
+      key: migrationDatabaseUrl
 
   # -- Run application database migrations before installation and upgrade.
   migration:
@@ -154,6 +192,11 @@ api:
   # -- Maximum API pagination page size.
   pageSizeMaximum: 100
 
+  # -- Browser-upload inactivity expiry and followup scratch storage cleanup.
+  fileUpload:
+    # -- Consider an upload session abandoned after this period of inactivity.
+    abandonedTTL: 30m
+
   # -- Private tile rendering admission, cache, and deadlines, per API process.
   mapTiles:
     # -- Concurrent map-tile requests per API pod (1..16, with an effective cap of 6).
@@ -165,73 +208,11 @@ api:
     # -- Maximum cached tile entries per API process (1..4096).
     cacheEntries: 512
     # -- Tile cache lifetime (1s..300s or 1m..5m), using whole seconds or minutes.
-    cacheTtl: 30s
+    cacheTTL: 30s
     # -- Maximum tile admission wait (100ms..3000ms or 1s..3s), using whole milliseconds or seconds.
     queueTimeout: 1s
     # -- Total tile request deadline (5s..15s), using whole seconds; SQL statement timeout remains 4s.
     requestTimeout: 6s
-
-  # -- Optional API coverage diagnostics using the read-only OSM database.
-  coverageDiagnostics:
-    # -- Enable coverage diagnostics endpoints; disabled by default.
-    enabled: false
-    # -- Maximum duration of an API coverage diagnostic request.
-    timeout: 120s
-    # -- Per-API-process diagnostic concurrency; database-wide matcher admission still applies.
-    concurrency: 1
-
-    # -- Existing Secret reference for read-only OSM access when diagnostics are enabled.
-    databaseSecret:
-      # -- Name of the diagnostic OSM reader database Secret.
-      name: workouts-explorer-database
-      # -- Secret key containing the diagnostic OSM reader connection URL.
-      key: osmReaderDatabaseUrl
-
-    # -- Existing TLS Secret mounted at /tls/prod-db for diagnostic OSM connections; match URL certificate paths.
-    databaseTLSSecret: workouts-explorer-database-tls
-
-    # -- Motor-vehicle lane width used by coverage diagnostics, in meters.
-    motorLaneWidthMeters: 3
-    # -- Bicycle lane width used by coverage diagnostics, in meters.
-    bicycleLaneWidthMeters: 1.5
-    # -- Parking lane width used by coverage diagnostics, in meters.
-    parkingLaneWidthMeters: 2.1
-    # -- Sidewalk offset used by coverage diagnostics, in meters.
-    sidewalkSetbackMeters: 3
-    # -- Allowed directional drift used by coverage diagnostics, in meters.
-    directionalDriftMeters: 7
-    # -- Endpoint allowance for dead ends used by coverage diagnostics, in meters.
-    deadEndEndpointAllowanceMeters: 3
-
-  # -- Outbound SMTP settings; the password comes from api.securitySecret.
-  smtp:
-    # -- SMTP server address as host:port; replace the example placeholder.
-    address: smtp.example.invalid:587
-    # -- SMTP authentication username; the password is never a values field.
-    username: workouts-explorer
-    # -- Sender e-mail address for application mail; replace the example placeholder.
-    fromAddress: workouts@example.invalid
-    # -- Allow insecure local SMTP without the password mount; do not enable for public installations.
-    allowInsecureLocal: false
-
-  # -- Install-only administrator creation hook; existing credentials are preserved. Explicit password rotation can run the hook on upgrade.
-  bootstrap:
-    # -- Explicitly run administrator password rotation, including on upgrade. Leave false for routine installs/upgrades; normal bootstrap only creates a missing administrator.
-    rotateExistingPassword: false
-    # -- Existing Secret containing the bootstrap administrator's username, e-mail, and password.
-    secretName: workouts-explorer-bootstrap-admin
-    # -- Bootstrap account Secret key containing the username.
-    usernameKey: username
-    # -- Bootstrap account Secret key containing the e-mail address.
-    emailKey: email
-    # -- Bootstrap account Secret key containing the password, supplied to the job through a private file.
-    passwordKey: password
-    # -- Existing Secret reference for database access with administrator-bootstrap privileges, not runtime API credentials.
-    databaseSecret:
-      # -- Name of the bootstrap database Secret; independent of the bootstrap account Secret.
-      name: workouts-explorer-database
-      # -- Secret key containing the bootstrap database connection URL.
-      key: migrationDatabaseUrl
 
   # -- Public browser configuration; never put private credentials in this group.
   publicConfig:
@@ -323,6 +304,49 @@ api:
         - providerLabel: Running
           # -- Configured style-family id selected for this workout type.
           familyId: streets
+
+  # -- Optional API coverage diagnostics using the read-only OSM database.
+  coverageDiagnostics:
+    # -- Enable coverage diagnostics endpoints; disabled by default.
+    enabled: false
+    # -- Maximum duration of an API coverage diagnostic request.
+    timeout: 120s
+    # -- Per-API-process diagnostic concurrency; database-wide matcher admission still applies.
+    concurrency: 1
+
+    # -- Existing Secret reference for read-only OSM access when diagnostics are enabled.
+    databaseSecret:
+      # -- Name of the diagnostic OSM reader database Secret.
+      name: workouts-explorer-database
+      # -- Secret key containing the diagnostic OSM reader connection URL.
+      key: osmReaderDatabaseUrl
+
+    # -- Existing TLS Secret mounted at /tls/prod-db for diagnostic OSM connections; match URL certificate paths.
+    databaseTLSSecret: workouts-explorer-database-tls
+
+    # -- Motor-vehicle lane width used by coverage diagnostics, in meters.
+    motorLaneWidthMeters: 3
+    # -- Bicycle lane width used by coverage diagnostics, in meters.
+    bicycleLaneWidthMeters: 1.5
+    # -- Parking lane width used by coverage diagnostics, in meters.
+    parkingLaneWidthMeters: 2.1
+    # -- Sidewalk offset used by coverage diagnostics, in meters.
+    sidewalkSetbackMeters: 3
+    # -- Allowed directional drift used by coverage diagnostics, in meters.
+    directionalDriftMeters: 7
+    # -- Endpoint allowance for dead ends used by coverage diagnostics, in meters.
+    deadEndEndpointAllowanceMeters: 3
+
+  # -- Outbound SMTP settings; the password comes from api.securitySecret.
+  smtp:
+    # -- SMTP server address as host:port; replace the example placeholder.
+    address: smtp.example.invalid:587
+    # -- SMTP authentication username; the password is never a values field.
+    username: workouts-explorer
+    # -- Sender e-mail address for application mail; replace the example placeholder.
+    fromAddress: workouts@example.invalid
+    # -- Allow insecure local SMTP without the password mount; do not enable for public installations.
+    allowInsecureLocal: false
 
   # -- API container resources, also reused by application migration, role-provisioning, and bootstrap jobs.
   resources:
@@ -636,7 +660,7 @@ osm:
     # -- Timezone boundary release identifier recorded by the importer.
     release: 2026c
     # -- Public HTTPS URL of the timezone boundary GeoJSON ZIP archive.
-    sourceUrl: https://github.com/evansiroky/timezone-boundary-builder/releases/download/2026c/timezones.geojson.zip
+    sourceURL: https://github.com/evansiroky/timezone-boundary-builder/releases/download/2026c/timezones.geojson.zip
     # -- Expected SHA-256 checksum of the downloaded timezone boundary archive.
     sha256: 7d3f0c5a33b6acd891335c0ad5ba767736b6914cb1a1d68c71921c17ce358948
 
@@ -757,6 +781,7 @@ ingress:
   # -- Ingress class name; empty leaves controller selection to cluster defaults.
   className: ""
   # -- Annotations applied to the Ingress resource.
+  # -- Controller-specific annotations. For Nginx file uploads, allow a 64m request body and disable proxy request buffering; the API enforces its own per-route limits.
   annotations: {}
   # -- Primary browser-facing hostname; required when ingress is enabled.
   host: ""

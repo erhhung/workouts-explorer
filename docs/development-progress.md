@@ -10,27 +10,33 @@ approval and final live browser pass. Historical M7 measurements stay in
 [Coverage Acceptance Results](coverage-acceptance-results.md) and are not reinterpreted here.
 Documentation dates use `America/Los_Angeles` and M/D/YYYY.
 
+The 12/21/2026 plan inserts **M12 Manual Uploads And Tab-Specific Help**, followed by **M13
+verification/benchmarking**, **M14 publication** and **M15 production hardening**. Dated historical
+entries retain the milestone numbering used when recorded: their former M12/M13/M14 qualification,
+publication and production references map to current M13/M14/M15. Measurements and accepted M1-M11
+scope are not changed by this renumbering.
+
 ## Current Status
 
 | Area | Status |
 |---|---|
 | M8 source implementation | Complete and accepted; iCloud ingest, available-map Coverage recovery and final live browser gate verified; see [closeout](#milestone-8-closeout) |
-| Milestone plan | Milestones 1-11 complete; full M11 owner acceptance recorded on 12/15/2026 through Helm 524; M12 verification is next, with publication/production work retained in M13/M14; see [M11 closeout](#milestone-11-closeout) |
+| Milestone plan | Milestones 1-11 complete; M12 Manual Uploads And Tab-Specific Help is in progress, with uploads deployed and contextual help planned; M13 benchmarking/verification, M14 publication and M15 production follow; see [current M12 scope](#milestone-12-manual-uploads-and-tab-specific-help) |
 | Committed-route Coverage pipeline | Folded-028 contract introduced at Helm revision 29 remains deployed; exact eligible cohorts and mixed-failure automatic recovery active |
 | Metadata-driven Coverage reconciliation | Deployed at Helm 62; initialization complete; selected real PostgreSQL matrix and three live unchanged cycles PASS with no GPS/ROI, new jobs or changed rows |
 | Concurrent coverage and reader coordination | Deployed and focused verification complete; one coverage pod runs two jobs with shared least-active reader assignment |
-| Application database | Canonical source/schema 33, minimum runtime 32, baseline 27, ledger 0-33; rejected evidence folded into 013, account email preferences into 002, region management in 033 and display currentness in 030; retained prefix/timestamps, object identities and private data preserved |
+| Application database | Canonical source/schema 34, minimum runtime 32, baseline 27, ledger 0-34; manual-upload preferences, intake/import inventory and lifecycle routines in 034; rejected evidence folded into 013, account email preferences into 002, region management in 033 and display currentness in 030; retained prefix/timestamps, object identities and private data preserved |
 | Historical database checkpoints | Superseded; detailed historical source/catalog receipts are private and do not define current compatibility |
 | OSM database | Source/schema 12, minimum 10; durable regional generation high-watermarks and statistics receipts; healthy preparation skips installed map-data scans and retained promotion numbers/source hashes remain intact |
 | Park/education boundary correction | OSM NorCal generation 20 (build ID 155), importer 4 / derivation 22 active and current; historical generation-18 recovery receipts remain below |
-| Source layout | Account access/purge foundation 002, source-check lane 003; continuity 009/010, pipeline 028, status 029, display/Stats/currentness 030, tiles 031, admin metadata/fences 032, consolidated OSM region management 033 |
+| Source layout | Account access/purge foundation 002, source-check lane 003; continuity 009/010, pipeline 028, status 029, display/Stats/currentness 030, tiles 031, admin metadata/fences 032, consolidated OSM region management 033, manual-upload preference/tracking foundation 034 |
 | Old-contract 28 repair | Approved exact actual-profile repair rehearsed on a protected actual backup, then applied under the real non-superuser migration login; preservation and new readiness verified |
 | UI follow-up | Owner Data Sources dialog delivers source table, add/edit/delete, typed settings, write-only retention placeholders and bounded connection-check feedback; Preferences fixes retained |
 | Historical yearly recovery | Available-map Coverage independently settled; final measurements retained privately; M8 accepted without a capacity claim |
 | Chart semantics | Helm 194 adds a separate limited OSM controller and approved updater template, default dispatch concurrency 1; existing credentials/configuration and Martin preserved |
 | Legacy route repair | Authorized repair and failed-only retries complete; all affected routes have current durable matches, with no failed/queued repair work remaining |
 | Reader policy | Strict replica-only enforcement is active; the chart default remains false |
-| Release | Helm 524, dev-20261210; shared question-mark help uses consistent touch anchoring and follows dialog/field movement; all seven Deployments healthy |
+| Release | Helm 579, dev-20261210; concise Map API namespace and private-tile URL contracts deployed; all seven Deployments healthy and telemetry unchanged |
 | Coverage parking-repair recovery | Historical v83 repair retained; matcher v85 is current; two complete private replays succeeded with 222 prepared segments and no recovery-excluded GPS points; earlier queued recovery follows current-target reconciliation, while successful-v82 reuse and redundant policy-only queue cleanup remain open |
 | Ingest-phase progress | Deployed behavior retained in source 029; actual worker phases and durable Events, source-aware detail and faster Running polling; see [follow-up](#ingest-phase-progress-follow-up-029) |
 | Click-highlight follow-up | Deployed behavior retained in source 030; full-group geometry, cancellation/cache guards and camera/tile-ready highlighting active; earlier test counts retain their original scope |
@@ -46,6 +52,1175 @@ Runtime deployment, the earlier authorized legacy repair and M8 acceptance are c
 user approval and the final qualified live browser pass close the milestone; no further owner
 decision is needed. Expired iCloud access was recovered through the API before historical ingest.
 Host `rclone.conf` was not read.
+
+## Map API Namespace
+
+Helm 578 publishes every Map scope operation under `/api/maps`: creation/deletion, private route and
+Coverage tiles, Coverage path lists, workout Coverage focus, entity geometry and entity statistics.
+The creation Location header, tile templates, OpenAPI patterns, generated handlers, private-tile
+client validation and API/client fixtures use that prefix. Helm 579 deploys the corresponding
+browser client. No aliases or redirects are introduced, and scope ownership, generation checks, tile
+budgets/cache controls and data semantics are retained.
+
+API/worker tests, 530 related UI tests, build/type checking, formatting and disposable PostgreSQL
+Map scope/isolation tests pass. The integration fixture's empty-result expectation, viewport tile
+precision and bilingual-reader hook are refreshed to match existing behavior without changing
+production matching logic. Browser Map checks use the designated server, wait for pane closure
+before a second touch, and restore mouse modality after synthetic touch. Light/dark pane, gesture,
+virtualized-row and diagnostic checks pass. Recorded benchmark receipts remain as recorded; no
+capacity qualification is rerun or inferred from these scoped checks.
+
+The API/UI rollouts preserve held Coverage/OSM contracts, schema 34, minimum runtime 32, baseline
+27, sparse overrides, all other effective values, current image tags, 37 non-hook resources and
+seven healthy Deployments. No raw upload receiver was active at rollout.
+
+## Upload Endpoints And Source Import Freshness
+
+Helm 576 publishes registration and every session/file operation under `/api/uploads`, including
+streaming PUT, status reads, heartbeat, interruption, retry and cancellation. OpenAPI, generated
+handlers, the browser client, documentation and fixtures use that namespace exclusively, without
+aliases or redirects. Streaming authentication still precedes body reads, and its byte/deadline
+limits and owner/CSRF checks are retained. The heartbeat documentation reflects the shared activity
+policy rather than claiming that checks renew transfer inactivity.
+
+Helm 577 arranges source freshness as **Last successful sync | Latest file import**, then **Last
+sync started | Latest export date**. Latest file import exposes the existing first-successful-import
+timestamp for a newly discovered source file, which is used by staleness. It honors the owner's
+timezone and clock preference. Export date keeps its label, date-only representation and greatest
+filename-date meaning. Backfilling can advance import time without moving export date backward. All
+four fields remain present, with Never for unavailable history; source freshness policy and account
+data are not changed.
+
+API tests, disposable PostgreSQL inventory/intake suites, 341 related UI tests, production build,
+type checking and formatting pass. Browser checks verify registration/cancellation and outage
+recovery under the upload namespace, plus two-by-two fields, date/time formatting, missing values
+and authoritative Stale badges across phone/tablet/desktop layouts and both themes.
+
+The API/UI rollouts retain held Coverage/OSM contracts, schema 34, minimum runtime 32, baseline 27,
+current image tags, sparse overrides, intentional equal-default provenance, 37 non-hook resources
+and seven healthy Deployments. No raw receiver was active at rollout.
+
+## Milestone 12: Manual Uploads And Tab-Specific Help
+
+**In progress, not a closeout.** The browser-upload feature and reviewed lifecycle/UX refinements
+are deployed through Helm 575. This checkpoint includes manifest-first durable intake, owner-scoped
+private sources, configurable concurrency/retries, storage admission, open-page outage recovery,
+transfer-activity expiry, prompt fenced cleanup, upload/import history and counts, cancellation and
+notifications. The following entries retain the detailed implementation and rollout evidence.
+
+The tab-specific Help button remains planned: provide relevant, reviewed guidance for the active tab
+using shared accessible controls, with touch/keyboard support, focus return and both themes.
+Placement/content review and help acceptance are still required before M12 can be closed. See the
+[M12 implementation plan](implementation-plan.md#milestone-12-manual-uploads-and-tab-specific-help).
+
+Benchmarking and broad release qualification are now M13. Feature regression checks do not certify
+typical/stress capacity, clear retained baseline limitations or reopen M11 owner acceptance.
+
+## Rounded Partial-Progress Fill Caps
+
+Helm 575 gives WebKit and Firefox progress fills an explicit pill radius rather than inheriting it
+through native control internals. Before the fix, a 25% fill's top, middle and bottom ended at the
+same pixel despite the rounded outer track. Partial fills now have independently rounded ends; the
+empty track, full endpoint, approved hatching, accent and 8px thickness are retained.
+
+Build, type checking and formatting pass. Light/dark pixel checks verify curved partial caps across
+responsive viewports and sample 0%, 25%, 50%, 75% and 100% values without altering progress
+semantics. The UI-only rollout preserves sparse overrides, current image tags, all other effective
+settings, 37 non-hook resources and seven healthy Deployments.
+
+## Approved Run Detail Progress Hatching
+
+Helm 574 makes the Simulator-approved Run detail fill permanent: static 30° slashes with equal 10px
+bands and gaps, retaining 85% base orange through a 15% black overlay in dark theme and white
+overlay in light theme. The underlying accent, 8px thickness, rounded ends and native value/max
+semantics are retained. A continuous repeating gradient supplies the pattern without overlapping
+strokes or animation. The unfilled track and other progress compositions are unaffected.
+
+Build, type checking and formatting pass. Responsive light/dark pixel checks verify both expected
+shade colors, orange/hatch balance, projected stroke widths, 8px geometry and semantic progress
+values, with fractional-scale coverage at device-pixel ratio 1.25. The live Simulator now loads the
+deployed User stylesheet with its selected run preserved; the temporary preview and probe markers
+are removed. Its production progress bar remains 8px tall with the approved hatching.
+
+The UI-only rollout preserves sparse overrides, current image tags, all other effective settings, 37
+non-hook resources and seven healthy Deployments. No API/worker or database changes are needed.
+
+## Connection-Loss Detail Copy
+
+Helm 573 changes the connection-loss detail to **Connection was lost during file transfer. Upload it
+again to retry.** New finalized interruption diagnostics use that wording, and the API's Files
+formatter applies it to historical rows as well. Other audit entries are left for review. The Upload
+dialog retains its shared **Transfer failed | Upload again to retry** help for both old and new
+backend wording.
+
+API tests and disposable schema-copy PostgreSQL inventory/intake suites pass, including stored
+interruption responses, idempotent replay and historical Files details. All 48 upload-dialog tests
+pass. The API-only rollout preserves sparse overrides, held runtime contracts, 37 non-hook
+resources, seven healthy Deployments and all other effective settings; no raw receiver was active at
+rollout.
+
+## Counted Failure Copy And Uniform Progress Thickness
+
+Helm 571 removes the leading article from the generated Files failure summary: **File could not be
+transferred after 2 tries. Upload it again to retry.** The singular **after 1 try** form is
+retained. This is an API read-time formatter, so historical run displays are corrected without
+rewriting stored diagnostics or event records. The disposable schema-copy integration test verifies
+both forms for receiving, canceled and abandoned upload inventories. The rebuilt API retains the
+held Coverage readiness contract; all three runtime roles pass without schema changes. Other leading
+article messages are inventoried for review rather than changed in this rollout.
+
+Run detail's native progress control looked thicker on iPad despite similarly sized layout boxes.
+The connected iPad Simulator measured a 10px box with an 8 CSS-pixel painted bar at device-pixel
+ratio 2. Desktop Chromium measured a 10.390625px box but a 6px painted bar. Helm 572 normalizes the
+shared Data Sync progress control to an explicit 8px track/fill at the standard root size, retains
+the existing accent and native value/max semantics, and removes platform-dependent inset painting.
+Desktop/tablet/light/dark measurements now report 8px with native appearance disabled. A temporary
+offscreen clone on the connected Simulator confirms the same authored geometry and is removed
+immediately without altering the live control.
+
+API tests, disposable PostgreSQL inventory checks, UI build/type checking, formatting and eight
+responsive browser measurement cases pass. Existing application settings, sparse overrides,
+intentional equal-default provenance, current image tags, held Coverage/OSM contracts, 37 non-hook
+resources and seven healthy Deployments are preserved across the API and UI rollouts.
+
+## Shared Neutral And Failure Circle-X Geometry
+
+Helm 570 replaces Coverage's neutral empty-result X with the same filled rounded white-X path used
+for red failures. The shared component is now `CircleXIcon`, with a required caller-supplied disc
+color and a neutral CSS class rather than a hardcoded red presentation. Upload failures, Coverage
+failures/unavailable results and region-task red/gray X states use that implementation; the
+overlapping fractional strokes are removed. Other checkmark, clock, pause, information and outlined
+dismiss/slash compositions retain their existing geometry.
+
+Coverage's **No map segments matched** result remains neutral gray, keeps its existing tooltip and
+disabled Coverage focus, and retains raw-route interaction in Routes mode. No workout readiness or
+matching data changes. The generic shared UI guidance documents caller-owned color and semantics.
+
+All 485 related Map/upload/admin tests pass, as do production build, type checking and formatting.
+Browser checks cover red/gray Map and region-task indicators in light/dark themes at device-pixel
+ratios 1, 1.25 and 2, verifying identical filled glyph paths, distinct disc colors, 16px bounds and
+preserved unmatched help. Upload retry-wave checks retain red failure glyphs and scrolling. The
+UI-only rollout preserves the current tag, sparse overrides, 37 non-hook resources, seven healthy
+Deployments and all other effective settings.
+
+## Upload Registration And Bounded Cancellation Actions
+
+Helm 569 makes upload startup failures recoverable in place. Before registration, the dialog offers
+equal-width neutral Cancel and primary Retry, with Retry disabled during a pending attempt.
+Selecting files while offline immediately produces the framed **Upload could not be started. Please
+try again.** notice, not paused-file styling or a transfer reconnect banner. Cancel closes locally
+and aborts registration without requiring a remote acknowledgement. Retry preserves the selected
+files and idempotency request ID; valid registration begins transfers and leaves only the red Cancel
+action. Malformed registration responses use the same startup-retry path.
+
+Once registered, red Cancel gets the initial attempt plus one retry. The first failed attempt keeps
+Cancel available with the framed **Cancellation was not acknowledged. Please try again.** notice.
+The same notice remains during retry and after a second failure; Done then permits dismissal without
+claiming that remote cancellation succeeded. Repeated clicks cannot consume concurrent cancellation
+attempts. All dialog-wide messages use notice frames, with red framing for terminal client/session
+states, and an error notice replaces rather than stacks beneath a reconnect banner.
+
+Generic terminal rejections use **Invalid upload session. Select the files again to start a new
+upload.**. Available session data is reconciled first. Expiry wording requires abandoned/expired
+state or deadline evidence, or an explicit unambiguous server expiry rejection; status alone and
+ambiguous expired-or-stopped details do not establish expiry. The previously requested provisional
+offline deadline presentation remains reversible. Raw technical server details no longer reach
+dialog notices or per-file failure tooltips; backend diagnostic data remain intact. Unexpected
+post-registration errors cannot be mislabeled as startup failures.
+
+All 54 focused upload/follow tests, production build and formatting checks pass. Light/dark browser
+cases cover offline-before-selection, local dismissal, equal-width controls, repeated technical
+registration failures, same-manifest Retry, successful transition to transfers, two rejected
+cancellations followed by Done, invalid-session fallback and proven/estimated expiry. The UI-only
+rollout preserves the current image tag, sparse overrides, 37 non-hook resources, seven healthy
+Deployments and all other effective settings.
+
+## Unified Transfer-Failure Help
+
+Helm 568 presents receiver-side failures and finalized lost-connection failures with one Upload
+dialog tooltip: **Transfer failed | Upload again to retry**. It normalizes both verbose backend
+messages and the preceding generic wording, and uses the same fallback when no failure detail is
+available. Backend diagnostic distinctions and the Files-list attempt-count detail remain intact.
+Temporary pause and terminal session-interruption help retain their separate meanings.
+
+All 35 focused upload/follow tests, production build and formatting checks pass, including both
+backend message forms, the prior tooltip and an absent-detail response. The published light/dark
+retry-wave regression verifies the shared tooltip and preserved concurrency-five scrolling. The
+UI-only rollout preserves the current tag, sparse overrides, 37 non-hook resources, seven healthy
+Deployments and all other effective settings.
+
+## Retry-Wave Upload Following
+
+Helm 567 fixes a reproduced concurrency-five recovery path: tapping status help was treated as a
+manual scroll and permanently disabled auto-follow. After two brief outages exhausted the five
+active files' retries, the next five could start off-screen. Status-help activation now preserves
+following, while actual touch movement, wheel input, scrollbar interaction and scrolling keys still
+take precedence. Highest-started ordinal tracking is explicit monotonic render state rather than an
+unrendered callback ref, so concurrent replacements target the highest new ordinal.
+
+The generic upload-failure tooltip now reads **File could not be transferred | Upload again to
+retry**. The dialog normalizes older server wording, preserving more specific errors and the
+separate Files-list attempt-count detail without changing backend outcomes.
+
+All 31 focused upload/follow tests, production build and formatting checks pass. Light/dark browser
+regressions reproduce two outages across files 11–15, exhaust their retries, tap status help and
+verify that the replacement group follows through file 20 with its full row and preview visible.
+Existing 500 ms movement, 25% snapping, short-viewport preview and manual-scroll behavior remain
+covered. The UI-only rollout preserves the current image tag, sparse overrides, 37 non-hook
+resources, seven healthy Deployments and all other effective settings.
+
+## Upload Status Geometry And Reconnect Feedback
+
+Helm 565 fixes upload status tooltip layout. Browser measurements reproduced tooltip-bearing rows at
+37px versus 35.25px for green-check rows, with their icons shifted 2px upward. The extra inline line
+box also invalidated the first-row height used by auto-follow. Status help now uses the shared
+tooltip's child-trigger composition and a centered 16px box without an extra line box or duplicate
+tab stop. All statuses retain the same font-derived row height and existing table spacing, so the
+highest started row and following-row preview remain correctly positioned.
+
+The internal connection/file-checking notice is removed. The existing **Network connection lost.
+Uploads are paused while the app tries to reconnect...** copy remains unchanged and stays stable
+through checking after a known outage. Isolated file reconciliation adds no fleeting global notice,
+and reconnect/storage feedback cannot stack into two status banners. Helm 566 shortens unconfirmed
+admission help to the requested **Waiting for server to admit transfer**.
+
+All 29 focused upload/follow tests, production build and formatting checks pass. Light/dark browser
+checks cover a 14-file mixed-outcome queue with success, failure, capacity-waiting, active and
+paused rows; equal row heights and centered icons; whole-row auto-follow after status changes;
+preserved short-viewport preview/footer behavior; a single reconnect banner; and concise admission
+help. The UI-only rollouts preserve the current tag, sparse overrides, 37 non-hook resources, seven
+healthy Deployments and all other effective settings.
+
+## Unified Upload Abandonment And Offline Feedback
+
+Helm 564 moves the single abandonment policy to `api.fileUpload.abandonedTTL`, default `30m`, and
+injects `FILE_UPLOAD_ABANDONED_TTL` into both API and ingestion worker. The former worker-owned key
+and BATCH-named environment variable are removed. The user's API values ordering and simplified
+description are preserved, and the Helm installation guide is regenerated from its template.
+
+Registration starts the input window. Admission, advancing received bytes and durable acceptance
+renew transfer activity; heartbeat checks, receipt reads, capacity rejections and ingestion do not.
+Byte progress is checkpointed no more often than every five seconds, or a third of a shorter
+configured window. The hardcoded upload session lifetime is removed. The worker applies the same
+configured deadline, commits abandonment/cancellation first and then claims filesystem cleanup in a
+separate transaction. Remaining raw data is eligible without an additional 24-hour retention wait,
+but live receiver/dispatch leases and queued/running parent or child jobs still fence deletion.
+Imported workouts, outcomes, attempt counts and history remain intact.
+
+Session receipts report the configured TTL, expiry timestamp and server time. The client uses those
+values and admitted transfer progress to estimate expiry while offline without requiring clock
+synchronization or hardcoding the default. At the estimate it shows the red-framed expiry notice,
+failed interrupted rows and Done, while continuing status checks until dismissal. This presentation
+is provisional: authoritative receipts can restore recovery/Cancel or correct files to accepted;
+confirmed terminal abandonment stops polling. Known capacity rejection progress cannot extend the
+estimate. Clients lacking timing metadata wait for server confirmation.
+
+Full Go tests, fresh/reconciled PostgreSQL suites, 313 focused UI tests and Helm configuration
+checks pass. Coverage includes non-renewing heartbeats, progressing bytes beyond an initially short
+window, 10/29-minute recovery, 31-minute expiry, queued-job and live-writer cleanup fences,
+immediate removal of recent abandoned input, custom TTL wiring, clock-skew-safe offline estimates,
+dismissal stopping polling and authoritative correction of assumed outcomes. Light/dark browser
+fixtures verify offline expiry before reconnecting and both confirmed abandonment and restored
+live-session recovery.
+
+The guarded schema-34 routine reconciliation retains minimum runtime 32 and baseline 27, with no
+migration 035. All three runtime readiness roles pass. The current API/worker/UI tags match the
+deployed images; sparse overrides, intentional equal-default provenance, 37 non-hook resources and
+seven healthy Deployments are retained. Both live services report the shared `30m` environment
+value. The two previously pending abandoned batches have completed cleanup. Held Coverage/OSM
+contracts and telemetry remain unchanged.
+
+## Extended Upload Recovery Window
+
+Helm 563 increases upload session inactivity grace from five to 30 minutes. Registration, successful
+heartbeats and accepted file receipts all establish a full 30-minute window from recorded server
+activity. Workers already use the persisted expiry timestamp, so only the API image changes; no
+schema migration or worker rollout is needed. A 10-minute outage no longer causes accepted but
+queued input to be canceled solely by the previous short abandonment deadline. Explicit Cancel
+retains its immediate acknowledgement and cancellation semantics.
+
+Disposable PostgreSQL tests verify that accepted pending input remains intact and the parent stays
+Running without cancellation after 10 and 29 idle minutes, heartbeat renewal and byte-zero retry
+both succeed and renew the full window, and 31-minute inactivity is abandoned without revival. The
+full Go suite and 309 focused UI tests pass, including two- and ten-minute client outage recovery
+with accepted-response reconciliation. Terminal-expiry UI fixtures use server confirmation beyond
+the new window rather than inferring expiry from the client's offline clock.
+
+The 30-second stream inactivity timeout, per-file retry budget, 15-minute receiving bound and 24h
+abandoned-data retention remain unchanged. Within the longer receiving window, accepted input stays
+eligible for ordered processing and normal processed-file cleanup; unresolved input still prevents
+the parent from completing. Expiry still cancels unfinished ingestion after the longer window.
+Already expired or canceled sessions are not revived.
+
+The API-only rollout preserves the current image tag, sparse Helm overrides, all other effective
+settings, 37 non-hook resources, seven healthy Deployments and the held Coverage/OSM contracts.
+Schema remains 34 with minimum runtime 32 and baseline 27. Before and after rollout, no receiving
+sessions or active raw receivers required deadline adoption; no historical session data is changed.
+
+## Terminal Upload Feedback
+
+Helm 562 updates the capacity notice to **Waiting for temporary processing storage to become
+available on the server...**, the offline notice to **Network connection lost. Uploads are paused
+while the app tries to reconnect...**, and paused-row help to **Transfer interrupted | Waiting to
+reconnect**. Expiry uses the shared notice frame with its error-colored border and the exact message
+**Upload session expired. Select the files again to start a new upload.**
+
+Terminal session handling now marks unresolved attempted rows red, including interrupted and
+storage-waiting rows, with **Transfer interrupted** help. Accepted files stay green, existing file
+failure details are retained, and never-started queued files remain unattempted. Repeated terminal
+and late interruption callbacks cannot restore paused styling. The heartbeat timer stops along with
+the upload queue and receipt polling.
+
+The server's inactivity rule remains five minutes from its latest recorded heartbeat or accepted
+upload, renewed by either. Connected heartbeats run every 15 seconds. No client-side offline timer
+declares terminal expiry; reconnection must confirm the server's result. Cleanup retention remains
+independent and does not keep an expired session retryable.
+
+All 307 focused UI tests, production build and formatting checks pass. Mixed-outcome regression
+coverage includes accepted, previously failed, interrupted, capacity-waiting and never-started rows,
+six minutes offline without premature client expiry, and no polling after terminal confirmation.
+Light/dark browser fixtures verify the red frame, help cursor and white-X failure glyphs on tablet
+expiry, plus normal desktop outage recovery and the shortened paused help. The UI-only rollout
+preserves the current image tag, sparse Helm overrides, 37 non-hook resources, seven healthy
+Deployments and all other effective settings.
+
+## Admission Feedback And Disclosure Selection
+
+Helm 561 replaces the half-second whole-manifest admission watcher with an owner-scoped single-file
+receipt read. Its initial 500 ms delay avoids checks for already completed fast transfers;
+subsequent checks run every two seconds only until admission or request completion. Receipt reads do
+not renew session liveness, mutate attempts or return the remaining manifest. A pending PUT without
+byte advancement for 30 seconds is interrupted individually and reconciled through its existing
+retry budget even while heartbeats remain healthy. Healthy peers continue; admitted large uploads
+retain their existing transfer bounds.
+
+An unconfirmed transfer now has a neutral explanatory spinner with **Waiting for the server to admit
+this transfer**, rather than a bare transferring spinner. It has no bar before server-confirmed
+admission. Known capacity rejections retain their storage-specific help. The capacity notice now
+reads **Waiting for temporary processing storage to become available...**. No retry announcement or
+counter is added to the Upload dialog.
+
+The owner's 67-file run exposed the previous gap: file 46 stayed pending without a receiver claim
+while the other 66 files were accepted and heartbeats succeeded. It eventually succeeded with two
+recorded attempts and one retry; all 67 inputs were accepted. That observation does not establish
+closing desktop browser DevTools as the cause of recovery. The regression reproduces healthy
+heartbeats with an unadmitted request and verifies bounded recovery without a 16-minute wait.
+
+Files, Events and Logs disclosure buttons suppress text selection and the WebKit touch callout only
+on their header area. Expanded list items retain selection. Full Go tests, 306 focused UI tests,
+disposable PostgreSQL intake/lifecycle cases and light/dark browser fixtures pass, including
+single-file receipt privacy/read-only behavior, reduced polling, admission help,
+successful/exhausted stall recovery and header-versus-item selection. Helm documentation is
+regenerated from the user's preserved values/template edits and formatting/privacy checks pass.
+
+The API/UI image-only rollout preserves schema 34, minimum runtime 32, baseline 27, 37 non-hook
+resources, seven healthy Deployments, sparse overrides and all other effective settings. No database
+reconciliation, worker rollout, storage resize or cleanup-retention change is needed.
+
+## Bounded Upload Recovery And Capacity Feedback
+
+Helm 560 captures `ui.dataSync.fileUpload.maxRetriesPerFile` for each session, default 1 and
+validated from 0 through 10. One configured retry permits the initial transfer plus one replacement,
+at most two tries. Owner-scoped idempotent retry reservations and replacement-PUT headers fence
+delayed earlier requests. Accepted receipts remain immutable; live receivers must close and remove
+partial input before replacement. Retryable slots remain pending so input cannot seal prematurely.
+
+An isolated transfer or receipt-query error no longer aborts healthy concurrent peers. Confirmed
+offline state pauses actual in-flight requests; receipt reconciliation and the captured budget allow
+them to restart from byte zero after connectivity returns within the active session. No retry
+announcement or count appears in the Upload dialog. Backend attempt accounting covers success and
+failure, including reconciled requests that never reached admission; capacity rejections and
+accepted receipt replay do not add attempts. Files' generic final transfer failure includes the
+actual count with singular/plural wording. Its lost-connection detail now ends with **Upload it
+again to retry.**
+
+Scratch admission remains synchronous for every eligible file, using a global PostgreSQL lock,
+cross-account receiver reservations, filesystem available-space metadata and 8 MiB headroom. HTTP
+429 does not exhaust network retries. Capacity-wait rows use a neutral spinner, help cursor and
+**Waiting for storage to become available** tooltip. They reveal no transfer bar until a server
+receipt confirms admission; browser byte progress alone is insufficient. Scratch size and the 24h
+cleanup retention remain unchanged.
+
+Full Go tests, 304 focused UI tests and fresh/reconciled PostgreSQL suites pass. Cases cover
+disabled, single and additional configured retries; lost reservation acknowledgements; immutable
+accepted replay; exhausted/never-admitted attempts; partial-file cleanup; owner isolation; retained
+failure wording; and shared admission through independent API handlers/database pools. Light/dark
+browser fixtures verify concurrency-five peer isolation, successful recovery, exhausted retries and
+the storage-wait spinner/tooltip/bar, including a full two-minute browser outage. These synthetic
+browser checks do not extend the retained physical-device or capacity qualification.
+
+The API/UI rollout preserves the current image tag, 37 non-hook resources, seven healthy
+Deployments, sparse user overrides and existing equal-default provenance. The new setting remains a
+chart default. Guarded additive retry columns stay folded into canonical migration 034; no 035 or
+ledger change is introduced. Schema 34, minimum runtime 32, baseline 27 and held Coverage/OSM
+contracts remain intact. Exact feature text and recovery rules belong to the functional documents;
+the UI style guide retains only reusable presentation guidance.
+
+## Independent Last-File Acceptance
+
+Helm 559 removes synchronous input sealing from the successful PUT acceptance transaction. In the
+41-file test, the final request took 8,011 ms: the acceptance timestamp was 05:16:36.720 UTC, input
+sealing completed at 05:16:43.900 UTC and the response followed at 05:16:43.990 UTC. The file had
+already completed its durable write before the database acceptance path, identifying roughly 7.2
+seconds of remaining transaction/finalization work rather than slow stream reception.
+
+The last file now uses the ordinary durable receipt boundary without calling batch/session sealing.
+Maintenance closes resolved input afterward and emits its one-time batch summary. Complete receipt
+inventory is authoritative even if a delayed maintenance pass sees an expired heartbeat, preventing
+an already resolved upload from being falsely abandoned after the page stops heartbeating. Partial
+selections retain normal expiry, cancellation, receiving claims and cleanup safety.
+
+Full Go tests and fresh/reconciled PostgreSQL suites pass. The regression explicitly checks that the
+final accepted HTTP receipt precedes physical sealing, then verifies maintenance finishes it without
+abandonment despite an expired grace timestamp. The API-only rollout retains schema 34, minimum
+runtime 32, baseline 27, 37 non-hook resources, seven healthy Deployments, all other images, held
+Coverage/OSM contracts and sparse Helm overrides. Stream durability and the acceptance commit remain
+required before the browser receives a successful receipt.
+
+## Shared Failure Icon And Upload Inventory
+
+Helm 558 extracts the approved filled red circle/rounded white X into shared `FailureCircleIcon`.
+Upload header/row failures, Map Coverage route failures and admin region-task failures now reuse
+that implementation. Neutral/unavailable and dismiss compositions retain their distinct semantics.
+Before the initial Data Sync snapshot, Manual and Automated panels use equal columns; accepted data
+restores their existing source-dependent sizing without discarding it during compatible refetches.
+
+Manual-upload Files now reads every registered input from the retained upload inventory, ordered by
+selection ordinal, rather than only source files that reached parsing. Entries consistently identify
+Browser uploads and distinguish upload/processing failures and cancellations, waiting states and
+succeeded outcomes. Abandoned missing transfers are upload failed; accepted work stopped afterward
+remains processing canceled. Real configured-source identifiers remain optional in the origin
+descriptor so failed transfers do not invent source identities and older display-name consumers
+remain usable. The ordinary source-file reader and its database contracts are unchanged.
+
+Failure-only pagination uses the same inventory classification and excludes canceled entries. Its
+separate failure count enables the checkbox for abandonment outcomes without changing retained job
+progress. The shared shortcut registry routes F to an open enabled Files filter in the current
+paging region, ignoring text entry, modals and modifiers and preserving Map's F action. Closing
+Files releases ownership of the shortcut. The operator's older completed upload can now expose its
+two failed transfers even though those never produced source-ingest rows; raw scratch cleanup does
+not erase this inventory.
+
+Full Go tests, 782 focused UI tests and fresh/reconciled PostgreSQL suites pass. Integration cases
+cover order, receiving/canceled/abandoned phase outcomes, owner isolation, failure-only pages and
+empty-page totals. Light/dark browser cases verify equal retrieval widths, all 22 upload entries,
+two visible failed-transfer entries and F filtering. The API/UI rollout retains schema 34, minimum
+runtime 32, baseline 27, 37 non-hook resources, seven healthy Deployments, held Coverage/OSM
+contracts and sparse Helm override provenance; worker services and cleanup retention remain
+unchanged.
+
+## Upload Feedback Polish
+
+Helm 557 removes the upload connection notice's additional block margins. The dialog body's shared
+gap and bottom inset now provide equal 16px visible space between progress/notice and notice/table.
+Failure icons use a single filled white rounded X instead of intersecting fractional-width strokes;
+the red circle, icon dimensions, successful checkmark and help behavior retain their established
+composition. Light/dark screenshots and geometric checks pass at device scales 1, 1.25 and 2.
+
+Partially successful uploads now notify with **Workout import completed with errors.** and **Some
+files could not be uploaded or imported. Review the upload task for details.** The session-wide
+notification policy and active matching older notices use the same copy, covering failed transfers
+as well as processing failures. Legitimate successes, explicit-cancel silence and notice state are
+preserved. A PostgreSQL regression includes one successful input and one failed upload.
+
+Read-only verification of the completed interruption test confirms 20 accepted/processed files, two
+failed transfers and 26 committed workouts with 24 routes. Fourteen route handoffs were queued and
+all fourteen succeeded; ten were unavailable because required provider map regions were not active.
+No route handoffs were missing and no Coverage retry or behavior change was needed.
+
+Full Go tests, 296 UI tests, PostgreSQL regression cases and browser checks pass. The additive
+schema-034 notification policy and active-copy update retain ledger 34, minimum runtime 32, baseline
+27, 37 non-hook resources, seven healthy Deployments, held Coverage/OSM contracts and sparse Helm
+provenance. Liveness grace remains five minutes and scratch retention remains 24h.
+
+## Open-Page Upload Network Recovery
+
+Helm 556 replaces stale transfer spinners with neutral Interrupted indicators when connectivity is
+lost. Admission pauses, unstarted rows remain pending, and the dialog explains that server receipts
+must be checked after reconnection. An accepted receipt remains accepted even when its response was
+lost. Confirmed interrupted failures are not retransmitted; remaining selected files continue with
+the captured concurrency and batch order. A new owner-scoped interruption endpoint durably fails a
+never-started interrupted slot, fences late PUTs, and preserves live receivers until their outcomes
+are known. Expired sessions explain that files must be selected again and provide Close.
+
+The session liveness grace increases from two to five minutes to accommodate a full two-minute
+outage. This only permits continuation in a still-open page retaining its File objects; closing or
+reloading remains non-resumable. Raw receivers expire after 30 seconds without incoming bytes,
+within the existing 15-minute hard deadline. Closed-receiver failure receipts commit independently
+of ingest session locks, and maintenance seals settled input in a separate pass. Cleanup retention
+remains 24h; the earlier temporary 15-minute abandonment test completed and its live override was
+restored before this rollout.
+
+The ingest input guard no longer retains session/batch/file shared locks for a long workout
+transaction. Accepted inputs are immutable and checked against cancellation intent, while normal
+source/job/generation capabilities remain authoritative. This removes lock coupling that could stall
+transfer acceptance and heartbeats at 100% client byte progress. Standalone Coverage matching
+retains its own cohort/workout target fencing and is not changed.
+
+Full Go tests, 296 UI tests and fresh/reconciled PostgreSQL suites pass. The real ingest-capability
+transaction regression proves that another file's acceptance and heartbeat complete while that
+transaction remains open. A filesystem regression writes two partial files, breaks both streams,
+verifies removal/claim release and accepts the next input. Real HTTP tests cover read inactivity and
+deadline refresh. The browser performs an actual 120-second offline interval, then reconciles two
+failed transfers and continues the queue without replay; a separate test preserves an ambiguous
+accepted receipt. Light/dark recovery views pass. The rollout retains schema 34, minimum runtime 32,
+baseline 27, 37 resources, seven healthy Deployments, held Coverage/OSM contracts and sparse Helm
+override provenance.
+
+## Distinct Abandoned Upload Status
+
+Helm 555 distinguishes an expired unfinished upload from an explicit cancellation. Run detail and
+history show terminal **Abandoned** using Canceled's neutral gray badge and muted gray text, and
+history provides a separate Abandoned filter. While workers stop, active jobs can still show
+Canceling. Completed children retain their status, committed work and original progress. Abandoned
+uploads have no in-place resume/retry action and explain that files must be selected again.
+
+An owner-scoped read-only projection uses persisted batch abandonment metadata over canceled
+execution evidence. The new history reader retains the original reader's bounded window, retry proof
+and pagination logic while separating Abandoned from Canceled filters. The original reader and its
+runtime body fingerprint remain unchanged for deployed compatibility. A late idempotent
+session-cancel request cannot overwrite an existing abandonment reason. The additive contract is
+folded into schema 034; cleanup policy, two-minute detection and the current 24h TTL remain
+unchanged. The proposed temporary 15-minute live override still awaits owner approval.
+
+Full Go tests, 289 Data Sync tests and fresh/reconciled PostgreSQL cases pass. Integration cases
+verify preserved 3-of-30 progress, distinct detail/history filters and totals, cross-account
+isolation and late-cancel reason preservation. Light/dark browser cases verify the shared gray tone,
+absence of terminal actions and the Abandoned label. The rollout retains ledger 34, minimum runtime
+32, baseline 27, 37 non-hook resources, seven healthy Deployments, held Coverage/OSM contracts and
+sparse Helm provenance.
+
+## Run Detail Cancel Label
+
+Helm 554 shortens the Run detail cancellation button to **Cancel**. Its pending label and
+acknowledged-action behavior retain the shared Canceling contract. Existing confirmation/menu
+contexts retain their contextual wording. The UI-only rollout uses the previously deployed chart and
+preserves sparse Helm overrides, all other effective settings, 37 non-hook resources and seven
+healthy Deployments. The production build, 288 Data Sync tests and light/dark browser checks pass.
+
+Read-only inspection confirms that the repeated imported-route analysis message is a phase entry
+with `current: 0` followed by a readiness acknowledgement with `current: 1`. The existing-route
+message enters source-scoped readiness/proof reconciliation at zero; it need not find work. A
+single-file/source-owner upload child runs this lifecycle, explaining the recurring pattern. These
+entries describe input/map-generation preparation and progress, not duplicate matching passes; the
+follow-up Coverage job performs matching. Functional Spec now explains this distinction.
+
+## Explicit Upload Stage Counts
+
+Helm 553 replaces the upload summary's source-discovery vocabulary with `files_selected`,
+`uploads_failed`, `files_processed` and `files_remaining`, in both message and numeric metadata. The
+batch still emits once to Events and once to Logs after transfers settle. It does not repeat per
+file or on later progress refreshes. Configured-source summaries retain their established
+`scanned`/`skipped`/`processing` format.
+
+Files Processed now means completed processing attempts, successful or failed. Failed uploads never
+reached processing. Files Failed includes both kinds of failure, so it overlaps with Files Processed
+for read/parse failures. The API exposes optional `uploadsFailed` to separate that transport-only
+subset. Run detail computes processing attempts without failed uploads, while progress counts
+attempts plus failed uploads exactly once. For seven successful attempts, one parse failure and four
+failed uploads among 26 selected files, the summary is "files_selected: 26; uploads_failed: 4;
+files_processed: 8; files_remaining: 14." Run detail shows eight processed, five failed and progress
+12 of 26. The functional contract and style guide document this overlap explicitly.
+
+Full Go tests, 288 Data Sync UI tests and fresh/reconciled PostgreSQL suites pass. Cases verify
+mixed failure stages in detail/history and the one-time summary, with parse failures included in
+processed and excluded from remaining. Light/dark browser checks cover the 26-file mixed-failure
+example and canceled uploads. Validation accepts both upload-stage and configured-source metadata.
+Schema 34, minimum runtime 32, baseline 27, held Coverage/OSM contracts, 37 non-hook resources,
+seven healthy Deployments and sparse Helm overrides are preserved.
+
+## One Upload Batch Summary
+
+Helm 552 moves upload discovery diagnostics from single-file/source-owner children to the batch
+root. Once a noncanceled batch's transfer inventory is settled, refresh records one info entry in
+Events and one in Logs with lowercase `scanned`, `skipped` and `processing` metadata. The existing
+batch and parent-job locks serialize both inserts with their event-based deduplication, so recovery
+and maintenance cannot repeat the snapshot. No new table, flag or ledger version is introduced.
+
+`scanned` is the registered batch file count, `skipped` is zero, and `processing` is the accepted
+unresolved file count at that moment. Failed transfers and completed files are excluded from the
+last value. A 26-file batch with nine completed reports "scanned: 26; skipped: 0; processing: 17."
+Inventory comes from durable receipts, not scratch directory enumeration. Upload children no longer
+emit the discovery summary or a scanned count in their initial progress diagnostic. Configured
+manual/automated source summaries retain their existing behavior. Already completed runs are not
+backfilled with fabricated snapshots.
+
+Full Go tests and fresh/reconciled PostgreSQL suites pass. Regression cases cover incomplete
+transfers, one-time recording while processing advances, separate batches, failed transfers,
+cancellation, terminal refreshes and suppression of child summaries in both lists. The additive
+schema-034 routine replacement and API/worker rollout retain minimum runtime 32, baseline 27, held
+Coverage/OSM contracts, 37 non-hook resources, seven healthy Deployments and sparse Helm overrides.
+
+## Independent Cancellation Acknowledgement
+
+Helm 551 separates durable upload cancellation acceptance from physical job-tree propagation. The
+previous HTTP endpoint synchronously requested every batch/job cancellation before returning its
+receipt. An active ingest transaction could hold those locks long enough that acknowledgement
+arrived only after the job was already Canceled; this was server latency, not a dialog close timer.
+
+An account-scoped append-only intent now acknowledges through a session key-share reference that is
+compatible with ingest's read fences. The Upload dialog closes on that receipt. Session/job reads
+project the accepted intent immediately, so active detail and history show Canceling before the
+stored flags finish propagating. Worker maintenance performs the recursive cancellation and cleanup
+asynchronously. Acceptance, dispatch, owner resolution and new ingest capabilities reject pending
+intent. The heartbeat loop observes it before renewal, avoiding a wait on the active job's write
+lock. No artificial minimum Canceling display time is introduced.
+
+Terminal ingest counters are reconciled from durable import events and their captured route flags.
+This includes a workout committed before cancellation but omitted from the worker's final progress
+RPC. Source and parent totals remain consistent; retained historical counts are not reduced and
+missing route facts remain unknown. The affected run's stale 13-workout/12-route cache is repaired
+to its actual 14 committed workouts and 13 routes, matching its Coverage handoff ledger without
+changing workout data or reducing Coverage scope.
+
+Completion notifications remain silent for canceled sessions and accepted cancellation intents,
+including residual success during propagation. Tests retain legitimate earlier successful notices;
+the reported old completion notice was valid and was not removed.
+
+Fresh/reconciled PostgreSQL cases verify prompt session and job cancellation acknowledgement while
+ingest locks remain held, immediate Canceling projection, background settlement, receipt-derived
+counts and notification silence. Race-enabled tests cover intent observation before a blocked
+heartbeat and stale-lease rejection. Full Go tests and Upload dialog tests pass. The additive change
+remains folded into schema 034 with ledger 34, minimum runtime 32 and baseline 27. API/worker images
+roll out against the previously deployed chart, retaining 37 non-hook resources, seven healthy
+Deployments, held Coverage/OSM contracts and sparse Helm override provenance.
+
+## Prompt Cancellation And Visible Refresh
+
+Helm 550 corrects the race in which ingest execution stopped before an explicit cancellation
+committed. Its worker still owned a live lease but no longer observed the stopped job, so settlement
+waited for lease expiry. A bounded, independently running watch now settles late requests using the
+original worker/lease token, even while another execution runs. Reclaimed or expired leases cannot
+finish replacement work. General worker heartbeat/cancellation checks use 10 seconds while the
+two-minute crash-recovery lease remains intact. Input cancellation fences, committed workouts and
+Coverage handoffs are retained.
+
+Queued, Running and Canceling details, visible history rows and summary hints accelerate Data Sync
+refresh to 10 seconds or the shorter configured interval. A history row can become Canceled without
+a follow-up job appearing. Idle views retain their configured cadence; hidden tabs pause reads and
+terminal ingest detail stops interval polling. New Visits now says **Loading new visits...**. The
+top-level Run detail issue message uses equal 16px margins, including the gap between **Historical
+run issue** and **No retry needed**.
+
+Read-only investigation confirmed that committed routes from a canceled upload formed the expected
+six-route final partial Coverage batch. Five succeeded initially and one timed out; the one-route
+follow-up was a successful retry, not missing ingest work. All six routes have successful applied
+Coverage. Another investigation confirmed that a repeatedly processed export retained the same
+filename and length but changed provider modification metadata and SHA-256 bytes on every recent
+run. Its latest checkpoint was valid and each parse found an unchanged workout, so the existing skip
+rule remains correct.
+
+Full Go tests and 324 UI tests pass. Race-enabled disposable PostgreSQL cases verify late explicit
+cancellation during another execution and rejection of a reclaimed lease. Light/dark browser checks
+observe unselected history cancellation within the accelerated polling interval without a new job,
+and measure equal historical-issue gaps. The image-only rollout retains schema 34, held Coverage/OSM
+contracts, 37 non-hook resources, seven healthy Deployments and sparse Helm provenance.
+
+## Consistent File Processing Scopes
+
+Helm 549 separates three non-failure outcomes: file-level skips without parsing, successful parsing
+with unchanged workouts, and successful parsing with imported or updated workouts. Files Processed
+counts the latter two, while Files Failed remains separate. The common Run detail composition no
+longer adds failed source files to Files Processed.
+
+Source-sync progress uses successful processing plus failures against the frozen candidate actions
+selected for parsing. An owner-scoped, read-only API helper supplies this scope for details, source
+children and history without exposing private manifests or rewriting retained job counters. A scan
+of 1,709 files with 1,705 checkpoint skips and four parsed files displays 4 of 4. The scope is
+stable before the worker traverses the skips. Unknown discovery and a known empty scope remain
+distinct. Manual uploads retain their original selection denominator and count failed transfers
+toward both progress and Files Failed; cancellation retains only completed processing/failure
+outcomes.
+
+Manual and scheduled source ingestion now record an info-level discovery summary in Events and Logs
+after initial progress and before parsing. Lowercase numeric metadata keys and the message use
+`scanned`, `skipped` and `processing`, for example: "scanned: 1,709; skipped: 1,705; processing: 4."
+The last value excludes already completed work on resumed attempts and is not concurrency. The older
+initial progress diagnostic also labels its inventory count `scanned`.
+
+The shared contract and examples are documented in Functional Spec's **File Outcomes And Processing
+Progress** section. Full Go tests, 290 UI tests and focused fresh/reconciled PostgreSQL cases pass,
+including frozen scopes, ownership isolation, empty scopes, canceled progress and both manual and
+scheduled diagnostic ordering. Light/dark tablet and desktop browser fixtures pass. The rollout
+retains schema 34, held Coverage/OSM contracts, 37 non-hook resources, seven healthy Deployments and
+sparse Helm override provenance.
+
+## Upload Cancellation Settlement
+
+Helm 548 corrects cancellation settlement after an interrupted upload child. The worker previously
+rolled back an expired canceled child's recovery when its claim query returned no new work. Idle
+polls now commit recovery even when no job is returned. Upload refresh also skips locked
+batch/parent rows instead of waiting while holding the opposite lock order from finish/recovery;
+maintenance retries skipped refreshes. The canonical change remains folded into schema 034 with no
+ledger bump.
+
+Manual upload progress counts successfully processed files plus failed files, including failures to
+transfer, read or parse input, once per file. Canceled and unattempted files never advance the bar.
+The original selection remains the denominator. Manual upload's Files Processed field contains
+successful processing, and Files Failed contains either transfer or processing failures. A selection
+of 80 files with 75 processed and five failed therefore reaches 80 of 80. A canceled selection with
+four processed and no failures stays at 4 of 80 after settlement and cleanup.
+
+History now receives cancellation intent and shows **Canceling**, matching the warning badge in Run
+detail. Server acknowledgement updates cached history immediately. An acknowledged cancellation
+removes the Run detail cancel action; a disabled request-phase button is reserved for the command
+actually initiated there. Terminal jobs display **Canceled** even though their retained cancellation
+intent remains recorded. No user-facing state is named "Cancellation requested."
+
+The affected run settles through the normal expired-job recovery function, retains committed
+workouts and completes scratch cleanup with no active children. Go tests, 286 UI tests and dedicated
+fresh/reconciled PostgreSQL fixtures cover idle recovery, locked-parent refresh, all-transfer,
+all-processing and mixed failure accounting, and cancellation intent in task history. Light/dark
+phone, tablet and desktop fixtures verify the presentation; published tablet checks pass. An initial
+rollout timed out during node-availability disruption; the healthy application resources were then
+finalized at Helm 548. The checked render retains 37 non-hook resources, seven healthy Deployments,
+held Coverage/OSM contracts and sparse override provenance.
+
+## Helm Values Provenance Recovery
+
+Helm 546 restores the distinction between inherited chart defaults and intentional overrides in
+Applied Chart Values. Earlier rollout helpers incorrectly reused computed `helm get values --all`
+output as upgrade input, causing inherited values to be recorded as explicit equal-default
+overrides. Tree expansion and Merged mode could not recover that lost provenance.
+
+The saved sparse deployment overrides reproduce every previous effective setting exactly. Restoring
+those overrides against the previously deployed chart preserves all application resources and image
+references; only Helm's revision-bound inspection references change. The refreshed snapshot reports
+164 chart-default leaves, 49 intentional equal-default overrides and 72 changed overrides.
+`persistence.scratchStorage.enabled: true` is inherited and now correctly classified as Chart
+default.
+
+The reusable UI rollout helper now reads sparse overrides without `--all` and separately compares
+computed settings before and after deployment. Repository deployment instructions require the same
+provenance preservation. A canonical-chart regression test covers nested inherited defaults,
+intentional equal-default overrides and the computed-values failure case. Helm configuration/chart
+tests and 23 admin UI tests pass. Published-UI light/dark checks using the refreshed deployed
+snapshot verify Merged counts before and after expansion and the absence of inherited values in
+Overridden mode. All 37 non-hook resources match the checked render; seven Deployments remain
+healthy.
+
+## Freshness Notice Copy
+
+Helm 545 displays source-stale notices as **No recent workout data.**, including notices whose
+stored title predates the change. The source-specific last-export body remains. Notification banners
+no longer expose the reminder-state sentence "Reminded until a later review." The sentence
+originated in the August 7 Milestone 4 implementation and appeared conditionally, rather than
+describing a user review action. Other operation-specific notification titles remain authoritative.
+
+All 279 Data Sync tests and light/dark browser cases verify legacy-title presentation, the retained
+export date/body and absence of internal-state subtext. The UI-only rollout preserves all other
+values, 37 resources and seven healthy Deployments.
+
+## Optical Count Alignment And Upload Footer
+
+Helm 544 calibrates the shared count pair against the owner's screenshot reference. Pixel analysis
+confirmed that the lower per-source/upload suffix was 1px below the preferred all-sources
+relationship despite equal computed line-box centers. Both count spans now use a shared 24px line
+box and actual baseline alignment, with a shared 1px optical suffix lift; no per-source exception or
+margin is used. New root/source captures match the reference glyph relationship across viewport
+sizes, and Manual upload uses the same rule. A temporary isolated Safari fixture confirmed the
+shared font metrics without changing the signed-out page or accessing owner data.
+
+Region/generation text in Route Runs is raised by 1px while badge insets remain unchanged. Upload
+Cancel/Done footers now use 20px top/right/bottom padding, matching the compact Preferences footer,
+with the existing larger safe-area bottom allowance retained when applicable. Browser checks cover
+baseline relationships, manual-upload copy, generation positioning, equal action insets and row-fit
+behavior in both themes. The UI-only rollout preserves all other values, 37 resources and seven
+healthy Deployments.
+
+## Shared Import Summary Layout
+
+Helm 543 uses one `IngestRunSummary` composition for all-sources and per-source progress, results
+and activity/completion messages. The sections previously reused individual components but had
+different outer formatting: source runs used grid layout and a progress-specific inline margin
+override, while the parent summary used normal block flow. Adjacent margins collapsed in the latter
+but added in the former; the measured results-to-message gap was 16px versus 32px.
+
+The shared flex-column layout now owns explicit 16px internal gaps and resets its children's
+margins. The per-source progress override and the owner-added route suffix bottom margin are
+removed. Workout/route count pairs use the same block-flex centering, preserving the larger workout
+font and smaller route font without offsets. Eight light/dark browser cases verify equal font
+geometry, centered values and identical progress/results/message gaps across phone, tablet and
+desktop. All 279 Data Sync tests pass. The UI-only rollout preserves the other values, 37 resources
+and seven healthy Deployments.
+
+## Run Detail Import Copy And Route Insets
+
+Helm 542 makes successful Run detail activity text operation-specific. Uploads use "Upload and
+import completed successfully." or "Upload completed, but no new data were imported." Source imports
+use "Manual sync" or "Automated sync" with the corresponding success/no-new-data suffix. Existing
+result counts still determine which message appears, and active/failed/partial states retain their
+behavior.
+
+Route generation blocks vertically center with their adjacent workout title/date content. The badge
+retains an intrinsic first-row track with equal visual top/right insets relative to its run divider
+and enclosing card. Narrow generation lists retain their stacked placement. Verification includes
+279 Data Sync tests, all six exact messages in both themes, and eight narrow/tablet/desktop badge
+geometry cases with one and multiple generation rows. The UI-only rollout preserves all other
+values, 37 resources and seven healthy Deployments.
+
+## Import Notices And Route Run Badges
+
+Helm 541 restores Route Runs badges to intrinsic-width grid tracks on the workout type/date heading
+row. Generation lists retain their narrow/wide placement. Dismiss immediately disables the clicked
+X, retries server persistence once, and removes the notice on success or after one second total.
+Failed persistence has no secondary error banner, and polling cannot restore the locally dismissed
+notice during the workspace session. The redundant browser-generated "Run completed." feedback is
+removed.
+
+Import success now uses **Workout import completed.** with operation-specific text: "Your requested
+upload and import completed successfully." or "Your requested manual data sync completed
+successfully." Upload completion is deduplicated per whole session after every batch finishes
+ingestion, independently of HTTP transfer receipts and downstream Coverage job completion. Coverage
+jobs do not emit these notices. Active older success notices adopt the new wording.
+
+The policy is folded into 034 and reconciled with schema/ledger 34 unchanged. Its trigger-body
+readiness contract and compatible runtime images roll together, preserving production holds and
+effective settings. Eight light/dark browser cases verify badge geometry and one-second dismissal
+with retry; 273 Data Sync tests cover pending/double-click/failure/polling behavior. PostgreSQL
+cases verify no transfer-only notice, one completion for two batches, deduplication, and manual-sync
+copy. All 37 resources and seven healthy Deployments are preserved.
+
+## Upload Follow Timing And Threshold Snap
+
+Helm 540 replaces browser-native upload smooth scrolling with an explicit 500ms animation. The
+administrator reference uses a separate explicit 1-second animation; uploads previously had no fixed
+duration. At 25% of the highest-started file's transfer, the upload controller cancels animation and
+immediately reveals that row on a whole-row offset. Nonfinal files retain the next-row preview; the
+final file clamps to the table end. Manual scroll interruption and reduced motion retain priority.
+The controller attaches after portal content mounts, avoiding a missing-initial-ref race.
+
+Five timing/target/interruption tests and light/dark browser cases verify the change, including
+rapid transfers beyond the tenth row. Upload-specific names and neutral shared table primitives are
+used. The UI-only rollout retains all other effective settings, 37 resources and seven healthy
+Deployments.
+
+## Upload Value Lanes And Row Fitting
+
+Helm 539 left-aligns every upload table header and overall value group. File ordinals and formatted
+sizes align to one another within measured, left-anchored lanes, matching Workout log composition.
+The preferred dialog is 40rem, with File/Size/Format tracks reduced to 5rem/5.5rem/11rem and Name
+gaining 0.5rem. Filename text moves down 1px and gains 0.25rem left padding, including its header.
+Shared truncation-aware cell help activates only when the filename is ellipsized. The inset progress
+bar border now matches its darkslateblue fill.
+
+The shared dialog-fitting viewport prefers ten whole rows. Above ten files, an 8px preview stops
+before the next row's icon and text; shorter screens fit fewer whole rows while keeping the footer
+inside the dialog. Browser checks cover mixed-size value alignment, filename baselines/insets,
+overflow help after responsive resizing, tall/short row fitting and Cancel/Done width in both
+themes. The UI-only rollout preserves the other settings and all 37 resources, with seven healthy
+Deployments.
+
+## Upload Dialog Refinement
+
+Helm 538 renames the dialog to **Upload workout data**, keeps Cancel/Done equally wide, and adds
+"files" to the transfer count. The dialog is 42rem wide, reduced by 10rem from its original
+preferred width. File, Size and Format tracks retain their widths; Name absorbs the reduction.
+Shared neutral `TableViewport` supplies the framed sticky table with padded, aligned headers and
+values. Ordinals use a compact right-aligned digit lane, waiting rows have no icon, and accepted
+rows show a white check on green. Size headers and values are right-aligned.
+
+Progress moves into Name with solid darkslateblue (`#483d8b`) fill and a shorter rounded frame with
+equal label insets. A clipped white label layer preserves contrast over the fill. All added names
+remain upload-specific or neutral shared primitives, without Region/OSM dialog imports. Browser
+checks cover the geometry and Cancel/Done transition in both themes across portrait, landscape and
+desktop. The UI-only rollout preserves all other values and 37 resources, with seven healthy
+Deployments.
+
+## Browser Uploads Deployed For Review
+
+Helm 537 on 12/17/2026 deploys native upload selection, the transfer dialog, bounded XHR
+concurrency, acknowledged cancellation, source-backed ingestion and Manual upload task history.
+Source-034 additions were reconciled under checked preconditions, preserving schema 34, the Goose
+ledger, saved preferences and production Coverage/OSM holds. API/worker/OSM/UI images use the
+current tag; no runtime base layers or dependencies were downloaded. All 37 resources and seven
+healthy Deployments remain. The two required upload ingress annotations permit 64MiB streaming
+requests; other settings are preserved.
+
+The shared ComboButton typography/width tweak is included. PostgreSQL tests cover HTTP transfer
+through ingestion/history, repeat-upload ID preservation, provider/fallback adoption, ownership
+isolation, cancellation and cleanup. Fresh and reconciled paths pass full readiness under API,
+ingestion-worker and Coverage-worker roles. Six published-asset light/dark browser cases cover
+native selection, XHR concurrency, progress layout, receipt-gated Done and acknowledged Cancel using
+synthetic API responses. Real-export browser owner review remains the next feedback step.
+
+### Implementation Checkpoints Before Helm 537
+
+Pending the next UI deployment, shared ComboButton menus use the primary label's computed font and
+letter spacing. Self-aligned standalone combos grow to fit the padded menu labels and retain that
+width on dismissal; neighboring-button alignment remains available. Component/announcement tests and
+light/dark browser geometry checks cover typography, label fit, alignment and the widened control.
+
+The next upload slice adds owner-scoped manifest/status/heartbeat/cancellation operations and a
+separate raw streaming route. Files are bounded to declared bytes and 64MiB, confined to scratch,
+exclusively created, checksummed and durably closed before fenced acceptance. Replayed acceptance
+cannot overwrite an input. Global reservations and the captured preference constrain admission;
+unfinished sessions expire instead of resuming after client loss.
+
+Worker maintenance now detects abandoned sessions and reclaims canceled, expired or terminal batch
+directories. Abandoned TTL uses the last completed upload; active batches and live receivers remain
+protected. Cleanup receipts fence account-purge inventory removal. These source changes and
+migration 034's additional objects are not deployed: ready-file ingestion/provenance, Manual upload
+history and the browser transfer dialog still need integration. The current live release remains
+Helm 536 / schema 34.
+
+The owner requests that all upload schema work remain in 034. Intake/cleanup was folded into
+`034_manual_uploads.sql`; 035 was removed and runtime/history contracts remain at schema 34. Fresh
+application and checked reconciliation onto the deployed foundation pass the same integration suite
+with equivalent object/privilege fingerprints. Reconciliation is rehearsed only in disposable
+clones.
+
+The next source additions cover ready-input dispatch and ownership routing. A private upload origin
+is hidden from user source reads and automatic sync. Existing configured owners are retained, and
+normal configured-source ingest can adopt originally uploaded provider-ID and fallback identities
+without duplicate workouts or ID replacement. Real PostgreSQL tests exercise the normal ingestion
+and adoption fences for both cases; input reads also verify their durable size/checksum receipts.
+
+Offline `go test ./...` passes. Dedicated API and maintenance integration tests also pass against an
+isolated schema clone using synthetic accounts, including CSRF/foreign-account isolation, durable
+receipt replay, short/oversized bodies, concurrency admission, cancellation races, heartbeat expiry,
+last-upload TTL, active-receiver cleanup exclusion and purge ordering. The disposable database and
+loopback forwarding process are removed afterward; live application data is not copied or modified.
+
+## Helm URL Key Capitalization
+
+Helm 536 on 12/17/2026 renames `api.publicURL` and `osm.timezoneBoundaries.sourceURL` consistently
+across chart values, schema, templates, installation examples and deployment overrides. Scalar
+values, including database Secret data-key names, are preserved. Default, deployment and acceptance
+renders retain identical application and hook resources. The live update preserves image references,
+37 resources and seven healthy Deployments; only Helm configuration snapshots change.
+
+## Summary And Freshness Corrections
+
+Helm 535 on 12/17/2026 keeps empty-range Distance and Energy at zero when switching from totals to
+averages. Nonempty ranges exclude missing measurements from both the sum and the corresponding
+average denominator. The API now returns `energyCount` alongside `distanceCount`, including for each
+workout type. Recorded zeros count as measurements; entirely unmeasured metrics remain unavailable.
+Optimistic deletion and rollback preserve these measurement counts.
+
+Automated sync retains Latest export date and the Stale badge, with the source-specific notice above
+the content. Its redundant trailing warning sentence is removed. Helm keys now use
+`api.mapTiles.cacheTTL` and `worker.fileUpload.abandonedBatchTTL`, retaining 30s and 24h
+respectively. Before/after rendering verifies that the spelling change preserves application
+resources. The rollout changes API/UI images and Helm configuration snapshots, retaining 37
+resources, seven healthy Deployments and other settings.
+
+Verification includes 396 focused UI tests, API and Helm tests, and actual PostgreSQL
+overall/per-type queries against rollback-only temporary fixtures for missing, zero,
+unsupported-unit and empty measurements. Browser checks cover empty totals/averages, mixed
+measured/missing energy and stale source feedback in both themes across portrait, landscape and
+desktop. Published-asset checks use synthetic API fixtures and remain distinct from native-device
+qualification.
+
+Helm 534 previously deployed Performance → Max concurrent uploads with default two and choices 1-5,
+schema 34's private upload-tracking foundation and the worker cleanup TTL setting. The UI test
+runners and test-only helpers now live under `ui/scripts/tests/`; checks and generators remain in
+`ui/scripts/`, and npm script keys are alphabetized. Upload intake and worker processing remain
+under development.
+
+## FTUX Layout Acceptance And Upload Planning
+
+The owner accepts the Workout log and Data Sync layouts through Helm 533 on desktop and iPad,
+including both orientations, zero/one-source states and ComboButton. That closes the reviewed FTUX
+layout follow-up without changing the separate M11 closeout or inferring additional device tests.
+
+The [workout-file upload design](workout-file-uploads.md) records the next feature's filename/date
+gate, provider-format batches, one-time transfer dialog, per-file/aggregate progress, cancellation
+and Manual upload ingest handoff. The confirmed preference default is two, with choices 1-5 in a
+Performance section between Display and Diagnostics. Keep the agreed scratch layout: same-directory
+selection provides unique filenames, extensions remain part of the stored name, and separate
+provider formats use separate batch directories. The API retains a defensive uniqueness check. Name
+displays the browser-supplied filename, not an unavailable local absolute path, with leading
+ellipsis and a width floor for the HAE filename template.
+
+Planning distinguishes durable transfer acceptance from ingest completion and preserves committed
+workouts on cancellation. It also identifies strict USERS_JSON rollout ordering, streamed-request
+limits/timeouts, ready-file versus stable-source inventory, job-kind/fence/provenance changes and
+bounded scratch admission as implementation requirements. No upload/preference code or Helm
+configuration is changed in this planning step; Helm 533 remains deployed and selection still
+performs no transfer. Application implementation follows the design's bounded delivery slices.
+
+## Data Sources Empty-State Copy
+
+Helm 533 changes the Data Sources table's empty message to **No data sources configured.** All 26
+source-dialog tests pass, including initial empty state and the state after deletion. The designated
+Playwright server checks the message through the Manual sync configuration link against local and
+published assets. Build/typecheck and formatting pass. The image-only rollout preserves settings and
+all other images; all seven Deployments are healthy and all 37 non-hook resources match the expected
+render. Receipts are under `/tmp/opencode/current-session/source-empty-copy-rollout/` and
+`/tmp/opencode/current-session/source-empty-copy-published/`.
+
+## Compact No-Source Panel Bottom Spacing
+
+The owner identified excess whitespace under Upload files in the equal-width, equal-height no-source
+panels. Automated sync's metadata grid retained its 20px bottom margin even though the following
+freshness list was empty. Its larger intrinsic height stretched Manual sync and increased the
+action's bottom inset. Remove that trailing metadata margin only for zero configured sources; keep
+configured-source spacing and existing stacked behavior otherwise.
+
+The browser fixture now models the empty account's disabled/no-next-run schedule consistently and
+asserts the actual Upload files bottom inset as well as both guidance gaps. All twelve local
+viewport/theme/preference cases pass, with the existing equal-width/aligned-edge checks retained.
+Build/typecheck and source formatting pass.
+
+Helm 531 attempted the UI-only rollout but timed out because the existing OpenTelemetry sidecar
+could not resolve/pull its Docker Hub image. The healthy Helm 530 UI pod remained available. After
+the owner restored registry access, the new pod became Ready; an identical-image/settings upgrade
+completed successfully as Helm 532 and reconciled Helm's failed status. Telemetry settings/images
+are unchanged, and no replacement component is downloaded or installed.
+
+All twelve published geometry cases pass with the standard Upload files bottom inset and aligned
+side-by-side panels. All seven Deployments are healthy and all 37 non-hook resources match the
+expected render. The failed attempt is retained under
+`/tmp/opencode/current-session/ftux-bottom-rollout/`, recovery under
+`/tmp/opencode/current-session/ftux-bottom-recovery/`, and published checks under
+`/tmp/opencode/current-session/ftux-bottom-published/`. The Safari connector was unavailable for
+this fresh recheck; no component was installed to replace it.
+
+## Empty-Account FTUX And JSON Selection Entry Points
+
+Helm 529 deploys the API/UI FTUX changes; Helm 530 adds the owner-reviewed final panel spacing and
+zero-source layout. Letter avatars now use one uppercase Full name character. Workout log reserves
+the preferred ten/25 visible-row ceiling independently of total count and uses the existing fitted
+layout/pager budget. Workout log, Workout routes and Consistency share **No workouts in this date
+range.** Empty/loading table feedback is centered through `TableViewport`; New Coverage no longer
+inserts a loading row or divider.
+
+New Coverage retains the current period and non-current periods with in-range non-deleting workouts,
+even if new-coverage counts are zero. Eligibility precedes sorting/totals/pagination. Nine actual
+PostgreSQL read-only fixture cases cover empty/current/prior/year periods, zero coverage, deletion,
+account isolation and paging, with no persistent data writes. The real empty-account Simulator
+report shows only December 2026 with zero values. No database migration is needed.
+
+Manual sync without Connected sources shows green configuration/upload guidance, an orange Data
+Sources dialog action and Upload files instead of source/scope controls. The Sources heading is
+omitted with the guidance; spacing matches the 20px panel token above/below it. Zero configured
+sources give side-by-side Manual/Automated panels equal widths and bottom edges, while stacked
+panels remain natural. Connected accounts retain source/scope controls and gain the shared
+ComboButton with Start sync and alternate Upload files. Announcements migrate to the same control,
+retaining Post/Send, draft actions, busy/disabled states and CSRF behavior. Menus measure
+single-line labels and choose combo, neighboring-button or intrinsic width with the existing right
+alignment and 8px gap. Empty task history distinguishes no runs from active filters.
+
+File selection requests multiple `.json` files and deliberately clears the selection without any
+network upload, task creation, processing or placeholder feedback. The extension filter is advisory;
+native pickers cannot require the full export filename pattern. `features.fileUploads` reflects
+`SCRATCH_STORAGE_ENABLED`; disabled storage hides upload entry points. Reprocessing all selected
+files/workouts belongs to the next intake slice. This UI build also includes the owner's deferred
+**At least ...** password-hint edit.
+
+All 1,824 UI tests pass across 76 files. After the final layout refinement, all 313 affected Data
+Sync/announcement/ComboButton tests pass again. API/config/Stats suites pass with dependency
+downloads disabled; gated disposable-database tests retain their explicit skip conditions. A
+non-serving API canary proves current-database readiness and the live feature flag before rollout,
+preserving the held metadata readiness descriptor without editing canonical source or changing
+worker/OSM images.
+
+Twelve local and twelve published viewport/theme/preference cases verify empty/small table height,
+centered messages, visible paging, native JSON chooser/no mutations, source-dialog navigation,
+filters, three menu-width cases, final panel spacing and equal-width alignment. Direct intercepted
+Chromium asset requests intermittently failed with `net::ERR_FAILED`; those traces remain retained.
+Published checks then use Playwright's HTTP fetch/fulfill transport for the same deployed responses;
+they are not a TLS or capacity certification. Native Safari confirms the D avatar, centered empty
+Workout log with its pager at 1104px in a 1124px viewport, December-only buckets and final guidance
+with no Sources heading and 20px top/bottom/button insets. The temporary spacing probe is removed.
+
+All seven Deployments are healthy and all 37 non-hook resources match the expected image-only
+render. Source flags/settings and worker/OSM images are retained; API and UI runtime layers are
+reused with only compiled application deltas published. Receipts are under
+`/tmp/opencode/current-session/ftux-rollout/`,
+`/tmp/opencode/current-session/ftux-spacing-rollout/`,
+`/tmp/opencode/current-session/ftux-final-published/` and
+`/tmp/opencode/current-session/ftux-final-desktop/`.
+
+## Shared Scratch Storage Foundation
+
+Helm 528 adds the owner-requested `persistence.scratchStorage` settings and infrastructure for the
+upcoming browser JSON intake. Every values key has a Helm description, the schema covers the new
+group, and the installer guide is regenerated from its template with a Persistence values section.
+Enabled storage defaults to true; it creates a fixed ReadWriteMany filesystem claim, or uses
+`existingClaim` without creating/adopting a claim. Provisioning class/capacity are ignored for an
+existing claim and when disabled. Connected lookup rejects an external claim with incompatible
+access or volume mode; offline rendering remains possible.
+
+Only API and general worker pods mount `scratch-disk` read/write at `/scratch`, with matching
+UID/GID/fsGroup 65532 and their existing read-only root filesystems. UI, Coverage workers and OSM
+jobs do not receive it. The API configuration and worker environment receive the enabled flag and
+root path for the later intake implementation; upload endpoints and Manual sync controls remain the
+next feature slice. The agreed upload layout is volume-relative `/uploads/<username>/<batch-id>` and
+container-visible `/scratch/uploads/<username>/<batch-id>`.
+
+All Helm tests pass, including managed/custom/existing/disabled claims, ignored provision settings,
+schema failures, exact mount scope and mocked connected checks for RWX versus RWO/block claims.
+Default and local-values lint/render checks, documentation formatting/privacy and whitespace checks
+pass with dependency downloads disabled for Go tests.
+
+The selected 300Mi claim is bound as ReadWriteMany. The API and worker mounts are verified, and an
+actual cross-node file round trip succeeds as UID/GID 65532 using the worker and a temporary probe
+on the API node with the same identity. The probe reuses the deployed worker image; its Job and
+marker directory are removed afterward. All seven Deployments are healthy, all 37 non-hook resources
+match the expected render, and effective values change only in the new persistence group. No
+application image is rebuilt or changed; the owner's pending password-hint wording remains for a
+future UI build. Receipts are under `/tmp/opencode/current-session/scratch-storage-rollout/`.
+
+## Authentication Field Hints
+
+Helm 527 moves registration's username format instruction into the placeholder **3-32 letters,
+numbers, dots, underscores or hyphens**. Format validation, visited invalid borders and disabled
+submission remain active, without repeating the rule as a field error. Reserved names and server
+conflicts still provide actionable messages. Registration and all password-reset paths share **At
+least 12 letters, numbers, punctuations or spaces**, substituting the live `passwordMinimumLength`
+value through one helper. Password policy and login behavior are unchanged.
+
+All 182 affected authentication tests pass, including nondefault minimums of 16 and 20. Thirty-two
+local and published cases run through the designated Playwright server in both themes; the runner
+does not launch or install a local browser. Native Safari 26.3 on the connected iPad Simulator
+confirms both registration hints, invalid-username gating without rule/error text and the identical
+reset-password hint. Synthetic invitation/identity responses were used; no live account mutation was
+submitted. Interception is removed and the original login page restored.
+
+All seven Deployments are healthy and all 36 non-hook resources match the expected image-only
+rollout. Existing registry runtime layers are reused without downloading a base image or installing
+components. Pending workspace chart edits remain outside the rollout. Receipts are under
+`/tmp/opencode/current-session/auth-hints-rollout/` and
+`/tmp/opencode/current-session/auth-hints-published/`. Build/typecheck, formatting, role-loading,
+CSP and documentation checks pass.
+
+## Entry Page Consistency And Validation
+
+Helm 525 aligns registration with the reset-password composition; Helm 526 refines empty-field
+feedback after owner review. The title is **Begin your own atlas**, kept on one line, with **Enter
+your name and signin credentials.** beneath it. The invitation e-mail remains read-only; Full name
+now precedes Username, and both password fields are full width. Password policy guidance moves to
+the configured-minimum placeholder. Create account uses a centered label without an arrow.
+
+Registration gates submission on all required values, identity format and the shared password
+policy. Fields become invalid after their first visit, with live clearing/cross-field updates after
+that point. Empty invalid fields keep their border state without redundant required-field text; only
+a nonempty mismatching confirmation shows **Passwords do not match**. Server field errors remain
+accessible and clear when their affected input changes. Login gates only on nonempty inputs and
+pending state, preserves raw credentials, and adds no format/length validation or red borders.
+Shared entry classes are neutral rather than borrowing reset-specific styling names.
+
+All 182 affected authentication tests pass. The broad UI run recorded 1,814 passes and one Map
+diagnostic request-count failure caused by a late cleanup DELETE; that case passes in isolation. No
+Map code was changed for this slice. Build/typecheck, code formatting and role/CSP/style checks
+pass. The designated Playwright server runs 32 light/dark viewport cases covering registration,
+login and reset against both local and published assets. APIs are intercepted with synthetic data;
+the browser runner requires the configured server endpoint and never launches a local browser.
+
+Native Safari 26.3 on the 834 by 1124 Simulator additionally confirms the one-line title, ordered
+equal-width fields, centered action, required-value gating, short/raw login inputs and no login
+field errors. The final revision confirms silent empty-field errors and the exact mismatch text.
+Only a synthetic invitation response was used; no account was created and no sign-in submitted.
+Interception is removed and the original login URL restored afterward.
+
+Both image publications reuse existing runtime layers in Harbor and add the verified UI bundle,
+without pulling base layers or installing dependencies. Each rollout reuses the deployed chart so
+pending workspace scratch-storage settings are not included. All seven Deployments are healthy;
+effective values differ only in the UI digest and all 36 non-hook resources match the expected
+render. Final receipts are under `/tmp/opencode/current-session/auth-entry-final-rollout/` and
+`/tmp/opencode/current-session/auth-entry-final-published/`.
 
 ## Milestone 11 Closeout
 
@@ -69,9 +1244,9 @@ The [final acceptance record](tablet-ui-acceptance.md#full-owner-acceptance-1215
 owner acceptance from independently recorded device results. Physical iPad/external-keyboard, real
 zoom/safe-area and dedicated VoiceOver/contrast/color-vision results not separately recorded remain
 qualification notes, not inferred passes or M11 blockers. The unreconciled synthetic Map highlight
-assertion remains a non-blocking automation follow-up after native owner acceptance. M12
-verification/release readiness is next; M13 publication, M14 production hardening and phone scope
-remain unchanged.
+assertion remains a non-blocking automation follow-up after native owner acceptance. Under the
+current sequence, M12 adds manual uploads/contextual help, M13 owns verification/release readiness,
+M14 owns publication and M15 owns production hardening. Phone scope remains unchanged.
 
 Earlier progress entries retain the evidence and milestone status at the time they were written.
 Their interim M11 gates are superseded by this full acceptance; historical failures and unmeasured
@@ -2682,9 +3857,9 @@ rehearsal/build/rollout/browser receipts are under `/tmp/opencode/m10-closeout/`
 |---|---|
 | Future-release admin views, Update history and richer lifecycle/audit consoles | Explicit owner-approved deferral |
 | Tablet-specific layout, touch, orientation, keyboard and accessibility qualification | M11 |
-| Full functional/load/recovery matrix, broader lifecycle/backlog telemetry validation, remaining paired native baseline failures and durable-limit fixture coverage | M12 |
-| Public installation/user/admin guides, public CI/release artifacts and portable GitOps examples | M13 |
-| Production alert delivery, operating runbooks, retention/recovery objectives and final infrastructure/security/scaling qualification | M14 |
+| Full functional/load/recovery matrix, broader lifecycle/backlog telemetry validation, remaining paired native baseline failures and durable-limit fixture coverage | M13 |
+| Public installation/user/admin guides, public CI/release artifacts and portable GitOps examples | M14 |
+| Production alert delivery, operating runbooks, retention/recovery objectives and final infrastructure/security/scaling qualification | M15 |
 
 This closeout is feature acceptance for the required administrator workspace, not a performance,
 full monitoring, release-readiness or production-capacity certification. Historical receipts below
@@ -8084,10 +9259,10 @@ the current deployed application remains Helm 80.
 The owner inserted **GitHub Project Publication** as **Milestone 13**, moving production
 deployment/scaling/security from 13 to **14**. M9-M12 retain their Stats, administration, tablet and
 verification assignments. The
-[milestone plan](implementation-plan.md#milestone-13-github-project-publication),
+[milestone plan](implementation-plan.md#milestone-14-github-project-publication),
 [product brief](product-brief.md#public-distribution-planned-milestone-13),
 [functional contract](functional-spec.md#feature-install-and-use-the-public-release) and
-[technical design](architecture.md#github-publication-and-public-installation-planned-m13) record
+[technical design](architecture.md#github-publication-and-public-installation-planned-m14) record
 the public installation path.
 
 M13 prepares VERSION 1.0.0 and an initial public GitHub Release; explicitly uses **GitHub Actions**
@@ -9723,16 +10898,16 @@ unchanged. Default API pagination is retained. The
 [migration requirements](database-migrations.md#coverage-display-precomputations-030) define the
 deployed contract and verification boundaries, not live measurements.
 
-Hover now calls the targeted
-`GET /api/map-selections/{mapSelectionId}/coverage/{entityKind}/{entityId}/stats` reader and
-receives `RoadCoverageEntity` without geometry or expanded fit bounds. Click highlights still fetch
-full detail. Compact facts are restricted by entity before aggregation, with entity-first indexes
-inside account scope. Candidate workout IDs also bound the live eligibility work, without dropping
-independent context-only or bounds-only contributors. Live eligibility, education deduplication,
-counts/dates/navigation ties and the detail reader's canonical park-geometry availability are
-preserved. The API-only security-definer reader has a fixed search path and `jit=off`; structural
-readiness checks exact body fingerprints, catalog definitions, ownership and ACLs rather than
-trusting the schema number alone. The compact list reader also disables JIT.
+Hover now calls the targeted `GET /api/maps/{mapSelectionId}/coverage/{entityKind}/{entityId}/stats`
+reader and receives `RoadCoverageEntity` without geometry or expanded fit bounds. Click highlights
+still fetch full detail. Compact facts are restricted by entity before aggregation, with
+entity-first indexes inside account scope. Candidate workout IDs also bound the live eligibility
+work, without dropping independent context-only or bounds-only contributors. Live eligibility,
+education deduplication, counts/dates/navigation ties and the detail reader's canonical
+park-geometry availability are preserved. The API-only security-definer reader has a fixed search
+path and `jit=off`; structural readiness checks exact body fingerprints, catalog definitions,
+ownership and ACLs rather than trusting the schema number alone. The compact list reader also
+disables JIT.
 
 The deployed timing follow-up starts an uncached lookup after a brief stable hover, while retaining
 the full visibility dwell and bounded server-503 retry. A separate canvas-local **128-entry LRU /

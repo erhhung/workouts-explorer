@@ -447,46 +447,6 @@ html[data-theme="light"] .osm-storage-bar-value.is-inside {
 .announcement-actions > .secondary {
   padding-block: var(--space-2);
 }
-.announcement-submit {
-  display: flex;
-  overflow: hidden;
-  border-radius: var(--radius-sm);
-  background: transparent;
-}
-.announcement-submit > .primary {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-  padding: var(--space-2);
-  border: 0;
-  border-radius: 0;
-  background: var(--accent);
-  white-space: nowrap;
-}
-.announcement-submit > .primary.announcement-submit-caret {
-  flex: 0 0 2rem;
-  padding: 0;
-}
-.announcement-submit > .primary:not(:disabled):hover {
-  background: var(--accent-strong);
-}
-.announcement-submit > .primary:disabled {
-  color: var(--text-muted);
-  background: var(--surface-soft);
-}
-.announcement-submit[aria-busy="true"],
-.announcement-submit[aria-busy="true"] > .primary {
-  cursor: wait;
-}
-.announcement-submit-caret > span {
-  margin: 0;
-  font-size: 1.2rem;
-  font-weight: 400;
-  line-height: 1;
-}
-.announcement-save-menu [role="menuitem"] {
-  font-size: 1.1rem;
-}
 .field input.announcement-audience-trigger[readonly] {
   display: block;
   padding-right: 2.25rem;

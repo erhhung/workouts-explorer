@@ -12,7 +12,9 @@ data:
   USERS_JSON: {{ mustToJson .Values.users | quote }}
   TASK_HISTORY_MAX_VISIBLE: {{ .Values.ui.dataSync.taskHistory.maxVisible | quote }}
   TASK_HISTORY_MAX_AGE_DAYS: {{ .Values.ui.dataSync.taskHistory.maxAgeDays | quote }}
-  PUBLIC_URL: {{ .Values.api.publicUrl | quote }}
+  FILE_UPLOAD_MAX_RETRIES_PER_FILE: {{ .Values.ui.dataSync.fileUpload.maxRetriesPerFile | quote }}
+  FILE_UPLOAD_ABANDONED_TTL: {{ .Values.api.fileUpload.abandonedTTL | quote }}
+  PUBLIC_URL: {{ .Values.api.publicURL | quote }}
   BROWSER_SIGNIN_ORIGINS: {{ join "," .Values.api.browserSigninOrigins | quote }}
   UI_POLLING_INTERVAL_SECONDS: {{ .Values.api.publicConfig.pollingIntervalSeconds | quote }}
   MAP_FIT_PADDING_PIXELS: {{ .Values.api.publicConfig.mapFitPaddingPixels | quote }}
@@ -22,7 +24,7 @@ data:
   MAP_TILE_QUEUE_SIZE: {{ .Values.api.mapTiles.queueSize | int | quote }}
   MAP_TILE_CACHE_BYTES: {{ .Values.api.mapTiles.cacheBytes | int | quote }}
   MAP_TILE_CACHE_ENTRIES: {{ .Values.api.mapTiles.cacheEntries | int | quote }}
-  MAP_TILE_CACHE_TTL: {{ .Values.api.mapTiles.cacheTtl | quote }}
+  MAP_TILE_CACHE_TTL: {{ .Values.api.mapTiles.cacheTTL | quote }}
   MAP_TILE_QUEUE_TIMEOUT: {{ .Values.api.mapTiles.queueTimeout | quote }}
   MAP_TILE_REQUEST_TIMEOUT: {{ .Values.api.mapTiles.requestTimeout | quote }}
   PASSWORD_MINIMUM_LENGTH: {{ .Values.api.passwordMinimumLength | quote }}
@@ -48,6 +50,8 @@ data:
   SMTP_PASSWORD_FILE: {{ ternary "" "/var/run/secrets/workouts-smtp/password" .Values.api.smtp.allowInsecureLocal | quote }}
   OTEL_EXPORTER_OTLP_ENDPOINT: {{ include "workouts.otel.endpoint" . | quote }}
   SOURCE_KEYRING_FILE: /var/run/secrets/workouts-source/keyring.json
+  SCRATCH_STORAGE_ENABLED: {{ .Values.persistence.scratchStorage.enabled | quote }}
+  SCRATCH_STORAGE_ROOT: {{ ternary "/scratch" "" .Values.persistence.scratchStorage.enabled | quote }}
   LOCAL_SOURCE_ROOTS: {{ join "," .Values.sources.localRoots | quote }}
 ---
 {{- $origins := dict }}

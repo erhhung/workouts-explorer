@@ -22,6 +22,9 @@ behavior. [Architecture](architecture.md) and the
 consolidates their reusable presentation principles; feature requirements and accepted exceptions
 remain in their original documents.
 
+Keep feature-specific labels, tooltip copy, retry policies and server lifecycle rules in those
+feature contracts, not in this guide.
+
 ## Start With Existing Compositions
 
 | Need | Prior art to inspect and reuse |
@@ -43,6 +46,7 @@ remain in their original documents.
 | Circled information, attention and dismiss glyphs | [CircledIcon](../ui/src/common/components/CircledIcon.tsx): share circle geometry and stroke settings rather than redrawing near-matching variants |
 | Transactional long-press column filters, checkbox columns and numeric comparisons | [WorkoutColumnFilter](../ui/src/user/summary/WorkoutColumnFilter.tsx), [filter scales](../ui/src/user/summary/workoutFilters.ts), [Map type selection](../ui/src/user/components/WorkoutTypeSelection.tsx) and the [column-filter contract](functional-spec.md#feature-filter-workout-log-columns) |
 | Shared period selection and custom-range editing | [DateRangePicker](../ui/src/user/components/DateRangePicker.tsx), [CustomDateRangeDialog](../ui/src/user/components/CustomDateRangeDialog.tsx), [RecentDateRanges](../ui/src/user/components/RecentDateRanges.tsx) |
+| Primary action with immediate alternatives | [ComboButton](../ui/src/common/components/ComboButton.tsx), shared by announcement Post/Save as draft and Manual sync Start sync/Upload files |
 | Date entry and right-aligned calendar selection | [DateInput](../ui/src/common/components/DateInput.tsx) and [DateCalendar](../ui/src/common/components/DateCalendar.tsx): retain one field Tab stop, preference-ordered typing, ISO form values and constraints; anchor the themed popup to the full field's right edge with viewport collision handling |
 | Styled selection controls and menus | [PreferenceSelect](../ui/src/common/components/PreferenceSelect.tsx) and existing action/filter menus |
 | Transactional checkbox popups | [CheckboxPicker](../ui/src/common/components/CheckboxPicker.tsx) heading/actions and shared `checkbox-picker` styles; preserve each feature's selection and anchoring contracts |
@@ -96,6 +100,18 @@ screens cannot overlay form controls. Use the tight caption line box and relativ
 preserve the form's existing spacing while applying that offset. Left-align the story kicker and
 supporting paragraph to the icon edge of the brand lockup, not to the inset product-name text, with
 the approved 2px rightward optical correction at every two-column breakpoint.
+
+Public login, registration and recovery forms reuse the neutral `auth-page`, `auth-fields` and
+`auth-actions` composition: single-line responsive titles, full-width stacked fields and centered
+primary labels without font arrows. Registration marks invalid fields after their first visit; empty
+fields have no explanatory error text, and nonempty mismatching confirmation shows **Passwords do
+not match**. Registration's Username placeholder is **3-32 letters, numbers, dots, underscores or
+hyphens**; keep format validation and invalid borders without repeating the instruction as an error.
+Reserved names and server conflicts retain their actionable error messages. Registration and all
+reset forms share **At least 12 letters, numbers, punctuations or spaces** as the password hint,
+substituting the configured minimum. Login gates submission only on nonempty inputs and pending
+state: preserve raw credentials, apply no client format/length checks and show no field-error
+borders.
 
 - Use the bundled application font and established heading, body, table and numeric treatments. A
   sidebar section heading should look like the equivalent section heading elsewhere; report titles
@@ -483,11 +499,78 @@ forced-colors behavior; feature wrappers only supply labels and state-to-tone ma
 reimplement badge shapes with feature-specific spans/CSS. Existing flat table status text and status
 icons retain their established visual compositions.
 
+Acknowledged job cancellation displays **Canceling** in both flat history status text and the
+warning Run detail badge, then **Canceled** once terminal. Hide acknowledged cancel actions instead
+of showing a disabled button for a command initiated elsewhere. Manual upload's progress bar counts
+successfully processed plus failed files, including transfer failures, against the original
+selection total; canceled and unattempted files do not fill the bar. Files Processed includes
+completed read/parse failures as well as successes; failed transfers are excluded. Files Failed
+includes both kinds of failure and therefore overlaps with Files Processed. Progress counts
+processing attempts plus failed uploads, never read/parse failures twice.
+
+Upload abandonment is a distinct terminal **Abandoned** label, using Canceled's neutral gray badge
+and muted gray history text in both themes. Give it its own status filter; do not label explicit
+cancellation Abandoned. Keep completed child work Completed and hide resume/retry/cancel actions on
+the terminal abandoned upload. Its activity explains that starting again requires selecting files.
+
+While any visible history row, selected detail or summary shows Queued, Running or Canceling,
+refresh Data Sync's nonterminal state within 10 seconds or the shorter configured interval. Do not
+depend on a newly created follow-up job to invalidate a canceled row. Idle views retain their normal
+polling interval and hidden tabs pause reads. New Visits' initial table message is **Loading new
+visits...**, matching **Loading new coverage...**; paging/search retains accepted rows as usual.
+
+The same Files Processed definition applies to source syncs: count completed processing attempts
+whether successful or failed, regardless of workout changes. Source-sync progress uses the frozen
+processing scope, excluding known file-level skips before parsing. Keep scanned/skipped counts in
+discovery diagnostics rather than the main bar. Distinguish an unknown scope from a known empty one;
+do not show "not yet known" after discovery has established that no files need processing.
+
+Run detail's top-level issue message uses equal 16px block margins, including **Historical run
+issue** on a superseded Coverage attempt. Retain that clear gap before its **No retry needed**
+notice; source-row and file-cell failure messages retain their existing compact composition.
+
+Notification banners show actionable titles and messages, not internal lifecycle states or debugging
+copy. Source freshness uses **No recent workout data.** with its source-specific export message; do
+not append reminder-state or "later review" subtext.
+
+Upload closes on durable cancellation acknowledgement, not on terminal ingestion or scratch cleanup.
+While background propagation is pending, history and detail show Canceling from the accepted intent.
+Never impose a minimum Canceling dwell time if a job has already stopped. Explicitly canceled
+uploads must not later produce import-success feedback; preserve notices for unrelated earlier
+successful uploads.
+
+Use the shared `CircleXIcon` for filled circle-X status icons. Callers supply the disc color; the
+component owns the common 16px circle and filled rounded white X, avoiding overlapping fractional
+strokes. Share that geometry across semantic colors without changing status meanings, labels or
+interaction behavior. Do not duplicate the SVG paths in feature components. Outlined information,
+unavailable/slash and dismiss controls retain their distinct compositions.
+
+Feedback groups use the enclosing composition's shared gaps and padding rather than additional
+notice margins. Keep the shared status colors, glyph geometry, icon size and tooltip behavior;
+verify both themes and fractional device scales.
+
+Use distinct, established visual treatments for waiting, paused, successful and failed states. When
+an icon has contextual help, use the shared tooltip composition and help cursor, retaining keyboard
+and touch access. Keep state-specific copy and transition rules in the feature contract.
+
 Badge sizing does not dictate placement: sync-card header badges align to the top at the panel
 inset, including Automated sync and Run detail. Freshness heading rows center the source name and
 Stale badge together, retaining standard space above/below the badge; without Stale the name uses
 its normal top inset. Do not let shared badge centering move header badges down beside a two-line
 kicker/title block.
+
+Coverage Route Runs reserve an intrinsic-width badge track on the workout type/date heading row.
+Give the title and badge explicit first-row placement so generation-table content cannot push the
+badge to a stretched second row. Center adjacent generation blocks against the workout title/date.
+Keep badge top/right insets equal against the run divider/enclosing card rather than allowing
+wrapped titles to center the badge lower. Generation tables keep their responsive
+below-title/adjacent tracks.
+
+All-sources and per-source import summaries use one `IngestRunSummary` composition. Its explicit
+16px flex-column gaps own progress/results/activity spacing, with no child-margin collapse or
+per-source progress offsets. The workout count and smaller parenthesized route count share a 24px
+line box and baseline alignment, with a shared 1px optical suffix lift matching the accepted glyph
+reference. Keep the suffix margin zero; do not repair either summary with a context-specific offset.
 
 The Automated sync Next run value keeps its time and time-zone badge in one non-wrapping group, with
 the badge immediately following AM/PM in 12-hour format or the time in 24-hour format. This whole
@@ -495,14 +578,24 @@ group may wrap after the date onto a second line. Center the badge beside the ti
 entire rounded frame by 1px for the Next run field only. Keep its internal lettering offset and
 Summary time-zone badges unchanged; do not pin the badge beside the first date line.
 
-Side-by-side sync panels reserve a fixed preferred 496px for Automated sync, retaining its normal
-two-column metadata, and give the remaining width to Manual sync. Only narrow touch-tablet portrait
-stacks the Scope radio frames with the standard 8px label/frame gap. The group starts at half the
-form width and grows intrinsically only as far as necessary for the widest one-line subtext, bounded
-by the form. All Scope frames share that width, just like Sources frames. Desktop and iPad landscape
-retain side-by-side Scope choices. Start/End date fields retain their two-column layout. Size
-Sources and Scope option-grid rows with `max-content`, so Safari does not retain stretched
-automatic-row heights after rotation. Preserve the balanced outer panels and native form state.
+Before the initial Data Sync snapshot is available, size Manual sync and Automated sync as equal
+half-width panels, using the no-sources composition for their retrieval messages. Once accepted data
+exists, apply the established source-dependent sizing and retain it during compatible refetches.
+
+Side-by-side sync panels normally reserve a fixed preferred 496px for Automated sync, retaining its
+two-column metadata, and give the remaining width to Manual sync. With zero configured sources, use
+equal-width columns and aligned panel bottoms instead; stacked panels keep natural heights. When the
+configuration/upload guidance is shown, omit the redundant Sources heading and use the standard
+panel spacing above and below its green frame and below Upload files. Remove the empty Automated
+sync metadata grid's trailing margin when no freshness records follow, so equal-height panels do not
+stretch Manual sync into excess bottom space. Verify the button-to-inner-panel-bottom inset, not
+only the frame/button gap. Only narrow touch-tablet portrait stacks the Scope radio frames with the
+standard 8px label/frame gap. The group starts at half the form width and grows intrinsically only
+as far as necessary for the widest one-line subtext, bounded by the form. All Scope frames share
+that width, just like Sources frames. Desktop and iPad landscape retain side-by-side Scope choices.
+Start/End date fields retain their two-column layout. Size Sources and Scope option-grid rows with
+`max-content`, so Safari does not retain stretched automatic-row heights after rotation. Preserve
+the balanced outer panels and native form state.
 
 - Shared table primitives own surfaces, sort states, outlines and sticky-header painting. Reuse
   `TableViewport`'s sticky-header mode for scrolling table dialogs; feature styles set
@@ -690,6 +783,23 @@ controls, pager and standard outer insets, subject to the established visible-ro
 retain the full preferred rows-per-page count; scroll those rows inside the table when they do not
 all fit. Never reduce the API page size or discard rows to match the visible capacity. Retain the
 fitted frame on short final pages without adding a preferred-page-sized blank scroll region.
+
+Workout log reserves its full preferred visible ceiling even with zero or few workouts: ten slots
+for preference ten and 25 otherwise, further constrained by the existing page/footer fit. Keep empty
+feedback centered in the usable table body through `TableViewport`, without fake data rows or extra
+scrollable spacers. Workout log, Workout routes and Consistency share **No workouts in this date
+range.** New Coverage's initial loading copy uses the same centered overlay, never a body row with
+its own divider.
+
+`ComboButton` keeps a fixed chevron portion beside an intrinsically sized single-line primary label
+with standard horizontal padding. Each half highlights independently. Its menu preserves the
+standard control gap and right alignment; prefer the combo's width, then width back to a neighboring
+button's left edge, then the intrinsic minimum needed for all single-line option labels and padding.
+Menu labels use the primary label's computed font and letter spacing, including through the portal.
+When a standalone combo owns the menu's left edge, grow the combo to fit the menu's labels and
+standard padding; retain that width on dismissal. Neighbor-aligned action groups retain their
+existing spanning behavior. Measure actual typography, including font loads/resize, and preserve
+viewport collisions.
 
 Page fitting derives its budget from layout/container geometry, normalizing both root-page panning
 and the content owner's scroll offset. Neither page bounce nor content-area bounce may resize the

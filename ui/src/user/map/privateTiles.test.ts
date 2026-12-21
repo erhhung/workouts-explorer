@@ -16,7 +16,7 @@ vi.mock("maplibre-gl", () => ({
 }));
 
 const origin = "https://workouts.test";
-const path = `/api/map-selections/${"A".repeat(32)}/route-tiles/7/{z}/{x}/{y}.pbf`;
+const path = `/api/maps/${"A".repeat(32)}/route-tiles/7/{z}/{x}/{y}.pbf`;
 const coverage = path.replace("route-tiles", "coverage-tiles");
 const response = (status = 200, body: BodyInit | null = new Uint8Array([26, 0]), headers = {}) =>
   new Response(status === 204 ? null : body, {
@@ -510,7 +510,7 @@ describe("private protocol boundary", () => {
     origin + path + "?token=secret",
     origin + path + "#fragment",
     origin + path.replace("route-tiles", "route-points"),
-    origin + path.replace("map-selections", "other/../map-selections"),
+    origin + path.replace("maps", "other/../maps"),
     origin + path.replace("A".repeat(32), "%41".repeat(32)),
   ])("rejects unapproved templates without HTTP: %s", (url) => {
     const fetch = vi.spyOn(globalThis, "fetch");

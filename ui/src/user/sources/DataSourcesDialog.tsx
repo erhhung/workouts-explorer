@@ -28,7 +28,6 @@ import { TextAction } from "../../common/components/TextAction";
 import { TimeOfDayField } from "../../common/components/TimeOfDayField";
 import { dismissActivePortalTooltip, InfoTip } from "../../common/components/Tooltip";
 import { autoSyncIntervalLabel } from "../../common/formatters";
-import { tableEmptyMessage } from "../../common/tableMessages";
 import { useTableRowDividers } from "../../common/useTableRowDividers";
 
 const TYPES: Array<{ value: SourceType; label: string }> = [
@@ -657,7 +656,7 @@ export function DataSourcesDialog({
                         ? "Loading sources..."
                         : list.isError
                           ? "Sources are unavailable."
-                          : tableEmptyMessage("data sources")}
+                          : "No data sources configured."}
                     </TableEmptyMessage>
                   )}
                 </div>

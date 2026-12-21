@@ -19,15 +19,15 @@ func TestHelmUserSettings(t *testing.T) {
 	if _, err := exec.LookPath("helm"); err != nil {
 		t.Skip("helm is required")
 	}
-	for _, pageSize := range []int{25,75,10} {
+	for _, pageSize := range []int{25, 75, 10} {
 		args := []string{"template", "user-settings-test", chartDir}
 		want := config.DefaultUsers()
-		if pageSize!=25 {
+		if pageSize != 25 {
 			args = append(args, "--set", "users.invitations.expirationDays=30,users.defaultPreferences.theme=light,users.defaultPreferences.units=metric,users.defaultPreferences.clockFormat=24h,users.defaultPreferences.dateFormat=dd/mm/yyyy,users.defaultPreferences.firstWeekday=sunday,users.defaultPreferences.customDateRanges=2,users.defaultPreferences.tableRowsPerPage=75", "--set-json", `users.defaultPreferences.workoutColumns=["date","pace","heartRate","elevationGain"]`)
 			want.Invitations.ExpirationDays = 30
-			want.DefaultPreferences = config.UserDefaultPreferences{Theme: "light", Units: "metric", ClockFormat: "24h", DateFormat: "dd/mm/yyyy", FirstWeekday: "sunday", CustomDateRanges: 2, TableRowsPerPage: 75, WorkoutColumns: []string{"date", "pace", "heartRate", "elevationGain"}}
-			args=append(args,"--set","users.defaultPreferences.tableRowsPerPage="+strconv.Itoa(pageSize))
-			want.DefaultPreferences.TableRowsPerPage=pageSize
+			want.DefaultPreferences = config.UserDefaultPreferences{Theme: "light", Units: "metric", ClockFormat: "24h", DateFormat: "dd/mm/yyyy", FirstWeekday: "sunday", CustomDateRanges: 2, TableRowsPerPage: 75, MaxConcurrentUploads: 2, WorkoutColumns: []string{"date", "pace", "heartRate", "elevationGain"}}
+			args = append(args, "--set", "users.defaultPreferences.tableRowsPerPage="+strconv.Itoa(pageSize))
+			want.DefaultPreferences.TableRowsPerPage = pageSize
 		}
 		raw, err := helmOutput(exec.Command("helm", args...))
 		if err != nil {

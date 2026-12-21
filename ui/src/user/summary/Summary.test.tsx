@@ -36,6 +36,7 @@ const totals = {
   distance: { value: "10.5", unit: "km" },
   distanceCount: 2,
   energy: { value: "450.25", unit: "kcal" },
+  energyCount: 2,
   routeCount: 2,
   routedDistance: { value: "10.5", unit: "km" },
 };
@@ -625,6 +626,74 @@ describe("Summary", () => {
     );
     expect(main.querySelector(".aggregate-section")?.nextElementSibling).toHaveClass(
       "workouts-section",
+    );
+  });
+
+  test.each([
+    { units: "imperial" as const, distance: "0 mi" },
+    { units: "metric" as const, distance: "0 km" },
+  ])("keeps empty-range totals and averages at zero in $units units", async (example) => {
+    const empty = {
+      range,
+      totals: {
+        count: 0,
+        duration: "0",
+        distance: { value: "0", unit: "km" },
+        distanceCount: 0,
+        energy: { value: "0", unit: "kcal" },
+        energyCount: 0,
+        routeCount: 0,
+        routedDistance: null,
+      },
+      byType: [],
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+      Promise.resolve(
+        json(
+          String(input).startsWith("/api/summary?")
+            ? empty
+            : {
+                range,
+                items: [],
+                pagination: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 },
+              },
+        ),
+      ),
+    );
+    renderSummary({ units: example.units });
+    const distance = await screen.findByRole("button", { name: /Distance.*By workout type/ });
+    const energy = screen.getByRole("button", { name: /Energy.*By workout type/ });
+    const expectZeros = () => {
+      expect(distance.querySelector("strong")).toHaveTextContent(example.distance);
+      expect(energy.querySelector("strong")).toHaveTextContent("0 kcal");
+      expect(distance).not.toHaveTextContent("Unavailable");
+      expect(energy).not.toHaveTextContent("Unavailable");
+    };
+    expectZeros();
+    await userEvent.click(distance);
+    expect(screen.getByRole("heading", { name: "Range averages" })).toBeInTheDocument();
+    expectZeros();
+    await userEvent.click(energy);
+    expect(screen.getByRole("heading", { name: "Range totals" })).toBeInTheDocument();
+    expectZeros();
+  });
+
+  test("keeps missing measurements unavailable in nonempty-range averages", async () => {
+    const missing = {
+      ...summary,
+      totals: { ...totals, distance: null, distanceCount: 0, energy: null, energyCount: 0 },
+      byType: [],
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+      Promise.resolve(json(String(input).startsWith("/api/summary?") ? missing : workoutPage())),
+    );
+    renderSummary();
+    const distance = await screen.findByRole("button", { name: /Distance.*By workout type/ });
+    await userEvent.click(distance);
+    expect(screen.getByRole("heading", { name: "Range averages" })).toBeInTheDocument();
+    expect(distance).toHaveTextContent("Unavailable");
+    expect(screen.getByRole("button", { name: /Energy.*By workout type/ })).toHaveTextContent(
+      "Unavailable",
     );
   });
 
@@ -1727,6 +1796,7 @@ describe("Summary", () => {
         distance: { value: "62", unit: "km" },
         distanceCount: 9,
         energy: { value: "6700", unit: "kcal" },
+        energyCount: 14,
         routeCount: 9,
         routedDistance: { value: "62", unit: "km" },
       },
@@ -1739,6 +1809,7 @@ describe("Summary", () => {
             distance: { value: "12", unit: "km" },
             distanceCount: 4,
             energy: { value: "1200", unit: "kcal" },
+            energyCount: 4,
             routeCount: 4,
             routedDistance: { value: "12", unit: "km" },
           },
@@ -1751,6 +1822,7 @@ describe("Summary", () => {
             distance: { value: "50", unit: "km" },
             distanceCount: 5,
             energy: { value: "3000", unit: "kcal" },
+            energyCount: 5,
             routeCount: 5,
             routedDistance: { value: "50", unit: "km" },
           },
@@ -1763,6 +1835,7 @@ describe("Summary", () => {
             distance: null,
             distanceCount: 0,
             energy: { value: "2500", unit: "kcal" },
+            energyCount: 5,
             routeCount: 0,
             routedDistance: null,
           },
@@ -1855,6 +1928,7 @@ describe("Summary", () => {
         distance: { value: "10", unit: "km" },
         distanceCount: 2,
         energy: { value: "385", unit: "kcal" },
+        energyCount: 2,
         routeCount: 2,
         routedDistance: { value: "10", unit: "km" },
       },
@@ -1867,6 +1941,7 @@ describe("Summary", () => {
             distance: { value: "10", unit: "km" },
             distanceCount: 2,
             energy: { value: "385", unit: "kcal" },
+            energyCount: 2,
             routeCount: 2,
             routedDistance: { value: "10", unit: "km" },
           },
@@ -1884,6 +1959,35 @@ describe("Summary", () => {
     expect(energyCard).toHaveTextContent("193 kcal");
     expect(document.getElementById(energyCard.getAttribute("aria-controls")!)).toHaveTextContent(
       "Outdoor Walk193 kcal",
+    );
+  });
+
+  test.each([
+    { count: 3, energyCount: 2, energy: "600", average: "300 kcal" },
+    { count: 4, energyCount: 3, energy: "600", average: "200 kcal" },
+    { count: 2, energyCount: 1, energy: "0", average: "0 kcal" },
+  ])("averages energy over $energyCount measured workouts out of $count", async (example) => {
+    const measuredTotals = {
+      ...totals,
+      count: example.count,
+      energyCount: example.energyCount,
+      energy: { value: example.energy, unit: "kcal" },
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+      Promise.resolve(
+        json(
+          String(input).startsWith("/api/summary?")
+            ? { range, totals: measuredTotals, byType: [{ type: running, totals: measuredTotals }] }
+            : workoutPage(),
+        ),
+      ),
+    );
+    renderSummary();
+    const energy = await screen.findByRole("button", { name: /Energy.*By workout type/ });
+    await userEvent.click(energy);
+    expect(energy.querySelector("strong")).toHaveTextContent(example.average);
+    expect(document.getElementById(energy.getAttribute("aria-controls")!)!).toHaveTextContent(
+      `Running${example.average}`,
     );
   });
 
@@ -1922,6 +2026,7 @@ describe("Summary", () => {
           distance: { value: "42", unit: "km" },
           distanceCount: 9,
           energy: null,
+          energyCount: 0,
           routeCount: 5,
           routedDistance: { value: "10", unit: "km" },
         },
@@ -1937,6 +2042,7 @@ describe("Summary", () => {
             distance: entry.distance === null ? null : { value: entry.distance, unit: "km" },
             distanceCount: entry.distanceCount,
             energy: null,
+            energyCount: 0,
             routeCount: entry.routes,
             routedDistance:
               entry.routes > 0 && entry.distance !== null
@@ -1991,6 +2097,10 @@ describe("Summary", () => {
     {
       name: "measured zero",
       deletedDistance: "0",
+      deletedEnergy: "0",
+      energyCount: 2,
+      energyAverage: "400 kcal",
+      energyAfter: "800 kcal",
       distanceCount: 2,
       average: "4 km",
       after: "8 km",
@@ -1998,6 +2108,10 @@ describe("Summary", () => {
     {
       name: "missing distance",
       deletedDistance: null,
+      deletedEnergy: null,
+      energyCount: 2,
+      energyAverage: "400 kcal",
+      energyAfter: "400 kcal",
       distanceCount: 2,
       average: "4 km",
       after: "4 km",
@@ -2005,6 +2119,10 @@ describe("Summary", () => {
     {
       name: "last measured distance",
       deletedDistance: "8",
+      deletedEnergy: "800",
+      energyCount: 1,
+      energyAverage: "800 kcal",
+      energyAfter: "Unavailable",
       distanceCount: 1,
       average: "8 km",
       after: null,
@@ -2024,12 +2142,16 @@ describe("Summary", () => {
         routePointCount: 0,
         distance:
           example.deletedDistance === null ? null : { value: example.deletedDistance, unit: "km" },
+        calories:
+          example.deletedEnergy === null ? null : { value: example.deletedEnergy, unit: "kcal" },
       };
       const measuredTotals = {
         ...totals,
         count: 3,
         distance: { value: "8", unit: "km" },
         distanceCount: example.distanceCount,
+        energy: { value: "800", unit: "kcal" },
+        energyCount: example.energyCount,
         routeCount: 0,
         routedDistance: null,
       };
@@ -2057,6 +2179,8 @@ describe("Summary", () => {
       const card = await screen.findByRole("button", { name: /Distance.*By workout type/ });
       await user.click(card);
       expect(card).toHaveTextContent(example.average);
+      const energy = screen.getByRole("button", { name: /Energy.*By workout type/ });
+      expect(energy).toHaveTextContent(example.energyAverage);
       await user.click(
         screen.getAllByRole("button", { name: "Actions for Indoor Walk on 2026-08-05" })[0],
       );
@@ -2074,10 +2198,12 @@ describe("Summary", () => {
         await waitFor(() => expect(card).toHaveTextContent(example.after!));
         expect(breakdown).toHaveTextContent(`Indoor Walk${example.after}`);
       }
+      expect(energy).toHaveTextContent(example.energyAfter);
       failDelete(json({ title: "Deletion unavailable" }, 503));
       await screen.findByRole("alert");
       await waitFor(() => expect(card).toHaveTextContent(example.average));
       expect(breakdown).toHaveTextContent(`Indoor Walk${example.average}`);
+      expect(energy).toHaveTextContent(example.energyAverage);
     },
   );
 
@@ -2503,7 +2629,7 @@ describe("Summary", () => {
       "status",
     );
     expect(screen.getByRole("table")).toBeInTheDocument();
-    expect(screen.queryByText("No workouts to display.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No workouts in this date range.")).not.toBeInTheDocument();
     resolveRange(json(workoutPage()));
     expect(await screen.findByRole("table")).toBeInTheDocument();
   });
@@ -3143,6 +3269,7 @@ describe("Summary", () => {
                     distance: { value: "0", unit: "km" },
                     distanceCount: 0,
                     energy: { value: "0", unit: "kcal" },
+                    energyCount: 0,
                     routeCount: 0,
                     routedDistance: { value: "0", unit: "km" },
                   },
@@ -3306,6 +3433,7 @@ describe("Summary", () => {
                     distance: { value: "0", unit: "km" },
                     distanceCount: 0,
                     energy: { value: "0", unit: "kcal" },
+                    energyCount: 0,
                     routeCount: 0,
                     routedDistance: { value: "0", unit: "km" },
                   },
@@ -3426,7 +3554,7 @@ describe("Summary", () => {
     expect(alert).toHaveTextContent("Range totals are unavailable");
     expect(within(alert).getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(within(alert).queryByRole("button", { name: /Dismiss/ })).not.toBeInTheDocument();
-    expect(screen.getByText("No workouts to display.")).toBeInTheDocument();
+    expect(screen.getByText("No workouts in this date range.")).toBeInTheDocument();
     expect(screen.queryByText("private detail")).not.toBeInTheDocument();
   });
 
@@ -3641,7 +3769,7 @@ describe("Summary", () => {
     await user.click(await screen.findByRole("button", { name: "Next" }));
     await screen.findByText("Page 2 of 3", { selector: ".pagination span" });
     await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.queryByText("No workouts to display.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No workouts in this date range.")).not.toBeInTheDocument();
     expect(
       await screen.findByText("Page 2 of 2", { selector: ".pagination span" }),
     ).toBeInTheDocument();
@@ -3674,7 +3802,7 @@ describe("Summary", () => {
     renderSummary();
     await userEvent.click(await screen.findByRole("button", { name: "Next" }));
     await waitFor(() => expect(requestedPages).toEqual([1, 2, 1]));
-    expect(screen.queryByText("No workouts to display.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No workouts in this date range.")).not.toBeInTheDocument();
     expect(
       await screen.findByText("Page 1 of 3", { selector: ".pagination span" }),
     ).toBeInTheDocument();

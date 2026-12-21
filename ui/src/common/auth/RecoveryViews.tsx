@@ -22,7 +22,7 @@ export function RecoveryRequest({ onSignIn }: { onSignIn: () => void }) {
   });
   return (
     <PublicFrame
-      className={`password-reset-page forgot-password-page${sent ? " forgot-password-page--sent" : ""}`}
+      className={`auth-page forgot-password-page${sent ? " forgot-password-page--sent" : ""}`}
       eyebrow="Account recovery"
       title={sent ? "Check your inbox" : "Let's retrace your steps"}
       intro={
@@ -60,7 +60,7 @@ export function RecoveryRequest({ onSignIn }: { onSignIn: () => void }) {
           }}
           noValidate
         >
-          <div className="password-reset-fields">
+          <div className="auth-fields">
             <TextField
               label="Username or e-mail"
               name="username"
@@ -172,7 +172,7 @@ export function PasswordResetForm({
   }
   return (
     <PublicFrame
-      className={`password-reset-page password-reset-validation ${className}`}
+      className={`auth-page auth-validation ${className}`}
       eyebrow="Secure your account"
       title="Reset password"
       intro={

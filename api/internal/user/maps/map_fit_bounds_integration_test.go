@@ -43,11 +43,11 @@ func TestMapSelectionFitUsesDisplayedGeometryIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	bearer := apitestutil.InsertTestSession(t, apiDB, principal, "bearer", "")
-	response := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/map-selections", `{"startDate":"2026-03-07","endDate":"2026-03-09"}`, bearer)
+	response := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/maps", `{"startDate":"2026-03-07","endDate":"2026-03-09"}`, bearer)
 	if response.Code != http.StatusCreated {
 		t.Fatal(response.Code, response.Body.String())
 	}
-	apitestutil.ValidateRecordedResponse(t, http.MethodPost, "/api/map-selections", response)
+	apitestutil.ValidateRecordedResponse(t, http.MethodPost, "/api/maps", response)
 	var selection generated.MapSelection
 	if err = json.Unmarshal(response.Body.Bytes(), &selection); err != nil || len(selection.Workouts) != 2 {
 		t.Fatal(err)

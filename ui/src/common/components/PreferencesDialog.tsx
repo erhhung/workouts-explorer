@@ -195,6 +195,14 @@ export function PreferencesDialog({
     const customDateRangeLimit = administrator
       ? preferences.customDateRangeLimit
       : Number(values.customDateRangeLimit);
+    const maxConcurrentUploads = administrator
+      ? (preferences.maxConcurrentUploads ?? 2)
+      : Number(values.maxConcurrentUploads);
+    if (![1, 2, 3, 4, 5].includes(maxConcurrentUploads)) {
+      setError("Choose a maximum of 1-5 concurrent uploads.");
+      focusSummary(summaryRef);
+      return;
+    }
     if (![1, 2, 3, 4, 5].includes(customDateRangeLimit)) {
       setError("Choose how many date ranges to remember (1-5).");
       focusSummary(summaryRef);
@@ -216,6 +224,7 @@ export function PreferencesDialog({
             firstWeekday: values.firstWeekday as Preferences["firstWeekday"],
             workoutColumns,
             customDateRangeLimit,
+            maxConcurrentUploads,
             coverageDiagnosticsEnabled: formData.has("coverageDiagnosticsEnabled"),
             preferEnglishMapLabels: formData.has("preferEnglishMapLabels"),
           }
@@ -402,6 +411,20 @@ export function PreferencesDialog({
                   )}
                 </div>
               </fieldset>
+              {!administrator && (
+                <fieldset>
+                  <legend>Performance</legend>
+                  <div className="settings-grid">
+                    <SelectField
+                      label="Max concurrent uploads"
+                      id={id}
+                      name="maxConcurrentUploads"
+                      value={String(preferences.maxConcurrentUploads ?? 2)}
+                      options={["1", "2", "3", "4", "5"]}
+                    />
+                  </div>
+                </fieldset>
+              )}
               {!administrator && (
                 <fieldset>
                   <legend>Diagnostics</legend>

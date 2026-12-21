@@ -33,6 +33,7 @@ export interface Preferences {
   recentCustomDateRanges: string[];
   coverageDiagnosticsEnabled: boolean;
   preferEnglishMapLabels?: boolean;
+  maxConcurrentUploads?: number;
   initialized: boolean;
   dateRange?: DateRangePreference | null;
 }
@@ -85,6 +86,7 @@ export interface SummaryTotals {
   distance: ExactMetric | null;
   distanceCount: number;
   energy: ExactMetric | null;
+  energyCount: number;
   routeCount: number;
   routedDistance: ExactMetric | null;
 }
@@ -213,6 +215,7 @@ export interface PublicConfig {
   pageSizeMaximum: number;
   features: {
     coverageMatcherDiagnostics: boolean;
+    fileUploads?: boolean;
   };
 }
 
@@ -604,7 +607,7 @@ export interface Source {
 }
 export type JobStatus =
   "queued" | "running" | "succeeded" | "partially_succeeded" | "failed" | "canceled";
-export type JobDisplayStatus = JobStatus | "superseded";
+export type JobDisplayStatus = JobStatus | "abandoned" | "superseded";
 export type JobTrigger = "manual" | "scheduled" | "system";
 export type NotificationState = "unresolved" | "remind" | "resolved" | "dismissed";
 export type NotificationSeverity = "info" | "warning" | "error";
@@ -617,12 +620,14 @@ export interface Pagination {
 }
 
 export interface JobProgress {
+  totalKnown?: boolean;
   current: number;
   total: number;
   filesDiscovered: number;
   filesSkipped: number;
   filesSucceeded: number;
   filesFailed: number;
+  uploadsFailed?: number;
   workoutsCreated: number;
   workoutsUpdated: number;
   workoutsCreatedWithRoute?: number | null;
@@ -655,10 +660,11 @@ export interface JobSourceContext {
 
 export interface JobSummary {
   id: string;
-  operation?: "data_sync" | "workout_deletion" | "coverage_update";
+  operation?: "data_sync" | "manual_upload" | "workout_deletion" | "coverage_update";
   trigger: JobTrigger;
   status: JobStatus;
   displayStatus?: JobDisplayStatus;
+  cancelRequested?: boolean;
   progress: JobProgress;
   createdAt: string;
   updatedAt: string;
@@ -840,9 +846,21 @@ export interface SafeFields {
 export interface JobFile {
   id: string;
   jobId: string;
-  source: JobSourceContext;
+  source: { sourceId?: string; generation?: number; displayName: string; sourceType: string };
+  uploadOrdinal?: number;
   basename: string;
-  state: "discovered" | "processing" | "succeeded" | "failed";
+  state:
+    | "discovered"
+    | "processing"
+    | "succeeded"
+    | "failed"
+    | "upload_pending"
+    | "uploading"
+    | "processing_pending"
+    | "upload_failed"
+    | "processing_failed"
+    | "upload_canceled"
+    | "processing_canceled";
   sizeBytes: number;
   processingStartedAt?: string;
   processedAt?: string;
@@ -869,6 +887,7 @@ export interface JobLog extends Omit<JobEvent, "severity"> {
 export interface JobFileList {
   pagination: Pagination;
   items: JobFile[];
+  failureCount?: number;
 }
 export interface JobEventList {
   pagination: Pagination;

@@ -12,7 +12,7 @@ Views marked for a future release, including OSM Update history, are deliberatel
 lifecycle detail and separate operational/audit consoles are not additional closeout requirements.
 Tablet UI/UX is accepted in the [M11 closeout](development-progress.md#milestone-11-closeout);
 comprehensive load/recovery validation, public publication and production operating/security
-qualification remain M12-M14 respectively.
+qualification remain M13-M15 respectively.
 
 ### Implementation Status
 
@@ -50,7 +50,7 @@ bootstrap administrator's password authenticate the separate administrative iden
 - Helm values, GitOps, Kubernetes Secrets and infrastructure automation remain authoritative for
   deployment configuration. Initial base-map families, MapTiler keys, SMTP, databases, mounts, TLS,
   resources and monitoring integration are installed through that path. Release-oriented
-  installation/user/admin documentation belongs to M13; production hardening remains M14.
+  installation/user/admin documentation belongs to M14; production hardening remains M15.
 - Private source configuration belongs to the data owner. The **Data Sources** action in the normal
   user profile menu provides add/modify and connection-check workflows using the owner APIs. It is
   delivered separately and is not an admin permission or an M10 acceptance prerequisite. External
@@ -1328,7 +1328,7 @@ Shared login -> admin session -> /admin -> /api/admin
 - Helm owns controller enablement/resources, Role/ServiceAccount, approved image, Job
   templates/Secrets, scratch limits, network paths and health probes. Constrain
   controller-to-API-server access separately from browser/API traffic. Additional final production
-  network/credential validation remains M14.
+  network/credential validation remains M15.
 - Keep CLI recovery compatible with controller ownership. A manual operator cannot unknowingly race
   an active controller execution; use the same locks/catalog and durable status rather than two
   import lifecycles. Browser disconnect is never an implicit cancellation. Job/pod failure is not

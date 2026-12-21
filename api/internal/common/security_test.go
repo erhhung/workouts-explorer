@@ -53,6 +53,7 @@ func TestPreferencesUseEmbeddedIANAData(t *testing.T) {
 		WorkoutColumns:       []generated.PreferencesWorkoutColumns{"date", "type", "duration"},
 		PageSize:             25,
 		CustomDateRangeLimit: 3,
+		MaxConcurrentUploads: 2,
 	})
 	if field != "" || message != "" {
 		t.Fatalf("valid embedded IANA timezone rejected: %s: %s", field, message)

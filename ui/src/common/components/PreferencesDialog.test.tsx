@@ -59,6 +59,21 @@ test("the map-label checkbox follows Workout columns, has no subtext and saves i
   expect(field.previousElementSibling).toBe(columns);
   expect(field.querySelector(".field-hint")).toBeNull();
   expect(checkbox).not.toBeChecked();
+  const performance = within(dialog).getByRole("group", { name: "Performance" });
+  expect(performance.previousElementSibling).toBe(
+    within(dialog).getByRole("group", { name: "Display" }),
+  );
+  expect(performance.nextElementSibling).toBe(
+    within(dialog).getByRole("group", { name: "Diagnostics" }),
+  );
+  const concurrent = within(performance).getByRole("combobox", { name: "Max concurrent uploads" });
+  expect(concurrent).toHaveTextContent("2");
+  expect(dialog.querySelector('[name="maxConcurrentUploads"]')).toHaveValue("2");
+  await userEvent.click(concurrent);
+  expect(
+    screen.getAllByRole("option").map((option) => option.textContent?.replace(/\u2713/g, "")),
+  ).toEqual(["1", "2", "3", "4", "5"]);
+  await userEvent.click(screen.getByRole("option", { name: "4" }));
   await userEvent.click(within(dialog).getByRole("combobox", { name: "Table rows per page" }));
   expect(
     screen.getAllByRole("option").map((option) => option.textContent?.replace(/\u2713/g, "")),
@@ -69,6 +84,7 @@ test("the map-label checkbox follows Workout columns, has no subtext and saves i
   await waitFor(() => expect(saved).toHaveBeenCalled());
   expect(patch?.preferEnglishMapLabels).toBe(true);
   expect(patch?.pageSize).toBe(10);
+  expect(patch?.maxConcurrentUploads).toBe(4);
   expect(saved.mock.calls[0][1].preferEnglishMapLabels).toBe(true);
 });
 
@@ -114,6 +130,7 @@ test("administrator Preferences never adopts the owner portrait height policy", 
     );
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveClass("preferences-dialog--administrator");
+    expect(within(dialog).queryByRole("group", { name: "Performance" })).toBeNull();
     expect(dialog.style.getPropertyValue("--preferences-portrait-height")).toBe("");
     expect(media.mock.calls.some(([query]) => query.includes("orientation: portrait"))).toBe(false);
   } finally {

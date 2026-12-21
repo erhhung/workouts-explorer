@@ -397,7 +397,7 @@ function NewVisitsDialog({
               result.error
                 ? undefined
                 : !data
-                  ? "Loading visits..."
+                  ? "Loading new visits..."
                   : !data.items.length
                     ? tableEmptyMessage("visits", { search: input })
                     : undefined
@@ -918,7 +918,13 @@ export function StatsPage({
                 rowSample={<span className="table-cell-value">{"\u00a0"}</span>}
                 scrollLabel="New Coverage results"
                 message={
-                  data && !data.items.length ? tableEmptyMessage("coverage results") : undefined
+                  !data
+                    ? prepareError || result.error
+                      ? "Report unavailable."
+                      : "Loading new coverage..."
+                    : !data.items.length
+                      ? tableEmptyMessage("coverage results")
+                      : undefined
                 }
               >
                 <DataTable
@@ -997,19 +1003,6 @@ export function StatsPage({
                         })}
                       </tr>
                     ))}
-                    {!data && (
-                      <tr className="table-state-row">
-                        <td
-                          className="content-state-message"
-                          colSpan={3}
-                          role={prepareError || result.error ? undefined : "status"}
-                        >
-                          {prepareError || result.error
-                            ? "Report unavailable."
-                            : "Loading new coverage..."}
-                        </td>
-                      </tr>
-                    )}
                   </tbody>
                 </DataTable>
               </TableViewport>

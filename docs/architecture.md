@@ -80,6 +80,36 @@ General and Coverage workers are separate Deployments from the same worker image
 operator-only `workouts-osm` image is built from `worker/osm-update.Dockerfile` and runs public-data
 update/identity-evaluation commands in short-lived Jobs; it is not the general job runner.
 
+### Shared Scratch Storage
+
+`persistence.scratchStorage` supplies a ReadWriteMany filesystem shared only by the API and general
+ingest worker. Helm creates the claim or references an externally provisioned claim in the release
+namespace. Both non-root processes mount volume `scratch-disk` read/write at `/scratch` as
+UID/GID 65532. This is independent of the worker's ephemeral staging, read-only source archives and
+OSM processing scratch. Coverage workers and the UI do not receive the mount.
+
+Browser upload inputs use the volume-relative layout
+`/uploads/<username>/<batch-id>/HealthAutoExport-YYYY-MM-DD.json`, which is
+`/scratch/uploads/<username>/<batch-id>/HealthAutoExport-YYYY-MM-DD.json` in each container. The
+storage root remains general-purpose so future scratch uses can have their own subdirectories. Helm
+passes `SCRATCH_STORAGE_ENABLED` and `SCRATCH_STORAGE_ROOT` to intake and ingestion runtimes;
+disabled storage has no claim/mounts and cannot enable browser upload controls.
+
+Intake writes exclusively to the final pathname: database readiness, not pathname existence, gates
+processing. Record readiness only after the complete file has been written and closed with the
+storage's durability requirements satisfied. Interrupted files remain ineligible; exclusive attempt
+ownership must prevent truncating a ready/processing file during a retry. Accepted files can process
+while other files in the batch are still arriving, but batch completion also requires the upload
+inventory to close. Remove working inputs only after their durable processing checkpoint or
+applicable retry/cancellation cleanup allows it; this is not a permanent archive.
+
+The [workout-file upload design](workout-file-uploads.md) records the provider-format manifest,
+transfer dialog, bounded concurrency, durable acceptance, cancellation and ingest provenance
+contract. Raw transfers authenticate before reading and bypass JSON buffering under their own
+declared-byte/64MiB limits and receiving deadline. Source-backed children partition normalized
+inputs by fenced ownership, reuse ordinary ingestion/Coverage handoffs and do not overwrite a
+configured source's discovery inventory. Upload roots derive completion from the closed input set.
+
 ### Supporting components
 
 | Component | Responsibility |
@@ -555,14 +585,13 @@ not itself increment the public generation or change invalidation policy. These 
 security-owner-only with forced RLS and no direct API/worker/tile grants. See
 [migration 030](database-migrations.md#coverage-display-precomputations-030).
 
-The dialog makes one `bulk=true` request to
-`GET /api/map-selections/{mapSelectionId}/coverage/paths` per uncached load. The API evaluates the
-coverage function once, reads at most 50,001 rows to detect overflow, and buffers a complete
-response bounded to **50,000 entities and 64 MiB of uncompressed JSON including metadata** before
-sending success. Either limit returns 422 Problem Details with field `bulk`, code `limit`, and no
-partial results. Bulk metadata is page 1, page size 50,000, total equal to item count, and one total
-page (zero when empty). Valid page/pageSize values do not slice bulk results; server search and sort
-still apply. Default API pagination remains capped at 100 rows.
+The dialog makes one `bulk=true` request to `GET /api/maps/{mapSelectionId}/coverage/paths` per
+uncached load. The API evaluates the coverage function once, reads at most 50,001 rows to detect
+overflow, and buffers a complete response bounded to **50,000 entities and 64 MiB of uncompressed
+JSON including metadata** before sending success. Either limit returns 422 Problem Details with
+field `bulk`, code `limit`, and no partial results. Bulk metadata is page 1, page size 50,000, total
+equal to item count, and one total page (zero when empty). Valid page/pageSize values do not slice
+bulk results; server search and sort still apply. Default API pagination remains capped at 100 rows.
 
 Client-side displayed-text search, unnamed visibility, sorting/tie-breaks and preference-sized
 paging are unchanged. The shell's five-minute complete-result cache remains keyed by resolved date
@@ -572,9 +601,9 @@ There is no fallback page loop that could cache a partial result.
 
 #### Targeted Coverage Hover Statistics
 
-`GET /api/map-selections/{mapSelectionId}/coverage/{entityKind}/{entityId}/stats?generation=...`
-returns one `RoadCoverageEntity`, including identity, counts, visit dates, navigation workout IDs
-and raw bounds, but **no geometry or expanded fit bounds**. The API uses a read-only transaction and
+`GET /api/maps/{mapSelectionId}/coverage/{entityKind}/{entityId}/stats?generation=...` returns one
+`RoadCoverageEntity`, including identity, counts, visit dates, navigation workout IDs and raw
+bounds, but **no geometry or expanded fit bounds**. The API uses a read-only transaction and
 `app.map_selection_coverage_entity_stats(uuid,uuid,uuid,bigint,text,uuid)`; it does not call the
 full list or geometry-detail reader. The server adds no dwell delay. Click-to-fit/blink highlights
 continue using the existing detail endpoint and its geometry/fit bounds.
@@ -700,9 +729,8 @@ a speculative camera move. The existing **350ms** fit animation and white blink 
 blinking starts immediately when geometry is available, and the **three-second** duration starts
 only after camera movement and requested tiles are ready, with the existing bounded fallback.
 
-The existing
-`GET /api/map-selections/{mapSelectionId}/coverage/{entityKind}/{entityId}?generation=...` endpoint
-and response shape remain unchanged. The deployed API calls
+The existing `GET /api/maps/{mapSelectionId}/coverage/{entityKind}/{entityId}?generation=...`
+endpoint and response shape remain unchanged. The deployed API calls
 `app.map_selection_coverage_entity_detail` with the existing six arguments (account, session,
 selection, generation, kind and canonical ID). Migration 030 replaces that stored reader with
 metadata-gated whole-group geometry in one statement snapshot, retaining the correlated
@@ -992,8 +1020,8 @@ This is the technical specification for the completed
 [M9 closeout](development-progress.md#milestone-9-closeout) owns acceptance; the
 [implementation record](development-progress.md#stats-and-new-coverage-initial-implementation)
 retains the original backend/database verification evidence. M9 precedes administration/operations
-(M10), tablet UI/UX (M11), MVP verification (M12), GitHub publication (M13) and production hardening
-(M14).
+(M10), tablet UI/UX (M11), manual uploads/contextual help (M12), MVP verification (M13), GitHub
+publication (M14) and production hardening (M15).
 
 #### Client Shell And Report Registry
 
@@ -1451,7 +1479,7 @@ explicit timeouts. API, Martin, general-worker, and coverage-worker pods have se
 requests and limits.
 
 Dedicated least-privilege OSM reader credentials for Coverage and API diagnostics remain a
-pre-production requirement in Milestone 14. xdev currently permits the explicit development
+pre-production requirement in Milestone 15. xdev currently permits the explicit development
 exception of sharing the updater's OSM credential; a separate pool or read-only transaction is not
 equivalent to a read-only database login. The global reader flag controls strict standby-role
 validation only; component selectors choose the Secret keys independently. Neither setting
@@ -2135,7 +2163,7 @@ Seven private `api.mapTiles` settings map to API-only environment variables:
 | `queueSize` | `MAP_TILE_QUEUE_SIZE` | integer / `64` | 0-256; zero disables waiting |
 | `cacheBytes` | `MAP_TILE_CACHE_BYTES` | integer / `33554432` | 0-134217728; zero disables caching |
 | `cacheEntries` | `MAP_TILE_CACHE_ENTRIES` | integer / `512` | 1-4096 |
-| `cacheTtl` | `MAP_TILE_CACHE_TTL` | string / `30s` | whole seconds 1-300 or minutes 1-5 |
+| `cacheTTL` | `MAP_TILE_CACHE_TTL` | string / `30s` | whole seconds 1-300 or minutes 1-5 |
 | `queueTimeout` | `MAP_TILE_QUEUE_TIMEOUT` | string / `1s` | whole milliseconds 100-3000 or seconds 1-3 |
 | `requestTimeout` | `MAP_TILE_REQUEST_TIMEOUT` | string / `6s` | whole seconds 5-15 |
 
@@ -2471,11 +2499,11 @@ Helm `version` and `appVersion` follow `VERSION` for the coordinated release.
 The planned public CI uses **GitHub Actions**, publishes images/charts to GHCR and deploys
 human-facing documentation to GitHub Pages, as defined below.
 
-### GitHub Publication And Public Installation (Planned M13)
+### GitHub Publication And Public Installation (Planned M14)
 
-[Milestone 13](implementation-plan.md#milestone-13-github-project-publication) publishes the
+[Milestone 14](implementation-plan.md#milestone-14-github-project-publication) publishes the
 verified product for third-party installation. Owner production deployment/scaling/security follows
-in M14. This section is planned design, not an assertion that public artifacts, workflows or a
+in M15. This section is planned design, not an assertion that public artifacts, workflows or a
 bundled database exist today.
 
 #### GitHub Actions And Release Artifacts
@@ -2568,7 +2596,7 @@ and recovery. Public chart defaults and examples must be usable outside the owne
 registry, hostnames and automation. Verify both published chart channels against bundled and BYO
 PostgreSQL on a clean cluster using anonymous artifact pulls, then run
 bootstrap/signin/import/Map/Coverage/Stats and documented upgrade/recovery flows. This installation
-evidence does not replace M14's environment-specific production capacity, network/credential
+evidence does not replace M15's environment-specific production capacity, network/credential
 provisioning and host-cluster recovery validation.
 
 ### Deployment Ownership

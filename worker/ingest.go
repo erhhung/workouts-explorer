@@ -111,6 +111,7 @@ type sourceFile struct {
 	recoveredSkip    bool
 	remoteObject     *rclonesource.Object
 	observedIdentity string
+	upload           *uploadJobInput
 }
 
 type fileCheckpoint struct {
@@ -216,29 +217,32 @@ func (r *Runner) reconcileAccountTimezones(ctx context.Context, job claimedJob) 
 }
 
 func (r *Runner) finishCancellationPending(ctx context.Context, job claimedJob) (bool, error) {
-	tx, err := beginAccount(ctx, r.db, job.accountID)
-	if err != nil {
+	pending, _, err := r.readOwnedIngestCancellation(ctx, job)
+	if err != nil || !pending {
 		return false, err
 	}
-	var pending bool
-	err = tx.QueryRow(ctx, `SELECT cancel_requested_at IS NOT NULL FROM app.jobs
+	return r.finishCanceled(ctx, job)
+}
+
+func (r *Runner) readOwnedIngestCancellation(ctx context.Context, job claimedJob) (pending, owned bool, err error) {
+	tx, err := beginAccount(ctx, r.db, job.accountID)
+	if err != nil {
+		return false, false, err
+	}
+	defer tx.Rollback(ctx)
+	err = tx.QueryRow(ctx, `SELECT COALESCE(cancel_requested_at,app.read_owned_upload_job_cancellation(id)) IS NOT NULL FROM app.jobs
 		WHERE id=$1 AND status='running' AND worker_id=$2 AND lease_token=$3 AND lease_expires_at >= clock_timestamp()`,
 		job.id, r.workerID, job.lease).Scan(&pending)
 	if errors.Is(err, pgx.ErrNoRows) {
-		_ = tx.Rollback(ctx)
-		return false, nil
+		return false, false, nil
 	}
 	if err != nil {
-		_ = tx.Rollback(ctx)
-		return false, err
+		return false, false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return false, err
+		return false, false, err
 	}
-	if !pending {
-		return false, nil
-	}
-	return r.finishCanceled(ctx, job)
+	return pending, true, nil
 }
 
 func (r *Runner) ingest(ctx context.Context, job claimedJob, results *ingestResults) (err error) {
@@ -268,6 +272,27 @@ func (r *Runner) ingest(ctx context.Context, job claimedJob, results *ingestResu
 		return err
 	}
 	r.recordDiagnosticsBestEffort(ctx, job, "ingest-started", map[string]any{"operation": "discover"})
+	upload, err := r.readUploadJob(ctx, job)
+	if err != nil {
+		return err
+	}
+	if upload != nil {
+		file := sourceFile{name: upload.name, size: upload.bytes, modified: upload.accepted, observedModified: upload.accepted, exportDate: upload.date, action: "process", upload: upload}
+		if err = r.ingestFiles(ctx, job, snapshot.sourceID, "", nil, []sourceFile{file}, results); err != nil {
+			return err
+		}
+		if results.filesFailed > 0 {
+			return r.failIngest(ctx, job, ingestFailure{"source-file-invalid", "An uploaded file could not be processed."})
+		}
+		finished, err := r.finishJob(ctx, job, "succeeded", nil)
+		if err != nil {
+			return err
+		}
+		if !finished {
+			return errLeaseLost
+		}
+		return nil
+	}
 	plaintext, err := r.keys.Decrypt(sourcecrypto.Context{
 		Purpose: sourcecrypto.JobConfigSnapshot, AccountID: job.accountID, RecordID: job.id,
 	}, snapshot.envelope)
@@ -421,7 +446,16 @@ func (r *Runner) ingestFiles(ctx context.Context, job claimedJob, sourceID uuid.
 	if err := r.recordIngestProgress(ctx, job, *results); err != nil {
 		return err
 	}
-	r.recordDiagnosticsBestEffort(ctx, job, "ingest-progress", map[string]any{"current": 0, "total": len(files)})
+	progressFields := map[string]any{"current": 0}
+	uploadInput := len(files) > 0 && files[0].upload != nil
+	if !uploadInput {
+		progressFields["scanned"] = len(files)
+	}
+	r.recordDiagnosticsBestEffort(ctx, job, "ingest-progress", progressFields)
+	// Upload children receive one file/owner slice; discovery belongs to their batch.
+	if !uploadInput {
+		r.recordDiagnosticsBestEffort(ctx, job, "ingest-discovery-summary", discoverySummary(files, *results))
+	}
 	if err := r.recordIngestPhase(ctx, job, phaseImporting, nil, nil); err != nil {
 		return err
 	}
@@ -472,6 +506,19 @@ type fileOutcome struct {
 	skipped, succeeded, failed, alreadyCounted bool
 	workouts                                   persistedFileResult
 	fatal                                      error
+}
+
+func discoverySummary(files []sourceFile, results ingestResults) map[string]any {
+	skipped := 0
+	for _, file := range files {
+		if file.action == "skip" {
+			skipped++
+		}
+	}
+	return map[string]any{
+		"scanned": len(files), "skipped": skipped,
+		"processing": max(0, len(files)-skipped-results.filesSucceeded-results.filesFailed),
+	}
 }
 
 func (r *ingestResults) applyFileOutcome(name string, outcome fileOutcome) {
@@ -552,7 +599,9 @@ func (r *Runner) processSourceFile(ctx context.Context, job claimedJob, sourceID
 	}()
 	var parsed parsedSourceFile
 	var failure *ingestFailure
-	if remote != nil {
+	if file.upload != nil {
+		parsed, failure = r.readUploadedSourceFile(ctx, file)
+	} else if remote != nil {
 		// Installed before Download: even failed/canceled downloads may retain
 		// plaintext. Confirm pinned-root cleanup before releasing the DB slot.
 		defer func() {
@@ -1014,7 +1063,7 @@ func (r *Runner) observeIngest(ctx context.Context, job claimedJob) (bool, error
 	}
 	defer tx.Rollback(ctx)
 	var canceled bool
-	err = tx.QueryRow(ctx, `SELECT cancel_requested_at IS NOT NULL
+	err = tx.QueryRow(ctx, `SELECT COALESCE(cancel_requested_at,app.read_owned_upload_job_cancellation(id)) IS NOT NULL
 		FROM app.jobs WHERE id=$1 AND status='running' AND worker_id=$2 AND lease_token=$3
 		AND lease_expires_at >= clock_timestamp()`, job.id, r.workerID, job.lease).Scan(&canceled)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -1117,14 +1166,17 @@ func (r *Runner) persistSourceFile(ctx context.Context, job claimedJob, checkpoi
 		processed_at=transaction_timestamp() WHERE id=$1 AND state='processing'`, checkpoint.id, file.checksum[:]); err != nil {
 		return persistedFileResult{}, err
 	}
-	var inventoryRecorded bool
-	if err = tx.QueryRow(ctx, `SELECT app.record_successful_source_object($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-		job.id, r.workerID, job.lease, file.name, file.exportDate, file.size, file.modified,
-		sourceIdentity(file.sourceFile), file.checksum[:]).Scan(&inventoryRecorded); err != nil {
-		return persistedFileResult{}, err
-	}
-	if !inventoryRecorded {
-		return persistedFileResult{}, errLeaseLost
+	// Upload receipts must not replace discovery metadata for a configured source.
+	if file.upload == nil {
+		var inventoryRecorded bool
+		if err = tx.QueryRow(ctx, `SELECT app.record_successful_source_object($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+			job.id, r.workerID, job.lease, file.name, file.exportDate, file.size, file.modified,
+			sourceIdentity(file.sourceFile), file.checksum[:]).Scan(&inventoryRecorded); err != nil {
+			return persistedFileResult{}, err
+		}
+		if !inventoryRecorded {
+			return persistedFileResult{}, errLeaseLost
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return persistedFileResult{}, ingestCommitError(err)

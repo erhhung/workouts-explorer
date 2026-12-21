@@ -146,7 +146,7 @@ func (s *Handlers) CreateMapSelection(w http.ResponseWriter, r *http.Request, pa
 		writeMapUnavailable(w, r)
 		return
 	}
-	w.Header().Set("Location", "/api/map-selections/"+response.Id)
+	w.Header().Set("Location", "/api/maps/"+response.Id)
 	apicore.WriteJSON(w, http.StatusCreated, response)
 }
 
@@ -210,8 +210,8 @@ func InsertMapSelectionWorkouts(ctx context.Context, tx pgx.Tx, accountID, selec
 func ReadMapSelection(ctx context.Context, tx pgx.Tx, accountID, selectionID uuid.UUID, generation int64, expiresAt time.Time, resolved apicore.ResolvedRange, focusedWorkoutID *uuid.UUID) (generated.MapSelection, error) {
 	result := generated.MapSelection{
 		Id: apicore.CompactUUID(selectionID), DataGeneration: generation, ExpiresAt: expiresAt, Range: apicore.RangeResponse(resolved),
-		RouteTileUrl:    fmt.Sprintf("/api/map-selections/%s/route-tiles/%d/{z}/{x}/{y}.pbf", apicore.CompactUUID(selectionID), generation),
-		CoverageTileUrl: fmt.Sprintf("/api/map-selections/%s/coverage-tiles/%d/{z}/{x}/{y}.pbf", apicore.CompactUUID(selectionID), generation),
+		RouteTileUrl:    fmt.Sprintf("/api/maps/%s/route-tiles/%d/{z}/{x}/{y}.pbf", apicore.CompactUUID(selectionID), generation),
+		CoverageTileUrl: fmt.Sprintf("/api/maps/%s/coverage-tiles/%d/{z}/{x}/{y}.pbf", apicore.CompactUUID(selectionID), generation),
 		Workouts:        make([]generated.MapSelectionWorkout, 0),
 	}
 	if focusedWorkoutID == nil {

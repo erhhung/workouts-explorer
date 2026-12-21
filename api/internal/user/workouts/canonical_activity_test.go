@@ -40,10 +40,10 @@ func TestSummaryCanonicalActivityDisplayDoesNotMergeAliasIdentities(t *testing.T
 	zero := "0"
 	tx := apitestutil.ActivityDisplayTx{
 		Rows: []apitestutil.ActivityDisplayRow{
-			{first, firstKey, "Outdoor Bike", int64(1), "60", nil, nil, int64(0), nil, int64(0)},
-			{second, secondKey, "Outdoor Cycling", int64(2), "120", nil, nil, int64(0), nil, int64(0)},
+			{first, firstKey, "Outdoor Bike", int64(1), "60", nil, nil, int64(0), nil, int64(0), int64(0)},
+			{second, secondKey, "Outdoor Cycling", int64(2), "120", nil, nil, int64(0), nil, int64(0), int64(0)},
 		},
-		Total: apitestutil.ActivityDisplayRow{apicore.StringPointer("180"), nil, nil, int64(0), &zero, int64(0)},
+		Total: apitestutil.ActivityDisplayRow{apicore.StringPointer("180"), nil, nil, int64(0), &zero, int64(0), int64(0)},
 	}
 	items, totals, err := workoutsapi.QuerySummary(context.Background(), tx, apicore.ResolvedRange{})
 	if err != nil || len(items) != 2 || totals.Count != 3 {
@@ -70,11 +70,11 @@ func TestSummaryMeasuredDistanceCountQueryAndScan(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var queries []string
 			tx := apitestutil.ActivityDisplayTx{
-				Total:   apitestutil.ActivityDisplayRow{apicore.StringPointer("0"), test.distance, nil, test.routeCount, nil, test.distanceCount},
+				Total:   apitestutil.ActivityDisplayRow{apicore.StringPointer("0"), test.distance, nil, test.routeCount, nil, test.distanceCount, int64(0)},
 				Queries: &queries,
 			}
 			if test.count > 0 {
-				tx.Rows = []apitestutil.ActivityDisplayRow{{uuid.New(), "novel_activity", "Novel Activity", test.count, "0", test.distance, nil, test.routeCount, nil, test.distanceCount}}
+				tx.Rows = []apitestutil.ActivityDisplayRow{{uuid.New(), "novel_activity", "Novel Activity", test.count, "0", test.distance, nil, test.routeCount, nil, test.distanceCount, int64(0)}}
 			}
 			items, totals, err := workoutsapi.QuerySummary(context.Background(), tx, apicore.ResolvedRange{})
 			if err != nil || totals.Count != test.count || totals.DistanceCount != test.distanceCount || totals.RouteCount != test.routeCount || totals.Duration != "0" {
@@ -112,6 +112,52 @@ func TestSummaryMeasuredDistanceCountQueryAndScan(t *testing.T) {
 					if err != nil || value.Value != "0" {
 						t.Fatalf("empty metric=%+v err=%v", value, err)
 					}
+				}
+			}
+		})
+	}
+}
+
+func TestSummaryMeasuredEnergyCountQueryAndScan(t *testing.T) {
+	for _, test := range []struct {
+		name            string
+		count, measured int64
+		energy          *string
+	}{
+		{"missing energy excluded", 3, 2, apicore.StringPointer("600")},
+		{"measured zero included", 4, 3, apicore.StringPointer("600")},
+		{"only measured zero", 2, 1, apicore.StringPointer("0")},
+		{"all missing", 2, 0, nil},
+		{"empty", 0, 0, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var queries []string
+			tx := apitestutil.ActivityDisplayTx{
+				Total:   apitestutil.ActivityDisplayRow{apicore.StringPointer("0"), nil, test.energy, int64(0), nil, int64(0), test.measured},
+				Queries: &queries,
+			}
+			if test.count > 0 {
+				tx.Rows = []apitestutil.ActivityDisplayRow{{uuid.New(), "running", "Running", test.count, "0", nil, test.energy, int64(0), nil, int64(0), test.measured}}
+			}
+			items, totals, err := workoutsapi.QuerySummary(context.Background(), tx, apicore.ResolvedRange{})
+			if err != nil || totals.Count != test.count || totals.EnergyCount != test.measured {
+				t.Fatalf("items=%+v totals=%+v err=%v", items, totals, err)
+			}
+			if test.count > 0 && (len(items) != 1 || items[0].Totals.EnergyCount != test.measured) {
+				t.Fatalf("per-type energy count=%+v", items)
+			}
+			if test.count > 0 && test.energy == nil && !totals.Energy.IsNull() {
+				t.Fatal("missing energy became a measurement")
+			}
+			if test.energy != nil {
+				value, err := totals.Energy.Get()
+				if err != nil || value.Value != *test.energy {
+					t.Fatalf("energy=%+v err=%v", value, err)
+				}
+			}
+			for _, query := range queries {
+				if !strings.Contains(query, "count(metrics.energy)::bigint") || !strings.Contains(query, "metric='total_energy' AND unit='kcal'") {
+					t.Fatal("energy sum/count do not share measurement eligibility")
 				}
 			}
 		})

@@ -121,7 +121,7 @@ func TestNewCoverageStatsPostgreSQL(t *testing.T) {
 
 	t.Run("PartialRangeZeroBucketsDedupAndCalendarReturns", func(t *testing.T) {
 		monthly := readBuckets("&pageSize=100")
-		if monthly.Pagination.TotalItems != 32 || len(monthly.Items) != 32 || monthly.Items[0].BucketStart.String() != "2026-10-01" || monthly.Items[31].BucketStart.String() != "2024-03-01" {
+		if monthly.Pagination.TotalItems != 5 || len(monthly.Items) != 5 || monthly.Items[0].BucketStart.String() != "2026-10-01" || monthly.Items[4].BucketStart.String() != "2024-03-01" {
 			t.Fatalf("month range=%+v", monthly)
 		}
 		expected := map[string][2]int64{"2025-03-01": {0, 1}, "2026-03-01": {0, 1}, "2026-10-01": {2, 2}}
@@ -145,11 +145,11 @@ func TestNewCoverageStatsPostgreSQL(t *testing.T) {
 			t.Fatalf("outside-range history was promoted to new: %+v", zero)
 		}
 		first, second := readBuckets("&pageSize=1"), readBuckets("&pageSize=1&page=2")
-		if len(first.Items) != 1 || len(second.Items) != 1 || first.Items[0].BucketStart == second.Items[0].BucketStart || second.Pagination.TotalItems != 32 {
+		if len(first.Items) != 1 || len(second.Items) != 1 || first.Items[0].BucketStart == second.Items[0].BucketStart || second.Pagination.TotalItems != 5 {
 			t.Fatal("unstable bucket pagination")
 		}
 		beyond := readBuckets("&pageSize=1&page=100")
-		if len(beyond.Items) != 0 || beyond.Pagination.TotalItems != 32 {
+		if len(beyond.Items) != 0 || beyond.Pagination.TotalItems != 5 {
 			t.Fatal("out-of-range page lost its true total")
 		}
 	})
@@ -436,7 +436,7 @@ func TestNewCoverageStatsPostgreSQL(t *testing.T) {
 		check := apitestutil.IntegrationAccountTransaction(t, adminDB, account)
 		defer check.Rollback(ctx)
 		for _, item := range months.Items {
-			if item.BucketStart.Time.After(monthStart) {
+			if !item.BucketStart.Time.Equal(monthStart) {
 				var present bool
 				if err := check.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM app.workouts WHERE account_id=$1 AND local_start_date>=$2::date AND local_start_date<($2::date+interval '1 month'))`, account, item.BucketStart.Time).Scan(&present); err != nil || !present {
 					t.Fatalf("future empty month retained: %s (%v)", item.BucketStart.String(), err)

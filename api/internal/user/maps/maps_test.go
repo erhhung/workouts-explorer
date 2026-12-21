@@ -124,7 +124,7 @@ func TestBulkRoadCoverageSingleEvaluationAndBounds(t *testing.T) {
 
 func TestRoadCoverageBulkAndPaginatedRequestContracts(t *testing.T) {
 	handler := apitestutil.TestHandler(t)
-	path := "/api/map-selections/018F8E7D7A4C7C03A1C23D4E5F607182/coverage/paths"
+	path := "/api/maps/018F8E7D7A4C7C03A1C23D4E5F607182/coverage/paths"
 	for _, test := range []struct {
 		query  string
 		status int
@@ -193,7 +193,7 @@ func TestRoadCoverageEntityDetailSingleTargetedQueryAndMapping(t *testing.T) {
 			}
 			response := httptest.NewRecorder()
 			apicore.WriteJSON(response, http.StatusOK, result)
-			apitestutil.ValidateRecordedResponse(t, http.MethodGet, "/api/map-selections/"+apicore.CompactUUID(selection)+"/coverage/"+kind+"/"+apicore.CompactUUID(entity)+"?generation=7", response)
+			apitestutil.ValidateRecordedResponse(t, http.MethodGet, "/api/maps/"+apicore.CompactUUID(selection)+"/coverage/"+kind+"/"+apicore.CompactUUID(entity)+"?generation=7", response)
 		})
 	}
 	for _, want := range []error{pgx.ErrNoRows, errors.New("detail scan failed")} {
@@ -349,7 +349,7 @@ func TestRoadCoverageEntityStatsSingleTargetedQueryWithoutGeometry(t *testing.T)
 					t.Fatalf("stats response contains %s", forbidden)
 				}
 			}
-			apitestutil.ValidateRecordedResponse(t, http.MethodGet, "/api/map-selections/"+apicore.CompactUUID(selection)+"/coverage/"+kind+"/"+apicore.CompactUUID(entity)+"/stats?generation=7", response)
+			apitestutil.ValidateRecordedResponse(t, http.MethodGet, "/api/maps/"+apicore.CompactUUID(selection)+"/coverage/"+kind+"/"+apicore.CompactUUID(entity)+"/stats?generation=7", response)
 		})
 	}
 	for _, want := range []error{pgx.ErrNoRows, errors.New("statistics scan failed")} {
@@ -363,7 +363,7 @@ func TestRoadCoverageEntityStatsSingleTargetedQueryWithoutGeometry(t *testing.T)
 func TestRoadCoverageEntityStatsRequestContracts(t *testing.T) {
 	handler := apitestutil.TestHandler(t)
 	selection, entity := "018F8E7D7A4C7C03A1C23D4E5F607182", "018F8E7D7A4C7C03A1C23D4E5F607183"
-	base := "/api/map-selections/" + selection + "/coverage/"
+	base := "/api/maps/" + selection + "/coverage/"
 	for _, test := range []struct {
 		name, path string
 		status     int
@@ -371,7 +371,7 @@ func TestRoadCoverageEntityStatsRequestContracts(t *testing.T) {
 		{"anonymous path", base + "path/" + entity + "/stats?generation=7", http.StatusUnauthorized},
 		{"anonymous park", base + "park/" + entity + "/stats?generation=7", http.StatusUnauthorized},
 		{"dashed entity", base + "path/018f8e7d-7a4c-7c03-a1c2-3d4e5f607183/stats?generation=7", http.StatusUnauthorized},
-		{"invalid selection", "/api/map-selections/invalid/coverage/path/" + entity + "/stats?generation=7", http.StatusBadRequest},
+		{"invalid selection", "/api/maps/invalid/coverage/path/" + entity + "/stats?generation=7", http.StatusBadRequest},
 		{"invalid kind", base + "road/" + entity + "/stats?generation=7", http.StatusBadRequest},
 		{"invalid entity", base + "path/invalid/stats?generation=7", http.StatusBadRequest},
 		{"missing generation", base + "path/" + entity + "/stats", http.StatusBadRequest},

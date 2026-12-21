@@ -324,7 +324,7 @@ competing diagnostics. Capture matcher/route latency, queue/admission wait, pool
 timeouts, heartbeat failures, retries/stale rejection, interactive API/tile p95, CPU throttling,
 peak working set, and OOM/restart counts. Verify worker restart/reclaim, cancellation, and stale
 targets with controlled fixtures rather than mutating live workouts implicitly. The 10/11/2026
-closeout decisions move these capped-load and typical/stress profile checks to Milestone 12. Tablet
+closeout decisions move these capped-load and typical/stress profile checks to Milestone 13. Tablet
 UI/UX and device-specific visual work belong to Milestone 11. The remaining measurements are
 required before capacity claims or concurrency increases, not passing evidence inferred from scope
 acceptance.
@@ -336,8 +336,8 @@ capacity or claim unexecuted profile-specific browser/backlog checks.
 
 Broader dashboard/alert coverage and comprehensive diagnostic/fleet telemetry move to Milestone 10;
 the four implemented API/tile chart SLOs do not provide those Coverage signals. Typical/stress
-profiling belongs to Milestone 12; final production resource sizing, broader scaling and security
-hardening belong to the final Milestone 14. Neither idle samples nor exported instruments alone
+profiling belongs to Milestone 13; final production resource sizing, broader scaling and security
+hardening belong to the final Milestone 15. Neither idle samples nor exported instruments alone
 satisfy performance acceptance.
 
 ## Historical Xdev Verification (10/4/2026)

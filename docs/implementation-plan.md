@@ -8,17 +8,19 @@ Every UI slice starts with the [UI style guide](ui-style-guide.md) and the close
 composition. Include visual and behavioral consistency in implementation and review rather than
 treating it as a later styling pass.
 
-## Milestone Sequence Update (11/5/2026)
+## Milestone Sequence Update (12/21/2026)
 
-**Stats And New Coverage** is the new Milestone 9. Administration/operations, tablet UI/UX and MVP
-verification/release readiness move to **10, 11 and 12**. **GitHub Project Publication** is the new
-**Milestone 13**, and production deployment/scaling/security moves to **14**. Publication includes
-GitHub Actions CI, public release artifacts and human-facing installation/usage documentation.
-Forward references throughout the documentation use this sequence. Historical decision dates,
-measured results and completed M1-M8 acceptance remain unchanged. M9 Stats/New Coverage and the
-accepted M10 administrator scope and M11 tablet-focused UI/UX are complete. M12 verification and
-release readiness are next; public publication remains M13 work. See the
-[M10 closeout](development-progress.md#milestone-10-closeout) and
+Milestones 1-11 remain complete and accepted. **Manual Uploads And Tab-Specific Help** is the new
+**Milestone 12**. The deployed upload workflow and its recovery, task-history and cleanup
+refinements belong to this feature milestone; the tab-specific help button remains planned, so M12
+is in progress rather than closed.
+
+Benchmarking and MVP verification/release readiness move from 12 to **13**. GitHub Project
+Publication moves from 13 to **14**, and production deployment/scaling/security moves from 14 to
+**15**. The qualification scope is deferred, not removed or declared passed by upload regression
+tests. Historical decision dates, measured results and completed M1-M11 acceptance remain unchanged;
+dated development receipts retain their milestone numbers at the time, with this crosswalk defining
+the current plan. See the [M10 closeout](development-progress.md#milestone-10-closeout) and
 [tablet acceptance matrix](tablet-ui-acceptance.md). See the
 [admin UI specification](admin-ui-spec.md),
 [M9 closeout](development-progress.md#milestone-9-closeout) and retained
@@ -532,9 +534,9 @@ Users can explore selected raw workout routes efficiently on desktop and mobile.
 
 Complete under the user-approved scope in [Acceptance Decisions](#acceptance-decisions-10112026).
 Core functionality is accepted; remaining administration, tablet, benchmark and production work is
-assigned to Milestones 10-12 and 14. Public distribution is Milestone 13. Automatic region addition
-remains indefinitely deferred. Scope completion does not turn unexecuted checks or historical budget
-misses into passing evidence or certify production capacity/security.
+assigned to Milestones 10, 11, 13 and 15. Public distribution is Milestone 14. Automatic region
+addition remains indefinitely deferred. Scope completion does not turn unexecuted checks or
+historical budget misses into passing evidence or certify production capacity/security.
 
 ### Outcome
 
@@ -603,7 +605,7 @@ counts.
 - Give coverage workers dedicated least-privilege application credentials, explicit small data
   pools, reserved claim/heartbeat control capacity, and bounded pool-acquisition, statement, lock,
   query, and route-child timeouts. Dedicated OSM reader credentials for production Coverage and
-  diagnostics belong to the final production/security milestone, Milestone 14; xdev temporarily
+  diagnostics belong to the final production/security milestone, Milestone 15; xdev temporarily
   shares the updater credential without relaxing application-database isolation.
 - Implement bounded candidate build and sequence-aware HMM/Viterbi matching using retained point
   quality, topology, timing, and reliable heading evidence.
@@ -644,8 +646,8 @@ counts.
   Retain privacy-safe queue-age, matcher/route/admission timing, timeout/outcome, lease, retry,
   stale-rejection, pool-wait, and tile-latency instruments (see `coverage-metrics.md`); record a
   representative resource-capped backlog/interactive-latency run before raising concurrency. Full
-  dashboards/alerts belong to Milestone 10, typical/stress benchmarking to Milestone 12, and final
-  production sizing/hardening to Milestone 14.
+  dashboards/alerts belong to Milestone 10, typical/stress benchmarking to Milestone 13, and final
+  production sizing/hardening to Milestone 15.
 - Complete the operator-run OSM status, refresh/rebuild, and copied-segment reconciliation
   lifecycle. The remaining administrator status/refresh API and job/status contract belong to
   Milestone 10, not Milestone 7.
@@ -887,7 +889,7 @@ counts.
   changes even if readiness labels are unchanged.
 - Automatic region addition is indefinitely deferred; `osm.autoAddRegions` stays false. Missing
   promoted data leaves raw routes available and result-less Coverage disabled. Dedicated OSM reader
-  credentials are deferred to Milestone 14 before production deployment; application role isolation
+  credentials are deferred to Milestone 15 before production deployment; application role isolation
   remains required in xdev.
 - All application/OSM components start with the same 25m/64Mi requests and 250m/256Mi limits. These
   are provisional dev settings, not measured production capacity; importer stages and concurrent API
@@ -895,7 +897,7 @@ counts.
   changed here.
 - Small Coverage lifecycle and tile measurements plus existing DB-pool metrics are the Milestone 7
   observability scope. Matcher concurrency remains one; dashboards/alerting move to Milestone 10,
-  profile benchmarking to Milestone 12, and final production sizing/scale tuning to Milestone 14.
+  profile benchmarking to Milestone 13, and final production sizing/scale tuning to Milestone 15.
 - The CoverageRunner end-to-end integration matrix passes ten cases and three race repetitions and
   runs in its own CI job. Month/year backend reads are recorded; earlier host full-length matcher
   correctness is separate from current profile receipts, whose matcher-smoke fields are null.
@@ -922,24 +924,24 @@ claim.
 
 - **Resource-capped backlog: accepted for Milestone 7.** The current worker correctness evidence and
   conservative settings are sufficient for this milestone. Move the representative 48/96-route
-  backlog and CPU/memory/throttling/peak-resource measurements to Milestone 12. Matcher concurrency
+  backlog and CPU/memory/throttling/peak-resource measurements to Milestone 13. Matcher concurrency
   remains one; this decision does not certify throughput, spare capacity or production sizing.
 - **Mixed-workload responsiveness: accepted for Milestone 7.** Dedicated Coverage execution and
   shared matcher admission controls are sufficient for this milestone. Move sustained
   Summary/Routes/Coverage/API latency and general-worker ingest/check/delete responsiveness during
-  matching, including competing diagnostics, to Milestone 12. No overlapping-load responsiveness
+  matching, including competing diagnostics, to Milestone 13. No overlapping-load responsiveness
   pass is claimed.
 - **Profile benchmarking and visual matrix: accepted for Milestone 7.** Move typical/stress
   benchmarking and profile-specific theme/color-vision visual review to MVP verification, now
-  Milestone 12. The stress year tile and viewport budget misses and unmeasured initial-map render
+  Milestone 13. The stress year tile and viewport budget misses and unmeasured initial-map render
   timing remain recorded, not converted to passes. Tablet UI/UX development and its device-specific
   visual review belong to Milestone 11. iPad-sized devices and larger are the supported mobile
   target; iPhone-sized UI/UX development is explicitly out of scope.
 - **Real-device and native-zoom checks: accepted for Milestone 7.** Move supported iPad device,
   rotation, keyboard and browser-zoom validation to Milestone 11, and desktop native-zoom
-  regressions to Milestone 12. The existing UI is accepted for this milestone without claiming that
+  regressions to Milestone 13. The existing UI is accepted for this milestone without claiming that
   the unexecuted matrix passed.
-- **Production scaling and security hardening: deferred to Milestone 14.** The final milestone owns
+- **Production scaling and security hardening: deferred to Milestone 15.** The final milestone owns
   production deployment, capacity/scaling, final resource and retention settings, least-privilege
   OSM reader credentials, and production security controls. Earlier milestones retain application
   authorization, account isolation and privacy regression requirements; this is not permission to
@@ -958,7 +960,7 @@ pending here, without reopening M8. The authoritative
 [Milestone 8 closeout](development-progress.md#milestone-8-closeout) records the deployed behavior,
 image lineage, browser/cleanup boundaries and private evidence retention. Historical results below
 remain scoped receipts, not new full-suite, capacity, load or failover passes. M10 administration,
-OSM administration and full monitoring/runbooks remain future work; M7/M12 benchmark exclusions are
+OSM administration and full monitoring/runbooks remain future work; M7/M13 benchmark exclusions are
 unchanged.
 
 ### Approved Source Adoption (Requires 26)
@@ -1304,7 +1306,7 @@ and its navigation/UX follow-ups; see the authoritative
 [M9 closeout](development-progress.md#milestone-9-closeout). Current UI verification has 907 passing
 tests, deployed Chromium dark/WebKit light checks and retained-tab resource/performance evidence.
 M10 is next planned; the full tablet-device matrix, capacity/release verification and public
-publication remain M11-M13 work.
+publication remain M11 and M13-M14 work.
 
 **Initial implementation deployed 11/5/2026 at Helm 82; review was pending then.** Backend APIs and
 retained-history reads were implemented and verified before the UI. All 755 UI tests pass; native
@@ -1422,9 +1424,9 @@ additional tabs or views before closeout.
 | Required administrator UI, role isolation, account lifecycle, announcements, managed OSM recovery and current settings | Complete, with native/API/UI verification and deployed fixes |
 | Update history, richer lifecycle detail and separate operational/audit consoles | Explicitly deferred |
 | Tablet-specific interaction and accessibility review | M11 |
-| Comprehensive benchmarks, full functional/recovery matrix, remaining native baseline issues and broader lifecycle/backlog telemetry validation | M12 |
-| Public installer/user/admin documentation, CI/release artifacts and portable GitOps examples | M13 |
-| Production alert delivery, complete operating runbooks, retention/recovery objectives and final infrastructure/security/scaling qualification | M14 |
+| Comprehensive benchmarks, full functional/recovery matrix, remaining native baseline issues and broader lifecycle/backlog telemetry validation | M13 |
+| Public installer/user/admin documentation, CI/release artifacts and portable GitOps examples | M14 |
+| Production alert delivery, complete operating runbooks, retention/recovery objectives and final infrastructure/security/scaling qualification | M15 |
 
 ### Original Planning Slice
 
@@ -1470,11 +1472,11 @@ every proposed metric, alert or runbook is delivered.
   PodDisruptionBudget decisions, and emptyDir limits.
 - Document operator prerequisites for the final production milestone. Dedicated OSM reader
   credentials, enforced production network boundaries and final production security/scaling
-  validation belong to Milestone 14, not this administration slice.
+  validation belong to Milestone 15, not this administration slice.
 - Add backup/restore and migration runbooks.
 - Add Argo CD multi-source example documentation for app chart plus `homelab-apps` values.
 - Keep release-oriented Helm installation guidance, including initial base-map selection and
-  MapTiler keys, in M13. The owner-profile **Data Sources** configuration UI is delivered separately
+  MapTiler keys, in M14. The owner-profile **Data Sources** configuration UI is delivered separately
   at Helm 167 and grants no administrator authority.
 
 ### Historical Delivery Checkpoints
@@ -1528,7 +1530,7 @@ OSM/Announcements/Settings delivery and final lifecycle corrections are recorded
   weakening role, lifecycle or active-generation fences.
 
 The original Argo CD failure-rehearsal, complete dashboard/alert distinction and production alert
-delivery goals are carried through the M12-M14 qualification and publication work above, not marked
+delivery goals are carried through the M13-M15 qualification and publication work above, not marked
 complete by this administrator feature closeout.
 
 ### Verification focus
@@ -1544,8 +1546,8 @@ complete by this administrator feature closeout.
 - Settings ownership, password revocation and upgrade/GitOps no-drift checks
 - Helm install/upgrade/rollback rendering
 - Backup restore followed by migration: historical adoption receipts retained; full release recovery
-  matrix remains M12/M14
-- Alert rule tests from synthetic metrics: broader operational qualification remains M12/M14
+  matrix remains M13/M15
+- Alert rule tests from synthetic metrics: broader operational qualification remains M13/M15
 
 ## Milestone 11: Tablet-Focused UI/UX
 
@@ -1563,14 +1565,14 @@ earlier Map/Road Coverage acceptance.
 Closure is based on the reviewed scope and recorded evidence. Separately unrecorded physical-device,
 external-keyboard, zoom/safe-area and dedicated accessibility results remain qualification notes,
 not inferred test passes or open M11 gates. The synthetic Map highlight assertion remains a
-non-blocking automation follow-up. M12-M14 retain verification, publication and production scope.
+non-blocking automation follow-up. M13-M15 retain verification, publication and production scope.
 
 ### Outcome
 
 The product is practical to use on iPad-sized tablets and larger, in portrait and landscape, without
 compromising the established desktop experience. iPhone-sized layouts and phone-focused development
 are explicitly out of scope. This milestone precedes MVP verification and release readiness, now
-Milestone 12.
+Milestone 13.
 
 ### Vertical slice
 
@@ -1604,14 +1606,79 @@ Milestone 12.
 - Tablet theme/contrast/color-vision review and desktop regressions
 - Summary/Map/Stats/Data Sync/dialog navigation and state-preservation journeys
 
-## Milestone 12: MVP Verification And Release Readiness
+## Milestone 12: Manual Uploads And Tab-Specific Help
+
+### Status
+
+**In progress.** Browser-selected manual uploads and the reviewed recovery/status refinements are
+implemented and deployed through Helm 575. The tab-specific help button and its content/interaction
+review remain planned. Follow the [upload contract](workout-file-uploads.md) and the
+[functional specification](functional-spec.md#feature-monitor-jobs-and-diagnostics), with
+[contextual help](functional-spec.md#feature-use-tab-specific-help-planned-m12) still planned. M11
+remains accepted; this is new feature work before M13 qualification, not a reopened tablet
+acceptance gate.
+
+### Outcome
+
+Owners can upload workout exports directly from the browser, understand transfer and import
+outcomes, recover from temporary interruptions and reclaim temporary storage safely. A tab-specific
+Help button explains the active workspace's features, controls and status meanings without requiring
+users to interpret backend diagnostics.
+
+### Vertical Slice
+
+- Recognize supported export formats and validate the complete selection before registering its
+  immutable manifest. Capture the owner's upload concurrency preference, default two and options one
+  through five; preserve provider batching, ordering, ownership and deduplication contracts.
+- Receive durable, bounded file inputs on shared scratch storage. Reserve receiving capacity across
+  API replicas and accounts; show storage waits without consuming network retries or filling disk.
+- Provide per-file progress, equal-height status/help controls, whole-row auto-follow and friendly
+  startup Retry/Cancel actions. Keep registration retries idempotent and cancellation dismissible
+  after bounded acknowledgement failures.
+- Reconcile ambiguous transfers before retrying, preserve accepted bytes, enforce the configured
+  per-file retry budget and estimate offline expiry with authoritative correction on reconnect.
+- Share `api.fileUpload.abandonedTTL` between API and worker, default 30m of transfer inactivity.
+  Commit abandonment before reclaiming raw input after writer/job fences settle, without an extra
+  retention wait. Keep imported workouts, outcomes, attempt counts and history intact.
+- Integrate Manual upload parents/children, owner/fallback identity handling, Files/Events/Logs,
+  processing-versus-transfer counts, cancellation, abandonment and honest completion notifications.
+  Reuse the established Coverage handoff and preserve its separate outcomes.
+- Add a contextual Help button whose content follows the active tab. Reuse shared help/dialog
+  controls, with keyboard/touch access, focus return and both themes. Explain each tab's purpose,
+  main actions and user-facing states; include upload startup, recovery, cancellation and expiry
+  guidance for Data Sync. Review placement and content before treating help as delivered.
+
+### Acceptance
+
+- Manual uploads are independent of configured-source schedules and preserve account isolation,
+  accepted-input immutability and normalized workout identity across repeats.
+- Transfer, processing, storage-wait, retry and terminal outcomes are visible and accurately
+  counted; no upload dialog can trap the user without a dismissal path.
+- Temporary outages, exhausted retries, receiver/worker interruption, cancellation and expiry obey
+  the documented server/client contract and do not permit stale writes or unsafe scratch deletion.
+- Completed input is reclaimed normally; abandoned input is cleaned promptly after safety fences.
+- Every supported tab's Help action opens the relevant reviewed content, works by touch and
+  keyboard, restores focus on dismissal and preserves selections/data.
+- API, worker, OpenAPI, schema-034 compatibility, Helm configuration and focused browser checks
+  pass. These feature checks do not substitute for M13 capacity/release qualification.
+
+### Verification Focus
+
+- Durable intake, replay/ordering, owner/fallback isolation and multi-replica admission
+- Transfer/processing counts, original inventory, retained history and notification suppression
+- Offline registration, in-place retries, accepted-response loss and provisional expiry correction
+- Cancellation acknowledgement/retry bounds, delayed callbacks, abandoned cleanup and active leases
+- Desktop/tablet light/dark geometry, scrolling and shared status-icon rendering
+- Tab-specific help content, context switching, keyboard/touch behavior and focus preservation
+
+## Milestone 13: MVP Verification And Release Readiness
 
 ### Outcome
 
 The feature-complete MVP has reproducible benchmark, functional, privacy and recovery evidence and
 coordinated release artifacts. Production deployment, scaling and environment-specific security
-hardening remain Milestone 14; public GitHub publication follows this verification milestone as
-Milestone 13.
+hardening remain Milestone 15; public GitHub publication follows this verification milestone as
+Milestone 14.
 
 ### Vertical slice
 
@@ -1630,9 +1697,9 @@ Milestone 13.
 - Exercise failed source, worker crash, database restart, deletion failure, SMTP failure, and OSM
   failure runbooks.
 - Record benchmark resource envelopes and tuning recommendations; final production resources, scale
-  limits and retention decisions belong to Milestone 14.
+  limits and retention decisions belong to Milestone 15.
 - Reconcile all documentation and prepare the verified release candidate and coordinated semver
-  artifact inputs for Milestone 13's public publication.
+  artifact inputs for Milestone 14's public publication.
 
 ### Acceptance
 
@@ -1652,7 +1719,7 @@ Milestone 13.
 - Failure injection and recovery
 - Release artifact and GitOps provenance
 
-## Milestone 13: GitHub Project Publication
+## Milestone 14: GitHub Project Publication
 
 ### Outcome
 
@@ -1660,7 +1727,7 @@ A public user can discover the GitHub project, understand and install version **
 images and Helm chart without private-registry access, and operate it using published administrator
 and user documentation. **GitHub Actions** provides the public CI and release pipelines. This
 milestone distributes the verified product; deployment to the owner's production host remains
-Milestone 14.
+Milestone 15.
 
 ### Vertical slice
 
@@ -1720,7 +1787,7 @@ Milestone 14.
 
 See the
 [public installation contract](functional-spec.md#feature-install-and-use-the-public-release) and
-[publication architecture](architecture.md#github-publication-and-public-installation-planned-m13).
+[publication architecture](architecture.md#github-publication-and-public-installation-planned-m14).
 
 ### Acceptance
 
@@ -1748,7 +1815,7 @@ See the
 - Docusaurus build, versioned/base-path links, README badges and executable examples
 - Published-artifact first-use journeys and installation/upgrade/recovery guidance
 
-## Milestone 14: Production Deployment, Scaling And Security Hardening
+## Milestone 15: Production Deployment, Scaling And Security Hardening
 
 ### Outcome
 

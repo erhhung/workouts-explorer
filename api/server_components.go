@@ -13,6 +13,7 @@ import (
 	sourcesapi "github.com/erhhung/workouts-explorer/api/internal/user/sources"
 	statsapi "github.com/erhhung/workouts-explorer/api/internal/user/stats"
 	syncapi "github.com/erhhung/workouts-explorer/api/internal/user/sync"
+	uploadsapi "github.com/erhhung/workouts-explorer/api/internal/user/uploads"
 	workoutsapi "github.com/erhhung/workouts-explorer/api/internal/user/workouts"
 )
 
@@ -26,6 +27,7 @@ type mapsapiHandlers = mapsapi.Handlers
 type sourcesapiHandlers = sourcesapi.Handlers
 type statsapiHandlers = statsapi.Handlers
 type syncapiHandlers = syncapi.Handlers
+type uploadsapiHandlers = uploadsapi.Handlers
 type workoutsapiHandlers = workoutsapi.Handlers
 
 // Server composes feature handlers over one shared runtime and service lifetime.
@@ -41,6 +43,7 @@ type Server struct {
 	*sourcesapiHandlers       `json:"-"`
 	*statsapiHandlers         `json:"-"`
 	*syncapiHandlers          `json:"-"`
+	*uploadsapiHandlers       `json:"-"`
 	*workoutsapiHandlers      `json:"-"`
 }
 
@@ -56,6 +59,7 @@ func NewServer(state *apicore.Server) *Server {
 		sourcesapiHandlers:       &sourcesapi.Handlers{Server: state},
 		statsapiHandlers:         &statsapi.Handlers{Server: state},
 		syncapiHandlers:          &syncapi.Handlers{Server: state},
+		uploadsapiHandlers:       &uploadsapi.Handlers{Server: state},
 		workoutsapiHandlers:      &workoutsapi.Handlers{Server: state}}
 }
 

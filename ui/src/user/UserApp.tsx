@@ -466,6 +466,8 @@ export default function UserApp({
               selectedJobId={canonicalJobId}
               navigate={navigate}
               onShowWorkoutOnMap={showWorkoutOnMap}
+              onDataSources={() => setDialog("sources")}
+              uploadsEnabled={config.features.fileUploads === true}
             />
           </LazyWorkspace>
         </RetainedTab>

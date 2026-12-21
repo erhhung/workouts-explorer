@@ -238,7 +238,7 @@ finish faster.
 
 Browser measurements use real MapLibre/MVT, the profile-specific SQL oracle, light/dark
 desktop/tablet and color-vision simulations. The 10/11/2026 scope decision carries profile
-benchmarking to Milestone 12 and tablet-focused UI/UX to Milestone 11. Adapt the existing visual
+benchmarking to Milestone 13 and tablet-focused UI/UX to Milestone 11. Adapt the existing visual
 harness to the approved iPad-class targets before tablet acceptance; legacy narrow-screen captures
 do not imply iPhone support or authorize phone-focused development:
 
@@ -277,7 +277,7 @@ retains a year Coverage tile budget miss. The retained runs contain no warm seri
 retry. The tile budget is provisional, not an accepted tile-specific product target. Earlier host
 matcher correctness is separate from the current profile receipts, whose matcher-smoke fields are
 null. Browser acceptance and resource-capped backlogs remain unmeasured, with profile benchmarking
-carried to Milestone 12 by the closeout scope decision.
+carried to Milestone 13 by the closeout scope decision.
 
 ## Worker Correctness Suite
 

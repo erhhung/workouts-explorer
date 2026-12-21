@@ -14,7 +14,7 @@ import (
 )
 
 func TestTileReadinessContract(t *testing.T) {
-	if readinessimpl.SupportedSchemaVersion != 33 || !strings.Contains(readinessimpl.FullSQL, " AND ("+mapcheck.RuntimeTileReadinessSQL+")") {
+	if readinessimpl.SupportedSchemaVersion != 34 || !strings.Contains(readinessimpl.FullSQL, " AND ("+mapcheck.RuntimeTileReadinessSQL+")") {
 		t.Fatal("current runtime must enforce the tile contract")
 	}
 	for _, required := range []string{"SELECT $1 < 31 OR (", "minimum_runtime_version >= 31", "migration_baseline = 27",

@@ -16,7 +16,7 @@ import (
 )
 
 func TestRouteGapReadinessAndSharedSpatialLimit(t *testing.T) {
-	if readinessimpl.SupportedSchemaVersion != 33 || !strings.Contains(readinessimpl.FullSQL, " AND ("+coveragecheck.RuntimeRouteGapReadinessSQL+")") {
+	if readinessimpl.SupportedSchemaVersion != 34 || !strings.Contains(readinessimpl.FullSQL, " AND ("+coveragecheck.RuntimeRouteGapReadinessSQL+")") {
 		t.Fatal("missing route gap readiness")
 	}
 	sql, err := migrations.Files.ReadFile("009_raw_route_map.sql")

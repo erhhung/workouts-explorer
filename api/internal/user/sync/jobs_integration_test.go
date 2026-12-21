@@ -268,6 +268,79 @@ func TestJobFailedFilePaginationIntegration(t *testing.T) {
 	read(accepted.JobId, "?failuresOnly=true", 5, 5)
 }
 
+func TestJobHistoryCancellationIntentIntegration(t *testing.T) {
+	databaseURL, migrationURL := os.Getenv("API_DATABASE_URL"), os.Getenv("MIGRATION_DATABASE_URL")
+	if databaseURL == "" || migrationURL == "" {
+		t.Skip("dedicated API and migration databases required")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	apiDB, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer apiDB.Close()
+	adminDB, err := pgxpool.New(ctx, migrationURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer adminDB.Close()
+	server := apitestutil.IntegrationServer(t, apiDB, &apitestutil.RecordingSender{})
+	handler, err := apiapp.NewHandlerContext(ctx, server.Config, apiDB, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	principal, account := apitestutil.InsertSourceTestUser(t, adminDB)
+	bearer := apitestutil.InsertTestSession(t, apiDB, principal, "bearer", "")
+	cookie := apitestutil.InsertTestSession(t, apiDB, principal, "cookie", "cancel-csrf")
+	source := apitestutil.CreateIntegrationSource(t, server, bearer, "Cancellation source", "/data/workouts/cancellation")
+	sourceID, _ := apicore.ParseCompactUUID(source.Id)
+	apitestutil.SetIntegrationSourceStatus(t, adminDB, account, sourceID, "connected")
+	acceptedCall := apitestutil.RouteIngest(handler, `{"sourceIds":["`+source.Id+`"]}`, cookie, "cancel-csrf", true)
+	var accepted generated.IngestAccepted
+	if acceptedCall.Recorder.Code != http.StatusAccepted || json.Unmarshal(acceptedCall.Recorder.Body.Bytes(), &accepted) != nil {
+		t.Fatalf("enqueue failed: %s", acceptedCall.Recorder.Body.String())
+	}
+	call := apitestutil.RouteJobRequest(handler, http.MethodGet, "/api/jobs/"+accepted.JobId, "", cookie, "", true)
+	var detail generated.JobDetail
+	if call.Recorder.Code != http.StatusOK || json.Unmarshal(call.Recorder.Body.Bytes(), &detail) != nil || len(detail.Children) != 1 {
+		t.Fatalf("detail failed: %s", call.Recorder.Body.String())
+	}
+	child, _ := apicore.ParseCompactUUID(detail.Children[0].Id)
+	lease := uuid.New()
+	tx := apitestutil.IntegrationAccountTransaction(t, adminDB, account)
+	defer tx.Rollback(ctx)
+	var claimed bool
+	if err = tx.QueryRow(ctx, `SELECT app.claim_job($1,'cancel-history',$2,interval '1 minute')`, child, lease).Scan(&claimed); err != nil || !claimed {
+		t.Fatal("claim", claimed, err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	call = apitestutil.RouteJobRequest(handler, http.MethodPost, "/api/jobs/"+accepted.JobId+"/cancellation", `{}`, cookie, "cancel-csrf", true)
+	if call.Recorder.Code != http.StatusOK {
+		t.Fatalf("cancellation failed: %s", call.Recorder.Body.String())
+	}
+	call = apitestutil.RouteJobRequest(handler, http.MethodGet, "/api/jobs?page=1&pageSize=25", "", cookie, "", true)
+	var list generated.JobList
+	if call.Recorder.Code != http.StatusOK || json.Unmarshal(call.Recorder.Body.Bytes(), &list) != nil {
+		t.Fatalf("history failed: %s", call.Recorder.Body.String())
+	}
+	if len(list.Items) != 1 || list.Items[0].Id != accepted.JobId || list.Items[0].Status != "running" || list.Items[0].CancelRequested == nil || !*list.Items[0].CancelRequested {
+		t.Fatalf("active cancellation intent missing from history: %s", call.Recorder.Body.String())
+	}
+	apitestutil.ValidateRecordedResponse(t, http.MethodGet, "/api/jobs?page=1&pageSize=25", call.Recorder)
+	tx = apitestutil.IntegrationAccountTransaction(t, adminDB, account)
+	defer tx.Rollback(ctx)
+	var finished bool
+	if err = tx.QueryRow(ctx, `SELECT app.finish_job($1,'cancel-history',$2,'canceled')`, child, lease).Scan(&finished); err != nil || !finished {
+		t.Fatal("finish", finished, err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestJobOwnerAPIsIntegration(t *testing.T) {
 	databaseURL, migrationURL := os.Getenv("API_DATABASE_URL"), os.Getenv("MIGRATION_DATABASE_URL")
 	if databaseURL == "" || migrationURL == "" {

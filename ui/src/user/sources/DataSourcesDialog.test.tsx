@@ -172,7 +172,7 @@ test.each(["12h", "24h"] as const)(
 
 test("empty table, type ordering, defaults, limits and Cancel clear the editor", async () => {
   setup();
-  await screen.findByText("No data sources to display.");
+  await screen.findByText("No data sources configured.");
   expect(screen.getByRole("dialog", { name: "Data Sources" })).toBeInTheDocument();
   expect(screen.getAllByRole("columnheader").map((el) => el.textContent)).toEqual([
     "Name",
@@ -530,7 +530,7 @@ test("deletion requires confirmation, retains failed rows and uses owner CSRF", 
   );
   fail = false;
   await user.click(within(dialog).getByRole("button", { name: "Delete" }));
-  await screen.findByText("No data sources to display.");
+  await screen.findByText("No data sources configured.");
   const [, init] = fetch.mock.calls.find(([, init]) => init?.method === "DELETE")!;
   expect(new Headers(init?.headers).get("X-CSRF-Token")).toBe(session.csrfToken);
 });

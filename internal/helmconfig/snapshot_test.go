@@ -58,6 +58,53 @@ func TestSnapshotStatesAndExplicitRedaction(t *testing.T) {
 	}
 }
 
+func TestSparseChartOverridesPreserveNestedDefaults(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "helm", "values.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var defaults map[string]any
+	if err := yaml.Unmarshal(data, &defaults); err != nil {
+		t.Fatal(err)
+	}
+	supplied := map[string]any{
+		"persistence": map[string]any{"scratchStorage": map[string]any{"storageClass": "test-storage"}},
+		"image":       map[string]any{"pullPolicy": defaults["image"].(map[string]any)["pullPolicy"]},
+	}
+	snapshot := Build(Reference{Revision: 1}, defaults, supplied, Documentation{}, Policy{})
+	index := func(nodes []Node) map[string]Node {
+		result := map[string]Node{}
+		var visit func([]Node)
+		visit = func(nodes []Node) {
+			for _, node := range nodes {
+				result[node.Path] = node
+				visit(node.Children)
+			}
+		}
+		visit(nodes)
+		return result
+	}
+	merged := index(snapshot.Merged)
+	if node := merged["persistence.scratchStorage.enabled"]; node.State != "default" || node.Value != "true" {
+		t.Fatalf("inherited scratch storage enablement lost chart-default provenance: %+v", node)
+	}
+	if node := merged["image.pullPolicy"]; node.State != "explicit" {
+		t.Fatalf("intentional equal-default override lost explicit provenance: %+v", node)
+	}
+	overridden := index(snapshot.Overridden)
+	if _, exists := overridden["persistence.scratchStorage.enabled"]; exists {
+		t.Fatal("inherited scratch storage enablement appeared in overridden values")
+	}
+	if overridden["image.pullPolicy"].State != "explicit" {
+		t.Fatal("equal-default override missing from overridden values")
+	}
+	// Feeding computed values back into Helm erases this distinction even if settings stay equal.
+	flattened := Build(Reference{Revision: 2}, defaults, Merge(defaults, supplied), Documentation{}, Policy{})
+	if index(flattened.Merged)["persistence.scratchStorage.enabled"].State != "explicit" {
+		t.Fatal("fixture did not reproduce computed-values provenance loss")
+	}
+}
+
 func TestEmptyPolicyHasNoNameTypeOrContentHeuristics(t *testing.T) {
 	for _, value := range []any{"3600", 60, true, nil, "password", "-----BEGIN PRIVATE KEY-----\nsynthetic\n-----END PRIVATE KEY-----", "https://user:password@example.test/?key=public-key&token=value"} {
 		actual, redacted := display(value, `ingress.annotations."example.com/new-key"`, Policy{RedactedKeyPaths: []string{}})

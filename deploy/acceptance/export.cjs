@@ -47,10 +47,10 @@ async function request(route, body) {
     ["month", `${profile.manifest.year}-09-01`, `${profile.manifest.year}-09-30`],
     ["year", `${profile.manifest.year}-01-01`, `${profile.manifest.year}-12-31`],
   ]) {
-    const data = await request("/api/map-selections", { startDate, endDate });
+    const data = await request("/api/maps", { startDate, endDate });
     const selection = JSON.parse(data);
     save(`${name}-selection.json`, data);
-    const prefix = `/api/map-selections/${selection.id}`;
+    const prefix = `/api/maps/${selection.id}`;
     save(
       `${name}-paths.json`,
       await request(`${prefix}/coverage/paths?generation=${selection.dataGeneration}&pageSize=100`),

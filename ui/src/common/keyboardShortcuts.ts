@@ -8,6 +8,7 @@ export type Shortcut =
   | { kind: "map-base"; key: string }
   | { kind: "osm-regions"; action: "show-all" }
   | { kind: "road-coverage"; action: "show-unnamed" }
+  | { kind: "job-files"; action: "failures-only" }
   | { kind: "helm-config"; view: "overridden" | "merged" }
   | { kind: "search" }
   | { kind: "stats"; group: "week" | "month" | "year" };
@@ -216,9 +217,16 @@ function registryFor(document: Document) {
       return;
     }
     const modalShortcut = modal && (shortcut.kind === "page" || shortcut.kind === "road-coverage");
+    const fileFilterShortcut =
+      shortcut.kind === "map" &&
+      shortcut.action === "fit" &&
+      [...registry.entries].some(
+        (entry) => entry.kind === "job-files" && entry.root() && visible(entry.root()!),
+      );
     if (
       shortcut.kind !== "sidebar" &&
       !modalShortcut &&
+      !fileFilterShortcut &&
       [
         ...area.querySelectorAll(
           "input, textarea, [role='textbox'], [role='searchbox'], [contenteditable]:not([contenteditable='false'])",
@@ -237,6 +245,7 @@ function registryFor(document: Document) {
         const root = entry.root();
         return (
           (entry.kind === command.kind ||
+            (entry.kind === "job-files" && command.kind === "map" && command.action === "fit") ||
             (entry.kind === "helm-config" &&
               command.kind === "stats" &&
               command.group === "month")) &&
@@ -263,6 +272,20 @@ function registryFor(document: Document) {
           : undefined) ??
         candidates.find((entry) => entry.defaultPager) ??
         candidates[0];
+    } else if (
+      shortcut.kind === "map" &&
+      shortcut.action === "fit" &&
+      candidates.some((entry) => entry.kind === "job-files")
+    ) {
+      const files = candidates.filter((entry) => entry.kind === "job-files");
+      chosen =
+        deepest(files, target) ??
+        files.find(
+          (entry) =>
+            registry.lastPager && region(entry) === region(registry.lastPager) && onScreen(entry),
+        ) ??
+        files.find(onScreen) ??
+        files[0];
     } else chosen = candidates[0];
     if (!chosen) return;
     if (event.repeat && shortcut.kind !== "page") {
@@ -274,9 +297,11 @@ function registryFor(document: Document) {
     }
     // M selects Month in Stats or Merged in the visible Helm inspector.
     const command: Shortcut =
-      chosen.kind === "helm-config" && shortcut.kind === "stats"
-        ? { kind: "helm-config", view: "merged" }
-        : shortcut;
+      chosen.kind === "job-files" && shortcut.kind === "map" && shortcut.action === "fit"
+        ? { kind: "job-files", action: "failures-only" }
+        : chosen.kind === "helm-config" && shortcut.kind === "stats"
+          ? { kind: "helm-config", view: "merged" }
+          : shortcut;
     if (chosen.handle(command)) {
       if (shortcut.kind === "page") registry.lastPager = chosen;
       event.preventDefault();

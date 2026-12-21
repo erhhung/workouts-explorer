@@ -40,7 +40,7 @@
     color-mix(in srgb, var(--announcement-banner-color) 95%, transparent) 70%,
     color-mix(in srgb, var(--announcement-banner-color) 55%, transparent) 100%
   );
-  font-size: 1rem;
+  font-size: 1.15rem;
 }
 .owner-announcement-content {
   grid-column: 2;
@@ -2248,9 +2248,28 @@
   font-size: 0.76rem;
   line-height: 1rem;
 }
-.manual-card .primary {
+.manual-card form > .primary,
+.manual-card form > .combo-button {
   justify-self: center;
   margin-top: 0.35rem;
+}
+.sync-source-guidance {
+  border-left: 3px solid var(--status-success-text);
+  padding: var(--space-3) var(--space-4);
+  color: var(--text);
+  background: color-mix(in srgb, var(--status-success-text) 9%, var(--surface));
+  font-size: 0.9rem;
+}
+.manual-card form:has(.sync-source-guidance) > .primary {
+  margin-top: 0;
+}
+.sync-source-guidance .sync-source-link {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
 }
 .manual-reprocess {
   justify-self: start;
@@ -2308,6 +2327,9 @@
 .job-metadata div,
 .result-counts div {
   min-width: 0;
+}
+.sync-operational-grid--empty .schedule-details {
+  margin-bottom: 0;
 }
 .schedule-details dt,
 .job-metadata dt,
@@ -2393,12 +2415,6 @@
   gap: var(--space-3);
   margin: var(--space-3) 0 0;
 }
-.freshness-list p {
-  margin-top: var(--space-3);
-  color: var(--warning);
-  font-size: 0.8rem;
-  line-height: 1.4;
-}
 .notification-actions {
   display: flex;
   flex: 0 0 auto;
@@ -2460,8 +2476,48 @@
 }
 .sync-progress progress {
   width: 100%;
-  height: 0.65rem;
+  height: 0.5rem;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-soft);
   accent-color: var(--accent);
+}
+.sync-progress progress::-webkit-progress-bar {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--surface-soft);
+}
+.sync-progress progress::-webkit-progress-value {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.sync-progress progress::-moz-progress-bar {
+  border-radius: 999px;
+  background: var(--accent);
+}
+.detail-region .sync-progress {
+  --sync-progress-hatch: rgb(0 0 0 / 15%);
+}
+:root[data-theme="light"] .detail-region .sync-progress {
+  --sync-progress-hatch: rgb(255 255 255 / 15%);
+}
+.detail-region .sync-progress progress::-webkit-progress-value {
+  background-image: repeating-linear-gradient(
+    150deg,
+    var(--sync-progress-hatch) 0 10px,
+    transparent 10px 20px
+  );
+}
+.detail-region .sync-progress progress::-moz-progress-bar {
+  background-image: repeating-linear-gradient(
+    150deg,
+    var(--sync-progress-hatch) 0 10px,
+    transparent 10px 20px
+  );
 }
 .sync-progress--unknown {
   border-left: 2px solid var(--info);
@@ -2478,13 +2534,25 @@
   font-weight: 650;
 }
 .sync-workout-count {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: 0.25rem;
+  line-height: 1.5rem;
 }
 .sync-route-count {
   font-size: 1rem;
+  transform: translateY(-1px);
+}
+.ingest-run-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-block: var(--space-4);
+  min-width: 0;
+}
+.ingest-run-summary > :is(.sync-progress, .result-counts, .sync-no-data) {
+  margin: 0;
 }
 .sync-no-data {
   margin-block: var(--space-4);
@@ -2501,6 +2569,9 @@
   background: var(--error-surface);
   line-height: 1.4;
 }
+.job-detail-card > .failure-copy {
+  margin-block: var(--space-4);
+}
 .source-runs {
   margin-top: var(--space-6);
   margin-bottom: -2rem;
@@ -2512,7 +2583,6 @@
 }
 .source-run {
   display: grid;
-  gap: var(--space-1);
   border-top: 1px solid var(--border);
   padding-block: var(--space-4);
 }
@@ -2543,18 +2613,27 @@
   position: relative;
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
   gap: var(--space-2) var(--space-4);
-  padding-right: 6.5rem;
 }
 .coverage-route-run-heading > .coverage-route-title {
+  grid-column: 1;
+  grid-row: 1;
   min-width: 0;
+  min-height: 1.7rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.3rem;
   overflow-wrap: anywhere;
+}
+.coverage-route-run-heading > .status-badge {
+  grid-column: -2 / -1;
+  grid-row: 1;
+  align-self: start;
+  justify-self: end;
+  margin-top: calc(var(--sync-card-padding) - var(--space-4));
 }
 .coverage-route-title strong {
   line-height: 1.2;
@@ -2583,11 +2662,14 @@
 .coverage-generation-list {
   width: max-content;
   grid-column: 1 / -1;
+  grid-row: 2;
   justify-self: start;
+  align-self: center;
   border-collapse: collapse;
   color: var(--text-muted);
   font-size: 0.85rem;
   line-height: 1.25;
+  transform: translateY(-1px);
 }
 .coverage-generation-list td {
   padding: 0;
@@ -2623,6 +2705,190 @@
   color: var(--error);
   border-color: var(--error);
 }
+.table-dialog.upload-dialog {
+  width: min(40rem, calc(100vw - 2rem));
+  max-height: var(--dialog-available-height, calc(100dvh - 2rem));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+.upload-dialog > .dialog-heading {
+  padding: var(--space-5);
+  flex: 0 0 auto;
+}
+.upload-dialog-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 var(--space-5) var(--space-4);
+  gap: var(--space-4);
+  flex: 0 0 auto;
+}
+.upload-dialog-body > .sync-feedback {
+  margin-block: 0;
+}
+.upload-terminal-error {
+  border-color: var(--error);
+}
+.upload-transfer-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-weight: 600;
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+.upload-dialog .table-viewport {
+  min-height: 0;
+  height: var(--table-viewport-height, calc(3rem + 10 * 3rem));
+  max-height: none;
+  flex: 0 0 auto;
+  margin-bottom: var(--space-5);
+}
+.upload-file-scroll {
+  overscroll-behavior: contain;
+}
+.upload-file-table {
+  width: 100%;
+  min-width: 33rem;
+  table-layout: fixed;
+}
+.upload-file-column {
+  width: 5rem;
+}
+.upload-format-column {
+  width: 11rem;
+}
+.upload-size-column {
+  width: 5.5rem;
+}
+.data-table.upload-file-table th {
+  padding: var(--space-3);
+}
+.data-table .upload-file-row td {
+  padding: var(--space-2) var(--space-3);
+}
+.upload-file-table :is(th, td):first-child,
+.upload-file-table .numeric {
+  text-align: left;
+}
+.data-table.upload-file-table th:nth-child(2) {
+  padding-left: calc(var(--space-3) + var(--space-1));
+}
+.upload-file-ordinal {
+  display: inline-grid;
+  grid-template-columns: max-content 1rem;
+  align-items: center;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.upload-state-icon {
+  display: inline-flex;
+  flex: 0 0 1rem;
+  width: 1rem;
+  height: 1rem;
+  color: var(--text-faint);
+}
+.upload-state-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.upload-state-icon--completed {
+  color: var(--status-success);
+}
+.upload-state-icon--failed {
+  color: var(--status-error);
+}
+.upload-state-icon--interrupted,
+.upload-state-icon--waiting {
+  color: var(--text-muted);
+}
+.upload-state-icon--running,
+.upload-state-icon--admitting,
+.upload-state-icon--waiting {
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: upload-status-spin 0.9s linear infinite;
+}
+.upload-state-icon--waiting,
+.upload-state-icon--admitting {
+  border-top-color: var(--text-muted);
+}
+@keyframes upload-status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.upload-file-status-tooltip,
+.upload-file-status-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  line-height: 0;
+}
+.upload-file-status-help {
+  cursor: help;
+}
+.upload-file-name {
+  display: block;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.25;
+  position: relative;
+  z-index: 1;
+}
+.upload-name-content {
+  position: relative;
+  top: 1px;
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  padding-left: var(--space-2);
+}
+.upload-size-cell {
+  font-variant-numeric: tabular-nums;
+}
+.upload-file-bar {
+  position: absolute;
+  inset: 0;
+  border: 1px solid #483d8b;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  pointer-events: none;
+}
+.upload-file-bar > span {
+  display: block;
+  height: 100%;
+  background: #483d8b;
+}
+.upload-file-name-fill {
+  position: absolute;
+  inset: var(--space-1);
+  left: var(--space-2);
+  color: #fff;
+  z-index: 2;
+  pointer-events: none;
+}
+.upload-dialog > .dialog-actions {
+  flex: 0 0 auto;
+  padding: var(--space-5) var(--space-5) max(var(--space-5), env(safe-area-inset-bottom));
+}
+.upload-dialog .danger-button {
+  margin: 0;
+}
+.upload-dialog .upload-dialog-action {
+  min-width: 6rem;
+}
+.upload-registration-actions > .upload-dialog-action {
+  flex: 0 0 6rem;
+}
 .artifact-group {
   margin-top: var(--space-8);
   border-top: 1px solid var(--border-strong);
@@ -2642,6 +2908,9 @@
   background: transparent;
   font-weight: 700;
   cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .artifact-panel {
   min-width: 0;
@@ -2974,10 +3243,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .coverage-route-run-heading {
-    grid-template-columns: 15rem minmax(0, 1fr);
+    grid-template-columns: 15rem minmax(0, 1fr) max-content;
   }
   .coverage-generation-list {
-    grid-column: auto;
+    grid-column: 2;
+    grid-row: 1;
   }
   .history-filters {
     width: auto;
@@ -3007,6 +3277,10 @@
     grid-template-columns: minmax(0, 1fr) var(--sync-automated-width);
     align-items: start;
   }
+  .sync-operational-grid.sync-operational-grid--empty {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
   .sync-operational-grid.is-balanced {
     align-items: stretch;
   }
@@ -3018,7 +3292,7 @@
     flex: 1;
     grid-template-rows: auto auto 1fr;
   }
-  .sync-operational-grid.is-balanced .manual-card .primary {
+  .sync-operational-grid.is-balanced .manual-card form > :is(.primary, .combo-button) {
     align-self: end;
     margin-top: 0;
   }

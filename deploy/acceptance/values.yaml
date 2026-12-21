@@ -7,7 +7,7 @@ image:
     workouts-worker: sha256:937c20cec9821868ce45c246470d178d5950e15858e733cca4804d809e415131
     workouts-ui: sha256:dedcf440482991a201db5975dbff0facdc660c15ba4bd2e64c95f1db28c41917
 api:
-  publicUrl: http://localhost:18080
+  publicURL: http://localhost:18080
   localDevelopment: true
   smtp:
     address: localhost:1025

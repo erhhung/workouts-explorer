@@ -14,7 +14,7 @@ import (
 )
 
 func TestDenseTileReadinessContract(t *testing.T) {
-	if readinessimpl.SupportedSchemaVersion != 33 || !strings.Contains(readinessimpl.FullSQL, " AND ("+mapcheck.RuntimeTileLODReadinessSQL+")") {
+	if readinessimpl.SupportedSchemaVersion != 34 || !strings.Contains(readinessimpl.FullSQL, " AND ("+mapcheck.RuntimeTileLODReadinessSQL+")") {
 		t.Fatal("current runtime must compose LOD readiness")
 	}
 	for _, required := range []string{"SELECT $1 < 31 OR (", "minimum_runtime_version >= 31", "migration_baseline = 27",

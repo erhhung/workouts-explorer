@@ -6,6 +6,8 @@ import { ErrorSummary, focusSummary, TextField } from "../components/FormFields"
 import { AppLink, isAdminPath, navigate } from "../navigation";
 import { PublicFrame } from "./PublicFrame";
 import { EmailPasswordReset, RecoveryRequest } from "./RecoveryViews";
+import { registrationFieldErrors, useRegistrationValidation } from "./registrationValidation";
+import { passwordFieldHint, USERNAME_HINT } from "./fieldHints";
 const SAFE_ERRORS = {
   login: "Sign-in failed. Check your details and try again.",
   invitation: "This invitation is unavailable or has expired.",
@@ -18,6 +20,8 @@ export function Login({ returnTo = "/" }: { returnTo?: string }) {
   const passwordReset = new URLSearchParams(window.location.search).get("passwordReset") === "1";
   const queryClient = useQueryClient();
   const summaryRef = useRef<HTMLDivElement>(null);
+  const [credentials, setCredentials] = useState({ username: "", password: "" });
+  const canSignIn = Boolean(credentials.username && credentials.password);
   const mutation = useMutation({
     mutationFn: (credentials: { username: string; password: string }) =>
       api<Session>("/api/session", { method: "POST", body: JSON.stringify(credentials) }),
@@ -42,6 +46,7 @@ export function Login({ returnTo = "/" }: { returnTo?: string }) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    if (mutation.isPending || !form.get("username") || !form.get("password")) return;
     mutation.mutate({
       username: String(form.get("username")),
       password: String(form.get("password")),
@@ -49,7 +54,7 @@ export function Login({ returnTo = "/" }: { returnTo?: string }) {
   }
   return (
     <PublicFrame
-      className="password-reset-page login-page"
+      className="auth-page login-page"
       eyebrow="Welcome back"
       title="Find your way home"
       intro={
@@ -59,18 +64,26 @@ export function Login({ returnTo = "/" }: { returnTo?: string }) {
       }
     >
       <form className="stack" onSubmit={submit} noValidate>
-        <div className="password-reset-fields">
+        <div className="auth-fields">
           <TextField
             label="Username"
             name="username"
             placeholder="Username or E-mail"
             autoComplete="username"
+            value={credentials.username}
+            onChange={(event) =>
+              setCredentials((previous) => ({ ...previous, username: event.target.value }))
+            }
           />
           <TextField
             label="Password"
             name="password"
             type="password"
             autoComplete="current-password"
+            value={credentials.password}
+            onChange={(event) =>
+              setCredentials((previous) => ({ ...previous, password: event.target.value }))
+            }
           />
         </div>
         <ErrorSummary
@@ -90,7 +103,7 @@ export function Login({ returnTo = "/" }: { returnTo?: string }) {
             Forgot password
           </AppLink>
         </div>
-        <button className="primary" disabled={mutation.isPending}>
+        <button className="primary" disabled={mutation.isPending || !canSignIn}>
           {mutation.isPending ? "Signing in..." : "Sign in"}
         </button>
       </form>
@@ -124,7 +137,7 @@ export function Registration({
 }) {
   const token = tokenFromPath(path, "invitation");
   const summaryRef = useRef<HTMLDivElement>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const validation = useRegistrationValidation(passwordMinimumLength);
   const invitation = useQuery({
     queryKey: ["invitation", token],
     queryFn: () => api<{ email: string }>(`/api/invitations/${encodeURIComponent(token)}`),
@@ -138,7 +151,7 @@ export function Registration({
     onError: (error) => {
       if (error instanceof ApiError && error.problem.errors) {
         const allowed = new Set(["username", "fullName", "password", "passwordConfirmation"]);
-        setErrors(
+        validation.setServerErrors(
           Object.fromEntries(
             error.problem.errors
               .filter(({ field }) => allowed.has(field))
@@ -152,14 +165,22 @@ export function Registration({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
-    const next: Record<string, string> = {};
-    if (values.password.length < passwordMinimumLength)
-      next.password = `Use at least ${passwordMinimumLength} characters.`;
-    if (values.password !== values.passwordConfirmation)
-      next.passwordConfirmation = "Passwords must match.";
-    setErrors(next);
-    if (Object.keys(next).length) {
-      focusSummary(summaryRef);
+    if (registration.isPending || !invitation.data?.email) return;
+    if (
+      !validation.valid ||
+      Object.values(
+        registrationFieldErrors(
+          {
+            fullName: values.fullName,
+            username: values.username,
+            password: values.password,
+            passwordConfirmation: values.passwordConfirmation,
+          },
+          passwordMinimumLength,
+        ),
+      ).some(Boolean)
+    ) {
+      validation.visitAll();
       return;
     }
     registration.mutate({
@@ -173,9 +194,10 @@ export function Registration({
   }
   return (
     <PublicFrame
+      className="auth-page auth-validation registration-page"
       eyebrow="Your invitation"
-      title="Begin your own atlas."
-      intro="Create the private account connected to this invitation."
+      title="Begin your own atlas"
+      intro="Enter your name and signin credentials."
     >
       {token && invitation.isPending && (
         <p role="status" className="loading-line">
@@ -194,44 +216,51 @@ export function Registration({
       )}
       {invitation.data && (
         <form className="stack" onSubmit={submit} noValidate>
-          <ErrorSummary
-            message={
-              registration.isError
-                ? SAFE_ERRORS.registration
-                : Object.keys(errors).length
-                  ? "Review the highlighted fields."
-                  : undefined
-            }
-            summaryRef={summaryRef}
-          />
-          <TextField
-            label="E-mail"
-            name="email"
-            type="email"
-            defaultValue={invitation.data.email}
-            readOnly
-          />
-          <TextField
-            label="Username"
-            name="username"
-            autoComplete="username"
-            error={errors.username}
-          />
-          <TextField
-            label="Full name"
-            name="fullName"
-            autoComplete="name"
-            error={errors.fullName}
-          />
-          <div className="field-pair">
+          <div className="auth-fields">
+            <TextField
+              label="E-mail"
+              name="email"
+              type="email"
+              defaultValue={invitation.data.email}
+              readOnly
+            />
+            <TextField
+              label="Full name"
+              name="fullName"
+              autoComplete="name"
+              value={validation.entries.fullName}
+              onChange={(event) => validation.edit("fullName", event.target.value)}
+              onBlur={() => validation.visit("fullName")}
+              error={validation.error("fullName")}
+              invalid={validation.invalid("fullName")}
+              errorPosition="label"
+            />
+            <TextField
+              label="Username"
+              name="username"
+              autoComplete="username"
+              placeholder={USERNAME_HINT}
+              value={validation.entries.username}
+              onChange={(event) => validation.edit("username", event.target.value)}
+              onBlur={() => validation.visit("username")}
+              error={validation.error("username")}
+              invalid={validation.invalid("username")}
+              errorPosition="label"
+            />
             <TextField
               label="Password"
               name="password"
               type="password"
               autoComplete="new-password"
+              placeholder={passwordFieldHint(passwordMinimumLength)}
               minLength={passwordMinimumLength}
               maxLength={512}
-              error={errors.password}
+              value={validation.entries.password}
+              onChange={(event) => validation.edit("password", event.target.value)}
+              onBlur={() => validation.visit("password")}
+              error={validation.error("password")}
+              invalid={validation.invalid("password")}
+              errorPosition="label"
             />
             <TextField
               label="Confirm password"
@@ -240,16 +269,26 @@ export function Registration({
               autoComplete="new-password"
               minLength={passwordMinimumLength}
               maxLength={512}
-              error={errors.passwordConfirmation}
+              value={validation.entries.passwordConfirmation}
+              onChange={(event) => validation.edit("passwordConfirmation", event.target.value)}
+              onBlur={() => validation.visit("passwordConfirmation")}
+              error={validation.error("passwordConfirmation")}
+              invalid={validation.invalid("passwordConfirmation")}
+              errorPosition="label"
             />
           </div>
-          <p className="field-hint">
-            {passwordMinimumLength}-128 characters. Spaces and symbols are welcome.
-          </p>
-          <button className="primary" disabled={registration.isPending}>
-            {registration.isPending ? "Creating account..." : "Create account"}
-            <span aria-hidden="true">&rarr;</span>
-          </button>
+          <ErrorSummary
+            message={registration.isError ? SAFE_ERRORS.registration : undefined}
+            summaryRef={summaryRef}
+          />
+          <div className="auth-actions">
+            <button
+              className="primary"
+              disabled={registration.isPending || !invitation.data.email || !validation.valid}
+            >
+              {registration.isPending ? "Creating account..." : "Create account"}
+            </button>
+          </div>
         </form>
       )}
     </PublicFrame>

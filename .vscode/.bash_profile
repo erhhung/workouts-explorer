@@ -37,3 +37,6 @@ command -v open &> /dev/null || {
 command -v gmake &> /dev/null && {
   alias make='gmake'
 }
+
+# check if ios_webkit_debug_proxy is connected to the iOS Simulator
+alias simchk='curl -fsS http://127.0.0.1:9222/json | jq -r ".[].url"'

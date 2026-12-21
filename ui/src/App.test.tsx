@@ -50,6 +50,7 @@ const emptySummary = {
     distance: { value: "0", unit: "km" },
     distanceCount: 0,
     energy: { value: "0", unit: "kcal" },
+    energyCount: 0,
     routeCount: 0,
     routedDistance: { value: "0", unit: "km" },
   },
@@ -99,7 +100,7 @@ const publicConfig = {
   baseMaps: { families: [], fallbackFamilyId: "", workoutTypeMappings: [] },
   passwordMinimumLength: 12,
   pageSizeMaximum: 100,
-  features: { coverageMatcherDiagnostics: false },
+  features: { coverageMatcherDiagnostics: false, fileUploads: true },
 };
 const deletionMapWorkouts = [
   oneWorkout,
@@ -231,7 +232,7 @@ describe("public authentication", () => {
     expect(await screen.findByRole("heading", { name: "Find your way home" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Forgot password" })).toHaveClass("text-action-link");
     expect(screen.getByRole("button", { name: "Sign in" }).textContent).toBe("Sign in");
-    expect(screen.getByLabelText("Username").closest(".password-reset-fields")).toContainElement(
+    expect(screen.getByLabelText("Username").closest(".auth-fields")).toContainElement(
       screen.getByLabelText("Password"),
     );
   });
@@ -297,6 +298,40 @@ describe("public authentication", () => {
     expect(posted).toEqual({ username: "avery@example.test", password: "correct horse battery" });
   });
 
+  test("login requires input only, preserves raw short credentials, and never marks fields invalid", async () => {
+    const posted: unknown[] = [];
+    routeFetch((path, method, init) => {
+      if (path === "/api/session" && method === "POST") {
+        posted.push(JSON.parse(String(init?.body)));
+        return json({ title: "Unauthorized" }, 401);
+      }
+      return undefined as never;
+    });
+    renderApp("/login");
+    const user = userEvent.setup(),
+      username = await screen.findByLabelText("Username"),
+      password = screen.getByLabelText("Password"),
+      submit = screen.getByRole("button", { name: "Sign in" });
+    expect(submit).toBeDisabled();
+    await user.type(username, "?");
+    expect(submit).toBeDisabled();
+    await user.type(password, " ");
+    expect(submit).toBeEnabled();
+    for (const field of [username, password]) {
+      expect(field).not.toHaveAttribute("minlength");
+      expect(field).not.toHaveAttribute("pattern");
+    }
+    await user.click(submit);
+    await screen.findByRole("alert");
+    expect(posted).toEqual([{ username: "?", password: " " }]);
+    for (const field of [username, password])
+      expect(field).toHaveAttribute("aria-invalid", "false");
+    await user.clear(username);
+    expect(submit).toBeDisabled();
+    fireEvent.submit(submit.closest("form")!);
+    expect(posted).toHaveLength(1);
+  });
+
   test("returns to the selected Map workout after reauthentication", async () => {
     const workoutID = "A".repeat(32);
     const bodies: Array<{ workoutIds?: string[]; focusedWorkoutId?: string }> = [];
@@ -304,7 +339,7 @@ describe("public authentication", () => {
       if (path === "/api/session" && method === "POST") return json(session, 201);
       if (path === "/api/me") return json(profile);
       if (path === "/api/me/preferences") return json(preferences);
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         const body = JSON.parse(String(init?.body));
         bodies.push(body);
         return json(
@@ -316,13 +351,13 @@ describe("public authentication", () => {
             bounds: null,
             focusedWorkoutId: body.focusedWorkoutId ?? null,
             workouts: deletionMapWorkouts,
-            routeTileUrl: `/api/map-selections/${"B".repeat(32)}/route-tiles/1/{z}/{x}/{y}.pbf`,
+            routeTileUrl: `/api/maps/${"B".repeat(32)}/route-tiles/1/{z}/{x}/{y}.pbf`,
           },
           201,
         );
       }
       if (path.endsWith("/route/points")) return json({ points: [] });
-      if (path.startsWith("/api/map-selections/") && method === "DELETE")
+      if (path.startsWith("/api/maps/") && method === "DELETE")
         return new Response(null, { status: 204 });
       return undefined as never;
     });
@@ -357,7 +392,7 @@ describe("public authentication", () => {
         if (path === "/api/session" && method === "POST") return json(session, 201);
         if (path === "/api/me") return json(profile);
         if (path === "/api/me/preferences") return json(preferences);
-        if (path === "/api/map-selections" && method === "POST") {
+        if (path === "/api/maps" && method === "POST") {
           const body = JSON.parse(String(init?.body));
           bodies.push(body);
           const workouts = scenario === "empty" ? [] : deletionMapWorkouts;
@@ -377,12 +412,12 @@ describe("public authentication", () => {
               bounds: null,
               focusedWorkoutId: null,
               workouts,
-              routeTileUrl: `/api/map-selections/${"B".repeat(32)}/route-tiles/1/{z}/{x}/{y}.pbf`,
+              routeTileUrl: `/api/maps/${"B".repeat(32)}/route-tiles/1/{z}/{x}/{y}.pbf`,
             },
             201,
           );
         }
-        if (path.startsWith("/api/map-selections/") && method === "DELETE")
+        if (path.startsWith("/api/maps/") && method === "DELETE")
           return new Response(null, { status: 204 });
         return undefined as never;
       });
@@ -401,7 +436,7 @@ describe("public authentication", () => {
       if (scenario === "persistent")
         expect(await screen.findByText("Routes could not be prepared for this map.")).toBeVisible();
       else if (scenario === "empty")
-        expect(await screen.findByText("No workout routes in this range.")).toBeVisible();
+        expect(await screen.findByText("No workouts in this date range.")).toBeVisible();
       else {
         expect(await screen.findByRole("checkbox", { name: /Show Running/ })).toBeChecked();
         expect(screen.getByRole("checkbox", { name: /Show Hiking/ })).toBeChecked();
@@ -591,6 +626,77 @@ describe("public authentication", () => {
       passwordConfirmation: "long enough password",
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
     });
+    expect(screen.getByRole("button", { name: "Create account" })).toBeDisabled();
+    await user.clear(screen.getByLabelText("Username"));
+    await user.type(screen.getByLabelText("Username"), "Avery2");
+    expect(screen.getByLabelText("Username")).toHaveAttribute("aria-invalid", "false");
+    expect(screen.getByRole("button", { name: "Create account" })).toBeEnabled();
+  });
+
+  test("registration uses the shared entry layout and validates required fields after their first visit", async () => {
+    const token = "t".repeat(43);
+    routeFetch((path) =>
+      path === `/api/invitations/${token}`
+        ? json({ email: "invitee@example.test" })
+        : (undefined as never),
+    );
+    renderApp(`/register?token=${token}`);
+    const user = userEvent.setup();
+    await screen.findByDisplayValue("invitee@example.test");
+    expect(screen.getByRole("heading", { name: "Begin your own atlas" })).toBeInTheDocument();
+    expect(screen.getByText("Enter your name and signin credentials.")).toBeInTheDocument();
+    const name = screen.getByLabelText("Full name"),
+      username = screen.getByLabelText("Username"),
+      password = screen.getByLabelText("Password"),
+      confirmation = screen.getByLabelText("Confirm password"),
+      submit = screen.getByRole("button", { name: "Create account" });
+    expect(
+      [...submit.closest("form")!.querySelectorAll("input")].map((field) => field.name),
+    ).toEqual(["email", "fullName", "username", "password", "passwordConfirmation"]);
+    expect(username).toHaveAttribute(
+      "placeholder",
+      "3-32 letters, numbers, dots, underscores or hyphens",
+    );
+    expect(password).toHaveAttribute(
+      "placeholder",
+      "At least 12 letters, numbers, punctuations or spaces",
+    );
+    expect(password.parentElement?.parentElement).toHaveClass("auth-fields");
+    expect(confirmation.parentElement?.parentElement).toHaveClass("auth-fields");
+    expect(submit.querySelector("span")).toBeNull();
+    expect(submit).toBeDisabled();
+    for (const field of [name, username, password, confirmation]) {
+      expect(field).toBeRequired();
+      expect(field).toHaveAttribute("aria-invalid", "false");
+      await user.click(field);
+      await user.tab();
+      expect(field).toHaveAttribute("aria-invalid", "true");
+    }
+    expect(confirmation).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByText("Required", { exact: true })).toBeNull();
+    await user.type(name, "New Runner");
+    await user.type(username, "?x");
+    expect(username).toHaveAttribute("aria-invalid", "true");
+    expect(username).not.toHaveAttribute("aria-describedby");
+    expect(submit).toBeDisabled();
+    await user.clear(username);
+    await user.type(username, "new.runner-1");
+    await user.type(password, "short");
+    await user.type(confirmation, "short");
+    expect(submit).toBeDisabled();
+    await user.clear(password);
+    await user.type(password, "a secure new password");
+    expect(confirmation).toHaveAttribute("aria-invalid", "true");
+    await user.clear(confirmation);
+    expect(confirmation).toHaveAttribute("aria-invalid", "true");
+    expect(confirmation).not.toHaveAttribute("aria-describedby");
+    await user.type(confirmation, "different");
+    expect(confirmation).toHaveAccessibleDescription("Passwords do not match");
+    await user.clear(confirmation);
+    await user.type(confirmation, "a secure new password");
+    for (const field of [name, username, password, confirmation])
+      expect(field).toHaveAttribute("aria-invalid", "false");
+    expect(submit).toBeEnabled();
   });
 
   test("successful invitation registration returns to sign in", async () => {
@@ -630,9 +736,10 @@ describe("public authentication", () => {
     renderApp(`/invitations/${token}`);
     const password = await screen.findByLabelText("Password");
     expect(password).toHaveAttribute("minlength", "16");
-    expect(
-      screen.getByText("16-128 characters. Spaces and symbols are welcome."),
-    ).toBeInTheDocument();
+    expect(password).toHaveAttribute(
+      "placeholder",
+      "At least 16 letters, numbers, punctuations or spaces",
+    );
     const user = userEvent.setup();
     await user.type(screen.getByLabelText("Username"), "minimum");
     await user.type(screen.getByLabelText("Full name"), "Minimum Test");
@@ -643,7 +750,8 @@ describe("public authentication", () => {
     await user.clear(screen.getByLabelText("Confirm password"));
     await user.type(screen.getByLabelText("Confirm password"), "only-fifteen-xx");
     await user.click(screen.getByRole("button", { name: "Create account" }));
-    expect(await screen.findByText("Use at least 16 characters.")).toBeInTheDocument();
+    await user.tab();
+    expect(await screen.findByText("Must be at least 16 characters")).toBeInTheDocument();
     expect(registrationAttempted).toBe(false);
   });
 
@@ -712,7 +820,7 @@ describe("public authentication", () => {
       await user.type(confirm, "a newly secure password");
       expect(reset).toBeEnabled();
       expect(posted).toBe(false);
-      expect(first.closest(".password-reset-validation")).toBeInTheDocument();
+      expect(first.closest(".auth-validation")).toBeInTheDocument();
       await user.click(reset);
       await screen.findByRole("navigation", { name: "Primary" });
       expect(posted).toBe(true);
@@ -734,7 +842,10 @@ describe("public authentication", () => {
     renderApp(`/reset-password?token=${token}`);
     const password = await screen.findByLabelText("New password");
     expect(password).toHaveAttribute("minlength", "20");
-    expect(password).toHaveAttribute("placeholder", "At least 20 characters");
+    expect(password).toHaveAttribute(
+      "placeholder",
+      "At least 20 letters, numbers, punctuations or spaces",
+    );
     const user = userEvent.setup();
     await user.type(password, "short but matching");
     await user.type(screen.getByLabelText("Confirm password"), "short but matching");
@@ -915,9 +1026,8 @@ describe("authenticated shell", () => {
         coverageBounds: work[0].coverageBounds,
         workouts: work,
         focusedWorkoutId: null,
-        routeTileUrl: "/api/map-selections/" + "1".repeat(32) + "/route-tiles/1/{z}/{x}/{y}.pbf",
-        coverageTileUrl:
-          "/api/map-selections/" + "1".repeat(32) + "/coverage-tiles/1/{z}/{x}/{y}.pbf",
+        routeTileUrl: "/api/maps/" + "1".repeat(32) + "/route-tiles/1/{z}/{x}/{y}.pbf",
+        coverageTileUrl: "/api/maps/" + "1".repeat(32) + "/coverage-tiles/1/{z}/{x}/{y}.pbf",
       };
       const entity = {
         entityId: "F".repeat(32),
@@ -1019,7 +1129,7 @@ describe("authenticated shell", () => {
             pagination: { page, pageSize: 25, totalItems: 26, totalPages: 2 },
           });
         }
-        if (path === "/api/map-selections" && method === "POST")
+        if (path === "/api/maps" && method === "POST")
           return json(
             {
               ...mapSelection,
@@ -1030,7 +1140,7 @@ describe("authenticated shell", () => {
         if (path.includes("/coverage/path/")) return json(entity);
         if (path.includes("/coverage-focus/"))
           return json({ type: "FeatureCollection", features: [] });
-        if (method === "DELETE" && path.startsWith("/api/map-selections/"))
+        if (method === "DELETE" && path.startsWith("/api/maps/"))
           return new Response(null, { status: 204 });
         return undefined as unknown as Response;
       });
@@ -1086,9 +1196,7 @@ describe("authenticated shell", () => {
       await waitFor(() => expect(location.pathname).toBe("/map"));
       await waitFor(() =>
         expect(
-          fetch.mock.calls.some(
-            ([p, init]) => p === "/api/map-selections" && init?.method === "POST",
-          ),
+          fetch.mock.calls.some(([p, init]) => p === "/api/maps" && init?.method === "POST"),
         ).toBe(true),
       );
       if (kind === "name")
@@ -1107,9 +1215,8 @@ describe("authenticated shell", () => {
         );
       const body = JSON.parse(
         String(
-          fetch.mock.calls.find(
-            ([p, init]) => p === "/api/map-selections" && init?.method === "POST",
-          )![1]?.body,
+          fetch.mock.calls.find(([p, init]) => p === "/api/maps" && init?.method === "POST")![1]
+            ?.body,
         ),
       );
       expect(body.startDate).toBe(range.startDate);
@@ -1120,7 +1227,7 @@ describe("authenticated shell", () => {
         );
         expect(screen.getByRole("checkbox", { name: /Show Hiking/ })).not.toBeChecked();
         const latest = fetch.mock.calls
-          .filter(([p, init]) => p === "/api/map-selections" && init?.method === "POST")
+          .filter(([p, init]) => p === "/api/maps" && init?.method === "POST")
           .at(-1)!;
         const request = JSON.parse(String(latest[1]?.body));
         expect(request.focusedWorkoutId).toBe(work[0].id);
@@ -1398,7 +1505,7 @@ describe("authenticated shell", () => {
           return new Promise((resolve) => {
             resolveProfile = resolve;
           });
-        if (path === "/api/map-selections" && method === "POST") {
+        if (path === "/api/maps" && method === "POST") {
           const body = JSON.parse(String(init?.body));
           selectionBodies.push({ ...body, csrf: new Headers(init?.headers).get("X-CSRF-Token") });
           return json({
@@ -1414,7 +1521,7 @@ describe("authenticated shell", () => {
             routeTileUrl: "/tiles/{z}/{x}/{y}",
           });
         }
-        if (path.startsWith("/api/map-selections/") && method === "DELETE")
+        if (path.startsWith("/api/maps/") && method === "DELETE")
           return new Response(null, { status: 204 });
         if (path === "/api/me/preferences" && method === "PATCH")
           return json({ ...preferences, ...JSON.parse(String(init?.body)) });
@@ -1636,7 +1743,7 @@ describe("authenticated shell", () => {
       if (path === "/api/session" && method === "GET" && ++checks > 1)
         return json({ title: "Unauthorized" }, 401);
       if (path === "/api/expired") return json({ title: "Unauthorized" }, 401);
-      if (path === "/api/map-selections" && method === "POST")
+      if (path === "/api/maps" && method === "POST")
         return json({
           id: "B".repeat(32),
           expiresAt: session.expiresAt,
@@ -1647,7 +1754,7 @@ describe("authenticated shell", () => {
           workouts: deletionMapWorkouts,
           routeTileUrl: "/tiles/{z}/{x}/{y}",
         });
-      if (path.startsWith("/api/map-selections/") && method === "DELETE")
+      if (path.startsWith("/api/maps/") && method === "DELETE")
         return new Response(null, { status: 204 });
       return undefined as never;
     });
@@ -1678,7 +1785,7 @@ describe("authenticated shell", () => {
         if (path === "/api/session" && method === "GET")
           return ++checks === 1 ? json(session) : pending;
         if (path === "/api/transient") return json({ title: "Unauthorized" }, 401);
-        if (path === "/api/map-selections" && method === "POST")
+        if (path === "/api/maps" && method === "POST")
           return json({
             id: "B".repeat(32),
             expiresAt: session.expiresAt,
@@ -1689,7 +1796,7 @@ describe("authenticated shell", () => {
             workouts: deletionMapWorkouts,
             routeTileUrl: "/tiles/{z}/{x}/{y}",
           });
-        if (path.startsWith("/api/map-selections/") && method === "DELETE")
+        if (path.startsWith("/api/maps/") && method === "DELETE")
           return new Response(null, { status: 204 });
         return undefined as never;
       });
@@ -1735,7 +1842,7 @@ describe("authenticated shell", () => {
 
   test("authenticated login reload renders the completed Map catalog and replaces the return URL", async () => {
     authenticatedFetch((path, method) => {
-      if (path === "/api/map-selections" && method === "POST")
+      if (path === "/api/maps" && method === "POST")
         return json({
           id: "B".repeat(32),
           expiresAt: session.expiresAt,
@@ -1746,7 +1853,7 @@ describe("authenticated shell", () => {
           workouts: deletionMapWorkouts,
           routeTileUrl: "/tiles/{z}/{x}/{y}",
         });
-      if (path.startsWith("/api/map-selections/") && method === "DELETE")
+      if (path.startsWith("/api/maps/") && method === "DELETE")
         return new Response(null, { status: 204 });
       return undefined as never;
     });
@@ -1880,7 +1987,7 @@ describe("authenticated shell", () => {
           return new Promise((resolve) => {
             resolveDelete = resolve;
           });
-        if (path === "/api/map-selections" && method === "POST") {
+        if (path === "/api/maps" && method === "POST") {
           const body = JSON.parse(String(init?.body));
           bodies.push(body);
           const workouts = deletionMapWorkouts.filter(
@@ -1904,7 +2011,7 @@ describe("authenticated shell", () => {
             routeTileUrl: "/tiles/{z}/{x}/{y}",
           });
         }
-        if (path.startsWith("/api/map-selections/") && method === "DELETE")
+        if (path.startsWith("/api/maps/") && method === "DELETE")
           return new Response(null, { status: 204 });
         if (path.endsWith("/route/points")) return json({ points: [] });
         return undefined as never;
@@ -2037,7 +2144,7 @@ describe("authenticated shell", () => {
       if (path.startsWith("/api/workouts?") && method === "GET") return json(workoutsWithOne);
       if (path === "/api/me/preferences" && method === "PATCH")
         return json({ ...preferences, dateRange: "last7Days" });
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         selectionBody = JSON.parse(String(init?.body));
         return json({
           id: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
@@ -2046,10 +2153,10 @@ describe("authenticated shell", () => {
           range: { startDate: "2026-08-03", endDate: "2026-08-09" },
           bounds: null,
           workouts: [],
-          routeTileUrl: "/api/map-selections/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/routes/{z}/{x}/{y}",
+          routeTileUrl: "/api/maps/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/routes/{z}/{x}/{y}",
         });
       }
-      if (path === "/api/map-selections/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" && method === "DELETE")
+      if (path === "/api/maps/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" && method === "DELETE")
         return new Response(null, { status: 204 });
       return undefined as never;
     });
@@ -2076,7 +2183,7 @@ describe("authenticated shell", () => {
       ),
     );
     await user.click(screen.getByRole("link", { name: "Map" }));
-    expect(await screen.findByText("No workout routes in this range.")).toBeInTheDocument();
+    expect(await screen.findByText("No workouts in this date range.")).toBeInTheDocument();
     expect(location.pathname).toBe("/map");
     expect(screen.getByRole("link", { name: "Map" })).toHaveAttribute("aria-current", "page");
     expect(selectionBody).toEqual({ dateRangeEnum: "last7Days", tz: "America/Denver" });
@@ -2113,7 +2220,7 @@ describe("authenticated shell", () => {
         return json({ ...publicConfig, features: { coverageMatcherDiagnostics: true } });
       if (path === "/api/me/preferences" && method === "GET")
         return json({ ...preferences, coverageDiagnosticsEnabled: true });
-      if (path === "/api/map-selections" && method === "POST")
+      if (path === "/api/maps" && method === "POST")
         return json({
           id: "A".repeat(32),
           expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
@@ -2121,10 +2228,10 @@ describe("authenticated shell", () => {
           range: { startDate: "2026-07-07", endDate: "2026-08-05" },
           bounds: routeWorkout.bounds,
           workouts: [routeWorkout],
-          routeTileUrl: `/api/map-selections/${"A".repeat(32)}/routes/{z}/{x}/{y}`,
-          coverageTileUrl: `/api/map-selections/${"A".repeat(32)}/coverage/{z}/{x}/{y}`,
+          routeTileUrl: `/api/maps/${"A".repeat(32)}/routes/{z}/{x}/{y}`,
+          coverageTileUrl: `/api/maps/${"A".repeat(32)}/coverage/{z}/{x}/{y}`,
         });
-      if (path.startsWith("/api/map-selections/") && method === "DELETE")
+      if (path.startsWith("/api/maps/") && method === "DELETE")
         return new Response(null, { status: 204 });
       return undefined as never;
     });
@@ -2208,7 +2315,7 @@ describe("authenticated shell", () => {
     authenticatedFetch((path, method, init) => {
       if (path.startsWith("/api/workouts?") && method === "GET")
         return json({ ...workoutsWithOne, items: [summaryWorkout] });
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         const body = JSON.parse(String(init?.body));
         selectionBodies.push(body);
         return json({
@@ -2218,10 +2325,10 @@ describe("authenticated shell", () => {
           range: emptySummary.range,
           bounds: routeWorkouts[1].bounds,
           workouts: routeWorkouts,
-          routeTileUrl: `/api/map-selections/${"A".repeat(32)}/routes/{z}/{x}/{y}`,
+          routeTileUrl: `/api/maps/${"A".repeat(32)}/routes/{z}/{x}/{y}`,
         });
       }
-      if (path.startsWith("/api/map-selections/") && method === "DELETE")
+      if (path.startsWith("/api/maps/") && method === "DELETE")
         return new Response(null, { status: 204 });
       return undefined as never;
     });
@@ -2319,7 +2426,7 @@ describe("authenticated shell", () => {
       if (path.startsWith("/api/workouts?") && method === "GET") return json(summaryWorkouts);
       if (path === "/api/me/preferences" && method === "PATCH")
         return json({ ...preferences, dateRange: "last7Days" });
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         const body = JSON.parse(String(init?.body)) as {
           workoutIds?: string[];
           dateRangeEnum?: string;
@@ -2337,11 +2444,11 @@ describe("authenticated shell", () => {
           range: { startDate: "2026-07-07", endDate: "2026-08-05" },
           bounds: null,
           workouts: selected,
-          routeTileUrl: `/api/map-selections/${id}/routes/{z}/{x}/{y}`,
-          coverageTileUrl: `/api/map-selections/${id}/coverage/{z}/{x}/{y}`,
+          routeTileUrl: `/api/maps/${id}/routes/{z}/{x}/{y}`,
+          coverageTileUrl: `/api/maps/${id}/coverage/{z}/{x}/{y}`,
         });
       }
-      if (path.startsWith("/api/map-selections/") && method === "DELETE")
+      if (path.startsWith("/api/maps/") && method === "DELETE")
         return new Response(null, { status: 204 });
       return undefined as never;
     });
@@ -2582,7 +2689,7 @@ describe("authenticated shell", () => {
                 : olderRows,
           });
         }
-        if (path === "/api/map-selections" && method === "POST") {
+        if (path === "/api/maps" && method === "POST") {
           const body = JSON.parse(String(init?.body));
           bodies.push(body);
           const id = bodies.length.toString(16).toUpperCase().padStart(32, "B");
@@ -2597,11 +2704,11 @@ describe("authenticated shell", () => {
             workouts: routeWorkouts.filter(
               ({ id }) => body.workoutIds === undefined || body.workoutIds.includes(id),
             ),
-            routeTileUrl: `/api/map-selections/${id}/route-tiles/1/{z}/{x}/{y}.pbf`,
-            coverageTileUrl: `/api/map-selections/${id}/coverage-tiles/1/{z}/{x}/{y}.pbf`,
+            routeTileUrl: `/api/maps/${id}/route-tiles/1/{z}/{x}/{y}.pbf`,
+            coverageTileUrl: `/api/maps/${id}/coverage-tiles/1/{z}/{x}/{y}.pbf`,
           });
         }
-        if (path.startsWith("/api/map-selections/") && method === "DELETE")
+        if (path.startsWith("/api/maps/") && method === "DELETE")
           return new Response(null, { status: 204 });
         if (path.endsWith("/route/points")) return json({ points: [] });
         return undefined as never;
@@ -2688,12 +2795,12 @@ describe("authenticated shell", () => {
       expect(
         fetchMock.mock.calls
           .filter(([, init]) => init?.method === "POST")
-          .every(([input]) => String(input) === "/api/map-selections"),
+          .every(([input]) => String(input) === "/api/maps"),
       ).toBe(true);
       expect(
         fetchMock.mock.calls
           .filter(([, init]) => init?.method === "DELETE")
-          .every(([input]) => String(input).startsWith("/api/map-selections/")),
+          .every(([input]) => String(input).startsWith("/api/maps/")),
       ).toBe(true);
       expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
     },
@@ -2721,7 +2828,7 @@ describe("authenticated shell", () => {
           pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
         });
       }
-      if (path === "/api/map-selections" && method === "POST")
+      if (path === "/api/maps" && method === "POST")
         return json({
           id: "A".repeat(32),
           dataGeneration: 1,
@@ -2732,10 +2839,9 @@ describe("authenticated shell", () => {
           bounds: deletionMapWorkouts[0].bounds,
           coverageBounds: deletionMapWorkouts[0].coverageBounds,
           workouts: deletionMapWorkouts,
-          routeTileUrl: "/api/map-selections/" + "A".repeat(32) + "/route-tiles/1/{z}/{x}/{y}.pbf",
+          routeTileUrl: "/api/maps/" + "A".repeat(32) + "/route-tiles/1/{z}/{x}/{y}.pbf",
         });
-      if (path.startsWith("/api/map-selections/") && method === "DELETE")
-        return json(undefined, 204);
+      if (path.startsWith("/api/maps/") && method === "DELETE") return json(undefined, 204);
       if (path === "/api/config") return json(publicConfig);
       if (path === "/api/session") return json(session);
       if (path === "/api/me") return json(profile);
@@ -2790,7 +2896,23 @@ describe("authenticated shell", () => {
 
   test("provides the saved first weekday to shared calendar fields", async () => {
     authenticatedFetch((path) =>
-      path === "/api/me/preferences" ? json({ ...preferences, firstWeekday: "sunday" }) : undefined,
+      path === "/api/me/preferences"
+        ? json({ ...preferences, firstWeekday: "sunday" })
+        : path === "/api/data-sync"
+          ? json({
+              ...dataSync,
+              sources: [
+                {
+                  id: "A".repeat(32),
+                  displayName: "Calendar fixture",
+                  type: "health-auto-export-local",
+                  status: "connected",
+                  autoSyncEnabled: false,
+                  freshness: {},
+                },
+              ],
+            })
+          : undefined,
     );
     renderApp("/data-sync");
     const user = userEvent.setup();
@@ -2806,7 +2928,23 @@ describe("authenticated shell", () => {
   });
 
   test("keeps Data sync tab shortcuts available after showing unfocused date fields", async () => {
-    authenticatedFetch();
+    authenticatedFetch((path) =>
+      path === "/api/data-sync"
+        ? json({
+            ...dataSync,
+            sources: [
+              {
+                id: "A".repeat(32),
+                displayName: "Calendar fixture",
+                type: "health-auto-export-local",
+                status: "connected",
+                autoSyncEnabled: false,
+                freshness: {},
+              },
+            ],
+          })
+        : undefined,
+    );
     renderApp("/data-sync");
     const user = userEvent.setup();
     const radio = await screen.findByRole("radio", { name: /Specific date range/ });
@@ -2837,7 +2975,7 @@ describe("authenticated shell", () => {
           pagination: { page, pageSize: 25, totalItems: 51, totalPages: 3 },
         });
       }
-      if (path === "/api/map-selections" && method === "POST")
+      if (path === "/api/maps" && method === "POST")
         return json({
           id: "A".repeat(32),
           expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
@@ -2845,9 +2983,9 @@ describe("authenticated shell", () => {
           range: emptySummary.range,
           bounds: null,
           workouts: [],
-          routeTileUrl: `/api/map-selections/${"A".repeat(32)}/routes/{z}/{x}/{y}`,
+          routeTileUrl: `/api/maps/${"A".repeat(32)}/routes/{z}/{x}/{y}`,
         });
-      if (path.startsWith("/api/map-selections/") && method === "DELETE")
+      if (path.startsWith("/api/maps/") && method === "DELETE")
         return new Response(null, { status: 204 });
       if (path === "/api/me/preferences" && method === "PATCH")
         return json({ ...preferences, dateRange: "last7Days" });
@@ -3195,7 +3333,7 @@ describe("authenticated shell", () => {
             },
           ],
         });
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         calls.push(JSON.parse(String(init?.body)));
         return json({
           id: "B".repeat(32),
@@ -3215,7 +3353,7 @@ describe("authenticated shell", () => {
       if (path.includes("/coverage-focus/"))
         return json({ type: "FeatureCollection", features: [] });
       if (path.endsWith("/route/points")) return json({ points: [] });
-      if (method === "DELETE" && path.startsWith("/api/map-selections/"))
+      if (method === "DELETE" && path.startsWith("/api/maps/"))
         return new Response(null, { status: 204 });
       return undefined as never;
     });
@@ -3578,7 +3716,7 @@ describe("authenticated shell", () => {
         if (url === "/api/stats/report-scopes") return json(scope, 201);
         if (url.includes("/new-coverage?"))
           return json({ scope, groupBy: "month", items: [], pagination: emptyWorkouts.pagination });
-        if (url === "/api/map-selections")
+        if (url === "/api/maps")
           return json(
             { ...scope, bounds: null, workouts: [], routeTileUrl: "/tiles/{z}/{x}/{y}.pbf" },
             201,

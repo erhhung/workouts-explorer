@@ -74,7 +74,7 @@ export class PrivateTiles {
     if (old?.logical === logical && !replace) return old.template;
     const path = logical.startsWith(this.origin + "/") ? logical.slice(this.origin.length) : "";
     const match =
-      /^\/api\/map-selections\/([a-fA-F0-9]{32})\/(route|coverage)-tiles\/([1-9][0-9]*)\/\{z\}\/\{x\}\/\{y\}\.pbf$/.exec(
+      /^\/api\/maps\/([a-fA-F0-9]{32})\/(route|coverage)-tiles\/([1-9][0-9]*)\/\{z\}\/\{x\}\/\{y\}\.pbf$/.exec(
         path,
       );
     if (!match) throw new Error("Invalid private tile template");

@@ -39,7 +39,7 @@ func TestUserSettingsDefaultsAndOverrides(t *testing.T) {
 	}
 	want := Users{Invitations: UserInvitations{ExpirationDays: 30}, DefaultPreferences: UserDefaultPreferences{
 		Theme: "light", Units: "metric", ClockFormat: "24h", DateFormat: "yyyy/mm/dd", FirstWeekday: "sunday",
-		CustomDateRanges: 1, TableRowsPerPage: 100, WorkoutColumns: []string{"pace", "heartRate", "elevationGain"},
+		CustomDateRanges: 1, TableRowsPerPage: 100, MaxConcurrentUploads: 2, WorkoutColumns: []string{"pace", "heartRate", "elevationGain"},
 	}}
 	if !reflect.DeepEqual(cfg.UserSettings(), want) {
 		t.Fatalf("user overrides=%+v want=%+v", cfg.UserSettings(), want)
@@ -48,6 +48,22 @@ func TestUserSettingsDefaultsAndOverrides(t *testing.T) {
 	cfg, err = LoadAPI()
 	if err != nil || cfg.UserSettings().Invitations.ExpirationDays != 1 || len(cfg.UserSettings().DefaultPreferences.WorkoutColumns) != 0 {
 		t.Fatal("minimum expiration or empty column selection rejected", err)
+	}
+}
+
+func TestMaxConcurrentUploadsDefaultsAndValidation(t *testing.T) {
+	for _, fixture := range []struct{raw string; want int; valid bool}{
+		{"",2,true},{`{"defaultPreferences":{"maxConcurrentUploads":1}}`,1,true},
+		{`{"defaultPreferences":{"maxConcurrentUploads":5}}`,5,true},
+		{`{"defaultPreferences":{"maxConcurrentUploads":0}}`,0,false},
+		{`{"defaultPreferences":{"maxConcurrentUploads":6}}`,0,false},
+		{`{"defaultPreferences":{"maxConcurrentUploads":2.5}}`,0,false},
+		{`{"defaultPreferences":{"maxConcurrentUploads":"2"}}`,0,false},
+	} {
+		t.Setenv("USERS_JSON",fixture.raw)
+		value,err:=loadUsers(100)
+		if fixture.valid && (err!=nil || value.DefaultPreferences.MaxConcurrentUploads!=fixture.want) { t.Fatalf("%s: %+v %v",fixture.raw,value,err) }
+		if !fixture.valid && err==nil { t.Fatalf("invalid upload default accepted: %s",fixture.raw) }
 	}
 }
 

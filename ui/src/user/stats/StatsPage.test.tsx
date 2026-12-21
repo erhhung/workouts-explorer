@@ -342,7 +342,7 @@ describe("Stats New Coverage", () => {
       await waitFor(() => expect(releases.has("Old")).toBe(true));
       expect(row).toBeInTheDocument();
       expect(within(dialog).getByText("Return Road")).toBeVisible();
-      expect(within(dialog).queryByText("Loading visits...")).not.toBeInTheDocument();
+      expect(within(dialog).queryByText("Loading new visits...")).not.toBeInTheDocument();
       fireEvent.change(input, { target: { value: "New" } });
       await waitFor(() => expect(releases.has("New")).toBe(true));
       const response = (name: string, id: string) =>
@@ -453,7 +453,7 @@ describe("Stats New Coverage", () => {
     expect(table.querySelector("tbody tr")).toBe(firstRow);
     expect(firstCell).toBeInTheDocument();
     expect(table.querySelectorAll("tbody tr[hidden]")).toHaveLength(15);
-    expect(within(dialog).queryByText("Loading visits...")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("Loading new visits...")).not.toBeInTheDocument();
     expect(oldAction).toHaveAttribute("aria-disabled", "true");
     expect(oldAction).not.toBeDisabled();
     await user.click(oldAction);
@@ -516,9 +516,7 @@ describe("Stats New Coverage", () => {
     expect(within(zeroRow).getAllByText("0")).toHaveLength(2);
     expect(within(zeroRow).queryByRole("button")).not.toBeInTheDocument();
     const requests = fetch.mock.calls.map(([url]) => String(url));
-    expect(
-      requests.some((url) => /map-selections|tile|geometry|coverage-diagnostic/.test(url)),
-    ).toBe(false);
+    expect(requests.some((url) => /maps|tile|geometry|coverage-diagnostic/.test(url))).toBe(false);
     expect(
       requests.some((url) => url.includes("sort=bucket%3Adesc") && url.includes("pageSize=25")),
     ).toBe(true);
@@ -998,7 +996,7 @@ describe("Stats New Coverage", () => {
     const pages = within(dialog).getByRole("navigation", { name: "New visit pages" });
     await user.click(within(pages).getByRole("button", { name: "Next" }));
     expect(old).toBeInTheDocument();
-    expect(within(dialog).queryByText("Loading visits...")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("Loading new visits...")).not.toBeInTheDocument();
     expect(within(pages).getByRole("button", { name: "Next" })).toBeEnabled();
     await act(async () =>
       resolvePage(

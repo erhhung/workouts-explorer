@@ -13,6 +13,80 @@ const RuntimeBaseReadinessSQL = `
 		   AND (SELECT schema_version = $1 FROM app.schema_metadata WHERE singleton)
 		   AND NOT EXISTS(SELECT 1 FROM public.goose_db_version WHERE version_id > $1)
 		   AND to_regclass('app.jobs') IS NOT NULL
+		   AND ($1<34 OR (EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='app.preferences'::regclass
+		       AND attname='max_concurrent_uploads' AND atttypid='integer'::regtype AND NOT attisdropped)
+		   AND EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.preferences'::regclass
+		       AND conname='preferences_max_concurrent_uploads_check' AND convalidated
+		       AND pg_get_constraintdef(oid)='CHECK (((max_concurrent_uploads >= 1) AND (max_concurrent_uploads <= 5)))')
+		   AND to_regclass('app.workout_upload_sessions') IS NOT NULL
+		   AND to_regclass('app.workout_upload_batches') IS NOT NULL
+		   AND to_regclass('app.workout_upload_files') IS NOT NULL
+		   AND EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('app.workout_upload_files')
+		       AND attname='network_retry_request_id' AND atttypid='uuid'::regtype AND NOT attisdropped)))
+		   AND ($1<34 OR (EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('app.workout_upload_sessions')
+		       AND attname='max_retries_per_file' AND atttypid='integer'::regtype AND attnotnull AND NOT attisdropped)
+		       AND EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('app.workout_upload_files')
+		       AND attname='network_retry_count' AND atttypid='integer'::regtype AND attnotnull AND NOT attisdropped)))
+		   AND ($1<34 OR EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('app.workout_upload_files')
+		       AND attname='network_retry_request_ids' AND atttypid='uuid[]'::regtype AND attnotnull AND NOT attisdropped))
+		   AND ($1<34 OR (to_regclass('app.workout_upload_cancellations') IS NOT NULL
+		       AND to_regprocedure('app.request_owned_upload_cancellation(uuid,uuid)') IS NOT NULL
+		       AND to_regprocedure('app.request_owned_upload_job_cancellation(uuid,uuid)') IS NOT NULL
+		       AND has_function_privilege('workouts_api',to_regprocedure('app.read_owned_upload_cancellation(uuid)'),'EXECUTE')
+		       AND has_function_privilege('workouts_api',to_regprocedure('app.request_owned_upload_cancellation(uuid,uuid)'),'EXECUTE')
+		       AND has_function_privilege('workouts_api',to_regprocedure('app.request_owned_upload_job_cancellation(uuid,uuid)'),'EXECUTE')
+		       AND has_function_privilege('workouts_worker',to_regprocedure('app.read_owned_upload_job_cancellation(uuid)'),'EXECUTE')
+		       AND to_regprocedure('app.sync_ingest_committed_results(uuid)') IS NOT NULL
+		       AND EXISTS(SELECT 1 FROM pg_proc projection WHERE projection.oid=to_regprocedure('app.read_owned_upload_job_display_status(uuid)')
+		           AND projection.prosecdef AND projection.provolatile='s' AND pg_get_userbyid(projection.proowner)='workouts_security_owner'
+		           AND projection.proconfig=ARRAY['search_path=pg_catalog, app']
+		           AND has_function_privilege('workouts_api',projection.oid,'EXECUTE')
+		           AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(projection.proacl,acldefault('f',projection.proowner))) acl
+		               WHERE acl.grantee NOT IN(projection.proowner,(SELECT oid FROM pg_roles WHERE rolname='workouts_api'))))
+		       AND EXISTS(SELECT 1 FROM pg_trigger trigger WHERE trigger.tgrelid=to_regclass('app.jobs')
+		           AND trigger.tgname='ingest_terminal_committed_results' AND trigger.tgenabled='O'
+		           AND trigger.tgfoid=to_regprocedure('app.ingest_terminal_committed_results()'))))
+		   AND ($1<34 OR (EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='app.sources'::regclass
+		       AND attname='upload_origin' AND atttypid='boolean'::regtype AND attnotnull AND NOT attisdropped)
+		       AND to_regclass('app.sources_upload_origin_account') IS NOT NULL
+		       AND to_regclass('app.workout_upload_function_baseline') IS NOT NULL
+		       AND (SELECT count(*)=2 FROM pg_proc routine
+		           WHERE routine.oid IN(to_regprocedure('app.claim_workout_upload_input(uuid,integer)'),to_regprocedure('app.resolve_workout_upload_owner(uuid,uuid,text,text,bytea)'))
+		           AND routine.prosecdef AND pg_get_userbyid(routine.proowner)='workouts_security_owner'
+		           AND routine.proconfig=ARRAY['search_path=pg_catalog, app']
+		           AND has_function_privilege('workouts_worker',routine.oid,'EXECUTE')
+		           AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(routine.proacl,acldefault('f',routine.proowner))) acl
+		               WHERE acl.grantee NOT IN(routine.proowner,(SELECT oid FROM pg_roles WHERE rolname='workouts_worker'))))))
+		   AND ($1<34 OR EXISTS(SELECT 1 FROM pg_proc procedure
+		       WHERE procedure.oid=to_regprocedure('app.read_upload_receiving_reservations()')
+		       AND pg_get_userbyid(procedure.proowner)='workouts_security_owner'
+		       AND procedure.prosecdef AND procedure.provolatile='v'
+		       AND procedure.proconfig=ARRAY['search_path=pg_catalog, app']
+		       AND has_function_privilege('workouts_api',procedure.oid,'EXECUTE')
+		       AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(procedure.proacl,acldefault('f',procedure.proowner))) acl
+		           WHERE acl.grantee NOT IN(procedure.proowner,(SELECT oid FROM pg_roles WHERE rolname='workouts_api')))))
+		   AND ($1<34 OR ((SELECT count(*)=4 FROM pg_proc routine
+		       WHERE routine.oid IN(to_regprocedure('app.reconcile_workout_upload_sessions(integer)'),
+		           to_regprocedure('app.reconcile_workout_upload_sessions(integer,interval)'),
+		           to_regprocedure('app.claim_workout_upload_cleanup(uuid,interval,integer)'),
+		           to_regprocedure('app.finish_workout_upload_cleanup(uuid,uuid,boolean)'))
+		       AND routine.prosecdef AND pg_get_userbyid(routine.proowner)='workouts_security_owner'
+		       AND routine.proconfig=ARRAY['search_path=pg_catalog, app']
+		       AND has_function_privilege('workouts_worker',routine.oid,'EXECUTE')
+		       AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(routine.proacl,acldefault('f',routine.proowner))) acl
+		           WHERE acl.grantee NOT IN(routine.proowner,(SELECT oid FROM pg_roles WHERE rolname='workouts_worker'))))
+		       AND (SELECT count(*)=3 FROM pg_trigger trigger
+		           WHERE trigger.tgrelid IN(to_regclass('app.workout_upload_sessions'),to_regclass('app.workout_upload_batches'),to_regclass('app.workout_upload_files'))
+		           AND trigger.tgname='upload_cleanup_before_purge' AND trigger.tgenabled='O' AND NOT trigger.tgisinternal
+		           AND trigger.tgfoid=to_regprocedure('app.require_upload_scratch_cleanup()'))))
+		   AND ($1<34 OR EXISTS(SELECT 1 FROM pg_proc routine
+		       WHERE routine.oid=to_regprocedure('app.read_owned_ingest_processing_totals(uuid[])')
+		       AND routine.prosecdef AND routine.provolatile='s'
+		       AND pg_get_userbyid(routine.proowner)='workouts_security_owner'
+		       AND routine.proconfig=ARRAY['search_path=pg_catalog, app']
+		       AND has_function_privilege('workouts_api',routine.oid,'EXECUTE')
+		       AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(routine.proacl,acldefault('f',routine.proowner))) acl
+		           WHERE acl.grantee NOT IN(routine.proowner,(SELECT oid FROM pg_roles WHERE rolname='workouts_api')))))
 		   AND has_schema_privilege(current_user, 'app', 'USAGE')
 		   AND has_table_privilege(current_user, 'app.schema_metadata', 'SELECT')
 		   AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='app.preferences'::regclass

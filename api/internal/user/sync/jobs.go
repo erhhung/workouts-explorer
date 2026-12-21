@@ -18,9 +18,15 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-const JobDetailSelect = `SELECT j.id,j.parent_job_id,j.kind,j.status,j.attempt,j.progress_current,COALESCE(j.progress_total,0),
-	j.cancel_requested_at,j.started_at,j.terminal_at,j.failure_code,j.failure_summary,j.retry_of_job_id,j.created_at,j.updated_at,
-	COALESCE(p.files_discovered,0),COALESCE(p.files_skipped,0),COALESCE(p.files_succeeded,0),COALESCE(p.files_failed,0),
+const uploadFileProgressSelect = `CASE WHEN j.parameters ? 'uploadBatchId' THEN (SELECT file_count FROM app.workout_upload_batches WHERE job_id=j.id) ELSE COALESCE(p.files_discovered,0) END,
+ CASE WHEN j.parameters ? 'uploadBatchId' THEN 0 ELSE COALESCE(p.files_skipped,0) END,
+ CASE WHEN j.parameters ? 'uploadBatchId' THEN (SELECT count(*) FROM app.workout_upload_files WHERE batch_id=(j.parameters->>'uploadBatchId')::uuid AND processing_state='succeeded') ELSE COALESCE(p.files_succeeded,0) END,
+ CASE WHEN j.parameters ? 'uploadBatchId' THEN (SELECT count(*) FROM app.workout_upload_files WHERE batch_id=(j.parameters->>'uploadBatchId')::uuid AND (processing_state='failed' OR transfer_state='failed')) ELSE COALESCE(p.files_failed,0) END,
+ CASE WHEN j.parameters ? 'uploadBatchId' THEN (SELECT count(*) FROM app.workout_upload_files WHERE batch_id=(j.parameters->>'uploadBatchId')::uuid AND transfer_state='failed') ELSE NULL::bigint END,`
+
+const JobDetailSelect = `SELECT j.id,j.parent_job_id,CASE WHEN j.parameters ? 'uploadBatchId' OR c.upload_file_id IS NOT NULL THEN 'manual_upload' ELSE j.kind END,j.status,j.attempt,j.progress_current,COALESCE(j.progress_total,0),
+	COALESCE(j.cancel_requested_at,app.read_owned_upload_job_cancellation(j.id)),j.started_at,j.terminal_at,j.failure_code,j.failure_summary,j.retry_of_job_id,j.created_at,j.updated_at,
+	` + uploadFileProgressSelect + `
 	COALESCE(p.workouts_created,0),COALESCE(p.workouts_updated,0),COALESCE(p.workouts_unchanged,0),COALESCE(p.workouts_rejected,0),
 	p.workouts_created_with_route,p.workouts_updated_with_route,
 	c.source_id,c.source_generation,c.display_name,c.source_type,
@@ -37,7 +43,8 @@ const JobDetailSelect = `SELECT j.id,j.parent_job_id,j.kind,j.status,j.attempt,j
 		FROM jsonb_array_elements(rc.target_generations) target(item)
 		LEFT JOIN app.workout_coverage_regions region ON region.account_id=rc.account_id AND region.workout_id=rc.workout_id
 			AND region.region_id=target.item->>'regionId'
-		LEFT JOIN app.osm_region_catalog catalog ON catalog.id=target.item->>'regionId') END
+		LEFT JOIN app.osm_region_catalog catalog ON catalog.id=target.item->>'regionId') END,
+	app.read_owned_upload_job_display_status(j.id)
 	FROM app.jobs j LEFT JOIN app.job_progress p ON p.job_id=j.id AND p.account_id=j.account_id
 	LEFT JOIN app.job_source_contexts c ON c.job_id=j.id AND c.account_id=j.account_id
 	LEFT JOIN app.coverage_job_progress cp ON cp.job_id=j.id AND cp.account_id=j.account_id
@@ -90,10 +97,10 @@ func (s *Handlers) ListJobs(w http.ResponseWriter, r *http.Request, params gener
 	var total int64
 	history := s.Config.TaskHistorySettings()
 	rows, err := tx.Query(r.Context(), `WITH history AS MATERIALIZED (
-		SELECT * FROM app.read_job_history($1,$2,$3,$4,$5,$6,$7)
-		) SELECT j.id,COALESCE(j.kind,''),COALESCE(j.status,''),COALESCE(j.progress_current,0),COALESCE(j.progress_total,0),
-		j.started_at,j.terminal_at,j.created_at,j.updated_at,
-		COALESCE(p.files_discovered,0),COALESCE(p.files_skipped,0),COALESCE(p.files_succeeded,0),COALESCE(p.files_failed,0),
+		SELECT * FROM app.read_upload_aware_job_history($1,$2,$3,$4,$5,$6,$7)
+		) SELECT j.id,CASE WHEN j.parameters ? 'uploadBatchId' THEN 'manual_upload' ELSE COALESCE(j.kind,'') END,COALESCE(j.status,''),COALESCE(j.progress_current,0),COALESCE(j.progress_total,0),
+		j.started_at,j.terminal_at,j.created_at,j.updated_at,COALESCE(j.cancel_requested_at,app.read_owned_upload_job_cancellation(j.id)) IS NOT NULL,
+		`+uploadFileProgressSelect+`
 		COALESCE(p.workouts_created,0),COALESCE(p.workouts_updated,0),COALESCE(p.workouts_unchanged,0),COALESCE(p.workouts_rejected,0),
 		p.workouts_created_with_route,p.workouts_updated_with_route,
 		COALESCE(cp.routes_total,0),COALESCE(cp.routes_processed,0),COALESCE(cp.routes_succeeded,0),
@@ -117,10 +124,11 @@ func (s *Handlers) ListJobs(w http.ResponseWriter, r *http.Request, params gener
 		var current, progressTotal int64
 		var started, terminal *time.Time
 		var created, updated *time.Time
+		var cancelRequested bool
 		progress := generated.JobProgress{}
 		routeStats := generated.CoverageRouteStats{}
-		if err = rows.Scan(&id, &kind, &jobStatus, &current, &progressTotal, &started, &terminal, &created, &updated,
-			&progress.FilesDiscovered, &progress.FilesSkipped, &progress.FilesSucceeded, &progress.FilesFailed,
+		if err = rows.Scan(&id, &kind, &jobStatus, &current, &progressTotal, &started, &terminal, &created, &updated, &cancelRequested,
+			&progress.FilesDiscovered, &progress.FilesSkipped, &progress.FilesSucceeded, &progress.FilesFailed, &progress.UploadsFailed,
 			&progress.WorkoutsCreated, &progress.WorkoutsUpdated, &progress.WorkoutsUnchanged, &progress.WorkoutsRejected,
 			&progress.WorkoutsCreatedWithRoute, &progress.WorkoutsUpdatedWithRoute,
 			&routeStats.Total, &routeStats.Processed, &routeStats.Succeeded, &routeStats.Failed,
@@ -133,6 +141,9 @@ func (s *Handlers) ListJobs(w http.ResponseWriter, r *http.Request, params gener
 		}
 		progress.Current, progress.Total = current, progressTotal
 		operation := generated.JobSummaryOperationDataSync
+		if kind == "manual_upload" {
+			operation = generated.JobSummaryOperationManualUpload
+		}
 		if kind == "workout_deletion" {
 			operation = generated.JobSummaryOperationWorkoutDeletion
 		} else if kind == "coverage_update" {
@@ -142,7 +153,7 @@ func (s *Handlers) ListJobs(w http.ResponseWriter, r *http.Request, params gener
 			jobStatus = CoverageParentPresentationStatus(jobStatus, routeStats.Running)
 		}
 		item := generated.JobSummary{Id: apicore.CompactUUID(*id), Trigger: jobTrigger(kind), Status: generated.JobStatus(jobStatus),
-			Operation: &operation, Progress: progress, StartedAt: started, TerminalAt: terminal, CreatedAt: *created, UpdatedAt: *updated}
+			Operation: &operation, CancelRequested: &cancelRequested, Progress: progress, StartedAt: started, TerminalAt: terminal, CreatedAt: *created, UpdatedAt: *updated}
 		if displayStatus != nil && string(*displayStatus) != jobStatus {
 			item.DisplayStatus = displayStatus
 		}
@@ -152,6 +163,11 @@ func (s *Handlers) ListJobs(w http.ResponseWriter, r *http.Request, params gener
 		items = append(items, item)
 	}
 	if rows.Err() != nil {
+		writeJobUnavailable(w, r)
+		return
+	}
+	rows.Close()
+	if err := readHistoryProcessingProgress(r.Context(), tx, items); err != nil {
 		writeJobUnavailable(w, r)
 		return
 	}
@@ -227,7 +243,8 @@ func (s *Handlers) CreateJobCancellation(w http.ResponseWriter, r *http.Request,
 		apicore.WriteProblem(w, r, http.StatusConflict, "Conflict", "workout deletion cannot be canceled")
 		return
 	}
-	if _, err = ReadJobDetail(r.Context(), tx, id); errors.Is(err, pgx.ErrNoRows) {
+	current, err := ReadJobDetail(r.Context(), tx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
 		apicore.WriteProblem(w, r, http.StatusNotFound, "Not Found", "job was not found")
 		return
 	} else if err != nil {
@@ -235,7 +252,11 @@ func (s *Handlers) CreateJobCancellation(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	var changed bool
-	if err = tx.QueryRow(r.Context(), `SELECT app.request_owned_job_cancellation($1,$2)`, id, session.PrincipalID).Scan(&changed); err != nil {
+	command := `SELECT app.request_owned_job_cancellation($1,$2)`
+	if current.Operation != nil && *current.Operation == generated.JobDetailOperationManualUpload {
+		command = `SELECT app.request_owned_upload_job_cancellation($1,$2)`
+	}
+	if err = tx.QueryRow(r.Context(), command, id, session.PrincipalID).Scan(&changed); err != nil {
 		writeJobUnavailable(w, r)
 		return
 	}
@@ -277,7 +298,7 @@ func (s *Handlers) CreateJobRetry(w http.ResponseWriter, r *http.Request, jobID 
 
 	var kind, status string
 	var parentID *uuid.UUID
-	err = tx.QueryRow(r.Context(), `SELECT kind,status,parent_job_id FROM app.jobs WHERE id=$1
+	err = tx.QueryRow(r.Context(), `SELECT CASE WHEN parameters ? 'uploadBatchId' OR EXISTS(SELECT 1 FROM app.job_source_contexts context WHERE context.job_id=app.jobs.id AND context.upload_file_id IS NOT NULL) THEN 'manual_upload' ELSE kind END,status,parent_job_id FROM app.jobs WHERE id=$1
 		AND kind IN ('manual_ingest','scheduled_ingest','manual_ingest_source','scheduled_ingest_source','workout_deletion','coverage_update')`, id).Scan(&kind, &status, &parentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		apicore.WriteProblem(w, r, http.StatusNotFound, "Not Found", "job was not found")
@@ -285,6 +306,10 @@ func (s *Handlers) CreateJobRetry(w http.ResponseWriter, r *http.Request, jobID 
 	}
 	if err != nil {
 		writeJobUnavailable(w, r)
+		return
+	}
+	if kind == "manual_upload" {
+		apicore.WriteProblem(w, r, http.StatusConflict, "Conflict", "Select the upload files again to retry this operation.")
 		return
 	}
 	lineages, err := readJobRetryLineages(r.Context(), tx, []uuid.UUID{id})
@@ -534,6 +559,20 @@ func (s *Handlers) ListJobFiles(w http.ResponseWriter, r *http.Request, jobID ge
 	}
 	var total int64
 	failuresOnly := params.FailuresOnly != nil && *params.FailuresOnly
+	var upload bool
+	if err = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM app.workout_upload_batches WHERE job_id=$1) OR EXISTS(SELECT 1 FROM app.job_source_contexts WHERE job_id=$1 AND upload_file_id IS NOT NULL)`, id).Scan(&upload); err != nil {
+		writeJobUnavailable(w, r)
+		return
+	}
+	if upload {
+		items, total, failures, err := readUploadJobFiles(r.Context(), tx, id, pageSize, (page-1)*pageSize, failuresOnly)
+		if err != nil {
+			writeJobUnavailable(w, r)
+			return
+		}
+		apicore.WriteJSON(w, 200, generated.JobFileList{Items: items, Pagination: apicore.Pagination(page, pageSize, total), FailureCount: &failures})
+		return
+	}
 	rowKind := "file"
 	if failuresOnly {
 		rowKind = "failed_file"
@@ -554,15 +593,18 @@ func (s *Handlers) ListJobFiles(w http.ResponseWriter, r *http.Request, jobID ge
 	items := make([]generated.JobFile, 0)
 	for rows.Next() {
 		var item generated.JobFile
+		var source generated.JobSourceContext
 		var fileID, childID, sourceID uuid.UUID
 		var ignoredTotal int64
-		if err = rows.Scan(&ignoredTotal, &fileID, &childID, &sourceID, &item.Source.Generation, &item.Source.DisplayName, &item.Source.SourceType,
+		if err = rows.Scan(&ignoredTotal, &fileID, &childID, &sourceID, &source.Generation, &source.DisplayName, &source.SourceType,
 			&item.Basename, &item.State, &item.SizeBytes, &item.ProcessingStartedAt, &item.ProcessedAt, &item.FailureCode,
 			&item.FailureSummary, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			writeJobUnavailable(w, r)
 			return
 		}
-		item.Id, item.JobId, item.Source.SourceId = apicore.CompactUUID(fileID), apicore.CompactUUID(childID), apicore.CompactUUID(sourceID)
+		item.Id, item.JobId = apicore.CompactUUID(fileID), apicore.CompactUUID(childID)
+		compactSource := apicore.CompactUUID(sourceID)
+		item.Source = generated.JobFileSource{SourceId: &compactSource, Generation: &source.Generation, DisplayName: source.DisplayName, SourceType: source.SourceType}
 		items = append(items, item)
 	}
 	if rows.Err() != nil {
@@ -783,6 +825,9 @@ func ReadJobDetail(ctx context.Context, tx pgx.Tx, id uuid.UUID) (generated.JobD
 		refs = append(refs, jobDetailRef{id: childID, detail: &detail.Children[index]})
 	}
 	if err = readJobRetryMetadata(ctx, tx, refs); err != nil {
+		return generated.JobDetail{}, err
+	}
+	if err = readDetailProcessingProgress(ctx, tx, refs); err != nil {
 		return generated.JobDetail{}, err
 	}
 	if kind == "coverage_update" && detail.ParentJobId == nil {
@@ -1070,18 +1115,19 @@ func ScanJobDetail(row jobDetailScanner) (generated.JobDetail, string, error) {
 	var routeGenerations []byte
 	var rawFailureCode, rawFailureSummary *string
 	var current, total int64
+	var uploadDisplayStatus *generated.JobDisplayStatus
 	progress := generated.JobProgress{}
 	routeStats := generated.CoverageRouteStats{}
 	err := row.Scan(&id, &parentID, &kind, &status, &detail.Attempt, &current, &total, &detail.CancelRequestedAt,
 		&detail.StartedAt, &detail.TerminalAt, &rawFailureCode, &rawFailureSummary, &retryID, &detail.CreatedAt, &detail.UpdatedAt,
-		&progress.FilesDiscovered, &progress.FilesSkipped, &progress.FilesSucceeded, &progress.FilesFailed,
+		&progress.FilesDiscovered, &progress.FilesSkipped, &progress.FilesSucceeded, &progress.FilesFailed, &progress.UploadsFailed,
 		&progress.WorkoutsCreated, &progress.WorkoutsUpdated, &progress.WorkoutsUnchanged, &progress.WorkoutsRejected,
 		&progress.WorkoutsCreatedWithRoute, &progress.WorkoutsUpdatedWithRoute,
 		&sourceID, &sourceGeneration, &displayName, &sourceType,
 		&routeStats.Total, &routeStats.Processed, &routeStats.Succeeded, &routeStats.Failed,
 		&routeStats.Canceled, &routeStats.Superseded, &routeStats.Running,
 		&coverageRegion, &coverageGeneration, &coverageRevision, &coverageRules, &coverageSampling, &coveragePolicy,
-		&routeWorkoutID, &routeOutcome, &routeDuration, &routeStarted, &routeLocalDate, &routeType, &routeGenerations)
+		&routeWorkoutID, &routeOutcome, &routeDuration, &routeStarted, &routeLocalDate, &routeType, &routeGenerations, &uploadDisplayStatus)
 	if err != nil {
 		return generated.JobDetail{}, "", err
 	}
@@ -1093,7 +1139,13 @@ func ScanJobDetail(row jobDetailScanner) (generated.JobDetail, string, error) {
 		value := generated.JobDisplayStatus(display)
 		detail.DisplayStatus = &value
 	}
+	if uploadDisplayStatus != nil {
+		detail.DisplayStatus = uploadDisplayStatus
+	}
 	operation := generated.JobDetailOperationDataSync
+	if kind == "manual_upload" {
+		operation = generated.JobDetailOperationManualUpload
+	}
 	if kind == "workout_deletion" {
 		operation = generated.JobDetailOperationWorkoutDeletion
 	} else if kind == "coverage_update" || kind == "coverage_update_route" {

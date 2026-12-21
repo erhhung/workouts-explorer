@@ -651,5 +651,5 @@ pending yearly boundary is superseded by
 treating a core probe as persistence proof. Exact frozen-source SQL signatures distinguish known
 background ROI reads from blocking matcher queries; unknown queries still block the sampled
 physical-reader idle gate. Dataset counts, dates, timings, storage and receipt identities remain
-private. This is neither a clean-throughput benchmark nor M8 acceptance or M12 capacity
+private. This is neither a clean-throughput benchmark nor M8 acceptance or M13 capacity
 certification.

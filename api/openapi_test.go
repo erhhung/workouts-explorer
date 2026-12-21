@@ -32,7 +32,7 @@ func TestOpenAPIContract(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/api/config", "/api/openapi.yaml", "/swagger", "/health/live", "/health/ready", "/api/session", "/api/session-tokens", "/api/admin/invitations", "/api/invitations/{token}", "/api/registrations", "/api/password-reset-requests", "/api/password-resets", "/api/me", "/api/me/preferences", "/api/me/avatar", "/api/sources", "/api/sources/{sourceId}", "/api/ingest", "/api/jobs", "/api/jobs/{jobId}", "/api/jobs/{jobId}/cancellation", "/api/jobs/{jobId}/retry", "/api/jobs/{jobId}/files", "/api/jobs/{jobId}/events", "/api/jobs/{jobId}/logs", "/api/data-sync", "/api/notifications", "/api/notifications/{notificationId}/dismissal", "/api/map-selections", "/api/map-selections/{mapSelectionId}", "/api/map-selections/{mapSelectionId}/route-tiles/{generation}/{z}/{x}/{y}.pbf", "/api/workouts", "/api/workouts/{workoutId}", "/api/workouts/{workoutId}/provenance", "/api/workouts/{workoutId}/route", "/api/workouts/{workoutId}/route/points", "/api/workouts/{workoutId}/coverage-diagnostic-runs", "/api/coverage-diagnostic-runs/{runId}/labels", "/api/workout-types", "/api/summary"} {
+	for _, path := range []string{"/api/config", "/api/openapi.yaml", "/swagger", "/health/live", "/health/ready", "/api/session", "/api/session-tokens", "/api/admin/invitations", "/api/invitations/{token}", "/api/registrations", "/api/password-reset-requests", "/api/password-resets", "/api/me", "/api/me/preferences", "/api/me/avatar", "/api/sources", "/api/sources/{sourceId}", "/api/ingest", "/api/jobs", "/api/jobs/{jobId}", "/api/jobs/{jobId}/cancellation", "/api/jobs/{jobId}/retry", "/api/jobs/{jobId}/files", "/api/jobs/{jobId}/events", "/api/jobs/{jobId}/logs", "/api/data-sync", "/api/notifications", "/api/notifications/{notificationId}/dismissal", "/api/maps", "/api/maps/{mapSelectionId}", "/api/maps/{mapSelectionId}/route-tiles/{generation}/{z}/{x}/{y}.pbf", "/api/workouts", "/api/workouts/{workoutId}", "/api/workouts/{workoutId}/provenance", "/api/workouts/{workoutId}/route", "/api/workouts/{workoutId}/route/points", "/api/workouts/{workoutId}/coverage-diagnostic-runs", "/api/coverage-diagnostic-runs/{runId}/labels", "/api/workout-types", "/api/summary"} {
 		if document.Paths.Find(path) == nil {
 			t.Errorf("missing path %s", path)
 		}
@@ -45,10 +45,12 @@ func TestOpenAPIContract(t *testing.T) {
 		t.Fatal("OpenAPI CSRF constraints would preempt transport-aware authorization")
 	}
 	summaryTotals := document.Components.Schemas["SummaryTotals"].Value
-	distanceCount := summaryTotals.Properties["distanceCount"].Value
-	if !slices.Contains(summaryTotals.Required, "distanceCount") || !distanceCount.Type.Includes("integer") ||
-		distanceCount.Format != "int64" || distanceCount.Min == nil || *distanceCount.Min != 0 || distanceCount.Nullable {
-		t.Fatal("summary distanceCount must be a required non-null nonnegative int64")
+	for _, name := range []string{"distanceCount", "energyCount"} {
+		measurementCount := summaryTotals.Properties[name].Value
+		if !slices.Contains(summaryTotals.Required, name) || !measurementCount.Type.Includes("integer") ||
+			measurementCount.Format != "int64" || measurementCount.Min == nil || *measurementCount.Min != 0 || measurementCount.Nullable {
+			t.Fatalf("summary %s must be a required non-null nonnegative int64", name)
+		}
 	}
 	for _, name := range []string{"BrowserSession", "TokenSession"} {
 		schema := document.Components.Schemas[name].Value
@@ -56,7 +58,7 @@ func TestOpenAPIContract(t *testing.T) {
 			t.Fatalf("%s is not a concrete response schema", name)
 		}
 	}
-	for _, route := range []string{"/api/session", "/api/session-tokens", "/api/admin/invitations", "/api/registrations", "/api/password-reset-requests", "/api/password-resets", "/api/me", "/api/me/preferences", "/api/sources", "/api/sources/{sourceId}", "/api/ingest", "/api/map-selections"} {
+	for _, route := range []string{"/api/session", "/api/session-tokens", "/api/admin/invitations", "/api/registrations", "/api/password-reset-requests", "/api/password-resets", "/api/me", "/api/me/preferences", "/api/sources", "/api/sources/{sourceId}", "/api/ingest", "/api/maps"} {
 		item := document.Paths.Find(route)
 		operation := item.Post
 		if operation == nil {
@@ -98,7 +100,7 @@ func TestOpenAPIContract(t *testing.T) {
 			t.Errorf("job owner route %s lacks operation or security alternatives", route)
 		}
 	}
-	for _, route := range []string{"/api/workouts", "/api/workouts/{workoutId}/provenance", "/api/workouts/{workoutId}/route", "/api/workouts/{workoutId}/route/points", "/api/workout-types", "/api/summary", "/api/map-selections/{mapSelectionId}/coverage/paths", "/api/map-selections/{mapSelectionId}/coverage/{entityKind}/{entityId}"} {
+	for _, route := range []string{"/api/workouts", "/api/workouts/{workoutId}/provenance", "/api/workouts/{workoutId}/route", "/api/workouts/{workoutId}/route/points", "/api/workout-types", "/api/summary", "/api/maps/{mapSelectionId}/coverage/paths", "/api/maps/{mapSelectionId}/coverage/{entityKind}/{entityId}"} {
 		operation := document.Paths.Find(route).Get
 		if operation == nil || operation.Security == nil || len(*operation.Security) != 2 {
 			t.Errorf("owner read route %s lacks GET or security alternatives", route)

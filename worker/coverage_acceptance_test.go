@@ -1314,7 +1314,7 @@ func TestCoverageAcceptanceReads(t *testing.T) {
 			started := time.Now()
 			status, payload, _ := request(method, resolvePath(path), body)
 			statuses[status]++
-			for retry := 0; status == 404 && refreshSelection != nil && strings.HasPrefix(path, "/api/map-selections/") && retry < 3; retry++ {
+			for retry := 0; status == 404 && refreshSelection != nil && strings.HasPrefix(path, "/api/maps/") && retry < 3; retry++ {
 				refreshSelection()
 				status, payload, _ = request(method, resolvePath(path), body)
 				statuses[status]++
@@ -1456,7 +1456,7 @@ func TestCoverageAcceptanceReads(t *testing.T) {
 		measure(profile.name+"_workouts_page1", "GET", "/api/workouts"+query+"&page=1&pageSize=25", "", 200)
 		measure(profile.name+"_workouts_page2", "GET", "/api/workouts"+query+"&page=2&pageSize=25", "", 200)
 		body := fmt.Sprintf(`{"startDate":%q,"endDate":%q}`, profile.start, profile.end)
-		data := measure(profile.name+"_selection", "POST", "/api/map-selections", body, 201)
+		data := measure(profile.name+"_selection", "POST", "/api/maps", body, 201)
 		var selection struct {
 			ID              string `json:"id"`
 			Generation      int64  `json:"dataGeneration"`
@@ -1469,7 +1469,7 @@ func TestCoverageAcceptanceReads(t *testing.T) {
 		if selection.ID == "" {
 			t.Fatalf("selection shape: %s", data)
 		}
-		prefix := "/api/map-selections/" + selection.ID
+		prefix := "/api/maps/" + selection.ID
 		generation := fmt.Sprintf("?generation=%d", selection.Generation)
 		original := selection
 		resolvePath = func(path string) string {
@@ -1479,7 +1479,7 @@ func TestCoverageAcceptanceReads(t *testing.T) {
 			return path
 		}
 		refreshSelection = func() {
-			status, data, _ := request("POST", "/api/map-selections", body)
+			status, data, _ := request("POST", "/api/maps", body)
 			if status != 201 {
 				t.Fatalf("selection refresh status=%d", status)
 			}

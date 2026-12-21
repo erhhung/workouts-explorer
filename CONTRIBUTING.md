@@ -504,7 +504,7 @@ printf '%s' "$CI_REGISTRY_PASSWORD" | buildah login "$CI_REGISTRY" \
 Pull requests build but never authenticate or push.
 
 These publication commands describe the current private Gitea/Harbor pipeline.
-[Milestone 13](docs/implementation-plan.md#milestone-13-github-project-publication) adds the public
+[Milestone 14](docs/implementation-plan.md#milestone-14-github-project-publication) adds the public
 **GitHub Actions** CI/release workflows, GHCR images/OCI charts, legacy Helm repository and GitHub
-Pages documentation; production deployment is Milestone 14. Public-release installation must not
+Pages documentation; production deployment is Milestone 15. Public-release installation must not
 require this private pipeline.

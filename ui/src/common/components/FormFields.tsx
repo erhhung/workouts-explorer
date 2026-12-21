@@ -1,4 +1,4 @@
-import type { ChangeEventHandler, RefObject } from "react";
+import type { ChangeEventHandler, FocusEventHandler, RefObject } from "react";
 
 export function ErrorSummary({
   message,
@@ -28,12 +28,14 @@ export function TextField({
   placeholder,
   autoComplete,
   error,
+  invalid,
   defaultValue,
   readOnly,
   minLength,
   maxLength,
   value,
   onChange,
+  onBlur,
   errorPosition = "below",
 }: {
   label: string;
@@ -42,6 +44,7 @@ export function TextField({
   placeholder?: string;
   autoComplete?: string;
   error?: string;
+  invalid?: boolean;
   id?: string;
   defaultValue?: string;
   readOnly?: boolean;
@@ -49,6 +52,7 @@ export function TextField({
   maxLength?: number;
   value?: string;
   onChange?: ChangeEventHandler<HTMLInputElement>;
+  onBlur?: FocusEventHandler<HTMLInputElement>;
   errorPosition?: "below" | "label";
 }) {
   const errorId = error ? `${id}-error` : undefined;
@@ -73,10 +77,11 @@ export function TextField({
         defaultValue={defaultValue}
         value={value}
         onChange={onChange}
+        onBlur={onBlur}
         readOnly={readOnly}
         minLength={minLength}
         maxLength={maxLength}
-        aria-invalid={Boolean(error)}
+        aria-invalid={invalid ?? Boolean(error)}
         aria-describedby={errorId}
         required={!readOnly}
       />

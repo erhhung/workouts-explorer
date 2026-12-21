@@ -20,7 +20,7 @@ import (
 )
 
 func TestCoverageDisplayReadinessComposition(t *testing.T) {
-	if readinessimpl.SupportedSchemaVersion != 33 {
+	if readinessimpl.SupportedSchemaVersion != 34 {
 		t.Fatalf("supported schema = %d, want 33", readinessimpl.SupportedSchemaVersion)
 	}
 	want := "SELECT (" + readinessimpl.CoreSQL + ") AND (" + coveragecheck.RuntimeDeferredReadinessSQL + ") AND (" + coveragecheck.RuntimeCohortReadinessSQL + ") AND (" + mapcheck.RuntimeCoverageDisplayReadinessSQL + ") AND (" + mapcheck.RuntimeCanonicalCoverageDisplayReadinessSQL + ") AND (" + ingestcheck.RuntimeIngestPhaseReadinessSQL + ") AND (" + mapcheck.RuntimeTileReadinessSQL + ") AND (" + mapcheck.RuntimeTileLODReadinessSQL + ") AND (" + coveragecheck.RuntimeCoverageMetadataReadinessSQL + ") AND (" + sourcecheck.RuntimeSourceCheckReadinessSQL + ") AND (" + accountcheck.RuntimeAccountDeletionReadinessSQL + ") AND (" + osmcheck.RuntimeOSMCatalogReadinessSQL + ") AND (" + coveragecheck.RuntimeRouteGapReadinessSQL + ")"

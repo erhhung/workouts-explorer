@@ -1,3 +1,16 @@
+# Component Installation Approval
+
+Never download or install machine components without the user's explicit prior approval. This
+includes browsers, system packages, runtime libraries, developer tools and project dependencies,
+whether installed system-wide, locally or extracted into temporary directories.
+
+Before requesting approval, list each proposed component individually and explain why it is needed
+and why existing tools cannot satisfy that need. Wait for explicit approval before downloading or
+installing anything; approval to perform a task does not imply approval to install dependencies.
+
+Use existing tools and designated server endpoints, including the Playwright server, whenever
+available instead of installing local replacements.
+
 # Deployment Preference
 
 After implementing and verifying application fixes, deploy the affected services for the user's
@@ -7,6 +20,14 @@ review unless the user explicitly asks not to deploy. Do not wait for a separate
 
 Keep Harbor's current image tags consistent with deployed image references. Do not create extra
 dated/review tag aliases for UI-only rollouts.
+
+# Helm Values Provenance
+
+Preserve the release's sparse user-supplied overrides during upgrades. Read them with `helm get
+values` without `--all`; use computed `--all` values only for read-only effective-setting comparisons.
+Never feed computed values back into an upgrade, because that turns inherited chart defaults into
+explicit overrides and breaks Applied Chart Values provenance. Compare effective values and rendered
+application resources before and after a rollout while retaining intentional equal-default overrides.
 
 # Documentation Prose
 

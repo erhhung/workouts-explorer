@@ -1,4 +1,5 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { useKeyboardShortcut } from "../../common/keyboardShortcuts";
 import {
   StatusBadge as SharedStatusBadge,
   type StatusBadgeTone,
@@ -42,6 +43,10 @@ import {
 } from "../../common/api";
 import { ContentBackground } from "../../common/components/ContentBackground";
 import { DateInput } from "../../common/components/DateInput";
+import { ComboButton } from "../../common/components/ComboButton";
+import { UploadDialog } from "./UploadDialog";
+import { invalidUploadNames, recognizedUploadName } from "./uploadTransfer";
+import { TextAction } from "../../common/components/TextAction";
 import { DisclosureChevron } from "../../common/components/DisclosureChevron";
 import { NoticeDismissButton } from "../../common/components/NoticeDismissButton";
 import { PageNavigation } from "../../common/components/PageNavigation";
@@ -108,8 +113,9 @@ function historyCommandStatus(job: JobSummary, command: HistoryCommand) {
   return (
     job.operation !== "workout_deletion" &&
     (command === "retry"
-      ? status === "failed" || status === "partially_succeeded"
-      : status === "running" || status === "queued")
+      ? job.operation !== "manual_upload" &&
+        (status === "failed" || status === "partially_succeeded")
+      : !job.cancelRequested && (status === "running" || status === "queued"))
   );
 }
 
@@ -118,8 +124,9 @@ function jobActionPolicy(job: JobDetail, blockedReason?: RetryUnavailableReason)
     coverage = job.operation === "coverage_update";
   const superseded = coverage && job.displayStatus === "superseded";
   return {
-    cancel: !deletion && ACTIVE_STATUSES.has(job.status),
+    cancel: !deletion && !job.cancelRequested && ACTIVE_STATUSES.has(job.status),
     retry:
+      job.operation !== "manual_upload" &&
       RETRYABLE_STATUSES.has(job.status) &&
       !job.latestRetryJobId &&
       (!coverage || !job.parentJobId),
@@ -160,11 +167,13 @@ const STATUS_LABELS: Record<JobDisplayStatus, string> = {
   partially_succeeded: "Partially succeeded",
   failed: "Failed",
   canceled: "Canceled",
+  abandoned: "Abandoned",
   superseded: "Superseded",
 };
 const STATUS_OPTIONS = Object.entries(STATUS_LABELS) as Array<[JobDisplayStatus, string]>;
 const OPERATION_OPTIONS = [
   ["manual_sync", "Manual sync"],
+  ["manual_upload", "Manual upload"],
   ["automated_sync", "Automated sync"],
   ["coverage_update", "Coverage update"],
   ["workout_deletion", "Workout deletion"],
@@ -204,18 +213,15 @@ function calendarDate(value: string | undefined, order?: DateFormat) {
   return Number.isNaN(date.getTime()) ? "Unavailable" : formatDateOnly(value, order);
 }
 
-function staleSourceMessage(
-  source: DataSyncSource,
-  includeSourceName: boolean,
-  order?: DateFormat,
-) {
-  const subject = includeSourceName ? ` for ${source.displayName}` : "";
+function staleSourceMessage(source: DataSyncSource, order?: DateFormat) {
+  const subject = ` for ${source.displayName}`;
   return source.freshness.lastNewExportDate
     ? `No new export has been discovered${subject} since ${calendarDate(source.freshness.lastNewExportDate, order)}.`
     : `No recent export has been discovered${subject}.`;
 }
 
 function historyOperation(job: JobSummary) {
+  if (job.operation === "manual_upload") return "Manual upload";
   if (job.operation === "coverage_update") return "Coverage update";
   return job.operation === "workout_deletion"
     ? "Workout deletion"
@@ -334,6 +340,7 @@ function StatusBadge({
     partially_succeeded: "partial",
     failed: "error",
     canceled: "neutral",
+    abandoned: "neutral",
     superseded: "success",
   };
   return (
@@ -342,14 +349,23 @@ function StatusBadge({
       className={`sync-status sync-status--${cancellationRequested ? "cancellation" : (displayStatus ?? status)}`}
       style={style}
     >
-      {cancellationRequested ? "Cancellation requested" : STATUS_LABELS[displayStatus ?? status]}
+      {cancellationRequested ? "Canceling" : STATUS_LABELS[displayStatus ?? status]}
     </SharedStatusBadge>
   );
 }
 
-function StatusText({ status }: { status: JobDisplayStatus }) {
+function StatusText({
+  status,
+  cancelRequested,
+}: {
+  status: JobDisplayStatus;
+  cancelRequested?: boolean;
+}) {
+  const canceling = cancelRequested && (status === "queued" || status === "running");
   return (
-    <span className={`sync-status-text sync-status-text--${status}`}>{STATUS_LABELS[status]}</span>
+    <span className={`sync-status-text sync-status-text--${canceling ? "canceling" : status}`}>
+      {canceling ? "Canceling" : STATUS_LABELS[status]}
+    </span>
   );
 }
 
@@ -362,13 +378,18 @@ function Progress({
   status: JobStatus;
   style?: CSSProperties;
 }) {
-  if (progress.total === 0 && ACTIVE_STATUSES.has(status))
+  if (progress.total === 0 && ACTIVE_STATUSES.has(status) && !progress.totalKnown)
     return (
       <p className="sync-progress sync-progress--unknown" style={style}>
         File total not yet known.
       </p>
     );
-  if (progress.total === 0) return null;
+  if (progress.total === 0)
+    return ACTIVE_STATUSES.has(status) ? (
+      <p className="sync-progress sync-progress--unknown" style={style}>
+        No files need processing.
+      </p>
+    ) : null;
   return (
     <div className="sync-progress" style={style}>
       <span>
@@ -398,12 +419,21 @@ function Results({
     (values.workoutsUnchanged ?? 0) === 0 &&
     (values.workoutsRejected ?? 0) === 0;
   if (noData)
-    return status === "succeeded" ? null : <p className="sync-no-data">No files were processed.</p>;
+    return status === "succeeded" || (progress.totalKnown && progress.total === 0) ? null : (
+      <p className="sync-no-data">No files were processed.</p>
+    );
   return (
     <dl className="result-counts">
       <div>
         <dt>Files Processed</dt>
-        <dd>{(values.filesSucceeded ?? 0) + (values.filesFailed ?? 0)}</dd>
+        <dd>
+          {Math.max(
+            0,
+            (values.filesSucceeded ?? 0) +
+              (values.filesFailed ?? 0) -
+              (progress.uploadsFailed ?? 0),
+          )}
+        </dd>
       </div>
       <div>
         <dt>Workouts Imported</dt>
@@ -459,13 +489,21 @@ function SyncActivity({
 }) {
   const active = ACTIVE_STATUSES.has(job.status);
   const values = job.results ?? job.progress;
+  const importType =
+    job.operation === "manual_upload"
+      ? "Upload"
+      : job.trigger === "scheduled"
+        ? "Automated sync"
+        : "Manual sync";
   let message: string | undefined;
   if (active && (canceling || job.cancelRequested)) message = "Canceling...";
+  else if (job.displayStatus === "abandoned")
+    message = "Upload abandoned. Select the files again to start a new upload.";
   else if (job.status === "succeeded" && (job.displayStatus ?? job.status) === "succeeded")
     message =
       (values.workoutsCreated ?? 0) + (values.workoutsUpdated ?? 0) === 0
-        ? "Sync job completed, but no new data were imported."
-        : "Sync job completed successfully.";
+        ? `${importType} completed, but no new data were imported.`
+        : `${importType === "Upload" ? "Upload and import" : importType} completed successfully.`;
   else if (job.status === "queued") message = "Waiting for sync job to start.";
   else if (job.status === "running") {
     const activeChildren = job.children.filter((child) => ACTIVE_STATUSES.has(child.status));
@@ -508,6 +546,16 @@ function SyncActivity({
           {activity.total != null ? ` of ${activity.total}` : ""}
         </p>
       )}
+    </div>
+  );
+}
+
+function IngestRunSummary({ job, canceling = false }: { job: JobDetail; canceling?: boolean }) {
+  return (
+    <div className="ingest-run-summary">
+      <Progress progress={job.progress} status={job.status} />
+      <Results progress={job.progress} results={job.results} status={job.status} />
+      <SyncActivity job={job} canceling={canceling} />
     </div>
   );
 }
@@ -677,7 +725,11 @@ function ArtifactDisclosure({
   const page = paging.pageSize === artifactPageSize ? paging.page : 1;
   const setPage = (next: number) => setPaging({ page: next, pageSize: artifactPageSize });
   const [showFailuresOnly, setShowFailuresOnly] = useState(false);
-  const failuresOnly = kind === "files" && filesFailed > 0 && showFailuresOnly;
+  const [inventoryFailures, setInventoryFailures] = useState<{ jobId: string; count: number }>();
+  const availableFailures =
+    inventoryFailures?.jobId === jobId ? inventoryFailures.count : filesFailed;
+  const failuresOnly = kind === "files" && availableFailures > 0 && showFailuresOnly;
+  const failuresFilterRef = useRef<HTMLInputElement>(null);
   const [retainedPage, setRetainedPage] = useState<{
     page: number;
     failuresOnly: boolean;
@@ -742,6 +794,29 @@ function ArtifactDisclosure({
         query.data.items.length < query.data.pagination.pageSize))
       ? retainedData
       : (query.data ?? retainedData);
+
+  useLayoutEffect(() => {
+    if (
+      kind === "files" &&
+      !query.isPlaceholderData &&
+      query.data &&
+      "failureCount" in query.data &&
+      query.data.failureCount !== undefined
+    )
+      setInventoryFailures({ jobId, count: query.data.failureCount });
+  }, [kind, jobId, query.data, query.isPlaceholderData]);
+
+  function changeFailures(next: boolean) {
+    changePage(1);
+    setRetainedPage(undefined);
+    fullPageHeight.current = 0;
+    setShowFailuresOnly(next);
+  }
+  useKeyboardShortcut("job-files", failuresFilterRef, () => {
+    if (kind !== "files" || !open || !tabActive || availableFailures === 0) return false;
+    changeFailures(!failuresOnly);
+    return true;
+  });
 
   useLayoutEffect(
     () => () => {
@@ -919,7 +994,16 @@ function ArtifactDisclosure({
                   <li key={file.id}>
                     <strong>{file.basename}</strong>
                     <span>
-                      {file.source.displayName} / {file.state}
+                      {file.uploadOrdinal !== undefined
+                        ? "Browser uploads"
+                        : (file.source?.displayName ?? "Unknown source")}{" "}
+                      /{" "}
+                      {(
+                        {
+                          upload_pending: "waiting for upload",
+                          processing_pending: "waiting for processing",
+                        } as Record<string, string>
+                      )[file.state] ?? file.state.replaceAll("_", " ")}
                     </span>
                     <span>{file.sizeBytes.toLocaleString()} bytes</span>
                     {file.failureSummary && (
@@ -969,15 +1053,14 @@ function ArtifactDisclosure({
               {kind === "files" && (
                 <label className="artifact-failures-filter">
                   <input
+                    ref={failuresFilterRef}
                     className="inline-checkbox"
                     type="checkbox"
                     checked={failuresOnly}
-                    disabled={filesFailed === 0}
+                    disabled={availableFailures === 0}
+                    aria-keyshortcuts="F"
                     onChange={(event) => {
-                      changePage(1);
-                      setRetainedPage(undefined);
-                      fullPageHeight.current = 0;
-                      setShowFailuresOnly(event.target.checked);
+                      changeFailures(event.target.checked);
                     }}
                   />
                   Show failures only
@@ -1514,16 +1597,13 @@ function JobDetailCard({
         )}
       </dl>
       {coverage ? (
-        <CoverageProgress job={job} />
+        <>
+          <CoverageProgress job={job} />
+          <CoverageResults job={job} />
+        </>
       ) : (
-        !deletion && <Progress progress={job.progress} status={job.status} />
+        !deletion && <IngestRunSummary job={job} canceling={busy === "cancel"} />
       )}
-      {coverage ? (
-        <CoverageResults job={job} />
-      ) : (
-        !deletion && <Results progress={job.progress} results={job.results} status={job.status} />
-      )}
-      {!coverage && !deletion && <SyncActivity job={job} canceling={busy === "cancel"} />}
       {job.failureSummary && (
         <p className="failure-copy">
           <strong>{superseded ? "Historical run issue:" : "Run issue:"}</strong>{" "}
@@ -1667,17 +1747,10 @@ function JobDetailCard({
                     : ""}
                 </p>
               ) : (
-                <Progress
-                  progress={child.progress}
-                  status={child.status}
-                  style={{ margin: ".7rem 0 -.3rem 0" }}
+                <IngestRunSummary
+                  job={child}
+                  canceling={busy === "cancel" || job.cancelRequested}
                 />
-              )}
-              {!coverage && (
-                <Results progress={child.progress} results={child.results} status={child.status} />
-              )}
-              {!coverage && !deletion && (
-                <SyncActivity job={child} canceling={busy === "cancel" || job.cancelRequested} />
               )}
               {child.failureSummary && (
                 <p className="failure-copy">
@@ -1697,7 +1770,7 @@ function JobDetailCard({
               disabled={commandPending || busy !== null || job.cancelRequested}
               onClick={onCancel}
             >
-              {busy === "cancel" || job.cancelRequested ? "Canceling..." : "Cancel run"}
+              {busy === "cancel" || job.cancelRequested ? "Canceling..." : "Cancel"}
             </button>
           )}
           {policy.retry && (
@@ -1770,15 +1843,16 @@ function NotificationBanner({
       className={`sync-notification sync-notification--${notification.severity}${["unresolved", "remind"].includes(notification.state) ? " dismissible-notice" : ""}`}
     >
       <div>
-        <strong>{notification.title}</strong>
+        <strong>
+          {notification.type === "source-stale" && notification.subjectType === "source"
+            ? "No recent workout data."
+            : notification.title}
+        </strong>
         <p>
           {notification.type === "source-stale" && notification.subjectType === "source" && source
-            ? staleSourceMessage(source, true, preferences.dateFormat)
+            ? staleSourceMessage(source, preferences.dateFormat)
             : notification.message}
         </p>
-        {notification.state === "remind" && notification.remindAt && (
-          <small>Reminded until a later review.</small>
-        )}
         {sourceFailure && showSourceDetail && (
           <div id={sourceDetailId}>
             {source ? (
@@ -1843,6 +1917,8 @@ export function DataSync({
   selectedJobId,
   navigate,
   onShowWorkoutOnMap,
+  onDataSources,
+  uploadsEnabled = true,
 }: {
   csrfToken: string;
   preferences: Preferences;
@@ -1850,6 +1926,8 @@ export function DataSync({
   selectedJobId?: string;
   navigate: (to: string, replace?: boolean) => void;
   onShowWorkoutOnMap?: (target: MapWorkoutTarget) => void;
+  onDataSources?: () => void;
+  uploadsEnabled?: boolean;
 }) {
   const tabActive = useTabActive();
   const tabActiveRef = useRef(tabActive);
@@ -1873,6 +1951,19 @@ export function DataSync({
   const selectionInitialized = useRef(false);
   const [rangeMode, setRangeMode] = useState<"incremental" | "bounded">("incremental");
   const manualForm = useRef<HTMLFormElement>(null);
+  const uploadInput = useRef<HTMLInputElement>(null);
+  const [uploadFiles, setUploadFiles] = useState<File[] | null>(null);
+  const [uploadError, setUploadError] = useState("");
+  const finishUploads = useCallback(() => {
+    setUploadFiles(null);
+    void queryClient.invalidateQueries();
+    requestAnimationFrame(() =>
+      manualForm.current
+        ?.querySelector<HTMLButtonElement>(".combo-button-caret,button.primary")
+        ?.focus({ preventScroll: true }),
+    );
+  }, [queryClient]);
+  const chooseUploads = () => uploadInput.current?.click();
   const [datesValid, setDatesValid] = useState(false);
   const validateManualDates = useCallback(() => {
     const start = manualForm.current?.elements.namedItem("startDate");
@@ -1911,11 +2002,34 @@ export function DataSync({
   const formErrorId = useId();
   const reprocessHelpId = useId();
 
+  const activePollInterval = Math.min(10_000, pollingIntervalSeconds * 1000);
+  const historyQueryKey = [
+    "jobs",
+    historyPage,
+    operationFilter,
+    statusFilter,
+    historyPageSize,
+  ] as const;
   const snapshot = useQuery({
     enabled: tabActive,
     queryKey: ["data-sync"],
     queryFn: ({ signal }) => api<DataSyncModel>("/api/data-sync", { signal }),
-    refetchInterval: pollingIntervalSeconds * 1000,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      const id =
+        selectedJobId ??
+        rememberedJobId ??
+        data?.defaultJobId ??
+        data?.activeJob?.id ??
+        data?.latestJob?.id;
+      const selected = queryClient.getQueryData<JobDetail>(["job", id]);
+      const history = queryClient.getQueryData<JobList>(historyQueryKey);
+      return [data?.activeJob, selected, ...(history?.items ?? [])].some(
+        (job) => job && ACTIVE_STATUSES.has(job.status),
+      )
+        ? activePollInterval
+        : pollingIntervalSeconds * 1000;
+    },
   });
   useEffect(() => {
     if (!snapshot.data || selectionInitialized.current) return;
@@ -1948,8 +2062,8 @@ export function DataSync({
         (query.state.data.operation === "coverage_update" &&
           !query.state.data.parentJobId &&
           RETRYABLE_STATUSES.has(query.state.data.status)))
-        ? query.state.data.status === "running"
-          ? Math.min(10_000, pollingIntervalSeconds * 1000)
+        ? ACTIVE_STATUSES.has(query.state.data.status)
+          ? activePollInterval
           : pollingIntervalSeconds * 1000
         : false,
     refetchIntervalInBackground: false,
@@ -2062,19 +2176,17 @@ export function DataSync({
   });
   if (operationFilter) historyParams.set("operation", operationFilter);
   if (statusFilter) historyParams.set("status", statusFilter);
-  const historyQueryKey = [
-    "jobs",
-    historyPage,
-    operationFilter,
-    statusFilter,
-    historyPageSize,
-  ] as const;
   const jobs = useQuery({
     enabled: tabActive,
     queryKey: historyQueryKey,
     queryFn: ({ signal }) => api<JobList>(`/api/jobs?${historyParams}`, { signal }),
     // Terminal Coverage projections and filtered totals can change independently.
-    refetchInterval: pollingIntervalSeconds * 1000,
+    refetchInterval: (query) =>
+      query.state.data?.items.some((job) => ACTIVE_STATUSES.has(job.status)) ||
+      (displayedDetail && ACTIVE_STATUSES.has(displayedDetail.status)) ||
+      (snapshot.data?.activeJob && ACTIVE_STATUSES.has(snapshot.data.activeJob.status))
+        ? activePollInterval
+        : pollingIntervalSeconds * 1000,
     placeholderData: (previousData, previousQuery) => {
       const previousKey = previousQuery?.queryKey;
       const sameFilters =
@@ -2214,10 +2326,7 @@ export function DataSync({
       ACTIVE_STATUSES.has(previousStatus.current.status) &&
       !ACTIVE_STATUSES.has(status)
     ) {
-      if (!id || !bulkCommandJobs.current.has(id))
-        setAnnouncement(
-          `Run ${STATUS_LABELS[detail.data?.displayStatus ?? status].toLowerCase()}.`,
-        );
+      if (!id || !bulkCommandJobs.current.has(id)) setAnnouncement("");
       if (id) bulkCommandJobs.current.delete(id);
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
     }
@@ -2245,10 +2354,29 @@ export function DataSync({
       );
       if (!mounted.current) return;
       queryClient.setQueryData(["job", target.id], updated);
+      queryClient.setQueriesData<JobList>({ queryKey: ["jobs"] }, (current) =>
+        current
+          ? {
+              ...current,
+              items: current.items.map((job) =>
+                job.id === updated.id
+                  ? {
+                      ...job,
+                      status: updated.status,
+                      displayStatus: updated.displayStatus,
+                      cancelRequested: updated.cancelRequested,
+                    }
+                  : job,
+              ),
+            }
+          : current,
+      );
       setAnnouncement(
         ACTIVE_STATUSES.has(updated.status)
-          ? "Cancellation requested."
-          : `Run ${STATUS_LABELS[updated.status].toLowerCase()}.`,
+          ? "Canceling."
+          : updated.status === "succeeded"
+            ? ""
+            : `Run ${STATUS_LABELS[updated.status].toLowerCase()}.`,
       );
       await refreshOperations(target.id);
     } catch (error) {
@@ -2418,21 +2546,60 @@ export function DataSync({
     }
   }
 
+  const [hiddenNotifications, setHiddenNotifications] = useState<Set<string>>(() => new Set());
+  const [dismissingNotifications, setDismissingNotifications] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const dismissalTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const pendingDismissals = useRef(new Set<string>());
+  useEffect(
+    () => () => {
+      for (const timer of dismissalTimers.current.values()) clearTimeout(timer);
+      dismissalTimers.current.clear();
+    },
+    [],
+  );
+  const hideNotification = (id: string) => {
+    clearTimeout(dismissalTimers.current.get(id));
+    dismissalTimers.current.delete(id);
+    pendingDismissals.current.delete(id);
+    if (!mounted.current) return;
+    setHiddenNotifications((previous) => new Set([...previous, id]));
+    setDismissingNotifications((previous) => {
+      const next = new Set(previous);
+      next.delete(id);
+      return next;
+    });
+  };
   const dismiss = useMutation({
+    retry: 1,
+    retryDelay: 500,
     mutationFn: (id: string) =>
       api<Notification>(
         `/api/notifications/${encodeURIComponent(id)}/dismissal`,
         { method: "POST", body: "{}" },
         csrfToken,
       ),
-    onSuccess: () => {
+    onSuccess: (_notification, id) => {
+      hideNotification(id);
       void snapshot.refetch();
     },
   });
+  function dismissNotification(id: string) {
+    if (pendingDismissals.current.has(id) || hiddenNotifications.has(id)) return;
+    pendingDismissals.current.add(id);
+    setDismissingNotifications((previous) => new Set([...previous, id]));
+    dismissalTimers.current.set(
+      id,
+      setTimeout(() => hideNotification(id), 1000),
+    );
+    dismiss.mutate(id);
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (ingest.isPending) return;
+    if (!connected.length) return;
     const values = new FormData(event.currentTarget);
     const startDate = String(values.get("startDate") ?? "");
     const endDate = String(values.get("endDate") ?? "");
@@ -2472,7 +2639,15 @@ export function DataSync({
   }
 
   const connected = snapshot.data?.sources.filter((source) => source.status === "connected") ?? [];
-  const notifications = snapshot.data?.notifications ?? [];
+  useEffect(() => {
+    if (!connected.length && (formErrorArea === "sources" || formErrorArea === "dates")) {
+      setFormError("");
+      setFormErrorArea(null);
+    }
+  }, [connected.length, formErrorArea]);
+  const notifications = (snapshot.data?.notifications ?? []).filter(
+    (notification) => !hiddenNotifications.has(notification.id),
+  );
   const historyReadonly =
     !tabActive || jobs.isPlaceholderData || jobs.isPending || Boolean(jobs.error);
   const rowClick = (event: React.MouseEvent<HTMLElement>, job: JobSummary) => {
@@ -2523,6 +2698,18 @@ export function DataSync({
   return (
     <main className="data-sync-page content-background" data-app-content tabIndex={-1}>
       <ContentBackground />
+      {uploadFiles && (
+        <UploadDialog files={uploadFiles} csrfToken={csrfToken} onClose={finishUploads} />
+      )}
+      {uploadError && (
+        <div
+          className="sync-feedback sync-command-feedback sync-inline-error dismissible-notice"
+          role="alert"
+        >
+          <span>{uploadError}</span>
+          <NoticeDismissButton onDismiss={() => setUploadError("")} />
+        </div>
+      )}
       <a
         className="mobile-back"
         href="/"
@@ -2553,26 +2740,17 @@ export function DataSync({
           notification={notification}
           source={snapshot.data?.sources.find((source) => source.id === notification.sourceId)}
           preferences={preferences}
-          pending={dismiss.isPending && dismiss.variables === notification.id}
-          onDismiss={() => dismiss.mutate(notification.id)}
+          pending={dismissingNotifications.has(notification.id)}
+          onDismiss={() => dismissNotification(notification.id)}
           onSelectJob={(jobId) => selectJob(jobId)}
         />
       ))}
       {snapshot.data?.notificationsTruncated && (
         <p className="notification-truncation">More notifications are available.</p>
       )}
-      {dismiss.isError && (
-        <div
-          className="sync-feedback sync-command-feedback sync-inline-error dismissible-notice"
-          role="alert"
-        >
-          <span>The notification could not be dismissed.</span>
-          <NoticeDismissButton onDismiss={() => dismiss.reset()} />
-        </div>
-      )}
 
       <div
-        className={`sync-operational-grid${snapshot.data?.sources.length === 1 && rangeMode === "incremental" ? " is-balanced" : ""}`}
+        className={`sync-operational-grid${!snapshot.data || snapshot.data.sources.length === 0 ? " sync-operational-grid--empty" : ""}${snapshot.data?.sources.length === 1 && rangeMode === "incremental" ? " is-balanced" : ""}`}
       >
         <section className="sync-card manual-card" aria-labelledby="manual-sync-heading">
           <div className="sync-card-heading">
@@ -2609,87 +2787,103 @@ export function DataSync({
                   {formError}
                 </div>
               )}
-              <fieldset aria-describedby={formErrorArea === "sources" ? formErrorId : undefined}>
-                <legend>Sources</legend>
-                {connected.length >= 2 && (
-                  <button
-                    type="button"
-                    className="select-all"
-                    onClick={() =>
-                      setSelectedSources(new Set(connected.map((source) => source.id)))
-                    }
-                  >
-                    Select all connected
-                  </button>
-                )}
-                <div className="sync-source-options">
-                  {snapshot.data.sources.map((source) => (
-                    <label key={source.id} className="sync-source-option">
+              {connected.length > 0 ? (
+                <fieldset aria-describedby={formErrorArea === "sources" ? formErrorId : undefined}>
+                  <legend>Sources</legend>
+                  {connected.length >= 2 && (
+                    <button
+                      type="button"
+                      className="select-all"
+                      onClick={() =>
+                        setSelectedSources(new Set(connected.map((source) => source.id)))
+                      }
+                    >
+                      Select all connected
+                    </button>
+                  )}
+                  {connected.length > 0 && (
+                    <div className="sync-source-options">
+                      {snapshot.data.sources.map((source) => (
+                        <label key={source.id} className="sync-source-option">
+                          <input
+                            type="checkbox"
+                            checked={
+                              source.status === "connected" && selectedSources.has(source.id)
+                            }
+                            disabled={source.status !== "connected"}
+                            onChange={(event) =>
+                              setSelectedSources((current) => {
+                                const next = new Set(current);
+                                if (event.target.checked) next.add(source.id);
+                                else next.delete(source.id);
+                                return next;
+                              })
+                            }
+                          />
+                          <span>
+                            <strong>{source.displayName}</strong>
+                            <small>
+                              {sourceType(source.type)} | {SOURCE_STATUS_LABELS[source.status]}
+                              {source.status === "connected" && source.autoSyncEnabled
+                                ? ", Automated sync"
+                                : ""}
+                            </small>
+                            {source.status === "connection-failed" && source.statusSummary && (
+                              <small>{source.statusSummary}</small>
+                            )}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </fieldset>
+              ) : (
+                <div className="sync-source-guidance">
+                  Configure a{" "}
+                  <TextAction className="sync-source-link" onClick={() => onDataSources?.()}>
+                    data source
+                  </TextAction>
+                  {uploadsEnabled ? " or upload files directly." : "."}
+                </div>
+              )}
+              {connected.length > 0 && (
+                <fieldset aria-describedby={formErrorArea === "dates" ? formErrorId : undefined}>
+                  <legend>Scope</legend>
+                  <div className="field-pair sync-radio-options">
+                    <label>
                       <input
-                        type="checkbox"
-                        checked={source.status === "connected" && selectedSources.has(source.id)}
-                        disabled={source.status !== "connected"}
-                        onChange={(event) =>
-                          setSelectedSources((current) => {
-                            const next = new Set(current);
-                            if (event.target.checked) next.add(source.id);
-                            else next.delete(source.id);
-                            return next;
-                          })
-                        }
-                      />
+                        type="radio"
+                        name="mode"
+                        checked={rangeMode === "incremental"}
+                        onChange={() => {
+                          setRangeMode("incremental");
+                          setReprocessAllFiles(false);
+                        }}
+                      />{" "}
                       <span>
-                        <strong>{source.displayName}</strong>
-                        <small>
-                          {sourceType(source.type)} | {SOURCE_STATUS_LABELS[source.status]}
-                          {source.status === "connected" && source.autoSyncEnabled
-                            ? ", Automated sync"
-                            : ""}
-                        </small>
-                        {source.status === "connection-failed" && source.statusSummary && (
-                          <small>{source.statusSummary}</small>
-                        )}
+                        <strong>New data only</strong>
+                        <small>Import data not previously processed</small>
                       </span>
                     </label>
-                  ))}
-                </div>
-              </fieldset>
-              <fieldset aria-describedby={formErrorArea === "dates" ? formErrorId : undefined}>
-                <legend>Scope</legend>
-                <div className="field-pair sync-radio-options">
-                  <label>
-                    <input
-                      type="radio"
-                      name="mode"
-                      checked={rangeMode === "incremental"}
-                      onChange={() => {
-                        setRangeMode("incremental");
-                        setReprocessAllFiles(false);
-                      }}
-                    />{" "}
-                    <span>
-                      <strong>New data only</strong>
-                      <small>Import data not previously processed</small>
-                    </span>
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="mode"
-                      checked={rangeMode === "bounded"}
-                      onChange={() => {
-                        setDatesValid(false);
-                        setRangeMode("bounded");
-                      }}
-                    />{" "}
-                    <span>
-                      <strong>Specific date range</strong>
-                      <small>Import data in inclusive date range</small>
-                    </span>
-                  </label>
-                </div>
-              </fieldset>
-              {rangeMode === "bounded" && (
+                    <label>
+                      <input
+                        type="radio"
+                        name="mode"
+                        checked={rangeMode === "bounded"}
+                        onChange={() => {
+                          setDatesValid(false);
+                          setRangeMode("bounded");
+                        }}
+                      />{" "}
+                      <span>
+                        <strong>Specific date range</strong>
+                        <small>Import data in inclusive date range</small>
+                      </span>
+                    </label>
+                  </div>
+                </fieldset>
+              )}
+              {connected.length > 0 && rangeMode === "bounded" && (
                 <div className="field-pair sync-date-fields">
                   <div className="field">
                     <label htmlFor="sync-start-date">Start date</label>
@@ -2716,7 +2910,7 @@ export function DataSync({
                   </div>
                 </div>
               )}
-              {rangeMode === "bounded" && (
+              {connected.length > 0 && rangeMode === "bounded" && (
                 <Tooltip
                   id={reprocessHelpId}
                   className="manual-reprocess"
@@ -2741,13 +2935,47 @@ export function DataSync({
                   </label>
                 </Tooltip>
               )}
-              <button
-                type="submit"
-                className="primary"
-                disabled={ingest.isPending || (rangeMode === "bounded" && !datesValid)}
-              >
-                {ingest.isPending ? "Starting sync..." : "Start sync"}
-              </button>
+              {uploadsEnabled && (
+                <input
+                  ref={uploadInput}
+                  type="file"
+                  accept=".json"
+                  multiple
+                  hidden
+                  aria-label="Select workout JSON files"
+                  onChange={(event) => {
+                    const files = Array.from(event.currentTarget.files ?? []);
+                    event.currentTarget.value = "";
+                    if (!files.length) return;
+                    if (files.some((file) => !recognizedUploadName(file.name))) {
+                      setUploadError(invalidUploadNames);
+                      return;
+                    }
+                    setUploadError("");
+                    setUploadFiles(files);
+                  }}
+                />
+              )}
+              {connected.length > 0 ? (
+                <ComboButton
+                  label={ingest.isPending ? "Starting sync..." : "Start sync"}
+                  value="sync"
+                  type="submit"
+                  busy={ingest.isPending}
+                  primaryDisabled={rangeMode === "bounded" && !datesValid}
+                  menuLabel="Manual sync options"
+                  alternatives={uploadsEnabled ? [{ label: "Upload files", value: "upload" }] : []}
+                  onAction={(value) => {
+                    if (value === "upload") chooseUploads();
+                  }}
+                />
+              ) : (
+                uploadsEnabled && (
+                  <button type="button" className="primary" onClick={chooseUploads}>
+                    Upload files
+                  </button>
+                )
+              )}
             </form>
           )}
         </section>
@@ -2853,21 +3081,20 @@ export function DataSync({
                         <dd>{dateTime(source.freshness.lastSyncSucceededAt, preferences)}</dd>
                       </div>
                       <div>
+                        <dt>Latest file import</dt>
+                        <dd>{dateTime(source.freshness.lastNewExportDiscoveredAt, preferences)}</dd>
+                      </div>
+                      <div>
+                        <dt>Last sync started</dt>
+                        <dd>{dateTime(source.freshness.lastSyncStartedAt, preferences)}</dd>
+                      </div>
+                      <div>
                         <dt>Latest export date</dt>
                         <dd>
                           {calendarDate(source.freshness.lastNewExportDate, preferences.dateFormat)}
                         </dd>
                       </div>
-                      {source.freshness.lastSyncStartedAt && (
-                        <div>
-                          <dt>Last sync started</dt>
-                          <dd>{dateTime(source.freshness.lastSyncStartedAt, preferences)}</dd>
-                        </div>
-                      )}
                     </dl>
-                    {source.freshness.staleSince && (
-                      <p>{staleSourceMessage(source, false, preferences.dateFormat)}</p>
-                    )}
                   </article>
                 ))}
               </div>
@@ -2975,7 +3202,9 @@ export function DataSync({
         )}
         {jobs.data?.items.length === 0 && (
           <p className="sync-history-state content-state-message">
-            {tableEmptyMessage("tasks", { filtered: Boolean(operationFilter || statusFilter) })}
+            {operationFilter || statusFilter
+              ? "No tasks match your filters."
+              : "No tasks have been run."}
           </p>
         )}
         {jobs.data && jobs.data.items.length > 0 && (
@@ -3020,7 +3249,10 @@ export function DataSync({
                       <td>{historyOperation(job)}</td>
                       <td>{historyResults(job)}</td>
                       <td>
-                        <StatusText status={job.displayStatus ?? job.status} />
+                        <StatusText
+                          status={job.displayStatus ?? job.status}
+                          cancelRequested={job.cancelRequested}
+                        />
                       </td>
                       <td className="history-actions-cell">{historyActions(job)}</td>
                     </tr>
@@ -3040,7 +3272,10 @@ export function DataSync({
                 >
                   <div>
                     <time>{dateTime(job.startedAt ?? job.createdAt, preferences)}</time>
-                    <StatusText status={job.displayStatus ?? job.status} />
+                    <StatusText
+                      status={job.displayStatus ?? job.status}
+                      cancelRequested={job.cancelRequested}
+                    />
                     {historyActions(job)}
                   </div>
                   <dl>

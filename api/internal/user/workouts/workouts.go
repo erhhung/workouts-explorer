@@ -674,7 +674,7 @@ func QuerySummary(ctx context.Context, tx pgx.Tx, dateRange apicore.ResolvedRang
 	filter, arguments := dateRange.Filter("w.local_start_date", 1)
 	rows, err := tx.Query(ctx, `SELECT wt.id,wt.type_key,wt.provider_label,count(*)::bigint,trim_scale(sum(w.provider_duration))::text,
 		 trim_scale(sum(metrics.distance))::text,trim_scale(sum(metrics.energy))::text,count(route.workout_id)::bigint,
-		 trim_scale(sum(metrics.distance) FILTER (WHERE route.workout_id IS NOT NULL))::text,count(metrics.distance)::bigint
+		 trim_scale(sum(metrics.distance) FILTER (WHERE route.workout_id IS NOT NULL))::text,count(metrics.distance)::bigint,count(metrics.energy)::bigint
 	 FROM app.workouts w JOIN app.workout_types wt ON wt.id=w.workout_type_id
 	 LEFT JOIN LATERAL (SELECT max(value) FILTER (WHERE metric='distance' AND unit='km') AS distance,
 	  max(value) FILTER (WHERE metric='total_energy' AND unit='kcal') AS energy
@@ -693,7 +693,7 @@ func QuerySummary(ctx context.Context, tx pgx.Tx, dateRange apicore.ResolvedRang
 		var item generated.WorkoutTypeSummary
 		var duration string
 		var distance, energy, routedDistance *string
-		if err := rows.Scan(&id, &item.Type.Key, &item.Type.DisplayName, &item.Totals.Count, &duration, &distance, &energy, &item.Totals.RouteCount, &routedDistance, &item.Totals.DistanceCount); err != nil {
+		if err := rows.Scan(&id, &item.Type.Key, &item.Type.DisplayName, &item.Totals.Count, &duration, &distance, &energy, &item.Totals.RouteCount, &routedDistance, &item.Totals.DistanceCount, &item.Totals.EnergyCount); err != nil {
 			return nil, generated.SummaryTotals{}, err
 		}
 		item.Type.Id = apicore.CompactUUID(id)
@@ -710,20 +710,20 @@ func QuerySummary(ctx context.Context, tx pgx.Tx, dateRange apicore.ResolvedRang
 	}
 	// PostgreSQL computes the exact overall sums, avoiding decimal arithmetic in Go.
 	var duration, distance, energy, routedDistance *string
-	var routeCount, distanceCount int64
+	var routeCount, distanceCount, energyCount int64
 	err = tx.QueryRow(ctx, `SELECT trim_scale(sum(w.provider_duration))::text,trim_scale(sum(metrics.distance))::text,
 		 trim_scale(sum(metrics.energy))::text,count(route.workout_id)::bigint,
-		 trim_scale(sum(metrics.distance) FILTER (WHERE route.workout_id IS NOT NULL))::text,count(metrics.distance)::bigint
+		 trim_scale(sum(metrics.distance) FILTER (WHERE route.workout_id IS NOT NULL))::text,count(metrics.distance)::bigint,count(metrics.energy)::bigint
 	 FROM app.workouts w
 	 LEFT JOIN LATERAL (SELECT max(value) FILTER (WHERE metric='distance' AND unit='km') AS distance,
 	  max(value) FILTER (WHERE metric='total_energy' AND unit='kcal') AS energy
 	  FROM app.workout_aggregates a WHERE a.workout_id=w.id) metrics ON true
 	 LEFT JOIN app.workout_routes route ON route.workout_id=w.id AND route.account_id=w.account_id
-	 `+filter, arguments...).Scan(&duration, &distance, &energy, &routeCount, &routedDistance, &distanceCount)
+	 `+filter, arguments...).Scan(&duration, &distance, &energy, &routeCount, &routedDistance, &distanceCount, &energyCount)
 	if err != nil {
 		return nil, generated.SummaryTotals{}, err
 	}
-	totals := generated.SummaryTotals{Count: totalCount, RouteCount: routeCount, DistanceCount: distanceCount}
+	totals := generated.SummaryTotals{Count: totalCount, RouteCount: routeCount, DistanceCount: distanceCount, EnergyCount: energyCount}
 	if totalCount == 0 {
 		duration, distance, energy, routedDistance = apicore.StringPointer("0"), apicore.StringPointer("0"), apicore.StringPointer("0"), apicore.StringPointer("0")
 	}

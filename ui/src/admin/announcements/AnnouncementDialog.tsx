@@ -1,8 +1,8 @@
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, ApiError } from "../../common/api";
 import { DateInput } from "../../common/components/DateInput";
+import { ComboButton } from "../../common/components/ComboButton";
 import * as Dialog from "../../common/components/Dialog";
 import { PreferenceSelect } from "../../common/components/PreferenceSelect";
 import { TimeOfDayField } from "../../common/components/TimeOfDayField";
@@ -41,7 +41,6 @@ export function AnnouncementDialog({
     prefix = useId(),
     form = useRef<HTMLFormElement>(null),
     messageRef = useRef<HTMLTextAreaElement>(null),
-    actions = useRef<HTMLDivElement>(null),
     pointerFocus = useRef(false);
   const expiration = initial
     ? initial.expiresAt
@@ -63,8 +62,7 @@ export function AnnouncementDialog({
   const [messageInvalid, setMessageInvalid] = useState(false),
     [subjectInvalid, setSubjectInvalid] = useState(false),
     [audienceValidation, setAudienceValidation] = useState(false),
-    [audienceInvalid, setAudienceInvalid] = useState(false),
-    [actionMenuWidth, setActionMenuWidth] = useState(0);
+    [audienceInvalid, setAudienceInvalid] = useState(false);
   const initialInstant = expirationInstant(expiration.date, expiration.time, prefs.timezone);
   const [expiresInvalid, setExpiresInvalid] = useState(
     delivery === "banner" && (!initialInstant || Date.parse(initialInstant) < Date.now() + 600000),
@@ -403,41 +401,23 @@ export function AnnouncementDialog({
               </div>
             )}
             <div className="dialog-actions">
-              <div className="announcement-actions" ref={actions}>
+              <div className="announcement-actions">
                 <button type="button" className="secondary" disabled={busy} onClick={onClose}>
                   Discard
                 </button>
-                <div className="announcement-submit" aria-busy={busy || undefined}>
-                  <button className="primary" type="submit" disabled={busy || invalid}>
-                    {delivery === "email" ? "Send" : "Post"}
-                  </button>
-                  <DropdownMenu.Root
-                    onOpenChange={(open) => {
-                      if (open)
-                        setActionMenuWidth(actions.current?.getBoundingClientRect().width ?? 0);
-                    }}
-                  >
-                    <DropdownMenu.Trigger
-                      className="primary announcement-submit-caret"
-                      aria-label="Announcement save options"
-                      disabled={busy || frozen || invalid}
-                    >
-                      <span aria-hidden="true">v</span>
-                    </DropdownMenu.Trigger>
-                    <DropdownMenu.Portal>
-                      <DropdownMenu.Content
-                        className="menu-content dialog-menu-content announcement-save-menu"
-                        style={{ width: actionMenuWidth || undefined }}
-                        align="end"
-                        sideOffset={8}
-                      >
-                        <DropdownMenu.Item onSelect={() => submit("draft")}>
-                          Save as draft
-                        </DropdownMenu.Item>
-                      </DropdownMenu.Content>
-                    </DropdownMenu.Portal>
-                  </DropdownMenu.Root>
-                </div>
+                <ComboButton
+                  label={delivery === "email" ? "Send" : "Post"}
+                  value="posted"
+                  type="submit"
+                  busy={busy}
+                  primaryDisabled={invalid}
+                  menuDisabled={frozen || invalid}
+                  menuLabel="Announcement save options"
+                  alternatives={[{ label: "Save as draft", value: "draft" }]}
+                  onAction={(value) => {
+                    if (value === "draft") void submit("draft");
+                  }}
+                />
               </div>
             </div>
           </form>

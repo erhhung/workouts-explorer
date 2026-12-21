@@ -540,7 +540,7 @@ describe("Consistency report", () => {
       data.undatedWorkoutCount = 2;
       return Response.json(data);
     });
-    expect(await screen.findAllByText("No workouts in this range.")).toHaveLength(7);
+    expect(await screen.findAllByText("No workouts in this date range.")).toHaveLength(7);
     expect(
       document.querySelector(".consistency-bar-slot, .consistency-empty-marker"),
     ).not.toBeInTheDocument();

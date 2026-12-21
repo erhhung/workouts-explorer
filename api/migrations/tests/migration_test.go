@@ -77,6 +77,7 @@ var migrationFiles = []string{
 	"031_tile_rendering.sql",
 	"032_admin_accounts.sql",
 	"033_osm_region_management.sql",
+	"034_manual_uploads.sql",
 }
 
 func TestMigrationFilesAreSequential(t *testing.T) {

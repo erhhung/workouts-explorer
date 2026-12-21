@@ -42,6 +42,8 @@ Have the following ready:
   `workouts-osm` images.
 - An SMTP server for invitations and password recovery.
 - An HTTPS hostname and a map-provider account or compatible map styles.
+- A StorageClass capable of ReadWriteMany volumes, or an existing ReadWriteMany filesystem PVC, when
+  shared scratch storage is enabled (the default).
 
 The chart uses fixed resource names. Install separate instances in separate namespaces.
 
@@ -63,7 +65,7 @@ image:
   tag: "your-release-tag"
 
 api:
-  publicUrl: https://workouts.example.com
+  publicURL: https://workouts.example.com
   smtp:
     address: smtp.example.com:587
     username: workouts
@@ -79,6 +81,40 @@ origin in `resourceOrigins`.
 
 Helm replaces arrays rather than merging individual items. When overriding map style families or
 other lists in a smaller values file, supply the complete list.
+
+### Shared Scratch Storage
+
+`persistence.scratchStorage` provides durable working space shared by API and ingestion-worker pods.
+It is separate from ephemeral worker staging, read-only source archives and OSM processing scratch.
+The claim is mounted read/write at `/scratch`, with uploads below
+`/scratch/uploads/<username>/<batch-id>/HealthAutoExport-YYYY-MM-DD.json`.
+
+For a chart-managed claim, select a StorageClass that supports ReadWriteMany and set the capacity:
+
+```yaml
+persistence:
+  scratchStorage:
+    enabled: true
+    storageClass: shared-filesystem
+    size: 1Gi
+```
+
+Leave `storageClass` empty to use the cluster default. The chart always requests ReadWriteMany and
+Filesystem volume mode; access modes are not configurable. Respect the StorageClass minimum size and
+provision enough working capacity for pending files.
+
+To reuse a claim, set `existingClaim` to its name in the release namespace. The chart creates no PVC
+and ignores `storageClass` and `size`. The existing claim must provide a ReadWriteMany filesystem
+writable by UID/GID 65532. A connected Helm render rejects a found claim with incompatible access or
+volume mode; offline rendering cannot inspect an external claim.
+
+Chart-created claims follow the Helm release lifecycle. Externally provisioned claims remain
+administrator-managed.
+
+Set `enabled: false` to omit the scratch claim and mounts and disable upload availability. The
+uploaded-file intake and Manual sync controls use this storage setting when those features are
+configured. Files are working inputs, not a long-term archive; retain them until durable processing
+completion or the applicable retry/cleanup policy permits removal.
 
 ## 2. Create The Required Secrets
 
@@ -129,7 +165,7 @@ writer login.
 
 ## 3. Configure HTTPS Access
 
-The browser URL must match `api.publicUrl`. Route these paths to the named services on their `http`
+The browser URL must match `api.publicURL`. Route these paths to the named services on their `http`
 ports:
 
 | Path | Service |
@@ -206,6 +242,21 @@ Completed updater pods are retained for six hours by default so you can read the
 
 All preference choices and limits are listed in [Values](#values). The default table page size must
 not exceed `api.pageSizeMaximum`.
+
+## Browser Upload Expiry
+
+`api.fileUpload.abandonedTTL` defaults to `30m` of file-transfer inactivity. The API and worker
+share this setting. Heartbeats keep the browser informed but do not extend the transfer deadline.
+After abandonment, the worker reclaims remaining scratch input once active transfers and ingest jobs
+have stopped; there is no additional retention period. Move any previous
+`worker.fileUpload.abandonedBatchTTL` override to this API-owned setting.
+
+## Browser Upload Retries
+
+`ui.dataSync.fileUpload.maxRetriesPerFile` allows one automatic network retry per file by default.
+Use 0 to disable retries, or a value up to 10. Each upload session captures its limit when created.
+Keep the page open for recovery; closing or reloading cannot resume an old selection.
+Storage-capacity waits do not consume retries. Accepted files are never uploaded again.
 
 ## Data Sync Task History
 
@@ -332,7 +383,7 @@ helm-docs --chart-search-root helm --sort-values-order file
 {{- $_ := set $groups $group (append (default (list) (get $groups $group)) .) -}}
 {{- end }}
 {{- end }}
-{{- $labels := dict "api" "API" "coverageWorker" "Coverage Worker" "grafanaDashboards" "Grafana Dashboards" "helmConfiguration" "Helm Configuration" "image" "Images" "ingress" "Ingress" "logging" "Logging" "networkPolicy" "Network Policy" "osm" "OSM" "otel" "Telemetry" "pyrraSLOs" "Pyrra SLOs" "sources" "Sources" "tileServer" "Tile Server" "ui" "UI" "users" "Users" "worker" "Ingestion Worker" -}}
+{{- $labels := dict "api" "API" "coverageWorker" "Coverage Worker" "grafanaDashboards" "Grafana Dashboards" "helmConfiguration" "Helm Configuration" "image" "Images" "ingress" "Ingress" "logging" "Logging" "networkPolicy" "Network Policy" "osm" "OSM" "otel" "Telemetry" "persistence" "Persistence" "pyrraSLOs" "Pyrra SLOs" "sources" "Sources" "tileServer" "Tile Server" "ui" "UI" "users" "Users" "worker" "Ingestion Worker" -}}
 {{- range $group := $groupOrder }}
 
 ### {{ default (title $group) (get $labels $group) }}

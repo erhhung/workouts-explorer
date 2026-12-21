@@ -45,10 +45,13 @@ type API struct {
 	SessionLifetime          time.Duration
 	PasswordMinimum          int
 	AllowAdminPassword       bool
+	ScratchStorageEnabled    bool
+	ScratchStorageRoot       string
 	PageSizeMaximum          int
 	HelmConfigurationFile    string
 	Users                    *Users
 	TaskHistory              *TaskHistory
+	FileUpload               *FileUpload
 	RateLimitKey             []byte
 	TrustedProxyCIDRs        []*net.IPNet
 	LocalDevelopment         bool
@@ -78,6 +81,24 @@ type CoverageDiagnostics struct {
 	DeadEndEndpointAllowanceMeters float64
 }
 
+type FileUpload struct {
+	MaxRetriesPerFile int
+	AbandonedTTL      time.Duration
+}
+
+const DefaultUploadAbandonedTTL = 30 * time.Minute
+
+func (c API) FileUploadSettings() FileUpload {
+	if c.FileUpload == nil {
+		return FileUpload{MaxRetriesPerFile: 1, AbandonedTTL: DefaultUploadAbandonedTTL}
+	}
+	settings := *c.FileUpload
+	if settings.AbandonedTTL == 0 {
+		settings.AbandonedTTL = DefaultUploadAbandonedTTL
+	}
+	return settings
+}
+
 type Worker struct {
 	Common
 	OSMDatabaseURL             string
@@ -91,6 +112,9 @@ type Worker struct {
 	SchedulerLease             time.Duration
 	CoverageMinTraversalMeters float64
 	CoverageBatchSize          int
+	AbandonedUploadTTL         time.Duration
+	ScratchStorageEnabled      bool
+	ScratchStorageRoot         string
 	OSM                        OSM
 }
 
@@ -173,6 +197,14 @@ func LoadAPI() (API, error) {
 	if err != nil {
 		return API{}, err
 	}
+	uploadMaxRetries, err := integerRange("FILE_UPLOAD_MAX_RETRIES_PER_FILE", 1, 0, 10)
+	if err != nil {
+		return API{}, err
+	}
+	uploadTTL, err := loadUploadAbandonedTTL()
+	if err != nil {
+		return API{}, err
+	}
 	rateKey, err := secretKey("RATE_LIMIT_KEY")
 	if err != nil {
 		return API{}, err
@@ -186,6 +218,10 @@ func LoadAPI() (API, error) {
 		return API{}, err
 	}
 	localDevelopment, err := boolean("LOCAL_DEVELOPMENT", false)
+	if err != nil {
+		return API{}, err
+	}
+	scratchEnabled, scratchRoot, err := loadScratchStorage()
 	if err != nil {
 		return API{}, err
 	}
@@ -285,6 +321,9 @@ func LoadAPI() (API, error) {
 		SessionLifetime:          sessionLifetime,
 		PasswordMinimum:          passwordMinimum,
 		AllowAdminPassword:       allowAdminPassword,
+		ScratchStorageEnabled:    scratchEnabled,
+		ScratchStorageRoot:       scratchRoot,
+		FileUpload:               &FileUpload{MaxRetriesPerFile: uploadMaxRetries, AbandonedTTL: uploadTTL},
 		PageSizeMaximum:          pageMaximum,
 		HelmConfigurationFile:    os.Getenv("HELM_CONFIGURATION_FILE"),
 		Users:                    users,
@@ -415,8 +454,32 @@ func loadBrowserSigninOrigins(publicURL string, localDevelopment bool) ([]string
 	return result, nil
 }
 
+func loadScratchStorage() (bool, string, error) {
+	enabled, err := boolean("SCRATCH_STORAGE_ENABLED", false)
+	if err != nil {
+		return false, "", err
+	}
+	root := env("SCRATCH_STORAGE_ROOT", "/scratch")
+	if enabled && (!filepath.IsAbs(root) || filepath.Clean(root) != root || root == "/") {
+		return false, "", fmt.Errorf("invalid SCRATCH_STORAGE_ROOT")
+	}
+	return enabled, root, nil
+}
+
+func loadUploadAbandonedTTL() (time.Duration, error) {
+	return durationRange("FILE_UPLOAD_ABANDONED_TTL", DefaultUploadAbandonedTTL, time.Second, time.Duration(1<<63-1))
+}
+
 func LoadWorker() (Worker, error) {
+	scratchEnabled, scratchRoot, err := loadScratchStorage()
+	if err != nil {
+		return Worker{}, err
+	}
 	common, err := loadCommon("WORKER_DATABASE_URL", "WORKER_LISTEN_ADDRESS", ":8081")
+	if err != nil {
+		return Worker{}, err
+	}
+	abandonedTTL, err := loadUploadAbandonedTTL()
 	if err != nil {
 		return Worker{}, err
 	}
@@ -480,6 +543,9 @@ func LoadWorker() (Worker, error) {
 		AutoSyncPollInterval: autoSyncPollInterval, AutoSyncStaleDays: autoSyncStaleDays, SchedulerLease: schedulerLease,
 		CoverageMinTraversalMeters: coverageMinimum,
 		CoverageBatchSize:          coverageBatchSize,
+		AbandonedUploadTTL:         abandonedTTL,
+		ScratchStorageEnabled:      scratchEnabled,
+		ScratchStorageRoot:         scratchRoot,
 		OSM:                        osm,
 	}, nil
 }

@@ -112,7 +112,7 @@ func TestAllTimePostgreSQL(t *testing.T) {
 			}
 		}
 	}
-	selection := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/map-selections", fmt.Sprintf(`{"dateRangeEnum":"allTime","focusedWorkoutId":%q}`, apicore.CompactUUID(fixture.Workouts[1])), bearer)
+	selection := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/maps", fmt.Sprintf(`{"dateRangeEnum":"allTime","focusedWorkoutId":%q}`, apicore.CompactUUID(fixture.Workouts[1])), bearer)
 	if selection.Code != http.StatusCreated {
 		t.Fatalf("undated route cannot be focused: %d %s", selection.Code, selection.Body.String())
 	}
@@ -120,7 +120,7 @@ func TestAllTimePostgreSQL(t *testing.T) {
 	if err := json.Unmarshal(selection.Body.Bytes(), &selected); err != nil || len(selected.Workouts) != 2 {
 		t.Fatalf("missing old or undated route: %+v error=%v", selected, err)
 	}
-	apitestutil.ValidateRecordedResponse(t, http.MethodPost, "/api/map-selections", selection)
+	apitestutil.ValidateRecordedResponse(t, http.MethodPost, "/api/maps", selection)
 	var selectedSession string
 	if err := adminDB.QueryRow(ctx, `SELECT session_id::text FROM app.map_selections WHERE account_id=$1 AND id=$2`, account, selected.Id).Scan(&selectedSession); err != nil {
 		t.Fatal(err)
@@ -196,7 +196,7 @@ func TestAllTimePostgreSQL(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	large := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/map-selections", `{"dateRangeEnum":"allTime"}`, bearer)
+	large := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/maps", `{"dateRangeEnum":"allTime"}`, bearer)
 	if large.Code != http.StatusCreated {
 		t.Fatalf("large All time selection rejected: %d %s", large.Code, large.Body.String())
 	}

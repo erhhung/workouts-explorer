@@ -380,10 +380,8 @@ const selection: MapSelection = {
       },
     },
   ],
-  routeTileUrl:
-    "/api/map-selections/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/route-tiles/7/{z}/{x}/{y}.pbf",
-  coverageTileUrl:
-    "/api/map-selections/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/coverage-tiles/7/{z}/{x}/{y}.pbf",
+  routeTileUrl: "/api/maps/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/route-tiles/7/{z}/{x}/{y}.pbf",
+  coverageTileUrl: "/api/maps/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/coverage-tiles/7/{z}/{x}/{y}.pbf",
 };
 const diagnostic = {
   id: "D".repeat(32),
@@ -847,7 +845,7 @@ describe("map contract helpers", () => {
       privateRouteTileUnauthorized({
         error: {
           status: 401,
-          url: `${window.location.origin}/api/map-selections/${"A".repeat(32)}/route-tiles/7/12/654/1583.pbf`,
+          url: `${window.location.origin}/api/maps/${"A".repeat(32)}/route-tiles/7/12/654/1583.pbf`,
         },
       }),
     ).toBe(true);
@@ -855,7 +853,7 @@ describe("map contract helpers", () => {
       privateRouteTileUnauthorized({
         error: {
           status: 401,
-          url: `${window.location.origin}/api/map-selections/${"A".repeat(32)}/coverage-tiles/7/12/654/1583.pbf`,
+          url: `${window.location.origin}/api/maps/${"A".repeat(32)}/coverage-tiles/7/12/654/1583.pbf`,
         },
       }),
     ).toBe(true);
@@ -870,7 +868,7 @@ describe("map contract helpers", () => {
           sourceId: "private-workout-routes",
           error: {
             status: 404,
-            url: `${window.location.origin}/api/map-selections/${selection.id}/route-tiles/7/12/654/1583.pbf`,
+            url: `${window.location.origin}/api/maps/${selection.id}/route-tiles/7/12/654/1583.pbf`,
           },
         },
         selection.routeTileUrl,
@@ -881,7 +879,7 @@ describe("map contract helpers", () => {
         {
           error: {
             status: 404,
-            url: `${window.location.origin}/api/map-selections/${selection.id}/route-tiles/7/12/654/1583.pbf`,
+            url: `${window.location.origin}/api/maps/${selection.id}/route-tiles/7/12/654/1583.pbf`,
           },
         },
         selection.routeTileUrl,
@@ -893,7 +891,7 @@ describe("map contract helpers", () => {
           sourceId: "private-workout-routes",
           error: {
             status: 404,
-            url: `${window.location.origin}/api/map-selections/${"F".repeat(32)}/route-tiles/7/12/654/1583.pbf`,
+            url: `${window.location.origin}/api/maps/${"F".repeat(32)}/route-tiles/7/12/654/1583.pbf`,
           },
         },
         selection.routeTileUrl,
@@ -1403,7 +1401,7 @@ describe("exact coverage identity intent", () => {
     const cacheChanged = vi.fn();
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
-      if (path === "/api/map-selections" && init?.method === "POST") {
+      if (path === "/api/maps" && init?.method === "POST") {
         posts.push(path);
         return Promise.resolve(json(activeSelection));
       }
@@ -1674,7 +1672,7 @@ describe("exact coverage identity intent", () => {
     expect(map.getSource(highlightSource)).toBeUndefined();
     expect(requests).toHaveLength(1);
     expect(requests[0].path).toBe(
-      `/api/map-selections/${selection.id}/coverage/path/${entity.entityId}?generation=7`,
+      `/api/maps/${selection.id}/coverage/path/${entity.entityId}?generation=7`,
     );
     await act(async () => requests[0].resolve(json(detail)));
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
@@ -1911,10 +1909,10 @@ describe("exact coverage identity intent", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await choose();
     expect(lists).toHaveLength(2);
-    expect(lists[1]).toContain(`/map-selections/${fresh.id}/coverage/paths?generation=8`);
+    expect(lists[1]).toContain(`/maps/${fresh.id}/coverage/paths?generation=8`);
     expect(requests).toHaveLength(3);
     expect(requests[2].path).toContain(
-      `/map-selections/${fresh.id}/coverage/path/${entity.entityId}?generation=8`,
+      `/maps/${fresh.id}/coverage/path/${entity.entityId}?generation=8`,
     );
   });
 
@@ -2135,7 +2133,7 @@ describe("coverage hover stats", () => {
     const stats: Array<{ path: string; signal: AbortSignal }> = [];
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
-      if (path === "/api/map-selections" && init?.method === "POST")
+      if (path === "/api/maps" && init?.method === "POST")
         return Promise.resolve(json(activeSelection));
       if (path.includes("/stats?")) {
         stats.push({ path, signal: init!.signal as AbortSignal });
@@ -2302,7 +2300,7 @@ describe("coverage hover stats", () => {
     expect(stats).toHaveLength(0);
     await advance(1);
     expect(stats.map(({ path }) => path)).toEqual([
-      `/api/map-selections/${selection.id}/coverage/path/${entity.entityId}/stats?generation=7`,
+      `/api/maps/${selection.id}/coverage/path/${entity.entityId}/stats?generation=7`,
     ]);
     expect(popupInstances).toHaveLength(0);
     move();
@@ -2519,7 +2517,7 @@ describe("coverage hover stats", () => {
     await advance();
     expect(stats).toHaveLength(2);
     expect(stats[1].path).toBe(
-      `/api/map-selections/${next.id}/coverage/path/${entity.entityId}/stats?generation=${next.dataGeneration}`,
+      `/api/maps/${next.id}/coverage/path/${entity.entityId}/stats?generation=${next.dataGeneration}`,
     );
     unmount();
   });
@@ -2602,7 +2600,7 @@ describe("coverage hover stats", () => {
       );
       await advance();
       expect(stats.map(({ path }) => path)).toEqual([
-        `/api/map-selections/${selection.id}/coverage/park/${canonicalID}/stats?generation=7`,
+        `/api/maps/${selection.id}/coverage/park/${canonicalID}/stats?generation=7`,
       ]);
       expect(stats[0].path).not.toContain(sourceID);
       unmount();
@@ -2734,9 +2732,8 @@ describe("coverage hover stats", () => {
       ++attempts === 1 ? pending : Promise.resolve(json({ title: "Missing" }, 404)),
     );
     const posts = () =>
-      fetch.mock.calls.filter(
-        ([path, init]) => path === "/api/map-selections" && init?.method === "POST",
-      ).length;
+      fetch.mock.calls.filter(([path, init]) => path === "/api/maps" && init?.method === "POST")
+        .length;
     move();
     await advance();
     leave();
@@ -2848,7 +2845,7 @@ describe("View on map coverage fallback", () => {
     };
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
-      if (path === "/api/map-selections" && init?.method === "POST") {
+      if (path === "/api/maps" && init?.method === "POST") {
         bodies.push(JSON.parse(String(init.body)));
         return deferred && bodies.length === deferPost ? pending : Promise.resolve(json(fresh));
       }
@@ -3115,10 +3112,10 @@ describe("private tile recovery", () => {
   ) {
     let posts = 0;
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-      if (String(input) === "/api/map-selections" && init?.method === "POST")
+      if (String(input) === "/api/maps" && init?.method === "POST")
         return Promise.resolve(json(selections[Math.min(posts++, selections.length - 1)]));
       if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
-      if (String(input).startsWith(window.location.origin + "/api/map-selections/"))
+      if (String(input).startsWith(window.location.origin + "/api/maps/"))
         return respond(String(input), init);
       throw new Error(`Unexpected request ${init?.method ?? "GET"} ${input}`);
     });
@@ -3420,8 +3417,8 @@ describe("independent workout focus", () => {
       maximumLatitude: 0.04,
     },
     focusedWorkoutId: null,
-    routeTileUrl: `/api/map-selections/${"1".repeat(32)}/route-tiles/41/{z}/{x}/{y}.pbf`,
-    coverageTileUrl: `/api/map-selections/${"1".repeat(32)}/coverage-tiles/41/{z}/{x}/{y}.pbf`,
+    routeTileUrl: `/api/maps/${"1".repeat(32)}/route-tiles/41/{z}/{x}/{y}.pbf`,
+    coverageTileUrl: `/api/maps/${"1".repeat(32)}/coverage-tiles/41/{z}/{x}/{y}.pbf`,
     workouts: selection.workouts.slice(0, 2).map((workout, index) => ({
       ...workout,
       id: String(index + 2).repeat(32),
@@ -3514,8 +3511,7 @@ describe("independent workout focus", () => {
     const rawReads: string[] = [];
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const url = String(input);
-      if (url === "/api/map-selections" && init?.method === "POST")
-        return Promise.resolve(json(current));
+      if (url === "/api/maps" && init?.method === "POST") return Promise.resolve(json(current));
       if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
       if (url.endsWith("/stats?generation=41")) {
         stats.push(url);
@@ -3593,7 +3589,7 @@ describe("independent workout focus", () => {
       choose,
       posts: () =>
         fetch.mock.calls.filter(
-          ([url, init]) => String(url) === "/api/map-selections" && init?.method === "POST",
+          ([url, init]) => String(url) === "/api/maps" && init?.method === "POST",
         ).length,
       refresh: async (next: MapSelection, deleted = false) => {
         current = next;
@@ -3688,9 +3684,15 @@ describe("independent workout focus", () => {
         "fill",
         "var(--status-neutral)",
       );
+      expect(row.querySelector(".coverage-route-status--unavailable svg")).toHaveClass(
+        "circle-x-icon",
+      );
       expect(row.querySelector(".coverage-route-status--unavailable svg path")).toHaveAttribute(
-        "d",
-        "M5 5L11 11M11 5L5 11",
+        "fill",
+        "#fff",
+      );
+      expect(row.querySelector(".coverage-route-status--unavailable svg path")).not.toHaveAttribute(
+        "stroke",
       );
       const trigger = row.querySelector(".tooltip-trigger")!;
       const help = document.getElementById(trigger.getAttribute("aria-describedby")!)!;
@@ -4116,7 +4118,7 @@ describe("independent workout focus", () => {
       await vi.advanceTimersByTimeAsync(750);
     });
     expect(stats).toEqual([
-      `/api/map-selections/${fixture.id}/coverage/park/${path.properties.entityId}/stats?generation=41`,
+      `/api/maps/${fixture.id}/coverage/park/${path.properties.entityId}/stats?generation=41`,
     ]);
     expect(popupInstances.at(-1)?.content).toHaveTextContent("Synthetic trail");
     fireEvent.mouseLeave(map.getCanvas());
@@ -4159,8 +4161,7 @@ describe("direction marker camera readiness", () => {
       : Promise.resolve(json(secondPoints));
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
-      if (path === "/api/map-selections" && init?.method === "POST")
-        return Promise.resolve(json(selection));
+      if (path === "/api/maps" && init?.method === "POST") return Promise.resolve(json(selection));
       if (path === `/api/workouts/${selection.workouts[0].id}/route/points`)
         return Promise.resolve(json(firstPoints));
       if (path === `/api/workouts/${selection.workouts[1].id}/route/points`) return secondResponse;
@@ -4737,7 +4738,7 @@ describe("MapPage", () => {
       vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
         const path = String(input),
           method = init?.method ?? "GET";
-        if (path === "/api/map-selections" && method === "POST")
+        if (path === "/api/maps" && method === "POST")
           return Promise.resolve(json(focusedSelection));
         if (method === "DELETE") return Promise.resolve(json(undefined, 204));
         if (path.endsWith("/route/points")) return Promise.resolve(json({ points: [] }));
@@ -4806,7 +4807,7 @@ describe("MapPage", () => {
 
   test("moves keyboard focus to the canvas for an explicit tab-navigation request", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-      if (String(input) === "/api/map-selections" && init?.method === "POST")
+      if (String(input) === "/api/maps" && init?.method === "POST")
         return Promise.resolve(json(selection));
       if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
       throw new Error(`Unexpected request ${init?.method ?? "GET"} ${input}`);
@@ -4869,7 +4870,7 @@ describe("MapPage", () => {
         const path = String(input);
         requests.push(path);
         if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
-        if (path === "/api/map-selections") return Promise.resolve(json(selection));
+        if (path === "/api/maps") return Promise.resolve(json(selection));
         if (path.endsWith("/route/points")) return Promise.resolve(json(rawRoutePoints));
         if (path.includes("/coverage-focus/"))
           return Promise.resolve(json({ type: "FeatureCollection", features: [] }));
@@ -4945,7 +4946,7 @@ describe("MapPage", () => {
           pointRequests++;
           return Promise.resolve(json(rawRoutePoints));
         }
-        if (path === "/api/map-selections") {
+        if (path === "/api/maps") {
           posts++;
           return Promise.resolve(
             json({
@@ -5092,7 +5093,7 @@ describe("MapPage", () => {
       vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
         const url = new URL(String(input), location.origin),
           path = url.pathname;
-        if (path === "/api/map-selections" && init?.method === "POST")
+        if (path === "/api/maps" && init?.method === "POST")
           return Promise.resolve(json(selection));
         if (path.endsWith("/coverage-diagnostic-runs")) {
           expect(url.searchParams.get("includeRejected")).toBe("true");
@@ -5227,8 +5228,7 @@ describe("MapPage", () => {
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
         csrf: new Headers(init?.headers).get("X-CSRF-Token"),
       });
-      if (path === "/api/map-selections" && method === "POST")
-        return Promise.resolve(json(selection));
+      if (path === "/api/maps" && method === "POST") return Promise.resolve(json(selection));
       if (
         path ===
           `/api/workouts/${selection.workouts[0].id}/coverage-diagnostic-runs?includeRejected=true` &&
@@ -5683,8 +5683,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST")
-        return Promise.resolve(json(selection));
+      if (path === "/api/maps" && method === "POST") return Promise.resolve(json(selection));
       if (path === `/api/workouts/${selection.workouts[0].id}/route/points` && method === "GET")
         return Promise.resolve(json(rawRoutePoints));
       if (path.split("?")[0].endsWith("/coverage-diagnostic-runs") && method === "POST")
@@ -5723,8 +5722,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST")
-        return Promise.resolve(json(selection));
+      if (path === "/api/maps" && method === "POST") return Promise.resolve(json(selection));
       if (path === `/api/workouts/${selection.workouts[0].id}/route/points` && method === "GET")
         return Promise.resolve(json(rawRoutePoints));
       if (path.split("?")[0].endsWith("/coverage-diagnostic-runs") && method === "POST") {
@@ -5761,7 +5759,7 @@ describe("MapPage", () => {
       const bodies: Array<{ workoutIds?: string[]; focusedWorkoutId?: string }> = [];
       const cacheChanged = vi.fn();
       vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-        if (String(input) === "/api/map-selections" && init?.method === "POST") {
+        if (String(input) === "/api/maps" && init?.method === "POST") {
           const body = JSON.parse(String(init.body));
           bodies.push(body);
           if (body.focusedWorkoutId === unavailableId || scenario === "persistent")
@@ -5810,7 +5808,7 @@ describe("MapPage", () => {
         expect(screen.getByText("Routes could not be prepared for this map.")).toBeVisible();
       } else {
         if (scenario === "empty")
-          expect(screen.getByText("No workout routes in this range.")).toBeVisible();
+          expect(screen.getByText("No workouts in this date range.")).toBeVisible();
         else {
           expect(screen.getByRole("checkbox", { name: /Show Running/ })).toBeChecked();
           expect(screen.getByRole("checkbox", { name: /Show Hiking/ })).toBeChecked();
@@ -5843,7 +5841,7 @@ describe("MapPage", () => {
     async (retryFails) => {
       const bodies: Array<{ workoutIds?: string[]; focusedWorkoutId?: string }> = [];
       vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-        if (String(input) === "/api/map-selections" && init?.method === "POST") {
+        if (String(input) === "/api/maps" && init?.method === "POST") {
           const body = JSON.parse(String(init.body));
           bodies.push(body);
           if (bodies.length === 1 || (retryFails && bodies.length === 3))
@@ -5906,7 +5904,7 @@ describe("MapPage", () => {
       const bodies: Array<{ workoutIds?: string[]; focusedWorkoutId?: string }> = [];
       vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
         const path = String(input);
-        if (path === "/api/map-selections" && init?.method === "POST") {
+        if (path === "/api/maps" && init?.method === "POST") {
           const body = JSON.parse(String(init.body));
           bodies.push(body);
           if (body.workoutIds?.includes(missingId) || (mode === "unchanged" && bodies.length === 1))
@@ -5999,7 +5997,7 @@ describe("MapPage", () => {
       let catalogSignal: AbortSignal | null | undefined;
       let posts = 0;
       const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-        if (String(input) === "/api/map-selections" && init?.method === "POST") {
+        if (String(input) === "/api/maps" && init?.method === "POST") {
           posts++;
           if (posts === 1) return Promise.resolve(json({ title: "Not Found" }, 404));
           if (posts === 2) {
@@ -6049,7 +6047,7 @@ describe("MapPage", () => {
       expect(
         fetch.mock.calls.some(
           ([input, init]) =>
-            String(input) === `/api/map-selections/${oldCatalog.id}` && init?.method === "DELETE",
+            String(input) === `/api/maps/${oldCatalog.id}` && init?.method === "DELETE",
         ),
       ).toBe(true);
     },
@@ -6060,7 +6058,7 @@ describe("MapPage", () => {
     let oldSignal: AbortSignal | null | undefined;
     let posts = 0;
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-      if (String(input) === "/api/map-selections" && init?.method === "POST") {
+      if (String(input) === "/api/maps" && init?.method === "POST") {
         posts++;
         if (posts === 1) {
           oldSignal = init.signal;
@@ -6126,7 +6124,7 @@ describe("MapPage", () => {
     let oldSignal: AbortSignal | null | undefined;
     const bodies: Array<{ workoutIds?: string[] }> = [];
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-      if (String(input) === "/api/map-selections" && init?.method === "POST") {
+      if (String(input) === "/api/maps" && init?.method === "POST") {
         const body = JSON.parse(String(init.body));
         bodies.push(body);
         if (bodies.length === 1) {
@@ -6208,8 +6206,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST")
-        return Promise.resolve(json(selection));
+      if (path === "/api/maps" && method === "POST") return Promise.resolve(json(selection));
       if (path === `/api/workouts/${selection.workouts[0].id}/route/points` && method === "GET")
         return Promise.resolve(json(rawRoutePoints));
       if (path.split("?")[0].endsWith("/coverage-diagnostic-runs") && method === "POST") {
@@ -6283,7 +6280,7 @@ describe("MapPage", () => {
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
         csrf: new Headers(init?.headers).get("X-CSRF-Token"),
       });
-      if (path === "/api/map-selections" && method === "POST")
+      if (path === "/api/maps" && method === "POST")
         return Promise.resolve(
           json({
             ...selection,
@@ -6294,7 +6291,7 @@ describe("MapPage", () => {
             })),
           }),
         );
-      if (path === `/api/map-selections/${selection.id}` && method === "DELETE")
+      if (path === `/api/maps/${selection.id}` && method === "DELETE")
         return Promise.resolve(json(undefined, 204));
       throw new Error(`Unexpected request ${method} ${path}`);
     });
@@ -6324,7 +6321,7 @@ describe("MapPage", () => {
     expect(screen.getByLabelText("Active map attribution for Road")).toHaveTextContent("Road map");
     expect(screen.queryByRole("link", { name: "Map data" })).not.toBeInTheDocument();
     expect(requests[0]).toEqual({
-      path: "/api/map-selections",
+      path: "/api/maps",
       method: "POST",
       body: { dateRangeEnum: "last30Days", tz: "America/Denver" },
       csrf: "csrf-map",
@@ -6391,7 +6388,7 @@ describe("MapPage", () => {
     view.unmount();
     await waitFor(() =>
       expect(requests).toContainEqual({
-        path: `/api/map-selections/${selection.id}`,
+        path: `/api/maps/${selection.id}`,
         method: "DELETE",
         body: undefined,
         csrf: "csrf-map",
@@ -6441,9 +6438,8 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST")
-        return Promise.resolve(json(selection));
-      if (path.startsWith(`/api/map-selections/${selection.id}/coverage/paths?`)) {
+      if (path === "/api/maps" && method === "POST") return Promise.resolve(json(selection));
+      if (path.startsWith(`/api/maps/${selection.id}/coverage/paths?`)) {
         expect(new URL(path, "https://test").searchParams).toEqual(
           new URLSearchParams({ generation: String(selection.dataGeneration), bulk: "true" }),
         );
@@ -6456,7 +6452,7 @@ describe("MapPage", () => {
       }
       if (
         path ===
-        `/api/map-selections/${selection.id}/coverage/park/${coverageEntity.entityId}?generation=${selection.dataGeneration}`
+        `/api/maps/${selection.id}/coverage/park/${coverageEntity.entityId}?generation=${selection.dataGeneration}`
       )
         return Promise.resolve(
           json({
@@ -6476,7 +6472,7 @@ describe("MapPage", () => {
             },
           }),
         );
-      if (path === `/api/map-selections/${selection.id}` && method === "DELETE")
+      if (path === `/api/maps/${selection.id}` && method === "DELETE")
         return Promise.resolve(json(undefined, 204));
       throw new Error(`Unexpected request ${method} ${path}`);
     });
@@ -6766,8 +6762,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST")
-        return Promise.resolve(json(focusedSelection));
+      if (path === "/api/maps" && method === "POST") return Promise.resolve(json(focusedSelection));
       if (path.includes("/coverage-focus/")) {
         focusRequests.push(path);
         return Promise.resolve(
@@ -6882,7 +6877,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         selectionPosts++;
         return Promise.resolve(json(selectionPosts < 3 ? pendingSelection : currentSelection));
       }
@@ -6962,11 +6957,11 @@ describe("MapPage", () => {
         ...initial,
         id: "E".repeat(32),
         dataGeneration: initial.dataGeneration + 1,
-        coverageTileUrl: `/api/map-selections/${"E".repeat(32)}/coverage-tiles/${initial.dataGeneration + 1}/{z}/{x}/{y}.pbf`,
+        coverageTileUrl: `/api/maps/${"E".repeat(32)}/coverage-tiles/${initial.dataGeneration + 1}/{z}/{x}/{y}.pbf`,
       };
       let posts = 0;
       vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-        if (String(input) === "/api/map-selections" && init?.method === "POST") {
+        if (String(input) === "/api/maps" && init?.method === "POST") {
           posts++;
           return Promise.resolve(
             json(
@@ -6998,7 +6993,7 @@ describe("MapPage", () => {
       expect(posts).toBe(2);
       expect(map.addSource.mock.calls.length).toBe(sourceAdds);
       expect(globalThis.fetch).toHaveBeenCalledWith(
-        `/api/map-selections/${"D".repeat(32)}`,
+        `/api/maps/${"D".repeat(32)}`,
         expect.objectContaining({ method: "DELETE" }),
       );
       await act(async () => {
@@ -7036,7 +7031,7 @@ describe("MapPage", () => {
     };
     let posts = 0;
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-      if (String(input) === "/api/map-selections" && init?.method === "POST") {
+      if (String(input) === "/api/maps" && init?.method === "POST") {
         posts++;
         return Promise.resolve(json(pending));
       }
@@ -7098,7 +7093,7 @@ describe("MapPage", () => {
       ],
     };
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-      if (String(input) === "/api/map-selections" && init?.method === "POST")
+      if (String(input) === "/api/maps" && init?.method === "POST")
         return Promise.resolve(json(unavailableSelection));
       if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
       throw new Error(`Unexpected request ${init?.method ?? "GET"} ${input}`);
@@ -7128,7 +7123,7 @@ describe("MapPage", () => {
     const posts = vi
       .mocked(globalThis.fetch)
       .mock.calls.filter(
-        ([input, init]) => String(input) === "/api/map-selections" && init?.method === "POST",
+        ([input, init]) => String(input) === "/api/maps" && init?.method === "POST",
       ).length;
     vi.useFakeTimers();
     await act(async () => {
@@ -7138,7 +7133,7 @@ describe("MapPage", () => {
       vi
         .mocked(globalThis.fetch)
         .mock.calls.filter(
-          ([input, init]) => String(input) === "/api/map-selections" && init?.method === "POST",
+          ([input, init]) => String(input) === "/api/maps" && init?.method === "POST",
         ),
     ).toHaveLength(posts);
     vi.useRealTimers();
@@ -7166,7 +7161,7 @@ describe("MapPage", () => {
       })),
     };
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-      if (String(input) === "/api/map-selections" && init?.method === "POST")
+      if (String(input) === "/api/maps" && init?.method === "POST")
         return Promise.resolve(json(previewSelection));
       if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
       throw new Error(`Unexpected request ${init?.method ?? "GET"} ${input}`);
@@ -7208,10 +7203,23 @@ describe("MapPage", () => {
       "d",
       "M6.5 3.5L8 8L11.5 9.5",
     );
-    expect(document.querySelector(".coverage-route-status--failed svg path")).toHaveAttribute(
-      "d",
-      "M8 3.5V8.5",
+    expect(document.querySelector(".coverage-route-status--failed svg")).toHaveClass(
+      "circle-x-icon",
     );
+    expect(document.querySelector(".coverage-route-status--failed svg path")).toHaveAttribute(
+      "fill",
+      "#fff",
+    );
+    expect(document.querySelector(".coverage-route-status--failed svg circle")).toHaveAttribute(
+      "fill",
+      "var(--status-error)",
+    );
+    expect(document.querySelector(".coverage-route-status--unavailable svg")).toHaveClass(
+      "circle-x-icon",
+    );
+    expect(
+      document.querySelector(".coverage-route-status--unavailable svg path")?.getAttribute("d"),
+    ).toBe(document.querySelector(".coverage-route-status--failed svg path")?.getAttribute("d"));
     for (const status of document.querySelectorAll(".coverage-route-status"))
       expect(status.querySelector('span[aria-hidden="true"]')).toBeNull();
     const unavailableBadge = document.querySelector(".coverage-route-status--unavailable")!;
@@ -7224,9 +7232,12 @@ describe("MapPage", () => {
     expect(unavailableIcon.querySelector("circle")).toHaveAttribute("cx", "8");
     expect(unavailableIcon.querySelector("circle")).toHaveAttribute("cy", "8");
     expect(unavailableIcon.querySelector("circle")).toHaveAttribute("r", "8");
-    expect(unavailableIcon.querySelector("path")).toHaveAttribute("d", "M5 5L11 11M11 5L5 11");
-    expect(unavailableIcon.querySelector("path")).toHaveAttribute("stroke-width", "1.5");
-    expect(unavailableIcon.querySelector("path")).toHaveAttribute("stroke-linecap", "round");
+    expect(unavailableIcon.querySelector("circle")).toHaveAttribute(
+      "fill",
+      "var(--status-neutral)",
+    );
+    expect(unavailableIcon.querySelector("path")).toHaveAttribute("fill", "#fff");
+    expect(unavailableIcon.querySelector("path")).not.toHaveAttribute("stroke");
     expect(document.querySelector(".coverage-route-status--unprocessed")).not.toBeInTheDocument();
     const unprocessed = screen.getByRole("button", { name: /Coverage pending.*8\/1\/2026/ });
     expect(unprocessed).toBeDisabled();
@@ -7267,7 +7278,7 @@ describe("MapPage", () => {
         coverageBounds: hasGeometry ? selection.workouts[0].coverageBounds : null,
       }));
       vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-        if (String(input) === "/api/map-selections" && init?.method === "POST")
+        if (String(input) === "/api/maps" && init?.method === "POST")
           return Promise.resolve(json({ ...selection, workouts }));
         if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
         throw new Error(`Unexpected request ${init?.method ?? "GET"} ${input}`);
@@ -7326,11 +7337,10 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST")
-        return Promise.resolve(json(focusedSelection));
+      if (path === "/api/maps" && method === "POST") return Promise.resolve(json(focusedSelection));
       if (
         path ===
-        `/api/map-selections/${selection.id}/coverage/path/${entityID}/stats?generation=${selection.dataGeneration}`
+        `/api/maps/${selection.id}/coverage/path/${entityID}/stats?generation=${selection.dataGeneration}`
       ) {
         statsAttempts++;
         if (statsAttempts === 1)
@@ -7462,8 +7472,7 @@ describe("MapPage", () => {
       vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
         const path = String(input);
         const method = init?.method ?? "GET";
-        if (path === "/api/map-selections" && method === "POST")
-          return Promise.resolve(json(selection));
+        if (path === "/api/maps" && method === "POST") return Promise.resolve(json(selection));
         if (path.includes("/coverage/paths?")) {
           coverageRequests++;
           expect(new URL(path, "https://test").searchParams.get("bulk")).toBe("true");
@@ -7565,7 +7574,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input),
         method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         selectionRequests++;
         return Promise.resolve(
           json(
@@ -7637,8 +7646,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input),
         method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST")
-        return Promise.resolve(json(selection));
+      if (path === "/api/maps" && method === "POST") return Promise.resolve(json(selection));
       if (path.includes("/coverage/paths?")) {
         listRequests++;
         return Promise.resolve(
@@ -7711,7 +7719,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input),
         method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         const body = JSON.parse(String(init?.body));
         return Promise.resolve(
           json(
@@ -7829,8 +7837,7 @@ describe("MapPage", () => {
       vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
         const path = String(input),
           method = init?.method ?? "GET";
-        if (path === "/api/map-selections" && method === "POST")
-          return Promise.resolve(json(selection));
+        if (path === "/api/maps" && method === "POST") return Promise.resolve(json(selection));
         if (path.includes("/coverage/paths?")) {
           requests++;
           return Promise.resolve(
@@ -7918,8 +7925,7 @@ describe("MapPage", () => {
       vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
         const path = String(input);
         const method = init?.method ?? "GET";
-        if (path === "/api/map-selections" && method === "POST")
-          return Promise.resolve(json(selection));
+        if (path === "/api/maps" && method === "POST") return Promise.resolve(json(selection));
         if (path.includes("/coverage/paths?")) return deferredCoverage;
         if (method === "DELETE") return Promise.resolve(json(undefined, 204));
         throw new Error(`Unexpected request ${method} ${path}`);
@@ -8125,7 +8131,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         const body = JSON.parse(String(init?.body));
         posted.push(body);
         return Promise.resolve(
@@ -8186,7 +8192,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         const body = JSON.parse(String(init?.body));
         posted.push(body);
         const filtered = Array.isArray(body.workoutIds)
@@ -8252,7 +8258,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         const body = JSON.parse(String(init?.body));
         posted.push(body);
         const workouts =
@@ -8323,7 +8329,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         const body = JSON.parse(String(init?.body));
         posted.push(body);
         const workouts =
@@ -8384,7 +8390,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         const body = JSON.parse(String(init?.body));
         const workouts =
           body.workoutIds === undefined
@@ -8600,7 +8606,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         const body = JSON.parse(String(init?.body));
         posted.push(body);
         const workouts =
@@ -8661,7 +8667,7 @@ describe("MapPage", () => {
   test("uses the route-aligned bulk checkbox to toggle all routes", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const method = init?.method ?? "GET";
-      if (String(input) === "/api/map-selections" && method === "POST") {
+      if (String(input) === "/api/maps" && method === "POST") {
         const body = JSON.parse(String(init?.body));
         const workouts =
           body.workoutIds === undefined
@@ -8733,8 +8739,7 @@ describe("MapPage", () => {
       const path = String(input);
       const method = init?.method ?? "GET";
       requests.push(`${method} ${path}`);
-      if (path === "/api/map-selections" && method === "POST")
-        return Promise.resolve(json(selection));
+      if (path === "/api/maps" && method === "POST") return Promise.resolve(json(selection));
       if (path.endsWith("/route/points") && method === "GET")
         return Promise.resolve(json(rawRoutePoints));
       if (method === "DELETE") return Promise.resolve(json(undefined, 204));
@@ -8796,8 +8801,7 @@ describe("MapPage", () => {
   test("a raw-route tap previews immediately and expires, while a hold focuses exactly once", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
-      if (path === "/api/map-selections" && init?.method === "POST")
-        return Promise.resolve(json(selection));
+      if (path === "/api/maps" && init?.method === "POST") return Promise.resolve(json(selection));
       if (path.endsWith("/route/points")) return Promise.resolve(json(rawRoutePoints));
       if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
       throw new Error(`Unexpected touch request ${path}`);
@@ -8859,12 +8863,12 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         selectionCount++;
         return Promise.resolve(
           json({
             ...selection,
-            routeTileUrl: `/api/map-selections/${selection.id}/route-tiles/${selectionCount}/{z}/{x}/{y}.pbf`,
+            routeTileUrl: `/api/maps/${selection.id}/route-tiles/${selectionCount}/{z}/{x}/{y}.pbf`,
           }),
         );
       }
@@ -8913,8 +8917,7 @@ describe("MapPage", () => {
       const path = String(input);
       const method = init?.method ?? "GET";
       requests.push(`${method} ${path}`);
-      if (path === "/api/map-selections" && method === "POST")
-        return Promise.resolve(json(selection));
+      if (path === "/api/maps" && method === "POST") return Promise.resolve(json(selection));
       if (path.endsWith("/route/points") && method === "GET")
         return Promise.resolve(json(rawRoutePoints));
       if (method === "DELETE") return Promise.resolve(json(undefined, 204));
@@ -8961,7 +8964,7 @@ describe("MapPage", () => {
       expect(map.getSource("private-workout-routes")).toBe(routeSource);
       expect(map.getLayer("private-workout-routes")).toBe(routeLayer);
     }
-    expect(requests.filter((request) => request === "POST /api/map-selections")).toHaveLength(1);
+    expect(requests.filter((request) => request === "POST /api/maps")).toHaveLength(1);
     expect(map.removeSource).not.toHaveBeenCalledWith("private-workout-routes");
     expect(map.removeLayer).not.toHaveBeenCalledWith("private-workout-route-hover");
     expect(map.setStyle).not.toHaveBeenCalled();
@@ -8975,8 +8978,7 @@ describe("MapPage", () => {
       const path = String(input);
       const method = init?.method ?? "GET";
       requests.push(`${method} ${path}`);
-      if (path === "/api/map-selections" && method === "POST")
-        return Promise.resolve(json(selection));
+      if (path === "/api/maps" && method === "POST") return Promise.resolve(json(selection));
       if (path.endsWith("/route/points") && method === "GET")
         return Promise.resolve(json(rawRoutePoints));
       if (method === "DELETE") return Promise.resolve(json(undefined, 204));
@@ -9038,7 +9040,7 @@ describe("MapPage", () => {
         onDateRangeSelected={vi.fn()}
       />,
     );
-    expect(await screen.findByText("No workout routes in this range.")).toBeInTheDocument();
+    expect(await screen.findByText("No workouts in this date range.")).toBeInTheDocument();
     expect(mapInstances).toHaveLength(1);
     mapInstances[0].handlers.get("load")?.();
     expect(mapInstances[0].fitBounds).toHaveBeenCalledWith(
@@ -9071,7 +9073,7 @@ describe("MapPage", () => {
       screen.queryByText("Routes could not be prepared for this map."),
     ).not.toBeInTheDocument();
     expect(screen.getByText("Updating routes...")).toBeVisible();
-    expect(screen.queryByText("No workout routes in this range.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No workouts in this date range.")).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("private provider detail");
   });
 
@@ -9083,7 +9085,7 @@ describe("MapPage", () => {
         resolve: (response: Response) => void;
       }> = [];
       vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-        if (String(input) === "/api/map-selections" && init?.method === "POST")
+        if (String(input) === "/api/maps" && init?.method === "POST")
           return new Promise<Response>((resolve) => {
             requests.push({ signal: init.signal as AbortSignal, resolve });
           });
@@ -9135,7 +9137,7 @@ describe("MapPage", () => {
     mapBehavior.styleLoaded = false;
     let rejectSelection!: (error: Error) => void;
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-      if (String(input) === "/api/map-selections" && init?.method === "POST")
+      if (String(input) === "/api/maps" && init?.method === "POST")
         return new Promise<Response>((_resolve, reject) => {
           rejectSelection = reject;
         });
@@ -9191,7 +9193,7 @@ describe("MapPage", () => {
         );
       });
       expect(screen.getByText("Loading workout routes...")).toBeVisible();
-      expect(screen.queryByText("No workout routes in this range.")).not.toBeInTheDocument();
+      expect(screen.queryByText("No workouts in this date range.")).not.toBeInTheDocument();
       await act(async () => vi.advanceTimersByTimeAsync(500));
       expect(screen.getByRole("checkbox", { name: /Show Running/ })).toBeChecked();
       expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -9204,7 +9206,7 @@ describe("MapPage", () => {
       vi.useFakeTimers();
       let attempts = 0;
       const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-        if (String(input) === "/api/map-selections" && init?.method === "POST") {
+        if (String(input) === "/api/maps" && init?.method === "POST") {
           attempts++;
           return attempts <= 6
             ? Promise.reject(new ApiError(502))
@@ -9233,7 +9235,7 @@ describe("MapPage", () => {
       expect(attempts).toBe(6);
       expect(screen.getByText("Routes could not be prepared for this map.")).toBeVisible();
       expect(screen.getByText("Workout routes could not be loaded.")).toBeVisible();
-      expect(screen.queryByText("No workout routes in this range.")).not.toBeInTheDocument();
+      expect(screen.queryByText("No workouts in this date range.")).not.toBeInTheDocument();
       await act(async () => vi.advanceTimersByTimeAsync(60_000));
       expect(attempts).toBe(6);
       const stage = document.querySelector(".map-stage");
@@ -9276,7 +9278,7 @@ describe("MapPage", () => {
   test("retries transient map selection failures while retaining the updating state", async () => {
     let attempts = 0;
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-      if (String(input) === "/api/map-selections" && init?.method === "POST") {
+      if (String(input) === "/api/maps" && init?.method === "POST") {
         attempts++;
         return attempts < 3 ? Promise.reject(new ApiError(503)) : Promise.resolve(json(selection));
       }
@@ -9323,7 +9325,7 @@ describe("MapPage", () => {
         onDateRangeSelected={vi.fn()}
       />,
     );
-    await screen.findByText("No workout routes in this range.");
+    await screen.findByText("No workouts in this date range.");
     const map = mapInstances.at(-1)!;
     map.handlers.get("load")?.();
     expect(map.jumpTo).toHaveBeenCalledWith({ center: [-104.99, 39.74], zoom: 11 });
@@ -9471,7 +9473,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         posts++;
         const id = posts === 1 ? selection.id : "D".repeat(32);
         return Promise.resolve(
@@ -9531,7 +9533,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         posts++;
         const id = posts === 1 ? selection.id : posts === 2 ? "D".repeat(32) : "E".repeat(32);
         return Promise.resolve(
@@ -9591,7 +9593,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         posts++;
         const id = posts === 1 ? selection.id : "D".repeat(32);
         return Promise.resolve(
@@ -9670,7 +9672,7 @@ describe("MapPage", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       const method = init?.method ?? "GET";
-      if (path === "/api/map-selections" && method === "POST") {
+      if (path === "/api/maps" && method === "POST") {
         posts++;
         const id = posts === 1 ? selection.id : "E".repeat(32);
         return Promise.resolve(

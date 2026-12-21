@@ -510,7 +510,7 @@ func TestTileDeadlineBeforeAuthenticationAndPrivateValidationErrors(t *testing.T
 	for _, kind := range []string{"route", "coverage"} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet,
-			"/api/map-selections/"+apicore.CompactUUID(uuid.New())+"/"+kind+"-tiles/1/not-an-integer/0/0.pbf", nil))
+			"/api/maps/"+apicore.CompactUUID(uuid.New())+"/"+kind+"-tiles/1/not-an-integer/0/0.pbf", nil))
 		if w.Code != 400 || w.Header().Get("Cache-Control") != "private, no-store" || w.Header().Get("Vary") != "Cookie, Authorization, Accept-Encoding" {
 			t.Fatalf("contract validation error is cacheable: status=%d", w.Code)
 		}

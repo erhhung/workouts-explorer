@@ -23,8 +23,9 @@ Physical iPad/external-keyboard, real zoom/safe-area and dedicated VoiceOver/con
 results not separately recorded remain qualification notes, not inferred passes or open M11 gates.
 The owner's full acceptance closes the milestone on the reviewed scope and available evidence. The
 unreconciled synthetic Map highlight assertion remains a non-blocking automation follow-up, as
-recorded in the earlier Map journey acceptance. M12 verification, M13 publication and M14 production
-hardening remain separate milestones; phone-focused work remains out of scope.
+recorded in the earlier Map journey acceptance. M12 adds manual uploads/contextual help; M13
+verification, M14 publication and M15 production hardening remain separate milestones; phone-focused
+work remains out of scope.
 
 The [closeout record](development-progress.md#milestone-11-closeout) is authoritative for current
 status. Earlier audits and rollout notes below retain their historical evidence and limitations;
@@ -139,7 +140,7 @@ The remaining M11 work is primarily qualification and evidence reconciliation:
   in progress under the current plan.
 
 Full ingest/load/resource benchmarks, broad security/failure-recovery qualification and desktop
-native-zoom certification belong to M12; publication and production hardening belong to M13/M14. No
+native-zoom certification belong to M13; publication and production hardening belong to M14/M15. No
 iPhone qualification is required for M11.
 
 ## Explicit Map Touch And Dismiss-Only Pane Gestures

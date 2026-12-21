@@ -57,7 +57,7 @@ func metadataFunction(t *testing.T, feature, name string) string {
 }
 
 func TestCoverageMetadataReadinessComposition(t *testing.T) {
-	if readinessimpl.SupportedSchemaVersion != 33 || !strings.Contains(readinessimpl.FullSQL, " AND ("+coveragecheck.RuntimeCoverageMetadataReadinessSQL+")") {
+	if readinessimpl.SupportedSchemaVersion != 34 || !strings.Contains(readinessimpl.FullSQL, " AND ("+coveragecheck.RuntimeCoverageMetadataReadinessSQL+")") {
 		t.Fatal("runtime30 must require the dedicated metadata feature readiness contract")
 	}
 	for _, required := range []string{"SELECT $1 < 29 OR (", "migration_baseline=27", "coverage_route_changes_dirty_idx",

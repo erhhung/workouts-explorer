@@ -37,7 +37,8 @@ func TestIngestPresentationStatus(t *testing.T) {
 					id := uuid.New()
 					row[0], row[2], row[3] = id, kind, status
 					row[15], row[16], row[17], row[18] = test.Progress.FilesDiscovered, test.Progress.FilesSkipped, test.Progress.FilesSucceeded, test.Progress.FilesFailed
-					row[19], row[20], row[21], row[22] = test.Progress.WorkoutsCreated, test.Progress.WorkoutsUpdated, test.Progress.WorkoutsUnchanged, test.Progress.WorkoutsRejected
+					row[19] = test.Progress.UploadsFailed
+					row[20], row[21], row[22], row[23] = test.Progress.WorkoutsCreated, test.Progress.WorkoutsUpdated, test.Progress.WorkoutsUnchanged, test.Progress.WorkoutsRejected
 					failure := "source-file-invalid"
 					row[10] = &failure
 					detail, gotKind, err := syncapi.ScanJobDetail(row)
@@ -60,7 +61,8 @@ func TestIngestPresentationStatus(t *testing.T) {
 					}
 					syncRow := make(apitestutil.ActivityDisplayRow, 19)
 					syncRow[0], syncRow[1], syncRow[2] = id, kind, generated.JobStatus(status)
-					copy(syncRow[9:], row[15:25])
+					copy(syncRow[9:13], row[15:19])
+					copy(syncRow[13:], row[20:26])
 					item, err := syncapi.ReadDataSyncJob(context.Background(), apitestutil.ActivityDisplayTx{Total: syncRow}, status == "queued" || status == "running")
 					if err != nil || string(item.Status) != status || item.Progress != test.Progress {
 						t.Fatalf("snapshot changed execution evidence: %+v err=%v", item, err)

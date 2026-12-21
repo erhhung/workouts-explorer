@@ -33,18 +33,18 @@ func TestHelmMapTiles(t *testing.T) {
 			values := map[string]string{
 				"concurrency": strconv.Itoa(test.want.Concurrency), "queueSize": strconv.Itoa(test.want.QueueSize),
 				"cacheBytes": strconv.Itoa(test.want.CacheBytes), "cacheEntries": strconv.Itoa(test.want.CacheEntries),
-				"cacheTtl": test.ttl, "queueTimeout": test.queue, "requestTimeout": test.request,
+				"cacheTTL": test.ttl, "queueTimeout": test.queue, "requestTimeout": test.request,
 			}
 			envNames := map[string]string{
 				"concurrency": "MAP_TILE_CONCURRENCY", "queueSize": "MAP_TILE_QUEUE_SIZE", "cacheBytes": "MAP_TILE_CACHE_BYTES",
-				"cacheEntries": "MAP_TILE_CACHE_ENTRIES", "cacheTtl": "MAP_TILE_CACHE_TTL",
+				"cacheEntries": "MAP_TILE_CACHE_ENTRIES", "cacheTTL": "MAP_TILE_CACHE_TTL",
 				"queueTimeout": "MAP_TILE_QUEUE_TIMEOUT", "requestTimeout": "MAP_TILE_REQUEST_TIMEOUT",
 			}
 			args := []string{"template", "tile-config-test", chartDir}
 			if test.name != "defaults" {
 				for key, value := range values {
 					flag := "--set"
-					if key == "cacheTtl" || key == "queueTimeout" || key == "requestTimeout" {
+					if key == "cacheTTL" || key == "queueTimeout" || key == "requestTimeout" {
 						flag = "--set-string"
 					}
 					args = append(args, flag, "api.mapTiles."+key+"="+value)

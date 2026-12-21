@@ -9,8 +9,8 @@ import (
 )
 
 func TestSupportedSchemaVersion(t *testing.T) {
-	if SupportedSchemaVersion != 33 {
-		t.Fatalf("SupportedSchemaVersion = %d, want 33", SupportedSchemaVersion)
+	if SupportedSchemaVersion != 34 {
+		t.Fatalf("SupportedSchemaVersion = %d, want 34", SupportedSchemaVersion)
 	}
 }
 

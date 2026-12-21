@@ -9,7 +9,7 @@ import (
 )
 
 func TestEligibleCohortReadinessRequiresComplete28(t *testing.T) {
-	if readinessimpl.SupportedSchemaVersion != 33 {
+	if readinessimpl.SupportedSchemaVersion != 34 {
 		t.Fatalf("supported schema = %d, want 33", readinessimpl.SupportedSchemaVersion)
 	}
 	for _, part := range []string{readinessimpl.CoreSQL, coveragecheck.RuntimeDeferredReadinessSQL, coveragecheck.RuntimeCohortReadinessSQL} {

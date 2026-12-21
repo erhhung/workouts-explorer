@@ -140,7 +140,7 @@ function FilteredChart({
       ) : (
         <div className="consistency-chart consistency-placeholder content-state-message">
           {aligned
-            ? "No workouts in this range."
+            ? "No workouts in this date range."
             : query.isError || unavailable
               ? "Report unavailable."
               : "Loading chart..."}

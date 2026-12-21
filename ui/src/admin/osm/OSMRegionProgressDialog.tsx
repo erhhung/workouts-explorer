@@ -5,6 +5,7 @@ import { DataTable, TableDialogContent } from "../../common/components/DataTable
 import * as Dialog from "../../common/components/Dialog";
 import { TableViewport } from "../../common/components/TableViewport";
 import { Tooltip } from "../../common/components/Tooltip";
+import { CircleXIcon } from "../../common/components/CircleXIcon";
 import { formatEnglishDate } from "../../common/date";
 import { dateTimeFormatter } from "../../common/formatters";
 import { tableEmptyMessage } from "../../common/tableMessages";
@@ -37,35 +38,30 @@ export function OSMTaskIcon({ state }: { state: string }) {
         aria-label={state}
         className={`coverage-route-status coverage-route-status--${running ? "pending" : done ? "current" : failed ? "failed" : "unavailable"}`}
       >
-        {!running && (
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <circle
-              cx="8"
-              cy="8"
-              r="8"
-              fill={
-                done
-                  ? "var(--status-success)"
-                  : failed
-                    ? "var(--status-error)"
-                    : "var(--status-neutral)"
-              }
-            />
-            <path
-              d={
-                done
-                  ? "M4.5 8L7 10.5L11.5 5.5"
-                  : state === "paused"
-                    ? "M6 4.5V11.5M10 4.5V11.5"
-                    : "M5 5L11 11M11 5L5 11"
-              }
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+        {failed || (!running && !done && state !== "paused") ? (
+          <CircleXIcon
+            color={failed ? "var(--status-error)" : "var(--status-neutral)"}
+            aria-hidden="true"
+          />
+        ) : (
+          !running && (
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <circle
+                cx="8"
+                cy="8"
+                r="8"
+                fill={done ? "var(--status-success)" : "var(--status-neutral)"}
+              />
+              <path
+                d={done ? "M4.5 8L7 10.5L11.5 5.5" : "M6 4.5V11.5M10 4.5V11.5"}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )
         )}
       </span>
     </span>

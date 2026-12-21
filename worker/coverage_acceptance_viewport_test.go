@@ -107,7 +107,7 @@ func viewportURLs(selection generated.MapSelection, source string, tiles []viewp
 	}
 	// Validate the actual returned template, including its selection/generation,
 	// without inventing a fallback when a response field is absent.
-	expected := fmt.Sprintf("/api/map-selections/%s/%s-tiles/%d/{z}/{x}/{y}.pbf", selection.Id, source, selection.DataGeneration)
+	expected := fmt.Sprintf("/api/maps/%s/%s-tiles/%d/{z}/{x}/{y}.pbf", selection.Id, source, selection.DataGeneration)
 	if template != expected {
 		return nil, errors.New("unexpected private tile URL template")
 	}
@@ -856,7 +856,7 @@ func viewportSnapshot(f *coverageIntegrationFixture) (viewportState, error) {
 
 func viewportSelection(ctx context.Context, client *http.Client, token, body string, o viewportOracle) (generated.MapSelection, error) {
 	var s generated.MapSelection
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, viewportBase+"/api/map-selections", strings.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, viewportBase+"/api/maps", strings.NewReader(body))
 	if err != nil {
 		return s, errors.New("selection_setup")
 	}

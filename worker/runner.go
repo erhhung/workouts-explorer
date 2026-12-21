@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -23,7 +24,7 @@ import (
 const (
 	defaultPollInterval = time.Second
 	defaultLease        = 2 * time.Minute
-	defaultHeartbeat    = 30 * time.Second
+	defaultHeartbeat    = 10 * time.Second
 	cleanupTimeout      = 5 * time.Second
 )
 
@@ -64,6 +65,9 @@ type Runner struct {
 	outcomeReader              func(context.Context, claimedJob) (jobOutcome, error)
 	beforeProcessFile          func(sourceFile)
 	fileSlots                  chan struct{}
+	uploadRoot                 string
+	interruptedMu              sync.Mutex
+	interruptedIngests         map[uuid.UUID]interruptedIngest
 }
 
 type claimedJob struct {
@@ -92,6 +96,7 @@ type RunnerOptions struct {
 	OSMAutoAddRegions          bool
 	CoverageMinTraversalMeters float64
 	CoverageBatchSize          int
+	UploadRoot                 string
 }
 
 type ingestMode string
@@ -129,6 +134,9 @@ func NewRunnerWithOptions(db *pgxpool.Pool, logger *slog.Logger, keys *sourcecry
 	if options.RcloneBinary == "" {
 		options.RcloneBinary = "rclone"
 	}
+	if options.UploadRoot == "" {
+		options.UploadRoot = "/scratch"
+	}
 	if options.StagingRoot == "" {
 		options.StagingRoot = "/var/lib/workouts/staging"
 	}
@@ -152,6 +160,7 @@ func NewRunnerWithOptions(db *pgxpool.Pool, logger *slog.Logger, keys *sourcecry
 		podUID:                     executionPodUID(),
 		connectionCheckTimeout:     25 * time.Second,
 		fileSlots:                  make(chan struct{}, options.FileConcurrency),
+		uploadRoot:                 options.UploadRoot,
 	}
 }
 
@@ -189,6 +198,8 @@ func (r *Runner) Run(ctx context.Context) error {
 			return err
 		}
 	}
+	stopCancellationWatch := r.watchInterruptedIngestCancellations(ctx)
+	defer stopCancellationWatch()
 	for {
 		worked, err := r.RunOnce(ctx)
 		r.logCycleFailure(ctx, err)
@@ -341,6 +352,9 @@ func (r *Runner) executeLogged(ctx context.Context, job claimedJob, execute func
 			r.logger.WarnContext(ctx, "job processing outcome unavailable", terminal...)
 		}
 	}
+	if errors.Is(executionErr, errJobInterrupted) {
+		r.rememberInterruptedIngest(job)
+	}
 	if executionErr != nil {
 		return loggedExecutionError{err: executionErr}
 	}
@@ -391,6 +405,12 @@ func (r *Runner) claimNext(ctx context.Context) (claimedJob, error) {
 	if r.checksOnly {
 		err = tx.QueryRow(ctx, `SELECT job_id,account_id,kind FROM app.claim_next_source_check($1,$2,$3,$4)`, r.workerID, lease, r.leaseDuration, database.SupportedSchemaVersion).Scan(&job.id, &job.accountID, &job.kind)
 		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				// A claim can settle an expired canceled job without returning new work.
+				if commitErr := tx.Commit(ctx); commitErr != nil {
+					return claimedJob{}, commitErr
+				}
+			}
 			return claimedJob{}, err
 		}
 		job.lease = lease
@@ -413,6 +433,11 @@ func (r *Runner) claimNext(ctx context.Context) (claimedJob, error) {
 		FROM app.claim_next_worker_job($1,$2,$3,$4)`, r.workerID, lease, r.leaseDuration,
 		database.SupportedSchemaVersion).Scan(&job.id, &job.accountID, &job.kind)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			if commitErr := tx.Commit(ctx); commitErr != nil {
+				return claimedJob{}, commitErr
+			}
+		}
 		return claimedJob{}, err
 	}
 	job.lease = lease
@@ -705,14 +730,9 @@ func (r *Runner) heartbeatLoop(ctx context.Context, job claimedJob) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
-			alive, err := r.heartbeat(ctx, job)
-			if err != nil {
-				return err
-			}
-			if !alive {
-				return errLeaseLost
-			}
 			if isSourceJob(job.kind) {
+				// Renewal can wait on the active ingest transaction's job lock.
+				// Read the independent cancellation intent before taking that lock.
 				canceled, err := r.observeIngest(ctx, job)
 				if err != nil {
 					return err
@@ -720,6 +740,13 @@ func (r *Runner) heartbeatLoop(ctx context.Context, job claimedJob) error {
 				if canceled {
 					return errCancellationRequested
 				}
+			}
+			alive, err := r.heartbeat(ctx, job)
+			if err != nil {
+				return err
+			}
+			if !alive {
+				return errLeaseLost
 			}
 		}
 	}

@@ -147,7 +147,7 @@ separate preseeded worker-completion fixture and remains unverified here.
 The later [M10 closeout](development-progress.md#milestone-10-closeout) fixes the account-purge
 inventory defect and reruns the complete deletion/retry/re-registration journey successfully, with
 announcement recipient-removal response checks. That new result supersedes only the purge failure;
-the other paired baseline failures and the durable-limit fixture limitation remain recorded for M12
+the other paired baseline failures and the durable-limit fixture limitation remain recorded for M13
 verification.
 
 Operational rollout and endpoint receipts are recorded in

@@ -111,6 +111,18 @@ As an administrator, I want to invite a person by email so that accounts cannot 
 7. Registration seeds `users.defaultPreferences` and captures the browser-detected IANA time zone in
    the same transaction. Time zone has no Helm default. Legacy API clients omitting it retain
    browser initialization at first sign-in.
+8. Registration reuses the reset-password entry composition with the one-line title **Begin your own
+   atlas** and prompt **Enter your name and signin credentials.** Keep the invitation e-mail
+   read-only, then show Full name, Username, Password and Confirm password in that order as
+   full-width fields. Username's placeholder is **3-32 letters, numbers, dots, underscores or
+   hyphens**; keep format validation but do not repeat its rule as an error. The password
+   placeholder is **At least 12 letters, numbers, punctuations or spaces**, using the configured
+   minimum when it differs and sharing the same hint with every password-reset form. The copy does
+   not add password character-class requirements. Center **Create account** without an arrow and
+   disable it until every required value passes validation or while submitting. After a field's
+   first visit, show invalid state as a red border. Blank fields have no extra required-field text;
+   a nonempty mismatching confirmation shows **Passwords do not match**. Editing an affected field
+   clears its obsolete server validation error.
 
 ### Validation
 
@@ -148,7 +160,10 @@ administrator impersonation.
 1. The login form labels fields Username and Password.
 2. The Username input uses `Username or E-mail` as placeholder text. Do not programmatically focus a
    login field on mount; leave initial focus on the document until the user interacts.
-3. Signin accepts either username or email plus password.
+3. Signin accepts either username or email plus password. **Sign in** stays disabled while either
+   input is empty or submission is pending. This is an input-presence gate only: do not validate
+   credential length/format, trim the submitted values or mark login fields with red error borders.
+   Authentication failures retain the existing safe summary.
 4. Successful signin creates a revocable session with the configured absolute lifetime, default two
    hours.
 5. Browser clients receive an HTTP-only cookie and a CSRF token.
@@ -727,6 +742,17 @@ As a data owner, I want new workout exports imported automatically without daily
   errors fail the job but leave a connected source connected; transient explicit-check failures
   still follow the failed-check contract. Reauthentication is external, followed by a private owner
   PATCH and successful check.
+- Automated sync shows each source's Latest export date and Stale badge without repeating the date
+  in a trailing warning sentence. The source-specific freshness notice remains above the content.
+  Its fields use two rows: **Last successful sync | Latest file import**, then **Last sync started |
+  Latest export date**. Latest file import is the recorded successful import of the most recently
+  discovered new file, which supplies the existing staleness baseline; re-importing an existing
+  filename does not advance that baseline. Display timestamps using the owner's timezone, date order
+  and clock preference. Latest export date remains the greatest filename-derived calendar date, with
+  no invented time or substitution of provider modification/workout timestamps. A new historical
+  backfill can advance import time without moving that export date backward. Keep all four fields
+  present and use **Never** for missing values; do not infer a stale badge client-side from the
+  export date.
 
 ### Acceptance criteria
 
@@ -745,10 +771,44 @@ As a data owner, I want new workout exports imported automatically without daily
 
 As a data owner, I want to synchronize selected sources and historical periods on demand.
 
+### Client Entry Points
+
+- With no Connected sources, show **Configure a data source or upload files directly.** in a
+  standard green-framed notice. **data source** is an orange pointer-cursor action opening the same
+  Data Sources dialog as the profile menu. Omit Sources and Scope headings/options in this state.
+  The Data Sources table's empty state reads **No data sources configured.** The frame uses standard
+  panel spacing above/below it. If scratch storage is disabled, omit upload wording and controls.
+- With zero configured sources and side-by-side operational panels, Manual and Automated sync have
+  equal widths and aligned bottom edges at compact content height. Upload files has the same
+  standard bottom inset as the gap above it; empty Automated metadata must not reserve a trailing
+  gap for absent freshness records. Stacked panels retain natural heights. Once sources exist,
+  retain the established width/balancing rules.
+- With Connected sources, show the existing source/scope controls and use shared `ComboButton` for
+  **Start sync** plus alternate **Upload files**. Invalid bounded dates may disable Start sync while
+  leaving file selection available. Without Connected sources, Upload files is the sole action.
+- Native multiple-file selection uses `accept=".json"`, then validates every filename against the
+  exact provider pattern and calendar date before any server work. Invalid mixed selections show
+  **One or more upload files do not have a recognized filename pattern.**; empty selection is inert.
+  The one-time **Upload workout data** dialog transfers files with the captured Performance
+  preference (default two, choices 1-5), progress and safe per-file failure help. Done follows
+  terminal transfer receipts; Cancel dismisses only after server acknowledgement. No X, Escape or
+  backdrop dismissal abandons active work. Durable acceptance is separate from processing success.
+- Accepted files are reprocessed independently of source incremental/bounded options, preserving
+  workout identity and configured ownership. Manual upload tasks expose processing results and
+  diagnostics; retry requires selecting the files again. Worker-owned cleanup removes processed
+  files and abandoned inputs under the [workout-file upload contract](workout-file-uploads.md).
+- ComboButton has a default label/value and immediate alternate label/value actions. Keep the fixed
+  chevron width, single-line default label, standard horizontal padding and independent hover
+  highlighting. The menu uses the existing 8px control gap and aligns its right edge to the chevron.
+  Prefer combo width when it fits all labels; otherwise extend to a left neighboring button when
+  that fits; otherwise use the intrinsic single-line content width plus standard padding.
+- Empty Task history says **No tasks have been run.** with both filters at All, or **No tasks match
+  your filters.** when Operation or Status is filtered.
+
 ### Behavior
 
-1. Manual Sync is available from the avatar menu.
-2. The dialog lists all current sources.
+1. Manual sync is available in the Data Sync tab.
+2. When Connected sources exist, the panel lists current sources and disables disconnected choices.
 3. On initial load, select the sole Connected source, regardless of source type or automated-sync
    setting. If zero or multiple sources are Connected, leave all sources unselected. Apply this
    default once; subsequent refreshes preserve the user's selection. Disconnected sources cannot be
@@ -1256,7 +1316,11 @@ As a user, I want a concise statistical and tabular summary of workouts in a sel
     distance, independently of GPS or activity name. Distance averages divide measured distance by
     the number of workouts with that measurement, globally and per type. Explicit measured zero
     counts; missing or unsupported-unit measurements do not become zero or enter the denominator.
-    Other aggregate denominators are unchanged.
+    Energy follows the same rule for total energy measured in kcal: sum known measurements and
+    divide by their measurement count, globally and per type. Recorded zeros count; absent values
+    never dilute the average. A nonempty range with no measurements for a metric is unavailable.
+    Empty ranges display zero distance and energy in both totals and averages. Duration continues to
+    divide by the total workout count.
 13. Each aggregate has exactly one sequential keyboard stop. Tab visits Workouts, Duration, Distance
     and Energy, and Shift+Tab reverses that order. Preview-only duration hints retain styled
     precision help without their own Tab stops; hidden previews are inert and their containers are
@@ -1322,6 +1386,13 @@ As a user, I want a concise statistical and tabular summary of workouts in a sel
 ### Failure cases
 
 - No workouts produces a valid empty state with zero aggregates.
+- Workout log reserves ten visible slots for preference ten and 25 otherwise even when the total
+  workout count is smaller or zero. Apply the existing layout/container fit after reserving page
+  navigation and standard insets; never shrink the frame merely to the record count or introduce
+  blank scrollable rows. Center **No workouts in this date range.** in its empty body. Workout
+  routes and Consistency use the same wording.
+- Letter-only avatars show one uppercase character from the beginning of Full name, not initials
+  from multiple words. Preserve image avatars and identity-scoped image caching.
 - Unsupported optional statistics display as unavailable rather than zero.
 
 ### Acceptance criteria
@@ -1621,7 +1692,7 @@ case-insensitive.
 **Milestone 9 is complete and accepted as of 11/12/2026.** Acceptance, verification and the deployed
 checkpoint are recorded in [M9 closeout](development-progress.md#milestone-9-closeout). Later
 milestones are renumbered in the
-[implementation plan](implementation-plan.md#milestone-sequence-update-1152026).
+[implementation plan](implementation-plan.md#milestone-sequence-update-12212026).
 
 ### User story
 
@@ -1708,8 +1779,9 @@ when I explored new places or returned after a long absence.
   one workout in the selected range. Omit trailing workout-free weeks/months even when the API
   includes those calendar periods. Keep earlier empty buckets, including gaps between populated
   groups; do not derive a separate cutoff from each metric's values. If the range has no dated
-  workouts, show **No workouts in this range.** in each section while retaining any undated-workout
-  notice. Neither the selected range nor the API's cached aggregate data is rewritten.
+  workouts, show **No workouts in this date range.** in each section while retaining any
+  undated-workout notice. Neither the selected range nor the API's cached aggregate data is
+  rewritten.
 - Weeks start on the preferred weekday and use unpadded **M/D/YY** labels for that date; months use
   **Oct 2026**-style labels. Plot oldest-to-newest, left-to-right. Week and month bars use the same
   width, 75% of a common date-label slot width. Bars use **#bc067a**, 3px rounded top corners, and a
@@ -1797,14 +1869,12 @@ when I explored new places or returned after a long absence.
    controls and pager with the narrower frame. Narrow layouts scroll internally if column floors
    require it. Use the shared flush `TableFooter` spacing above page controls, without adding the
    report's section gap to that spacing.
-4. Generate every calendar bucket intersecting the inclusive selected dates, retaining empty
-   past/current periods. Omit a future month/year when it has no in-range workouts, including custom
-   ranges extending into the future. Keep a future period containing an actual workout even without
-   qualifying Coverage visits. Resolve the current period in the report time zone, and filter before
-   totals/pagination so the table and chart use the same buckets. Partial first/last buckets count
-   only visits within the selected dates, not the entire month/year. 3/25/2024 through 10/1/2026
-   therefore shows March 2024 through October 2026 in Month mode, or 2024, 2025 and 2026 in Year
-   mode.
+4. Consider calendar buckets intersecting the inclusive selected dates. Keep the current period in
+   the report time zone even if empty; keep any other month/year only if it contains an in-range,
+   non-deleting workout. Actual workouts retain their bucket even when both new-coverage values are
+   zero, including future-dated workouts. Filter before totals, sorting and pagination. Partial
+   first/last buckets count only in-range workouts/visits. An empty Last 30 days range spanning
+   November and December 2026 therefore shows only December 2026 with zero values.
 5. Changing the range or Month/Year grouping returns to page 1 and the default bucket-descending
    sort, closes an obsolete detail dialog and retains the active report. A page-size change clamps
    the current page to the available pages.
@@ -1831,7 +1901,9 @@ when I explored new places or returned after a long absence.
    fetched preferred-page row for internal scrolling. Keep the fitted frame on a short final page
    without inserting blank scrollable spacer rows, so End still exposes the last real bucket.
    Preserve page/content-area bounce geometry and refit only for real layout changes under the
-   shared tablet-table policy.
+   shared tablet-table policy. Initial **Loading new coverage...** feedback uses the shared
+   vertically/horizontally centered table-body overlay, without a loading table row or divider
+   beneath the message.
 9. Month/Year changes retain the currently displayed rows and their matching bucket header/labels
    until replacement data arrives. Update those positional rows in place, then shrink/grow to the
    new grouping's result size. Disable old count actions during the request and ignore superseded
@@ -2209,9 +2281,11 @@ As a user, I want to compare the exact recorded paths of selected workouts.
 - A completed result with no displayable matched geometry is durably classified as `no_matches` and
   exposed as `coverageReadiness.resultStatus: no_matches`. In production Coverage its row action is
   disabled, uses the neutral gray circle/X rather than a green checkmark, and shows **No map
-  segments matched** in the shared styled tooltip. It cannot start hover/focus geometry requests or
-  retain a misleading focused-row highlight. The raw route remains selectable in Routes; a
-  single-workout View on map request falls back to Routes for an empty result.
+  segments matched** in the shared styled tooltip. Gray and red circle-X indicators reuse the same
+  filled rounded white-X geometry with caller-supplied disc colors; neutral does not imply failure.
+  It cannot start hover/focus geometry requests or retain a misleading focused-row highlight. The
+  raw route remains selectable in Routes; a single-workout View on map request falls back to Routes
+  for an empty result.
 - First-time empty evaluations must record this status even when they write no match rows. Later
   successful matching changes it to `matched`; removing all displayable evidence changes it back to
   `no_matches`. Failed or canceled replacements retain the previous applied result and
@@ -2575,35 +2649,35 @@ As a user, I want to see which roads, trails, and other paths I have visited and
 14. A 750-millisecond map hover shows exact date-range count, earliest and most recent date-range
     visits, and first and last all-time visits. The popup uses numeric `M/D/YYYY` dates. 14a. After
     **250ms of stable hover**, an uncached entity requests
-    `GET /api/map-selections/{mapSelectionId}/coverage/{entityKind}/{entityId}/stats` with the
-    current `generation`. The popup remains hidden until both the full **750ms visibility dwell**
-    and the lookup complete. It returns `RoadCoverageEntity` identity, counts, dates, navigation
-    workout IDs and raw bounds, without geometry or expanded fit bounds. It does not fit, blink or
-    install a geometry highlight; clicking an entity still uses the existing full-detail endpoint.
-    The server adds no dwell delay. Range statistics include all eligible workouts in the
-    selection's inclusive dates, independently of the checked subset or focused workout; all-time
-    statistics include eligible account history. 14b. The canvas caches successful hover stats
-    immediately on response, separately from Road Coverage table results: at most **128
-    least-recently-used entries**, expiring **five minutes after load**, scoped by selection ID,
-    generation, display policy/revision, resolved dates, entity kind and ID. Cache hits still wait
-    the full **750ms dwell** and do not extend expiry. Changing entities, leaving the canvas, window
-    blur or a hidden document cancels pending popup visibility and removes the popup, but an
-    already-started lookup can finish and populate the same-context cache. Returning to an entity
-    reuses its cached result or in-flight lookup without another request. Inactive hovers cannot
-    retry, recover a selection or restore a popup. Selection/generation/policy/revision/range
-    changes clear the cache and abort obsolete lookups; late responses cannot affect a replacement
-    context. Unmount aborts lookups, clears the cache and removes all listeners. Failed/aborted
-    lookups are not cached. The existing response to server 503 remains one client retry after
-    **250ms**; its retry budget is otherwise unchanged. 14c. Coverage hover information shows only
-    the preferred-language entity name and place, with the other language used only as a
-    missing-name fallback. The road name stays on one line and truncates with an ellipsis when
-    needed. Metric labels always occupy the left column and their values the right;
-    alternate-language lines never shift that grid. Table-cell alternate-language help remains
-    available. 14d. On touch, a quick production-Coverage canvas tap explicitly requests/reuses
-    these same statistics without hover dwell, showing the popup when ready. It does not focus a
-    workout, fit the map or blink geometry. The passive preview expires after five seconds from
-    display and dismisses on new interaction, camera movement or context invalidation. Touch does
-    not enable global hover; genuine mouse hover retains its existing dwell/cache behavior.
+    `GET /api/maps/{mapSelectionId}/coverage/{entityKind}/{entityId}/stats` with the current
+    `generation`. The popup remains hidden until both the full **750ms visibility dwell** and the
+    lookup complete. It returns `RoadCoverageEntity` identity, counts, dates, navigation workout IDs
+    and raw bounds, without geometry or expanded fit bounds. It does not fit, blink or install a
+    geometry highlight; clicking an entity still uses the existing full-detail endpoint. The server
+    adds no dwell delay. Range statistics include all eligible workouts in the selection's inclusive
+    dates, independently of the checked subset or focused workout; all-time statistics include
+    eligible account history. 14b. The canvas caches successful hover stats immediately on response,
+    separately from Road Coverage table results: at most **128 least-recently-used entries**,
+    expiring **five minutes after load**, scoped by selection ID, generation, display
+    policy/revision, resolved dates, entity kind and ID. Cache hits still wait the full **750ms
+    dwell** and do not extend expiry. Changing entities, leaving the canvas, window blur or a hidden
+    document cancels pending popup visibility and removes the popup, but an already-started lookup
+    can finish and populate the same-context cache. Returning to an entity reuses its cached result
+    or in-flight lookup without another request. Inactive hovers cannot retry, recover a selection
+    or restore a popup. Selection/generation/policy/revision/range changes clear the cache and abort
+    obsolete lookups; late responses cannot affect a replacement context. Unmount aborts lookups,
+    clears the cache and removes all listeners. Failed/aborted lookups are not cached. The existing
+    response to server 503 remains one client retry after **250ms**; its retry budget is otherwise
+    unchanged. 14c. Coverage hover information shows only the preferred-language entity name and
+    place, with the other language used only as a missing-name fallback. The road name stays on one
+    line and truncates with an ellipsis when needed. Metric labels always occupy the left column and
+    their values the right; alternate-language lines never shift that grid. Table-cell
+    alternate-language help remains available. 14d. On touch, a quick production-Coverage canvas tap
+    explicitly requests/reuses these same statistics without hover dwell, showing the popup when
+    ready. It does not focus a workout, fit the map or blink geometry. The passive preview expires
+    after five seconds from display and dismisses on new interaction, camera movement or context
+    invalidation. Touch does not enable global hover; genuine mouse hover retains its existing
+    dwell/cache behavior.
 15. Road Coverage rows show the same four dates and retain the earliest workout on a tied date as
     their navigation target.
 16. Unnamed entities display a type-specific fallback while retaining locality and stable identity:
@@ -3120,19 +3194,360 @@ retesting.
 
 As a user, I want progress and safe diagnostics for asynchronous operations.
 
+### File Outcomes And Processing Progress
+
+These rules apply to Automated sync, Manual sync and Manual upload runs, both at the all-sources
+level and within each source or upload batch. File processing and workout changes are different
+units. Distinguish three non-failure file outcomes:
+
+| Outcome | Meaning | Files Processed | Files Skipped |
+| --- | --- | --- | --- |
+| Skipped without parsing | A valid existing checkpoint and the selected sync policy establish that this file does not need parsing again. | No | Yes |
+| Processed, unchanged | The file was parsed successfully, but its workouts require no inserts or updates. | Yes | No |
+| Processed, imported or updated | The file was parsed successfully and at least one workout was imported or updated. | Yes | No |
+
+**Files Processed** counts completed processing attempts, including the second and third categories
+and attempts that fail to read or parse the file. Increment it when the attempt reaches a success or
+failure outcome, not merely when it starts. An unchanged workout does not make its containing file a
+skipped file. A file may contain both unchanged and changed workouts; it is still one processed
+file, with the finer breakdown in Workouts Imported, Updated and Unchanged. Rejected workout records
+remain a separate workout-level count.
+
+Source eligibility follows validated discovery metadata/checkpoints, not filename or file length
+alone. An export can be rewritten with different bytes yet normalize to the same workout state. It
+must be parsed again when its source identity changes, and then counts as processed with unchanged
+workouts rather than a checkpoint skip.
+
+**Files Failed** counts files that could not be read, parsed or processed. Processing failures also
+belong to Files Processed: these are overlapping stage/outcome counts. For Manual upload, Files
+Failed additionally includes failed transfers, which never reached processing and are excluded from
+Files Processed. The API's `uploadsFailed` identifies that transfer-only subset. Canceled and
+unattempted files do not become processing attempts or failures merely because the run stopped.
+
+Run detail's file-progress numerator is **Files Processed + uploadsFailed**. For configured-source
+sync, there are no transfer failures, so progress equals Files Processed. Equivalently, progress is
+successful processing plus all file failures, counting each input once. Do not add Files Failed to
+Files Processed again: that would double-count read/parse failures. Successfully parsing a file
+whose workouts are unchanged advances progress just as parsing one with new workouts does. A full
+bar means the selected processing scope has reached outcomes; it does not imply that every file
+succeeded or that subsequent Coverage, time-zone or cleanup phases have finished.
+
+- **Automated sync and incremental Manual sync:** discovery freezes each source's in-scope candidate
+  actions. The denominator includes files selected for processing, excluding metadata/checkpoint
+  skips before parsing. It is established from that frozen plan, not reduced one skip at a time as
+  the worker walks the source archive. A run scanning 1,709 files, skipping 1,705 and successfully
+  parsing four shows **4 of 4 files**, Files Processed **4** and Files Failed **0**, even if some of
+  those four files produce only unchanged workouts. All-source progress aggregates these processing
+  scopes; an undiscovered source keeps the combined scope unknown rather than exposing a partial
+  denominator as complete.
+- **Bounded Manual sync:** apply the inclusive file-date bounds before discovery accounting. The
+  usual skip policy excludes already successful unchanged files. With **Reprocess all files in this
+  date range**, all eligible files are selected for parsing, including previously successful files;
+  they count as processed even if their workouts remain unchanged. Retries retain the established
+  retry/checkpoint rules and use their own frozen processing scope.
+- **Manual upload:** the denominator is the original selected file count for that batch. Successful
+  transfer alone does not advance processing progress. Uploaded files are parsed again independently
+  of filename history or source incremental options. Selecting 80 files, successfully parsing 75
+  (including 25 whose workouts are unchanged), and failing to transfer five shows **80 of 80
+  files**, Files Processed **75** and Files Failed **5**. Read/parse failures count in the same
+  failure field.
+- **Cancellation:** retain the established denominator and the outcomes actually reached. Canceling
+  an 80-file upload after four successfully processed files and no failures remains **4 of 80
+  files** after cancellation and scratch cleanup. Do not advance progress for canceled or
+  unattempted inputs. Retain committed workouts. Acknowledged cancellation is **Canceling**;
+  terminal cancellation is **Canceled**, with no lingering disabled action for a command initiated
+  elsewhere.
+
+- **Abandonment:** an unfinished upload that expires after file-transfer activity stops uses the
+  same fenced stop and cleanup machinery, but its terminal job status is **Abandoned**, in gray like
+  Canceled. History has separate Abandoned and Canceled filters. Explicit cancellation remains
+  Canceled; completed child work remains Completed. While active workers unwind, the nonterminal
+  request can still show Canceling. Retain the original file total, completed outcomes, committed
+  workouts and Coverage handoffs. Abandoned uploads cannot resume or retry in place; selecting files
+  again starts a new upload. The API preserves canceled execution evidence and exposes abandoned
+  through `displayStatus`, derived from the persisted batch reason. A late repeated cancel request
+  must not overwrite that reason. Abandonment and followup scratch cleanup share the configured
+  inactivity policy, without an additional raw-data retention wait.
+
+Manual upload cancellation acknowledgement is separate from terminal cancellation. Persist an
+account-scoped cancellation intent without waiting for the ingest transaction's job/session write
+locks or recursive job-tree updates. Return the acknowledged input-session receipt promptly so the
+Upload dialog closes; do not wait for processing or scratch cleanup. Run detail and history derive
+**Canceling** from that durable intent while the stored job is still nonterminal. No minimum visible
+Canceling delay is required if the job genuinely finishes before the next refresh.
+
+The intent immediately blocks new transfer acceptance, dispatch, owner resolution and ingest write
+capabilities. Background reconciliation propagates cancellation to batches, unstarted files and the
+job tree. Workers observe the intent before attempting heartbeat renewal, which may otherwise wait
+behind an active ingest transaction. Already-started transactions can unwind or finish their atomic
+commit; retain committed workouts and their Coverage handoffs. At the terminal boundary, reconcile
+imported/updated/unchanged counts and known route counts from durable import receipts, not just the
+last progress report. A canceled file may therefore contribute committed workouts even though it
+does not count as a completed file. Unknown historical route facts remain unknown.
+
+A partially successful upload notifies with **Workout import completed with errors.** and **Some
+files could not be uploaded or imported. Review the upload task for details.** This includes failed
+transfers as well as failed processing; do not imply that every failed file had already uploaded.
+
+Explicit cancellation suppresses that upload's later completion notification, including residual
+success while propagation is pending. Do not remove a legitimate completion notice for an earlier
+successful upload merely because a different upload was canceled.
+- **Unknown or empty scope:** before discovery establishes the scope, show **File total not yet
+  known.** rather than a fabricated count. A known empty active scope says **No files need
+  processing.** Terminal empty scopes omit the numeric bar; completion activity explains that no new
+  data were imported. Historical runs use their retained discovery/checkpoint data without rewriting
+  their original stored counters or outcomes.
+
+Data Sync progress tracks use an explicit 8px painted thickness at the standard 16px root size
+(`0.5rem`), matching the iPad appearance across desktop and tablet browsers. Normalize the native
+progress-control appearance rather than relying on platform-specific painting inside a taller layout
+box; retain native progress value/max semantics and the existing accent color.
+
+Run detail's orange fill has static diagonal hatching: equal 10px bands and gaps, slashes at 30°
+from horizontal, and 85% base orange with a 15% black overlay in dark theme or white overlay in
+light theme. Use a continuous repeating gradient, preserve the 8px height and rounded ends, and do
+not animate the hatching. The unfilled track and progress values are unaffected.
+
+The filled edge has its own rounded cap at every nonzero partial value, not only when it reaches the
+track's rounded 100% endpoint. Use an explicit fill radius rather than inheriting through a
+browser-native progress control's internal wrappers; 0% retains the empty rounded track.
+
+After the source-discovery phase and the initial **Ingest progress was recorded.** entry, write an
+info-level discovery summary to both Events and Logs, before parsing starts. Use lowercase numeric
+metadata keys **`scanned`**, **`skipped`** and **`processing`**. The message can read **scanned:
+1,709; skipped: 1,705; processing: 4.** `scanned` counts supported, in-scope file candidates;
+`skipped` counts frozen no-parse actions; `processing` counts the remaining eligible files, not
+concurrent workers. A resumed attempt excludes already completed processing from this last count.
+Keep archive discovery information here rather than inflating the main processing bar.
+
+Route-analysis phase entries record both entry and progress acknowledgements. For an input with one
+imported route, **Analyzing map data for imported routes.** can appear with `current: 0` when work
+starts and again with `current: 1` when that route's readiness preparation is acknowledged. These
+are progress snapshots, not duplicate Coverage matching passes. **Analyzing map data for existing
+routes.** begins reconciliation of previously stored source routes that may need updated readiness
+or proof; its initial zero counter does not assert that no stored routes exist. The follow-up
+Coverage job performs map matching. Manual uploads reuse this lifecycle per file/source-owner child,
+so the phase-entry/progress pattern can repeat for each file.
+
+Manual upload emits one batch summary on its root job to both Events and Logs after transfer
+receipts settle. Use lowercase numeric metadata keys `files_selected`, `uploads_failed`,
+`files_processed` and `files_remaining`; omit source-discovery terms such as `scanned` or `skipped`.
+The values are the registered selection size, failed transfers, completed processing attempts
+(successful or failed), and accepted files still waiting or processing. Failed processing attempts
+are not remaining work. For example:
+
+```text
+files_selected: 26; uploads_failed: 4; files_processed: 8; files_remaining: 14.
+```
+
+If those eight attempts include seven successes and one parse failure, Run detail shows Files
+Processed **8**, Files Failed **5** (four transfers plus one parse failure), and progress **12 of
+26**. Derive these values from durable inventory, not scratch directory enumeration. Processing can
+already be underway when the one-time snapshot is written. Do not repeat it per file, after later
+file completions, or during recovery/maintenance. A batch canceled before the snapshot is ready does
+not announce more processing. Completed batches are not backfilled with a fabricated earlier
+snapshot. Configured-source summaries retain their per-source `scanned`/`skipped`/`processing`
+format.
+
+### Upload Registration And Dialog Errors
+
+Before registration succeeds, offer equal-width normal Cancel and primary Retry actions. Retry is
+disabled while registration is pending. Selecting files while already offline is a registration
+failure, not a paused transfer: show the notice **Upload could not be started. Please try again.**,
+leave file rows unattempted and enable Retry. Do not show paused icons or a reconnecting notice for
+an upload that has no registered session. Normal Cancel dismisses locally and aborts registration;
+it does not wait for remote cancellation or initiate another registration.
+
+Retry re-registers the same selected files with the same idempotency request ID. Repeated failure
+returns to the same notice and controls. After a usable registration succeeds, begin transfers and
+replace the pair with the red Cancel action. No file PUT starts before registration. An unexpected
+error after transfers started must not be mislabeled as a startup failure.
+
+All upload dialog-wide messages use framed notices; terminal session/client-stop notices use the red
+frame. An error notice takes precedence over a reconnect/capacity banner. Registered-session
+cancellation offers the initial red Cancel attempt plus one in-place retry. Failure uses
+**Cancellation was not acknowledged. Please try again.**, retaining Cancel after the first failed
+attempt and the same notice while retrying. If both attempts fail, retain that message and offer
+Done so the user can dismiss without claiming that remote cancellation was acknowledged.
+
+Terminal rejections without proof of expiry use **Invalid upload session. Select the files again to
+start a new upload.**. Reserve the expiry notice for abandoned/expired session data or an explicit
+unambiguous server expiry rejection, while retaining the separately specified provisional offline
+estimate. HTTP status alone does not prove expiry. Reconcile available session data before choosing
+the message. Never display raw server/problem details such as manifest validation, request-ID
+conflicts or internal fencing terminology in dialog notices or file tooltips; diagnostics remain
+available to the backend. Invalid registration responses use the same retryable startup flow.
+
+### Temporary Upload Network Interruptions
+
+An upload can recover a temporary network outage while its page remains open and retains the File
+objects and original request/session identity. This is continuation of the same open-page queue, not
+resumability after closing or reloading. Keep the captured concurrency and batch order.
+
+When connectivity is lost or transfer receipts cannot be checked, pause admission of new files and
+abort client requests only for confirmed offline state, or individually stalled requests after
+repeated failed connectivity probes. A single transfer or receipt-query error does not establish
+that healthy peers lost connectivity; reconcile that file without aborting the other requests.
+Affected rows become neutral **Interrupted** with explanatory tooltips; remove transferring spinners
+and bars. Keep unstarted rows pending. Say that uploads are paused and waiting to reconnect, without
+asserting a server status that the offline client cannot know. Keep accepted receipts green. Cancel
+still requires durable server acknowledgement.
+
+HTTP 429 scratch-space/admission rejections are authoritative capacity waits, not network failures.
+Show a neutral spinning **Waiting for capacity** icon with a question-mark cursor and the tooltip
+**Waiting for storage to become available**. Hide the transfer bar until a server receipt confirms
+admission; browser byte progress alone does not establish admission. Capacity polling does not
+consume network retries or increment transfer attempts. Do not fail an unadmitted slot merely
+because another request is reconnecting or the browser briefly goes offline. Reserve enough disk
+headroom and in-flight space; let processing/cleanup free capacity rather than exhausting the shared
+scratch filesystem.
+
+Status icons, including their help triggers, stay vertically centered and retain the same row height
+as completed rows. Switching among spinner, pause, failure and success must not change the height
+used for whole-row auto-follow or clip the highest started row.
+
+Track the highest started ordinal monotonically in rendered state so concurrent replacement waves
+cannot leave following aimed at an earlier callback. After retry exhaustion releases five slots, the
+highest of the five newly started rows must be wholly visible. Activating status help is not a
+manual-scroll command and must not disable following. Wheel input, deliberate swiping (including a
+swipe starting on status help), scrollbar interaction and scrolling keys retain precedence.
+
+The capacity notice reads **Waiting for temporary processing storage to become available on the
+server...**. A request whose admission has not been confirmed uses a neutral spinner with the
+distinct tooltip **Waiting for server to admit transfer**; do not imply a storage rejection without
+one. Start its receipt check after 500 ms, then read only that file's receipt every two seconds
+while admission remains unknown. Do not repeatedly download the entire session manifest. Stop these
+checks when admission is confirmed or the request ends. If bytes have not advanced for 30 seconds
+and the server still reports pending input, interrupt only that PUT and reconcile it through the
+normal retry budget, even when heartbeats are healthy. A single stuck request is not a general
+outage.
+
+After reconnection, revalidate the session and reconcile interrupted slots before continuing their
+queue workers. Preserve an already accepted receipt even if its response was lost. Wait for a live
+receiver to close and remove partial input before retrying. An isolated network error can retry
+without missed heartbeats, and paused transfers can retry after an outage abates. Capture
+`ui.dataSync.fileUpload.maxRetriesPerFile` (default **1**, range 0–10) per session; the server
+enforces that budget using idempotent retry reservations and fences delayed earlier PUTs. Restart
+bytes from the beginning using the same registered file. Keep retryable slots pending so input
+cannot seal before recovery resolves them. After the budget is exhausted, fail that file and
+continue its peers. Do not announce retries or show attempt counts in the Upload dialog: returning
+from pause to a spinner and resetting the progress bar is sufficient. Parsing failures are not
+network retries.
+
+Retain transfer attempts for successful and failed files in the backend, including interrupted
+requests that never reached admission. Capacity rejections and accepted-receipt replay do not add
+attempts. Reveal the count only in Files' generic upload-failure detail: **File could not be
+transferred after 2 tries. Upload it again to retry.**, using the actual count and singular **try**
+when appropriate. The lost-connection detail is **Connection was lost during file transfer. Upload
+it again to retry.** Keep counters out of normal upload receipt fields.
+
+The Upload dialog's generic transfer-failure tooltip is **Transfer failed | Upload again to retry**,
+shared by receiver failures and finalized lost-connection interruptions. Normalize older server
+wording and the prior generic tooltip for display, including the no-detail fallback; retain
+diagnostic distinctions in the backend. Do not expose arbitrary backend failure text as a tooltip.
+Keep temporary/session interruption help and the separate Files-list attempt-count detail intact.
+
+`api.fileUpload.abandonedTTL` is the single transfer-inactivity policy, default **30m**, shared by
+API and worker. Registration starts the initial window. Successful admission, received-byte activity
+and durable acceptance renew it; byte activity is checkpointed at most every five seconds (more
+frequently for short configured windows). Heartbeats run every 15 seconds while connected but do not
+renew transfer activity. Neither receipt reads, metadata retries, storage-capacity rejection polls
+nor ongoing ingestion extend this input deadline. The offline notice reads **Network connection
+lost. Uploads are paused while the app tries to reconnect...**. Interrupted rows use gray pause
+icons with **Transfer interrupted | Waiting to reconnect** help.
+
+Keep that single reconnect notice stable while a known outage is being checked, then remove it when
+connectivity is confirmed. Do not flash an internal connection/file-checking notice, show technical
+receipt terminology, or stack it above a capacity notice. Isolated file reconciliation does not add
+a transient global banner; row status/help carries that feedback.
+
+An expired, canceled or abandoned session cannot be revived. On server-confirmed terminal failure,
+stop spinners and polling, offer Done, and present expiry as a red-framed notice: **Upload session
+expired. Select the files again to start a new upload.** Unresolved attempted rows, including
+interrupted and storage-waiting rows, use red failure circles with helpable **Transfer interrupted**
+tooltips. Preserve accepted files' green success and existing per-file failure details;
+never-started queued files remain unattempted. Late interruption callbacks must not turn terminal
+rows gray again.
+
+Session receipts include `abandonedTTLSeconds`, `expiresAt` and `serverTime`. Use the reported
+remaining window to avoid assuming synchronized clocks or hardcoding a 30-minute client timeout.
+Combine it with advancing local progress on server-admitted transfers to estimate expiry during an
+outage, discarding progress from known capacity-rejected attempts. At that estimated deadline, show
+the same red-framed notice and failed attempted rows with Done, rather than continuing the
+reconnecting notice. This is a provisional presentation: keep polling while the dialog remains
+visible. On reconnection, authoritative receipts correct accepted/failed outcomes; a still-live
+session clears the estimated error and restores Cancel/recovery, while confirmed abandonment becomes
+terminal and stops polling. Done dismisses the dialog and stops further checks. Without reported
+timing, wait for server confirmation rather than guessing a policy. Closing the page still abandons
+an unfinished session once transfer inactivity expires; cancellation or lost authorization can end
+it sooner. The worker first commits abandonment and cancellation state, then claims filesystem
+cleanup once no live receiver/dispatch leases or queued/running ingest jobs remain. There is no
+second 24-hour retention period or fixed post-abandonment delay. Processed inputs continue to be
+reclaimed normally before expiry, and deleting raw scratch data does not delete workouts, file
+outcomes, attempt counts or job history. Move any former `worker.fileUpload.abandonedBatchTTL`
+override to the API-owned path.
+
+Each raw receiver has a **30-second read-inactivity timeout**, refreshed by incoming bytes and
+bounded by the existing 15-minute receive limit. A closed receiver's failure receipt releases its
+claim without waiting on ingest session locks. Maintenance seals settled input if the HTTP request
+could not do so. Successfully accepted bytes remain exclusive, checksum-validated and immutable.
+
+Pipelining must not couple long ingest work to unrelated file acceptance: input admission checks
+immutable receipts and cancellation intent without retaining session/batch/file row locks for the
+ingest transaction. Required source, job, generation and write-capability fences remain. Coverage
+matching uses its own targets/cohorts; it does not hold upload inventory locks during matching. A
+100% client bar still awaits durable acceptance, but ongoing ingestion must not unnecessarily block
+that acknowledgement or the heartbeat.
+
+The last file uses the same durable receipt boundary as every other file. Its HTTP response must not
+seal the batch/session or wait for end-of-input state transitions. Maintenance seals resolved
+inventory afterward and records its one-time summary. All selected receipts being resolved is
+authoritative input completion, even if a delayed maintenance pass observes an expired heartbeat; do
+not abandon an already fully transferred/resolved selection just because its page stopped
+heartbeating after Done. Partial selections with unresolved transfers retain the ordinary expiry.
+
 ### Behavior
 
-1. The SPA fetches immediately after commands. The selected Running job detail polls every 10
-   seconds, or faster if the configured interval is shorter. Queued job detail, Task history and the
-   Data Sync summary retain the configured interval, default 30 seconds. Background detail polling
-   pauses; terminal ingest detail stops interval polling. Terminal Coverage details that can change
-   retry eligibility retain their configured-interval refresh behavior.
-2. Job details show hierarchy, status, counts, attempts, safe events, and timestamps.
+1. The SPA fetches immediately after commands. While a Queued, Running or Canceling job is shown in
+   the selected detail, visible history page or Data Sync summary, the relevant detail, history and
+   summary refresh at most every 10 seconds, or faster if configured. History must notice terminal
+   cancellation without waiting for a follow-up job to appear or change the summary. Idle history
+   and summary retain the configured interval, default 30 seconds. Hidden tabs pause interval reads;
+   returning to the tab refreshes stale data. Terminal ingest detail stops interval polling.
+   Terminal Coverage details that can change retry eligibility retain their configured interval.
+2. Job details show hierarchy, status, counts, attempts, safe events, and timestamps. The panel's
+   cancellation button is labeled **Cancel**; its local pending request uses **Canceling...** and an
+   acknowledged cancellation hides the action as usual. During initial retrieval, Manual sync and
+   Automated sync reserve equal half-width panels until the snapshot establishes their
+   source-dependent sizing.
 3. Parent cancellation cancels queued children and cooperatively stops running children.
-4. Completed child data is not rolled back by parent cancellation.
+4. Completed child data is not rolled back by parent cancellation. Acknowledgement fences new input
+   and cancels unstarted work immediately; an active execution becomes terminal after its resources
+   are closed. An already-stopped execution whose cancellation arrives later must settle while its
+   worker still owns the lease, rather than idling until lease expiry. Expiry recovery remains a
+   fallback for a lost or superseded worker. General worker cancellation checks run at most every 10
+   seconds; stopped-execution checks run independently of subsequent work. Committed routes retain
+   their Coverage handoffs. Cancellation seals the final partial cohort; normal batches use the
+   configured route limit (25 by default), and a retry includes only eligible failed routes from the
+   preceding attempt.
 5. Retry creates a new job linked to the failed job.
 6. Owners can view security-redacted logs for their jobs.
-7. Admins can view logs only for admin-owned system jobs.
+7. Admins can view logs only for admin-owned system jobs. For Manual upload, Files reads the full
+   registered inventory in original selection order, not only files that reached source ingestion.
+   Label the origin **Browser uploads**. Successful entries stay **succeeded**; distinguish **upload
+   failed**, **processing failed**, **upload canceled** and **processing canceled**, with
+   waiting/uploading/processing labels for live entries. Missing or interrupted transfers in an
+   abandoned session show upload failed; accepted inputs stopped during processing remain processing
+   canceled. Preserve already successful/failed outcomes. Configured source identifiers are omitted
+   where none applies; do not invent one for a failed transfer. Cleanup does not remove the retained
+   file inventory from this view. **Show failures only** includes upload and processing failures,
+   excludes canceled entries, and uses the inventory failure count even when retained abandonment
+   metrics differ. Filter/paging totals share that classification, including empty pages. **F**
+   toggles the checkbox only while Files is open and enabled, choosing the current paging region
+   when multiple lists are open. It resets page one like a pointer toggle, ignores text
+   entry/modifiers/modals, and leaves Map's F shortcut intact. Closed Files lists do not own the
+   key. Files, Events and Logs disclosure headers suppress text selection and the touch text
+   callout; expanded list items retain ordinary text selection.
 8. A coverage Run detail shows routes total, processed, succeeded, failed, canceled, and superseded,
    plus each authorized workout route's status, attempt, duration, and safe failure category.
    Persisted parent lifecycle remains monotonic internally. For the user-facing Task history and
@@ -3405,9 +3820,10 @@ the [progress architecture](architecture.md#ingest-activity-and-refresh).
 - Given an already-current retry conflict followed by a failed detail refresh, cached eligible
   metadata does not re-enable Retry or expose private error text.
 - Given a user ingest job, when an admin requests its logs, then access is denied.
-- Given a selected Running job, detail refreshes after 10 seconds while Task history keeps its
-  default 30-second cadence; a queued detail retains that cadence, a hidden tab pauses detail
-  polling, and terminal ingest stops it.
+- Given a visible Queued, Running or Canceling job, detail, history and summary refresh within 10
+  seconds or the shorter configured interval. An unselected active history row can become Canceled
+  without another job appearing. Hidden tabs pause reads; idle views retain their default 30-second
+  cadence, and terminal ingest stops detail polling.
 - Given a complete file counter and no imported files, an active route-analysis phase still appears
   after the results; success appears only after the job's terminal commit.
 - Given several phases complete between detail polls, the next refresh shows current activity and
@@ -3754,6 +4170,29 @@ private workout data.
 - Given a failed refresh, when a user opens existing Coverage, then previously reconciled segment
   data remains usable.
 
+## Feature: Use Tab-Specific Help (Planned M12)
+
+This is remaining Milestone 12 scope, not a claim that a Help button is already implemented.
+
+### User Story
+
+As an owner, I want a Help button for the active tab so that I can understand its controls and
+statuses without leaving my current work or interpreting internal implementation terminology.
+
+### Planned Behavior
+
+- Provide context-specific help for Summary, Map, Stats and Data Sync. The active tab determines the
+  content; switching tabs must not leave help describing another workspace.
+- Use the established shared help/dialog composition, an accessible contextual name, touch and
+  keyboard activation, readable light/dark content, dismissal and focus return.
+- Explain the tab's main actions and user-visible states. Data Sync help includes source sync and
+  manual upload startup, progress, retry, cancellation and expiry; Map help distinguishes Routes,
+  Coverage and unavailable/empty matching results.
+- Keep help informational. Opening, closing or reading it does not change selections, filters,
+  workout visibility, preferences, jobs or data, and does not replace existing field-level help.
+- Review placement and content with the owner before acceptance. Record desktop/tablet,
+  keyboard/touch and active-tab/focus-preservation checks separately from M13 benchmarking.
+
 ## Feature: Use The Responsive Interface
 
 ### User story
@@ -3957,8 +4396,8 @@ without an MVP management UI.
 
 ## Feature: Install And Use The Public Release
 
-**Planned Milestone 13: GitHub Project Publication.** The owner's production deployment, capacity
-and environment-specific hardening move to Milestone 14.
+**Planned Milestone 14: GitHub Project Publication.** The owner's production deployment, capacity
+and environment-specific hardening move to Milestone 15.
 
 ### User story
 

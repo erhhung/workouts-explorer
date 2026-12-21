@@ -39,13 +39,9 @@ export function AccountMenu({
   const url = profile.avatarUrl ?? "/api/me/avatar";
   const avatar = `${url}?v=2&identity=${encodeURIComponent(profile.id)}&imageOnly=true${avatarRevision ? `&revision=${avatarRevision}` : ""}`;
   useEffect(() => setAvatarFailed(false), [avatar]);
-  const initials =
-    profile.fullName
-      .split(/\s+/)
-      .map((part) => part[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase() || profile.username.slice(0, 2).toUpperCase();
+  const first =
+    Array.from((profile.fullName.trim() || profile.username).normalize("NFC"))[0] ?? "?";
+  const initial = Array.from(first.toUpperCase())[0];
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger
@@ -56,7 +52,7 @@ export function AccountMenu({
         <span className="avatar">
           <span className={`avatar-visual${avatarFailed ? "" : " avatar-visual--image"}`}>
             {!avatarFailed && <img src={avatar} alt="" onError={() => setAvatarFailed(true)} />}
-            <span>{initials}</span>
+            <span>{initial}</span>
           </span>
         </span>
         <span className="avatar-name">{profile.fullName}</span>

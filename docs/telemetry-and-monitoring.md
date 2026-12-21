@@ -288,9 +288,9 @@ API traffic and worker **health probes only** use scope
 
 Dimensions are method, scheme, server address/port, protocol, status and route pattern where known.
 Live route values are templates, including
-`/api/map-selections/{mapSelectionId}/coverage-tiles/{generation}/{z}/{x}/{y}.pbf`. They are not
-concrete IDs/coordinates. Some unmatched/early failures may lack `http_route`. Health metrics remain
-emitted even when successful probe logs are suppressed. **No active-request metric is implemented.**
+`/api/maps/{mapSelectionId}/coverage-tiles/{generation}/{z}/{x}/{y}.pbf`. They are not concrete
+IDs/coordinates. Some unmatched/early failures may lack `http_route`. Health metrics remain emitted
+even when successful probe logs are suppressed. **No active-request metric is implemented.**
 
 Duration buckets in seconds: `.005,.01,.025,.05,.075,.1,.25,.5,.75,1,2.5,5,7.5,10,+Inf`. Body-size
 histograms currently use SDK default buckets.
@@ -347,7 +347,7 @@ were verified effective through a fresh actual tile login; Martin connections we
 the approved cutover with its 1.15.0 pin, pool 4 and cache off unchanged. HTTP abort is not proof of
 immediate PostgreSQL cancellation; actual-role timeout tests passed. Source tests and synthetic
 cardinality results do not establish live burst/p95, browser initial render or focus latency, nor a
-new SLO or M12 capacity pass. The original 031 deployment record did not claim authenticated
+new SLO or M13 capacity pass. The original 031 deployment record did not claim authenticated
 viewport capacity. For the later authorized real-account reproduction and scoped final 67 result,
 see the [current verification boundary](development-progress.md#tile-rendering-and-delivery-031).
 
@@ -389,7 +389,7 @@ HTTPS/browser p95. Scheduling stalls extended nominal observation windows, so ne
 nor time-to-usable- render acceptance follows. Software/remote-browser limits and CPU causality
 remain unisolated. No source-wide manual reload, repeat-until-green or cache flushing was used;
 ordinary same-context renewal and cleanup were recorded separately. The
-[final scoped result](coverage-acceptance-results.md#tile-delivery-status-031) does not certify M12
+[final scoped result](coverage-acceptance-results.md#tile-delivery-status-031) does not certify M13
 capacity, a universal SLO or faster raw rendering. It supports continued dense raw client
 investigation, not resource/timeout/body-limit increases.
 

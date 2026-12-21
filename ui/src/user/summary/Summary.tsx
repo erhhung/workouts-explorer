@@ -61,7 +61,7 @@ import { dateTimeFormatter, numberFormatter } from "../../common/formatters";
 import { LONG_PRESS_DELAY } from "../../common/interaction";
 import { allowsHover, beginsHover, HOVER_INPUT_CHANGE } from "../../common/hoverInput";
 import { tableEmptyMessage } from "../../common/tableMessages";
-import { tableRowSlots } from "../../common/tableLayout";
+import { tableVisibleRowLimit } from "../../common/tableLayout";
 import { CustomDateRangeDialog } from "../components/CustomDateRangeDialog";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { useRecentDateRanges } from "../components/RecentDateRanges";
@@ -616,13 +616,18 @@ function subtractWorkoutTotals(totals: SummaryTotals, workout: Workout): Summary
     0,
     totals.distanceCount - (workout.distance?.unit === "km" ? 1 : 0),
   );
+  const energyCount = Math.max(
+    0,
+    (totals.energyCount ?? totals.count) - (workout.calories?.unit === "kcal" ? 1 : 0),
+  );
   return {
     count,
     duration: subtractExact(totals.duration, workout.duration),
     distance:
       distanceCount > 0 || count === 0 ? subtractMetric(totals.distance, workout.distance) : null,
     distanceCount,
-    energy: subtractMetric(totals.energy, workout.calories),
+    energy: energyCount > 0 || count === 0 ? subtractMetric(totals.energy, workout.calories) : null,
+    energyCount,
     routeCount: Math.max(0, totals.routeCount - (workout.routeAvailable ? 1 : 0)),
     routedDistance: workout.routeAvailable
       ? subtractMetric(totals.routedDistance, workout.distance)
@@ -652,6 +657,7 @@ function emptyWorkoutSummary(summary: WorkoutSummary): WorkoutSummary {
       distance: zeroMetric(summary.totals.distance),
       distanceCount: 0,
       energy: zeroMetric(summary.totals.energy),
+      energyCount: 0,
       routeCount: 0,
       routedDistance: zeroMetric(summary.totals.routedDistance),
     },
@@ -1353,17 +1359,16 @@ function WorkoutTable({
           stickyHeader
           scrollLabel="Workout log rows"
           className={`data-table-scroll${loading ? " is-loading" : ""}`}
-          rowSlots={tableRowSlots(unfilteredTotal, preferences.pageSize)}
+          rowSlots={tableVisibleRowLimit(preferences.pageSize)}
           scrollRef={tableScroll}
           rowClassName="data-table-row-measure"
           rowSample={<span className="data-table-row-sample">Sample workout</span>}
           message={
             !loading && data && workouts.length === 0
-              ? tableEmptyMessage("workouts", {
-                  filtered: CANONICAL_COLUMNS.some((column) =>
-                    columnFilterEnabled(filters, column),
-                  ),
-                })
+              ? unfilteredTotal > 0 &&
+                CANONICAL_COLUMNS.some((column) => columnFilterEnabled(filters, column))
+                ? tableEmptyMessage("workouts", { filtered: true })
+                : "No workouts in this date range."
               : undefined
           }
           busy={busy}
@@ -2141,13 +2146,17 @@ export function Summary({
   }));
   const energyBreakdown = descending(
     workoutTypes,
-    (entry) => Number(entry.totals.energy?.value) / (averages ? entry.totals.count : 1) || 0,
+    (entry) =>
+      Number(entry.totals.energy?.value) /
+        (averages ? (entry.totals.energyCount ?? entry.totals.count) : 1) || 0,
     (entry) => entry.type.displayName,
   ).map((entry) => ({
     id: entry.type.id,
     label: entry.type.displayName,
     value: metric(
-      averages ? averageMetric(entry.totals.energy, entry.totals.count) : entry.totals.energy,
+      averages
+        ? averageMetric(entry.totals.energy, entry.totals.energyCount ?? entry.totals.count)
+        : entry.totals.energy,
       "calories",
       preferences.units,
     ) ?? <Unavailable />,
@@ -2159,12 +2168,14 @@ export function Summary({
     : "0";
   const displayedDistance =
     summary &&
-    (averages
+    (averages && summary.totals.count > 0
       ? averageMetric(summary.totals.distance, summary.totals.distanceCount)
       : summary.totals.distance);
   const displayedEnergy =
     summary &&
-    (averages ? averageMetric(summary.totals.energy, summary.totals.count) : summary.totals.energy);
+    (averages && summary.totals.count > 0
+      ? averageMetric(summary.totals.energy, summary.totals.energyCount ?? summary.totals.count)
+      : summary.totals.energy);
   const toggleAggregateMode = () => setAverages((current) => !current);
   return (
     <main
