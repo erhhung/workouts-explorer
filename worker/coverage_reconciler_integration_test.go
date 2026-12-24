@@ -143,7 +143,7 @@ func TestCoverageReconcilerReplicaFreshnessIntegration(t *testing.T) {
 				AND worker_id IS NULL AND lease_token IS NULL AND last_failure_code=$7
 				AND (($8 AND next_scan_at BETWEEN clock_timestamp()+interval '4 minutes' AND clock_timestamp()+interval '6 minutes')
 				    OR (NOT $8 AND next_scan_at<clock_timestamp()))
-				AND NOT EXISTS(SELECT 1 FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route')
+				AND NOT EXISTS(SELECT 1 FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route')
 				AND (SELECT desired_osm_generation=$5 FROM app.workout_coverage_regions WHERE account_id=$1 AND workout_id=$4 AND region_id=$6)
 				AND (SELECT target_job_id IS NULL AND target_generations IS NULL FROM app.workout_coverage_states WHERE account_id=$1 AND workout_id=$4)
 				FROM app.coverage_reconciliation_accounts WHERE account_id=$1`,
@@ -252,7 +252,7 @@ func TestCoverageReconcilerPromotionSnapshotIntegration(t *testing.T) {
 	// original no-provider readiness behavior rather than running geometry SQL.
 	reconcilerFixtureReplay(f, newerGeneration, newerEvent, true)
 	readiness, err = osm.ResolveRouteRegionsAtPromotion(f.ctx, pool, nil, newerEvent)
-	if err != nil || readiness.State != "unavailable" || readiness.Reason != "no_provider_region" {
+	if err != nil || readiness.State != "unavailable" || readiness.Reason != "no-provider-region" {
 		t.Fatalf("empty caught-up readiness=%+v error=%v", readiness, err)
 	}
 	if _, err := osm.ResolveRouteRegionsAtPromotion(f.ctx, pool, nil, newerEvent-1); err != nil {

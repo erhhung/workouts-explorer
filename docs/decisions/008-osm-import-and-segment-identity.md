@@ -2,14 +2,12 @@
 
 ## Status
 
-Accepted. The canonical multi-region promotion contract and operator-run download, import, resumable
-derivation, validation, promotion and storage-GC lifecycle are implemented, as is automatic
-application Coverage reconciliation after promotion. Current tooling uses Osmium 1.19.0, osm2pgsql
-2.3.1, importer version 3 and derivation version 21. Administrator status/refresh workflows remain
-Milestone 10 work; dedicated OSM reader credential provisioning belongs to the final
-production/security Milestone 14. Automatic region addition is independently and indefinitely
-deferred. See the [resumable rebuild contract](../osm-resumable-rebuild.md) for checkpoint and
-operator-blocking behavior.
+Accepted. Regional import, resumable derivation, validation, promotion and storage cleanup are
+implemented, with administrator controls and automatic Coverage reconciliation after promotion. The
+version-specific derivation notes and measurements below retain their evaluation context. Dependency
+and pipeline source define current versions. Automatic region addition remains deferred. See the
+[region guide](../osm-region-updates.md) for operations and the
+[resumable rebuild contract](../osm-resumable-rebuild.md) for checkpoint behavior.
 
 ## Context
 

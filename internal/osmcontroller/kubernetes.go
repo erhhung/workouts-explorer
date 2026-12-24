@@ -171,7 +171,7 @@ func (k *Kubernetes) PodsStopped(ctx context.Context, id string) (bool, error) {
 		return false, err
 	}
 	for _, pod := range result.Items {
-		if pod.Status.Phase != "Succeeded" && pod.Status.Phase != "Failed" {
+		if pod.Status.Phase != "Succeeded" && pod.Status.Phase != "failed" {
 			return false, nil
 		}
 	}

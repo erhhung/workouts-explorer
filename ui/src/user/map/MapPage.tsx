@@ -61,6 +61,7 @@ import { TableViewport } from "../../common/components/TableViewport";
 import { TextAction } from "../../common/components/TextAction";
 import { AUTO_HIDE_TOOLTIP_MS, cursorTooltipGap, Tooltip } from "../../common/components/Tooltip";
 import { formatDateOnly, formatEnglishDate, type DateFormat } from "../../common/date";
+import { toCamelCase } from "../../common/casing";
 import { useKeyboardShortcut } from "../../common/keyboardShortcuts";
 import { CircleXIcon } from "../../common/components/CircleXIcon";
 import { allowsHover, beginsHover, HOVER_INPUT_CHANGE } from "../../common/hoverInput";
@@ -3033,7 +3034,7 @@ function workoutSortValue(workout: MapSelectionWorkout, field: WorkoutColumn) {
   if (field === "date") return workout.startedAt;
   if (field === "type") return workout.type.name;
   if (field === "duration") return Number(workout.duration);
-  const metric = workout[field];
+  const metric = workout[toCamelCase(field)];
   return metric ? Number(metric.value) : null;
 }
 
@@ -3425,7 +3426,7 @@ function DiagnosticReviewCard({
     (label) => label.portionOrdinal === selectedPortionOrdinal,
   )?.label;
   const policyLabel = run?.pathPolicyVersion.replace("coverage-path-policy-experimental-", "");
-  const unavailableRegions = run?.outcome === "no_evidence" ? run.unavailableRegions : [];
+  const unavailableRegions = run?.outcome === "no-evidence" ? run.unavailableRegions : [];
   const unavailableMessage = unavailableRegions?.length
     ? `Coverage is unavailable because OSM data is not loaded for ${new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(unavailableRegions.map((region) => `${region.displayName} (${region.regionId})`))}.`
     : "";
@@ -3661,13 +3662,13 @@ const ROAD_COVERAGE_COLUMNS: ReadonlyArray<{
   label: string;
   initial: "asc" | "desc";
 }> = [
-  { field: "rangeCount", label: "Workouts", initial: "desc" },
+  { field: "range-count", label: "Workouts", initial: "desc" },
   { field: "name", label: "Road/Path/Park", initial: "asc" },
-  { field: "cityOrRegion", label: "City/County/Region", initial: "asc" },
-  { field: "rangeFirst", label: "Earliest visit", initial: "asc" },
-  { field: "allTimeFirst", label: "First visit ever", initial: "asc" },
-  { field: "rangeLatest", label: "Most recent visit", initial: "desc" },
-  { field: "allTimeLatest", label: "Last visit ever", initial: "desc" },
+  { field: "city-or-region", label: "City/County/Region", initial: "asc" },
+  { field: "range-first", label: "Earliest visit", initial: "asc" },
+  { field: "all-time-first", label: "First visit ever", initial: "asc" },
+  { field: "range-latest", label: "Most recent visit", initial: "desc" },
+  { field: "all-time-latest", label: "Last visit ever", initial: "desc" },
 ];
 const TABLE_LOADING_DELAY_MS = 500;
 const ROAD_COVERAGE_CACHE_MAX_AGE_MS = 5 * 60 * 1000;
@@ -3754,7 +3755,7 @@ function RoadCoverageDialog({
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [sort, setSort] = useState<RoadCoverageSort>({ field: "rangeCount", direction: "desc" });
+  const [sort, setSort] = useState<RoadCoverageSort>({ field: "range-count", direction: "desc" });
   const [entities, setEntities] = useState<RoadCoverageEntity[]>();
   const [loading, setLoading] = useState(false);
   const [showLoading, setShowLoading] = useState(false);
@@ -3923,19 +3924,19 @@ function RoadCoverageDialog({
       : eligible;
     const value = (entity: RoadCoverageEntity): string | number => {
       switch (sort.field) {
-        case "rangeCount":
+        case "range-count":
           return entity.rangeWorkoutCount;
         case "name":
           return coverageEntityName(entity, preferEnglish);
-        case "cityOrRegion":
+        case "city-or-region":
           return coverageEntityPlace(entity, preferEnglish);
-        case "rangeFirst":
+        case "range-first":
           return entity.rangeFirstDate;
-        case "allTimeFirst":
+        case "all-time-first":
           return entity.allTimeFirstDate;
-        case "rangeLatest":
+        case "range-latest":
           return entity.rangeLatestDate;
-        case "allTimeLatest":
+        case "all-time-latest":
           return entity.allTimeLatestDate;
       }
     };
@@ -3955,7 +3956,7 @@ function RoadCoverageDialog({
         );
         if (nameComparison) return nameComparison;
       }
-      if (sort.field !== "cityOrRegion") {
+      if (sort.field !== "city-or-region") {
         const placeComparison = collator.compare(
           coverageEntityPlace(left, preferEnglish),
           coverageEntityPlace(right, preferEnglish),

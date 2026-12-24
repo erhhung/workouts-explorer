@@ -1,3 +1,4 @@
+import { toCamelCase } from "../../common/casing";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -47,6 +48,7 @@ import {
   regionDate,
   regionExactTime,
   regionStatus,
+  regionStatusLabel,
   regionValue,
   retainedBuildBytes,
   updateActive,
@@ -63,7 +65,7 @@ export type { CatalogRefresh, OSMCatalogs, OSMRegion } from "./osmRegions";
 const KEY = ["admin-osm-regions"];
 const DISABLED_NOTICE_KEY = "workouts:admin:region-updates-disabled-notice";
 function RegionPolicyTooltip({ region, children }: { region: OSMRegion; children: ReactElement }) {
-  if (regionStatus(region) !== "Stale") return children;
+  if (regionStatus(region) !== "stale") return children;
   return (
     <Tooltip
       content="Updated matcher policies require reprocessing"
@@ -89,12 +91,12 @@ function dismissedUpdatesNoticeSession() {
   }
 }
 const NUMERIC = [
-  "pbfModifiedAt",
-  "pbfBytes",
-  "downloadedAt",
+  "pbf-modified-at",
+  "pbf-bytes",
+  "downloaded-at",
   "generation",
-  "databaseBytes",
-  "workoutCount",
+  "database-bytes",
+  "workout-count",
 ] as const;
 type Numeric = (typeof NUMERIC)[number];
 function useExtents(regions: OSMRegion[], table: RefObject<HTMLTableElement | null>) {
@@ -178,20 +180,20 @@ function Value({
   const text = regionValue(region, field, display),
     unavailable = text === "n/a";
   const help =
-    field === "workoutCount" && region.generation != null
+    field === "workout-count" && region.generation != null
       ? `${region.coverageRouteCount ?? 0} coverage routes${
           (region.coverageRouteCount ?? 0) < (region.workoutCount ?? 0) &&
           (region.missingRegionRouteCount ?? 0) > 0
             ? ` | ${region.missingRegionRouteCount} missing additional regions`
             : ""
         }`
-      : field === "pbfModifiedAt"
+      : field === "pbf-modified-at"
         ? regionExactTime(region.pbfModifiedAt, display)
-        : field === "pbfBytes"
+        : field === "pbf-bytes"
           ? exactBytes(region.pbfBytes)
-          : field === "downloadedAt"
+          : field === "downloaded-at"
             ? exactBytes(region.downloadedBytes)
-            : field === "databaseBytes"
+            : field === "database-bytes"
               ? exactBytes(region.databaseBytes)
               : field === "generation" && region.promotedAt
                 ? [
@@ -202,7 +204,7 @@ function Value({
                     .join(" | ")
                 : undefined;
   const progressClass =
-    field === "workoutCount" && region.generation != null
+    field === "workout-count" && region.generation != null
       ? (region.coverageRouteCount ?? 0) === (region.workoutCount ?? 0)
         ? "osm-regions-workouts--complete"
         : (region.coverageRouteCount ?? 0) < (region.workoutCount ?? 0)
@@ -216,14 +218,14 @@ function Value({
       enabled={Boolean(help)}
       portal
       focusable={false}
-      className={`osm-regions-value-tooltip${field === "generation" || field === "workoutCount" ? " osm-regions-generation-tooltip" : ""}`}
+      className={`osm-regions-value-tooltip${field === "generation" || field === "workout-count" ? " osm-regions-generation-tooltip" : ""}`}
     >
       {content}
     </Tooltip>
   ) : (
     content
   );
-  const buildBytes = field === "databaseBytes" ? retainedBuildBytes(region) : null;
+  const buildBytes = field === "database-bytes" ? retainedBuildBytes(region) : null;
   if (buildBytes !== null) {
     value = (
       <span className="osm-regions-database-usage">
@@ -253,7 +255,7 @@ function Value({
     value
   ) : (
     <span
-      className={`table-value-lane${field === "generation" || field === "workoutCount" ? " osm-regions-generation-value" : ""}`}
+      className={`table-value-lane${field === "generation" || field === "workout-count" ? " osm-regions-generation-value" : ""}`}
       data-width-sample={extent}
     >
       <span className="workout-value-content">{value}</span>
@@ -283,11 +285,11 @@ function RegionActions({
     if (!enabled) setOpen(false);
   }, [enabled]);
   const status = regionStatus(region),
-    running = status === "Downloading" || status === "Processing";
-  const reprocess = status === "Ready" || status === "Stale";
+    running = status === "downloading" || status === "processing";
+  const reprocess = status === "ready" || status === "stale";
   const update = region.update,
     active = updateActive(update),
-    stopping = status === "Pausing" || update?.state === "canceling";
+    stopping = status === "pausing" || update?.state === "canceling";
   const downloaded =
     region.downloadedBytes !== null || region.downloadedAt !== null || region.generation !== null;
   return (
@@ -311,7 +313,7 @@ function RegionActions({
             </>
           )}
           {reprocess && !canViewRegionProgress(region) && <DropdownMenu.Separator />}
-          {!active && status !== "Deleting" && status !== "Paused" && status !== "Failed" && (
+          {!active && status !== "deleting" && status !== "paused" && status !== "failed" && (
             <DropdownMenu.Item
               disabled={!updatesEnabled || !region.available}
               onSelect={() => onCommand(reprocess ? "reprocess" : "download")}
@@ -319,12 +321,12 @@ function RegionActions({
               {reprocess ? "Reprocess region" : "Download region"}
             </DropdownMenu.Item>
           )}
-          {update && (status === "Paused" || status === "Failed") && (
+          {update && (status === "paused" || status === "failed") && (
             <DropdownMenu.Item disabled={!updatesEnabled} onSelect={() => onCommand("resume")}>
               Resume processing
             </DropdownMenu.Item>
           )}
-          {active && status === "Processing" && (
+          {active && status === "processing" && (
             <DropdownMenu.Item
               disabled={!updatesEnabled || Boolean(update?.promoted)}
               onSelect={() => onCommand("pause")}
@@ -332,19 +334,19 @@ function RegionActions({
               Pause processing
             </DropdownMenu.Item>
           )}
-          {((active && status !== "Deleting") ||
-            status === "Paused" ||
-            (status === "Failed" && update?.resumable && !update.promoted)) && (
+          {((active && status !== "deleting") ||
+            status === "paused" ||
+            (status === "failed" && update?.resumable && !update.promoted)) && (
             <DropdownMenu.Item
               disabled={!updatesEnabled || stopping || Boolean(update?.promoted)}
               onSelect={() => onCommand("cancel")}
             >
-              {status === "Paused" || update?.phase === "Processing"
+              {status === "paused" || update?.phase === "processing"
                 ? "Cancel processing"
                 : "Cancel download"}
             </DropdownMenu.Item>
           )}
-          {update && (status === "Failed" || status === "Canceled") && (
+          {update && (status === "failed" || status === "canceled") && (
             <DropdownMenu.Item
               disabled={!updatesEnabled || Boolean(update.promoted)}
               onSelect={() => onCommand("clear")}
@@ -352,11 +354,11 @@ function RegionActions({
               Clear job status
             </DropdownMenu.Item>
           )}
-          {(downloaded || status === "Paused" || status === "Failed" || status === "Deleting") && (
+          {(downloaded || status === "paused" || status === "failed" || status === "deleting") && (
             <>
               <DropdownMenu.Separator />
               <DropdownMenu.Item
-                disabled={!updatesEnabled || active || status === "Deleting" || running || stopping}
+                disabled={!updatesEnabled || active || status === "deleting" || running || stopping}
                 className="danger-item"
                 onSelect={() => onCommand("delete")}
               >
@@ -547,7 +549,7 @@ export function AdminOSMRegions({
     }
   }, [active, query.data, session.id]);
   const selectedRegions = useMemo(
-    () => regions.filter((region) => showAll || regionStatus(region) !== "Available"),
+    () => regions.filter((region) => showAll || regionStatus(region) !== "available"),
     [regions, showAll],
   );
   const rows = useMemo(
@@ -562,19 +564,19 @@ export function AdminOSMRegions({
           const av =
               sort.field === "status"
                 ? regionStatus(a)
-                : sort.field === "databaseBytes"
+                : sort.field === "database-bytes"
                   ? regionDatabaseTotalBytes(a)
-                  : a[sort.field],
+                  : a[toCamelCase(sort.field)],
             bv =
               sort.field === "status"
                 ? regionStatus(b)
-                : sort.field === "databaseBytes"
+                : sort.field === "database-bytes"
                   ? regionDatabaseTotalBytes(b)
-                  : b[sort.field],
+                  : b[toCamelCase(sort.field)],
             nameOrder = a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
           if (av === null || bv === null) return av === bv ? nameOrder : av === null ? 1 : -1;
           const result =
-            sort.field === "pbfModifiedAt" || sort.field === "downloadedAt"
+            sort.field === "pbf-modified-at" || sort.field === "downloaded-at"
               ? Date.parse(String(av)) - Date.parse(String(bv))
               : typeof av === "number" && typeof bv === "number"
                 ? av - bv
@@ -638,7 +640,7 @@ export function AdminOSMRegions({
   const refreshTotal = job?.progress.total || regions.length;
   const refreshHelp = refreshing
     ? `${busy ? (job?.progress.completed ?? 0) : 0} of ${refreshTotal} regions cataloged`
-    : job?.state === "partially_succeeded"
+    : job?.state === "partially-succeeded"
       ? `${job.progress.failed ?? 0} metadata lookups unavailable — cached values retained`
       : "Refresh configured provider catalogs";
   return (
@@ -832,41 +834,57 @@ export function AdminOSMRegions({
                     </button>
                   </td>
                   <td>
-                    <Value region={region} field="pbfModifiedAt" extent={samples.pbfModifiedAt} />
+                    <Value
+                      region={region}
+                      field="pbf-modified-at"
+                      extent={samples["pbf-modified-at"]}
+                    />
                   </td>
                   <td>
-                    <Value region={region} field="pbfBytes" extent={samples.pbfBytes} />
+                    <Value region={region} field="pbf-bytes" extent={samples["pbf-bytes"]} />
                   </td>
                   <td>
-                    <Value region={region} field="downloadedAt" extent={samples.downloadedAt} />
+                    <Value
+                      region={region}
+                      field="downloaded-at"
+                      extent={samples["downloaded-at"]}
+                    />
                   </td>
                   <td>
                     <Value region={region} field="generation" extent={samples.generation} />
                   </td>
                   <td>
-                    <Value region={region} field="databaseBytes" extent={samples.databaseBytes} />
+                    <Value
+                      region={region}
+                      field="database-bytes"
+                      extent={samples["database-bytes"]}
+                    />
                   </td>
                   <td>
-                    <Value region={region} field="workoutCount" extent={samples.workoutCount} />
+                    <Value
+                      region={region}
+                      field="workout-count"
+                      extent={samples["workout-count"]}
+                    />
                   </td>
                   <td className={canOpenStatusProgress(region) ? "table-action-cell" : undefined}>
                     <RegionPolicyTooltip region={region}>
                       {canOpenStatusProgress(region) ? (
                         <button
                           type="button"
-                          className={`table-cell-link table-status osm-regions-status osm-regions-status--${regionStatus(region).toLowerCase()}`}
+                          className={`table-cell-link table-status osm-regions-status osm-regions-status--${regionStatus(region)}`}
                           disabled={!enabled}
                           aria-haspopup="dialog"
-                          aria-label={`View job progress for ${region.name}: ${regionStatus(region)}`}
+                          aria-label={`View job progress for ${region.name}: ${regionStatusLabel(region)}`}
                           onClick={(event) => showProgress(region, event.currentTarget)}
                         >
-                          {regionStatus(region)}
+                          {regionStatusLabel(region)}
                         </button>
                       ) : (
                         <span
-                          className={`table-status osm-regions-status osm-regions-status--${regionStatus(region).toLowerCase()}`}
+                          className={`table-status osm-regions-status osm-regions-status--${regionStatus(region)}`}
                         >
-                          {regionStatus(region)}
+                          {regionStatusLabel(region)}
                         </span>
                       )}
                     </RegionPolicyTooltip>

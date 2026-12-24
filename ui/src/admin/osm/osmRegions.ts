@@ -2,18 +2,18 @@ import { formatEnglishDate } from "../../common/date";
 import { dateTimeFormatter, numberFormatter } from "../../common/formatters";
 
 export type RegionStatus =
-  | "Ready"
-  | "Stale"
-  | "Waiting"
-  | "Downloading"
-  | "Processing"
-  | "Pausing"
-  | "Canceling"
-  | "Paused"
-  | "Canceled"
-  | "Failed"
-  | "Deleting"
-  | "Available";
+  | "ready"
+  | "stale"
+  | "waiting"
+  | "downloading"
+  | "processing"
+  | "pausing"
+  | "canceling"
+  | "paused"
+  | "canceled"
+  | "failed"
+  | "deleting"
+  | "available";
 export type RegionUpdateStep = {
   order: number;
   name: string;
@@ -39,7 +39,7 @@ export type RegionUpdate = {
     | "failed"
     | "deleting"
     | "succeeded";
-  phase: "Downloading" | "Processing";
+  phase: "downloading" | "processing";
   queued?: boolean;
   operation: "download" | "reprocess" | "delete";
   monitorDatabaseStorage?: boolean;
@@ -68,18 +68,18 @@ export const updateActive = (update: RegionUpdate | undefined) =>
   );
 export const updateStatus = (update: RegionUpdate): RegionStatus | undefined =>
   update.queued
-    ? "Waiting"
+    ? "waiting"
     : (
         {
-          waiting: "Waiting",
-          downloading: "Downloading",
-          processing: "Processing",
-          pausing: "Pausing",
-          canceling: "Canceling",
-          paused: "Paused",
-          canceled: "Canceled",
-          failed: "Failed",
-          deleting: "Deleting",
+          waiting: "waiting",
+          downloading: "downloading",
+          processing: "processing",
+          pausing: "pausing",
+          canceling: "canceling",
+          paused: "paused",
+          canceled: "canceled",
+          failed: "failed",
+          deleting: "deleting",
         } as Record<string, RegionStatus>
       )[update.state];
 export type OSMRegion = {
@@ -117,7 +117,7 @@ export type OSMRegion = {
 };
 export type CatalogRefresh = {
   id: string;
-  state: "queued" | "running" | "succeeded" | "partially_succeeded" | "failed";
+  state: "queued" | "running" | "succeeded" | "partially-succeeded" | "failed";
   providers: string[];
   createdAt: string;
   startedAt: string | null;
@@ -150,11 +150,11 @@ export type OSMCatalogs = {
 };
 export type RegionSort =
   | "name"
-  | "pbfModifiedAt"
-  | "pbfBytes"
-  | "downloadedAt"
-  | "databaseBytes"
-  | "workoutCount"
+  | "pbf-modified-at"
+  | "pbf-bytes"
+  | "downloaded-at"
+  | "database-bytes"
+  | "workout-count"
   | "status";
 export const REGION_COLUMNS: {
   field: RegionSort | "generation";
@@ -162,22 +162,26 @@ export const REGION_COLUMNS: {
   initial?: "asc" | "desc";
 }[] = [
   { field: "name", label: "Name", initial: "asc" },
-  { field: "pbfModifiedAt", label: "Date", initial: "desc" },
-  { field: "pbfBytes", label: "PBF size", initial: "desc" },
-  { field: "downloadedAt", label: "Downloaded", initial: "desc" },
+  { field: "pbf-modified-at", label: "Date", initial: "desc" },
+  { field: "pbf-bytes", label: "PBF size", initial: "desc" },
+  { field: "downloaded-at", label: "Downloaded", initial: "desc" },
   { field: "generation", label: "Generation" },
-  { field: "databaseBytes", label: "Database usage", initial: "desc" },
-  { field: "workoutCount", label: "Workouts", initial: "desc" },
+  { field: "database-bytes", label: "Database usage", initial: "desc" },
+  { field: "workout-count", label: "Workouts", initial: "desc" },
   { field: "status", label: "Status", initial: "desc" },
 ];
 export const baseRegionStatus = (region: OSMRegion): RegionStatus =>
   region.generation === null
-    ? "Available"
-    : (region.reprocessingRequired ?? region.status === "Stale")
-      ? "Stale"
-      : "Ready";
+    ? "available"
+    : (region.reprocessingRequired ?? region.status === "stale")
+      ? "stale"
+      : "ready";
 export const regionStatus = (region: OSMRegion): RegionStatus =>
-  region.update?.queued ? "Waiting" : (region.status ?? baseRegionStatus(region));
+  region.update?.queued ? "waiting" : (region.status ?? baseRegionStatus(region));
+export const regionStatusLabel = (region: OSMRegion) => {
+  const status = regionStatus(region);
+  return status[0].toUpperCase() + status.slice(1);
+};
 export function elapsedTotal(seconds: number | null | undefined) {
   if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return undefined;
   if (seconds < 10) return `${seconds.toFixed(2)}s total`;
@@ -225,7 +229,7 @@ export function retainedBuildBytes(region: OSMRegion) {
     !region.update.promoted &&
     region.update.operation !== "delete" &&
     region.update.buildId === region.buildDatabaseId &&
-    ["Processing", "Pausing", "Paused", "Failed", "Canceling"].includes(regionStatus(region)) &&
+    ["processing", "pausing", "paused", "failed", "canceling"].includes(regionStatus(region)) &&
     region.buildDatabaseMeasuredAt &&
     region.buildDatabaseBytes != null
     ? region.buildDatabaseBytes
@@ -271,17 +275,17 @@ export function regionValue(
   display?: { timezone: string; dateFormat?: import("../../common/date").DateFormat },
 ) {
   switch (field) {
-    case "workoutCount":
+    case "workout-count":
       return numberFormatter("en-US").format(region.workoutCount ?? 0);
     case "name":
       return region.name;
-    case "pbfModifiedAt":
+    case "pbf-modified-at":
       return regionDate(region.pbfModifiedAt, false, display);
-    case "downloadedAt":
+    case "downloaded-at":
       return regionDate(region.downloadedAt, false, display);
-    case "pbfBytes":
+    case "pbf-bytes":
       return osmBytes(region.pbfBytes);
-    case "databaseBytes":
+    case "database-bytes":
       return retainedBuildBytes(region) === null
         ? osmBytes(region.databaseBytes, true)
         : `${region.databaseBytes === null ? "" : `${osmBytes(region.databaseBytes, true)} + `}${osmBytes(retainedBuildBytes(region), true)}`;

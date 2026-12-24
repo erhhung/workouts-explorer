@@ -243,7 +243,7 @@ CREATE TABLE app.administrator_notification_outbox (
     lease_expires_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     sent_at timestamptz,
-    failure_category text CHECK(failure_category IN ('timeout','authentication','rejected','tls','interrupted','invalid','not_applicable')),
+    failure_category text CHECK(failure_category IN ('timeout','authentication','rejected','tls','interrupted','invalid','not-applicable')),
     CHECK((state='sending')=(lease_token IS NOT NULL AND lease_expires_at IS NOT NULL))
 );
 CREATE INDEX administrator_notification_pending ON app.administrator_notification_outbox(available_at,created_at,id) WHERE state IN ('pending','sending');
@@ -293,7 +293,7 @@ BEGIN
         SELECT principal.full_name,principal.email INTO full_name,user_email FROM app.authentication_principals principal WHERE principal.id=(item.payload->>'principalId')::uuid AND principal.role='user';
     END IF;
     IF target_email IS NULL OR (item.kind='registration' AND user_email IS NULL) THEN
-        UPDATE app.administrator_notification_outbox notification SET state='skipped',failure_category='not_applicable',lease_token=NULL,lease_expires_at=NULL WHERE notification.id=item.id;RETURN;
+        UPDATE app.administrator_notification_outbox notification SET state='skipped',failure_category='not-applicable',lease_token=NULL,lease_expires_at=NULL WHERE notification.id=item.id;RETURN;
     END IF;
     UPDATE app.administrator_notification_outbox notification SET state='sending',attempts=notification.attempts+1,lease_token=claim_token,lease_expires_at=clock_timestamp()+interval '2 minutes' WHERE notification.id=item.id;
     RETURN QUERY SELECT item.id,item.kind,target_email,item.payload||jsonb_build_object('fullName',full_name,'email',user_email,'timezone',zone,'dateFormat',date_order);
@@ -405,7 +405,7 @@ DO $block$
 DECLARE definition text;
 BEGIN
     IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='app.record_ingest_phase(uuid,text,uuid,text,bigint,bigint)'::regprocedure)
-        IS DISTINCT FROM '5686c29cbf2caf7a845b619e348e97aa' THEN
+        IS DISTINCT FROM 'b31b8fc77c255af4da65abb3a9c3a516' THEN
         RAISE EXCEPTION 'unexpected ingest phase definition before runtime32' USING ERRCODE='55000';
     END IF;
     definition:=pg_get_functiondef('app.record_ingest_phase(uuid,text,uuid,text,bigint,bigint)'::regprocedure);
@@ -460,7 +460,7 @@ CREATE TABLE app.announcements (
     delivery text NOT NULL CHECK(delivery IN('banner','email')),
     audience text NOT NULL CHECK(audience IN('all','specific')),
     importance text NOT NULL CHECK(importance IN('informational','attention')),
-    frequency text CHECK(frequency IN('every_signin','next_signin','now_every_signin')),
+    frequency text CHECK(frequency IN('every-signin','next-signin','now-every-signin')),
     expires_at timestamptz,
     subject text NOT NULL DEFAULT '' CHECK(length(subject)<=200 AND subject!~E'[\\r\\n]'),
     message text NOT NULL DEFAULT '' CHECK(length(message)<=8000),
@@ -604,7 +604,7 @@ BEGIN
     IF publishing AND length(btrim(message_value))=0 THEN RAISE EXCEPTION 'invalid_announcement_message' USING ERRCODE='22023'; END IF;
     IF publishing AND delivery_value='email' AND length(btrim(subject_value))=0 THEN RAISE EXCEPTION 'invalid_announcement_subject' USING ERRCODE='22023'; END IF;
     IF delivery_value='banner' THEN
-        IF frequency_value NOT IN('every_signin','next_signin','now_every_signin') OR frequency_value IS NULL THEN RAISE EXCEPTION 'invalid_announcement' USING ERRCODE='22023'; END IF;
+        IF frequency_value NOT IN('every-signin','next-signin','now-every-signin') OR frequency_value IS NULL THEN RAISE EXCEPTION 'invalid_announcement' USING ERRCODE='22023'; END IF;
         BEGIN expiry:=NULLIF(requested->>'expiresAt','')::timestamptz;
         EXCEPTION WHEN invalid_datetime_format OR datetime_field_overflow THEN RAISE EXCEPTION 'invalid_announcement_expiration' USING ERRCODE='22023'; END;
         IF expiry IS NOT NULL AND NOT isfinite(expiry) OR publishing AND (expiry IS NULL OR expiry<clock_timestamp()+interval '10 minutes') THEN
@@ -705,14 +705,14 @@ BEGIN
     IF principal IS NULL THEN RAISE EXCEPTION 'owner session required' USING ERRCODE='42501'; END IF;
     INSERT INTO app.announcement_banner_deliveries(announcement_id,revision,principal_id,session_id)
       SELECT a.id,a.revision,principal,owner_session FROM app.announcements a
-      WHERE a.delivery='banner' AND a.state='posted' AND a.expires_at>statement_timestamp() AND a.frequency='next_signin'
+      WHERE a.delivery='banner' AND a.state='posted' AND a.expires_at>statement_timestamp() AND a.frequency='next-signin'
         AND a.published_at<=signed_in AND (a.audience='all' OR EXISTS(SELECT 1 FROM app.announcement_audiences r WHERE r.announcement_id=a.id AND r.principal_id=principal))
       ON CONFLICT DO NOTHING;
     RETURN (SELECT COALESCE(jsonb_agg(jsonb_build_object('id',upper(replace(a.id::text,'-','')),'revision',a.revision,'importance',a.importance,
       'message',a.message,'expiresAt',a.expires_at) ORDER BY a.published_at DESC,a.id),'[]'::jsonb)
       FROM app.announcements a WHERE a.delivery='banner' AND a.state='posted' AND a.expires_at>statement_timestamp()
       AND (a.audience='all' OR EXISTS(SELECT 1 FROM app.announcement_audiences r WHERE r.announcement_id=a.id AND r.principal_id=principal))
-      AND (a.frequency='now_every_signin' OR a.published_at<=signed_in AND (a.frequency='every_signin'
+      AND (a.frequency='now-every-signin' OR a.published_at<=signed_in AND (a.frequency='every-signin'
         OR EXISTS(SELECT 1 FROM app.announcement_banner_deliveries d WHERE d.announcement_id=a.id AND d.revision=a.revision AND d.principal_id=principal AND d.session_id=owner_session))));
 END;
 $function$;

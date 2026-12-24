@@ -159,7 +159,7 @@ func (tx *activityIngestTx) Exec(_ context.Context, query string, arguments ...a
 
 func TestPersistWorkoutCanonicalDisplayWithoutIdentityRewrite(t *testing.T) {
 	for _, label := range []string{"Outdoor Running", "Outdoor Walking", "Outdoor Biking", "IndoorRunning", "IndoorWalking", "IndoorCycling", "Cycling", "Private Unknown"} {
-		for _, kind := range []string{"created", "updated", "matched_unchanged"} {
+		for _, kind := range []string{"created", "updated", "matched-unchanged"} {
 			t.Run(label+"/"+kind, func(t *testing.T) {
 				raw := fmt.Sprintf(`{"data":{"workouts":[{"name":%q,"start":"2026-08-01 12:00:00 +0000","end":"2026-08-01 12:02:00 +0000","duration":120}]}}`, label)
 				document, err := healthautoexport.Parse(strings.NewReader(raw))
@@ -176,7 +176,7 @@ func TestPersistWorkoutCanonicalDisplayWithoutIdentityRewrite(t *testing.T) {
 					}
 					*destinations[0].(*uuid.UUID) = workoutID
 					*destinations[1].(*[]byte) = []byte{1}
-					if kind == "matched_unchanged" {
+					if kind == "matched-unchanged" {
 						*destinations[1].(*[]byte) = workout.ContentSHA256[:]
 					}
 					return nil
@@ -211,7 +211,7 @@ func TestPersistWorkoutCanonicalDisplayWithoutIdentityRewrite(t *testing.T) {
 						}
 					}
 				}
-				if kind == "matched_unchanged" && tx.derivedCalls != 0 {
+				if kind == "matched-unchanged" && tx.derivedCalls != 0 {
 					t.Fatal("unchanged display repair touched metrics or route summaries")
 				}
 			})

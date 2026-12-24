@@ -58,12 +58,12 @@ const checks = [
     Object.entries({
       succeeded: "success",
       failed: "error",
-      partially_succeeded: "partial",
+      "partially-succeeded": "partial",
       canceled: "neutral",
       running: "running",
     }).every(
       ([status, tone]) =>
-        new RegExp(`${status}:\\s*"${tone}"`).test(component) &&
+        new RegExp(`["']?${status}["']?:\\s*"${tone}"`).test(component) &&
         styles.includes(`.status-badge--${tone}`),
     ) &&
       styles.includes("background: var(--status-badge-color)") &&

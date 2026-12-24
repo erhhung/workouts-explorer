@@ -80,10 +80,10 @@ func TestIngestAdoptionWorkoutOutcomes(t *testing.T) {
 	}{
 		{"created", "created", "created", false, true},
 		{"same source changed", "existing", "updated", false, true},
-		{"same source unchanged", "existing", "matched_unchanged", true, false},
+		{"same source unchanged", "existing", "matched-unchanged", true, false},
 		{"adopt changed", "adopted", "adopted", false, true},
 		{"adopt unchanged", "adopted", "adopted", true, false},
-		{"live owner", "skipped_live_owner", "skipped_live_owner", false, false},
+		{"live owner", "skipped-live-owner", "skipped-live-owner", false, false},
 		{"suppressed", "suppressed", "suppressed", false, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -137,7 +137,7 @@ func TestIngestAdoptionWorkoutOutcomes(t *testing.T) {
 				test.outcome == "adopted" && !ownership {
 				t.Fatalf("raw/event/outbox/ownership=%t/%t/%t/%t", raw, event, outbox, ownership)
 			}
-			if test.outcome == "suppressed" && len(tx.statements) != 1 || test.outcome == "skipped_live_owner" && len(tx.statements) != 2 {
+			if test.outcome == "suppressed" && len(tx.statements) != 1 || test.outcome == "skipped-live-owner" && len(tx.statements) != 2 {
 				t.Fatal("blocked/suppressed identity mutated workout or type state")
 			}
 		})

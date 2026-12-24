@@ -115,14 +115,14 @@ func (s *Handlers) GetDataSync(w http.ResponseWriter, r *http.Request) {
 func ReadDataSyncJob(ctx context.Context, tx pgx.Tx, active bool) (*generated.JobSummary, error) {
 	statusClause := `j.status IN ('queued','running')`
 	if !active {
-		statusClause = `j.status IN ('succeeded','partially_succeeded','failed','canceled')`
+		statusClause = `j.status IN ('succeeded','partially-succeeded','failed','canceled')`
 	}
 	row := tx.QueryRow(ctx, `SELECT j.id,j.kind,j.status,j.progress_current,COALESCE(j.progress_total,0),j.started_at,j.terminal_at,j.created_at,j.updated_at,
 		COALESCE(p.files_discovered,0),COALESCE(p.files_skipped,0),COALESCE(p.files_succeeded,0),COALESCE(p.files_failed,0),
 		COALESCE(p.workouts_created,0),COALESCE(p.workouts_updated,0),COALESCE(p.workouts_unchanged,0),COALESCE(p.workouts_rejected,0),
 		p.workouts_created_with_route,p.workouts_updated_with_route
 		FROM app.jobs j LEFT JOIN app.job_progress p ON p.job_id=j.id AND p.account_id=j.account_id
-		WHERE j.parent_job_id IS NULL AND j.kind IN ('manual_ingest','scheduled_ingest') AND `+statusClause+`
+		WHERE j.parent_job_id IS NULL AND j.kind IN ('manual-ingest','scheduled-ingest') AND `+statusClause+`
 		ORDER BY j.created_at DESC,j.id DESC LIMIT 1`)
 	var item generated.JobSummary
 	var id uuid.UUID
@@ -148,15 +148,15 @@ func writeDataSyncUnavailable(w http.ResponseWriter, r *http.Request) {
 
 const dataSyncDefaultCandidates = `WITH candidates AS (
  SELECT job.id,job.kind,job.created_at,job.terminal_at,CASE
-  WHEN job.kind='coverage_update' AND job.status='running' AND NOT EXISTS(
+  WHEN job.kind='coverage-update' AND job.status='running' AND NOT EXISTS(
    SELECT 1 FROM app.jobs child WHERE child.parent_job_id=job.id AND child.account_id=job.account_id AND child.status='running') THEN 'queued'
   ELSE app.ingest_outcome_status(job.kind,job.status,progress.workouts_created,progress.workouts_updated) END AS public_status
  FROM app.jobs job LEFT JOIN app.job_progress progress ON progress.job_id=job.id AND progress.account_id=job.account_id
  WHERE job.account_id=app.current_account_id() AND job.parent_job_id IS NULL
-  AND job.kind IN('manual_ingest','scheduled_ingest','workout_deletion','coverage_update')
+  AND job.kind IN('manual-ingest','scheduled-ingest','workout-deletion','coverage-update')
   AND NOT EXISTS(SELECT 1 FROM app.jobs successor WHERE successor.account_id=job.account_id
    AND successor.parent_job_id IS NULL AND successor.retry_of_job_id=job.id
-   AND (successor.kind=job.kind OR job.kind IN('manual_ingest','scheduled_ingest') AND successor.kind IN('manual_ingest','scheduled_ingest')))
+   AND (successor.kind=job.kind OR job.kind IN('manual-ingest','scheduled-ingest') AND successor.kind IN('manual-ingest','scheduled-ingest')))
  ) SELECT id FROM candidates WHERE `
 
 func ReadDataSyncDefaultJob(ctx context.Context, tx pgx.Tx) (*generated.CompactUUID, error) {
@@ -164,12 +164,12 @@ func ReadDataSyncDefaultJob(ctx context.Context, tx pgx.Tx) (*generated.CompactU
 	// current-Coverage proof for unrelated historical failures.
 	for _, selection := range []string{
 		`public_status='running' ORDER BY created_at,id LIMIT 1`,
-		`public_status IN('failed','partially_succeeded') AND terminal_at>=transaction_timestamp()-interval '24 hours'
- AND terminal_at<=transaction_timestamp() AND (kind<>'coverage_update' OR
- COALESCE((SELECT proof.reason FROM app.read_coverage_retry_eligibility(candidates.id,100) proof),'')<>'already_current')
+		`public_status IN('failed','partially-succeeded') AND terminal_at>=transaction_timestamp()-interval '24 hours'
+ AND terminal_at<=transaction_timestamp() AND (kind<>'coverage-update' OR
+ COALESCE((SELECT proof.reason FROM app.read_coverage_retry_eligibility(candidates.id,100) proof),'')<>'already-current')
  ORDER BY created_at DESC,id DESC LIMIT 1`,
 		`public_status='queued' ORDER BY created_at,id LIMIT 1`,
-		`kind IN('manual_ingest','scheduled_ingest') ORDER BY created_at DESC,id DESC LIMIT 1`,
+		`kind IN('manual-ingest','scheduled-ingest') ORDER BY created_at DESC,id DESC LIMIT 1`,
 		`true ORDER BY created_at DESC,id DESC LIMIT 1`,
 	} {
 		var id uuid.UUID

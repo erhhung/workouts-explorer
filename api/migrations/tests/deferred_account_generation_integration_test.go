@@ -284,7 +284,7 @@ func deferredCoverage(t *testing.T, db testDatabases, runtime int) deferredClaim
 		t.Fatal(err)
 	}
 	bootstrapExec(t, db, bootstrapFixture{account: f.account}, `INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,map_data_ready_at)
-	 VALUES($1,$2,1,$3,'map_data_ready',clock_timestamp())`, f.account, workout, bootstrapDigest())
+	 VALUES($1,$2,1,$3,'map-data-ready',clock_timestamp())`, f.account, workout, bootstrapDigest())
 	pipelineEnqueue(t, db, bootstrapFixture{account: f.account}, []uuid.UUID{workout}, "geofabrik:test", 1)
 	c := deferredClaim{f: f, workout: workout, lease: uuid.New()}
 	tx = beginAccount(t, db.ctx, db.coverage, f.account)

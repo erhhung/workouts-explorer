@@ -170,7 +170,7 @@ CREATE TABLE app.invitation_tokens (
     revoked_at timestamptz,
     replaced_at timestamptz,
     delivery_state text NOT NULL DEFAULT 'pending' CHECK (delivery_state IN ('pending', 'delivered', 'failed', 'unknown')),
-    delivery_category text CHECK (delivery_category IN ('timeout', 'tls', 'authentication', 'rejected', 'queue_full', 'interrupted')),
+    delivery_category text CHECK (delivery_category IN ('timeout', 'tls', 'authentication', 'rejected', 'queue-full', 'interrupted')),
     CONSTRAINT invitation_tokens_expiration_days_check CHECK (
         expires_at-issued_at BETWEEN interval '24 hours' AND interval '720 hours'
         AND mod(extract(epoch FROM expires_at-issued_at),86400)=0
@@ -191,7 +191,7 @@ CREATE TABLE app.password_resets (
     revoked_at timestamptz,
     replaced_at timestamptz,
     delivery_state text NOT NULL DEFAULT 'pending' CHECK (delivery_state IN ('pending', 'delivered', 'failed', 'unknown')),
-    delivery_category text CHECK (delivery_category IN ('timeout', 'tls', 'authentication', 'rejected', 'queue_full', 'interrupted')),
+    delivery_category text CHECK (delivery_category IN ('timeout', 'tls', 'authentication', 'rejected', 'queue-full', 'interrupted')),
     CHECK (expires_at = issued_at + interval '30 minutes')
 );
 
@@ -561,7 +561,7 @@ CREATE POLICY account_deletions_owner ON app.account_deletions TO workouts_secur
 CREATE POLICY account_purge_capabilities_owner ON app.account_purge_capabilities TO workouts_security_owner USING(true) WITH CHECK(true);
 CREATE POLICY private_staging_receipts_owner ON app.private_staging_receipts TO workouts_security_owner USING(true) WITH CHECK(true);
 CREATE POLICY jobs_account_deletion_owner ON app.jobs TO workouts_security_owner
-    USING(kind='account_deletion') WITH CHECK(kind='account_deletion');
+    USING(kind='account-deletion') WITH CHECK(kind='account-deletion');
 REVOKE ALL ON app.account_deletions,app.account_purge_capabilities,app.private_staging_receipts FROM PUBLIC,workouts_api,workouts_worker,workouts_coverage_worker,workouts_tiles;
 GRANT SELECT,INSERT,UPDATE,DELETE ON app.account_deletions,app.account_purge_capabilities,app.private_staging_receipts TO workouts_security_owner;
 
@@ -628,11 +628,11 @@ BEGIN
     PERFORM set_config('app.session_id','',true);
     UPDATE app.account_sync_schedules SET lease_worker=NULL,lease_token=NULL,lease_expires_at=NULL,lease_runtime_version=NULL,updated_at=clock_timestamp() WHERE account_id=target_account;
     FOR item IN SELECT id,kind FROM app.jobs WHERE account_id=target_account AND status IN ('queued','running') ORDER BY (parent_job_id IS NOT NULL),id LOOP
-        IF item.kind='coverage_update' THEN PERFORM app.request_coverage_job_cancellation(item.id,actor);
+        IF item.kind='coverage-update' THEN PERFORM app.request_coverage_job_cancellation(item.id,actor);
         ELSE PERFORM app.request_job_cancellation(item.id,actor); END IF;
     END LOOP;
     INSERT INTO app.jobs(id,administrator_id,kind,priority,parameters)
-    VALUES(new_job,actor,'account_deletion',100,jsonb_build_object('targetAccountId',upper(replace(target_account::text,'-',''))));
+    VALUES(new_job,actor,'account-deletion',100,jsonb_build_object('targetAccountId',upper(replace(target_account::text,'-',''))));
     INSERT INTO app.account_deletions(job_id,target_account_id,target_principal_id,requested_by,subject_digests)
     VALUES(new_job,target_account,target_principal,actor,coalesce(digests,'{}'));
     INSERT INTO app.audit_records(id,actor_principal_id,action,target_type,target_id,request_id)
@@ -653,7 +653,7 @@ DECLARE target uuid; state_value text;
 BEGIN
     IF runtime_version<32 OR NOT EXISTS(SELECT 1 FROM app.schema_metadata WHERE singleton AND minimum_runtime_version<=runtime_version) THEN RETURN NULL; END IF;
     SELECT j.id,j.status INTO target,state_value FROM app.jobs j JOIN app.account_deletions d ON d.job_id=j.id
-    WHERE j.kind='account_deletion' AND d.phase<>'completed' AND d.next_attempt_at<=clock_timestamp()
+    WHERE j.kind='account-deletion' AND d.phase<>'completed' AND d.next_attempt_at<=clock_timestamp()
       AND (j.status='queued' OR (j.status='running' AND j.lease_expires_at<clock_timestamp()))
     ORDER BY j.created_at,j.id FOR UPDATE OF j SKIP LOCKED LIMIT 1;
     IF target IS NULL THEN RETURN NULL; END IF;
@@ -673,7 +673,7 @@ $function$;
 CREATE FUNCTION app.release_account_deletion(target_job uuid,claiming_worker text,current_lease uuid,error_code text)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
 BEGIN
-    PERFORM 1 FROM app.jobs WHERE id=target_job AND kind='account_deletion' AND status='running'
+    PERFORM 1 FROM app.jobs WHERE id=target_job AND kind='account-deletion' AND status='running'
       AND worker_id=claiming_worker AND lease_token=current_lease FOR UPDATE;
     IF NOT FOUND THEN RETURN false; END IF;
     UPDATE app.account_deletions SET last_error_code=error_code,next_attempt_at=clock_timestamp()+CASE WHEN error_code IS NULL THEN interval '1 second' ELSE interval '10 seconds' END WHERE job_id=target_job;
@@ -721,14 +721,14 @@ CREATE FUNCTION app.account_deletion_staging(target_job uuid,claiming_worker tex
 RETURNS TABLE(pod_name text,pod_uid text) LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
     SELECT DISTINCT r.pod_name,r.pod_uid FROM app.private_staging_receipts r
     JOIN app.account_deletions d ON d.target_account_id=r.account_id JOIN app.jobs j ON j.id=d.job_id
-    WHERE j.id=target_job AND j.kind='account_deletion' AND j.status='running' AND j.worker_id=claiming_worker AND j.lease_token=current_lease;
+    WHERE j.id=target_job AND j.kind='account-deletion' AND j.status='running' AND j.worker_id=claiming_worker AND j.lease_token=current_lease;
 $function$;
 -- +goose StatementEnd
 -- +goose StatementBegin
 CREATE FUNCTION app.ack_disposed_staging_pod(target_job uuid,claiming_worker text,current_lease uuid,disposed_pod text,disposed_uid text)
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
     DELETE FROM app.private_staging_receipts r USING app.account_deletions d,app.jobs j
-    WHERE r.account_id=d.target_account_id AND d.job_id=j.id AND j.id=target_job AND j.kind='account_deletion'
+    WHERE r.account_id=d.target_account_id AND d.job_id=j.id AND j.id=target_job AND j.kind='account-deletion'
       AND j.status='running' AND j.worker_id=claiming_worker AND j.lease_token=current_lease
       AND r.pod_name=disposed_pod AND r.pod_uid=disposed_uid;
 $function$;
@@ -741,7 +741,7 @@ RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS
 DECLARE d app.account_deletions%ROWTYPE; tables text[]:=app.account_purge_tables(); name text;
     affected bigint; remaining boolean; actual text[]; expected text[]; target_email text; expired record;
 BEGIN
-    PERFORM 1 FROM app.jobs WHERE id=target_job AND kind='account_deletion' AND status='running'
+    PERFORM 1 FROM app.jobs WHERE id=target_job AND kind='account-deletion' AND status='running'
       AND worker_id=claiming_worker AND lease_token=current_lease AND lease_expires_at>clock_timestamp() FOR UPDATE;
     IF NOT FOUND THEN RETURN 'lease-lost'; END IF;
     SELECT * INTO d FROM app.account_deletions WHERE job_id=target_job FOR UPDATE;
@@ -906,7 +906,7 @@ BEGIN
     SELECT u.account_id INTO target_account FROM app.users u
     JOIN app.authentication_principals p ON p.id=u.principal_id
     WHERE p.id=target_principal AND p.role='user';
-    IF NOT FOUND THEN RETURN 'not_found'; END IF;
+    IF NOT FOUND THEN RETURN 'not-found'; END IF;
     -- Match enqueue/sign-in ordering. FOR UPDATE also fences new job FK locks.
     SELECT state INTO target_state FROM app.accounts WHERE id=target_account FOR UPDATE;
     IF target_state NOT IN ('active','disabled') THEN RETURN 'conflict'; END IF;
@@ -931,7 +931,7 @@ BEGIN
             WHERE account_id=target_account AND status IN ('queued','running')
             ORDER BY (parent_job_id IS NOT NULL),id
         LOOP
-            IF target_job.kind='coverage_update' THEN
+            IF target_job.kind='coverage-update' THEN
                 PERFORM app.request_coverage_job_cancellation(target_job.id,actor);
             ELSE
                 PERFORM app.request_job_cancellation(target_job.id,actor);

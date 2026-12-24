@@ -221,10 +221,10 @@ func TestProviderWorkoutIdentityIntegration(t *testing.T) {
 			}
 			tx := providerIdentityBegin(t, db, other)
 			result := providerIdentityResolve(t, db, tx, other, "live/provider", nil, nil)
-			if result.outcome != "skipped_live_owner" || result.workout == nil || *result.workout != workout {
+			if result.outcome != "skipped-live-owner" || result.workout == nil || *result.workout != workout {
 				t.Fatalf("live owner status=%s result=%+v", status, result)
 			}
-			providerIdentityEvent(t, db, tx, other, workout, "skipped_live_owner")
+			providerIdentityEvent(t, db, tx, other, workout, "skipped-live-owner")
 			if err := tx.Commit(ctx); err != nil {
 				t.Fatal(err)
 			}
@@ -288,7 +288,7 @@ func TestProviderWorkoutIdentityIntegration(t *testing.T) {
 		// The timezone exception remains usable without an ordinary ingest capability.
 		setup := beginAccount(t, ctx, db.migration, cloud.account)
 		var changed bool
-		if err := setup.QueryRow(ctx, `SELECT app.apply_workout_timezone($1,$2,'Etc/UTC','route_boundary',NULL,'synthetic')`, cloud.account, legacyWorkout).Scan(&changed); err != nil || !changed {
+		if err := setup.QueryRow(ctx, `SELECT app.apply_workout_timezone($1,$2,'Etc/UTC','route-boundary',NULL,'synthetic')`, cloud.account, legacyWorkout).Scan(&changed); err != nil || !changed {
 			t.Fatalf("timezone exception lost: %t %v", changed, err)
 		}
 		_ = setup.Rollback(ctx)
@@ -339,10 +339,10 @@ func providerIdentityNewSource(t *testing.T, db testDatabases, account uuid.UUID
 	name := "Source " + f.source.String()
 	providerIdentityExec(t, db, tx, `INSERT INTO app.sources(id,account_id,display_name,canonical_display_name,type,status,config_envelope)
 		VALUES($1,$2,$3,$3,$4,'connected',$5)`, f.source, f.account, name, sourceType, []byte("synthetic-config"))
-	providerIdentityExec(t, db, tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, f.parent, f.account)
+	providerIdentityExec(t, db, tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, f.parent, f.account)
 	parameters := fmt.Sprintf(`{"sourceId":"%s","generation":1,"mode":"incremental"}`, strings.ToUpper(strings.ReplaceAll(f.source.String(), "-", "")))
 	providerIdentityExec(t, db, tx, `INSERT INTO app.jobs(id,account_id,parent_job_id,kind,priority,parameters)
-		VALUES($1,$2,$3,'manual_ingest_source',80,$4)`, f.job, f.account, f.parent, parameters)
+		VALUES($1,$2,$3,'manual-ingest-source',80,$4)`, f.job, f.account, f.parent, parameters)
 	providerIdentityExec(t, db, tx, `INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope)
 		VALUES($1,$2,$3,1,$4)`, f.job, f.account, f.source, []byte("synthetic-config"))
 	providerIdentityExec(t, db, tx, `INSERT INTO app.job_source_contexts(job_id,account_id,source_id,source_generation,display_name,source_type)

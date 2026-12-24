@@ -89,7 +89,7 @@ func TestRoadCoverageEntityDetailPostgreSQL(t *testing.T) {
 		exec(`INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,route_input_sha256,
 			readiness_state,map_data_ready_at,processing_state,applied_route_input_revision,applied_route_input_sha256,
 			applied_rules_version,applied_sampling_version,applied_path_policy_version,applied_generations,processing_finished_at)
-			VALUES($1,$2,2,decode(repeat('11',32),'hex'),'map_data_ready',transaction_timestamp(),'stale',1,
+			VALUES($1,$2,2,decode(repeat('11',32),'hex'),'map-data-ready',transaction_timestamp(),'stale',1,
 			decode(repeat('11',32),'hex'),'coverage-experimental-v1','coverage-sampling-experimental-v1',
 			'coverage-path-policy-experimental-v82','[{"regionId":"geofabrik:test","generation":1}]',transaction_timestamp())`, account, workout)
 	}
@@ -107,7 +107,7 @@ func TestRoadCoverageEntityDetailPostgreSQL(t *testing.T) {
 			parkText = strings.ToUpper(parkText)
 		}
 		tags, _ := json.Marshal(map[string]string{"workouts:education_id": campus.String(), "workouts:education_name": "Detail School",
-			"workouts:park_id": parkText, "workouts:park_kind": "state_park", "workouts:park_name": "Detail Park", "workouts:park_normalized_name": "detail park"})
+			"workouts:park_id": parkText, "workouts:park_kind": "state-park", "workouts:park_name": "Detail Park", "workouts:park_normalized_name": "detail park"})
 		exec(`INSERT INTO app.path_segments(account_id,region_id,generation_id,physical_segment_id,logical_path_id,
 			derivation_version,source_way_id,source_way_version,name,normalized_name,highway,broad_class,tags,segment_meters,geom)
 			VALUES($1,'geofabrik:test',1,$2,$3,4,$4,1,'Detail Road','detail road','residential','road',$5::jsonb,30,ST_GeomFromText($6,4326))`,
@@ -139,7 +139,7 @@ func TestRoadCoverageEntityDetailPostgreSQL(t *testing.T) {
 			focused = fixture.Workouts[0]
 		}
 		exec(`INSERT INTO app.map_selections(id,account_id,session_id,generation,expires_at,start_date,end_date,selection_kind,focused_workout_id)
-			VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes','2026-03-07',$5::date,'explicit_subset',$6)`,
+			VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes','2026-03-07',$5::date,'explicit-subset',$6)`,
 			id, account, session, generation, end, focused)
 		// The full-range subset excludes the first workout. Detail must still
 		// include its geometry; the narrow selection has a valid in-range focus.

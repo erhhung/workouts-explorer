@@ -198,9 +198,9 @@ func (p CommandPipeline) Run(ctx context.Context, stage string, generation Gener
 	case "tags-filter":
 		filters := []string{
 			"w/highway", "w/leisure=park,nature_reserve", "w/boundary=protected_area,national_park",
-			"w/protected_area=national_park", "w/protection_title", "w/amenity=school,college,university", "w/landuse=education",
+			"w/protected_area=national-park", "w/protection_title", "w/amenity=school,college,university", "w/landuse=education",
 			"r/boundary=administrative,protected_area,national_park", "r/leisure=park,nature_reserve",
-			"r/protected_area=national_park", "r/protection_title", "r/amenity=school,college,university", "r/landuse=education"}
+			"r/protected_area=national-park", "r/protection_title", "r/amenity=school,college,university", "r/landuse=education"}
 		if generation.importerVersion() >= 4 {
 			filters = append(filters, "w/building", "r/building", "w/landuse=residential", "r/landuse=residential",
 				"n/addr:housenumber", "n/entrance")

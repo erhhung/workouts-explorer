@@ -22,17 +22,17 @@ func TestStatsRequestContracts(t *testing.T) {
 		code int
 	}{
 		{root + "?generation=1", http.StatusUnauthorized},
-		{root + "?generation=1&groupBy=year&pageSize=100&sort=pastYear:desc", http.StatusUnauthorized},
+		{root + "?generation=1&groupBy=year&pageSize=100&sort=past-year:desc", http.StatusUnauthorized},
 		{root, http.StatusBadRequest},
 		{root + "?generation=0", http.StatusBadRequest},
 		{root + "?generation=1&groupBy=day", http.StatusBadRequest},
 		{root + "?generation=1&pageSize=101", http.StatusBadRequest},
 		{root + "?generation=1&page=0", http.StatusBadRequest},
-		{root + "/visits?generation=1&bucketStart=2026-01-01&metric=past_year", http.StatusUnauthorized},
-		{root + "/visits?generation=1&bucketStart=2026-01-01&metric=all_time&groupBy=year", http.StatusUnauthorized},
-		{root + "/visits?generation=1&metric=all_time", http.StatusBadRequest},
+		{root + "/visits?generation=1&bucketStart=2026-01-01&metric=past-year", http.StatusUnauthorized},
+		{root + "/visits?generation=1&bucketStart=2026-01-01&metric=all-time&groupBy=year", http.StatusUnauthorized},
+		{root + "/visits?generation=1&metric=all-time", http.StatusBadRequest},
 		{root + "/visits?generation=1&bucketStart=2026-01-01&metric=unknown", http.StatusBadRequest},
-		{root + "/visits?generation=1&bucketStart=2026-01-01&metric=all_time&search=" + strings.Repeat("x", 257), http.StatusBadRequest},
+		{root + "/visits?generation=1&bucketStart=2026-01-01&metric=all-time&search=" + strings.Repeat("x", 257), http.StatusBadRequest},
 	} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, test.path, nil))
@@ -43,15 +43,15 @@ func TestStatsRequestContracts(t *testing.T) {
 }
 
 func TestStatsSortRejectsSQLAndKeepsMissingDatesLast(t *testing.T) {
-	fields := map[string]string{"previousVisit": "previous_visit", "newVisit": "new_visit"}
-	for _, raw := range []string{"previousVisit:asc", "previousVisit:desc"} {
-		order, err := statsapi.StatsOrder(&raw, fields, "newVisit", "entity_id")
+	fields := map[string]string{"previous-visit": "previous_visit", "new-visit": "new_visit"}
+	for _, raw := range []string{"previous-visit:asc", "previous-visit:desc"} {
+		order, err := statsapi.StatsOrder(&raw, fields, "new-visit", "entity_id")
 		if err != nil || !strings.Contains(order, " NULLS LAST,entity_id") {
 			t.Fatalf("nullable order=%q err=%v", order, err)
 		}
 	}
-	for _, raw := range []string{"name;DROP TABLE app.accounts:asc", "newVisit:desc;--", "newVisit:asc,name:desc", "newVisit", "newVisit:ASC", "unknown:desc"} {
-		if _, err := statsapi.StatsOrder(&raw, fields, "newVisit", "entity_id"); err == nil {
+	for _, raw := range []string{"name;DROP TABLE app.accounts:asc", "new-visit:desc;--", "new-visit:asc,name:desc", "new-visit", "newVisit:ASC", "unknown:desc"} {
+		if _, err := statsapi.StatsOrder(&raw, fields, "new-visit", "entity_id"); err == nil {
 			t.Errorf("accepted sort injection or unknown order %q", raw)
 		}
 	}

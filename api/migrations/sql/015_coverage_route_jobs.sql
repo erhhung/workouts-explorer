@@ -21,9 +21,9 @@ CREATE TABLE app.workout_coverage_states (
     workout_id uuid NOT NULL,
     route_input_revision bigint NOT NULL CHECK (route_input_revision > 0),
     route_input_sha256 bytea NOT NULL CHECK (octet_length(route_input_sha256) = 32),
-    readiness_state text NOT NULL CHECK (readiness_state IN ('unresolved', 'pending', 'unavailable', 'map_data_ready')),
-    processing_state text NOT NULL DEFAULT 'not_started' CHECK (processing_state = 'not_started'),
-    reason text CHECK (reason IN ('region_not_active', 'region_reprocessing_required', 'no_provider_region')),
+    readiness_state text NOT NULL CHECK (readiness_state IN ('unresolved', 'pending', 'unavailable', 'map-data-ready')),
+    processing_state text NOT NULL DEFAULT 'not-started' CHECK (processing_state = 'not-started'),
+    reason text CHECK (reason IN ('region-not-active', 'region-reprocessing-required', 'no-provider-region')),
     created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
     updated_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
     map_data_ready_at timestamptz,
@@ -32,18 +32,18 @@ CREATE TABLE app.workout_coverage_states (
     CHECK (
         (
             readiness_state = 'pending'
-            AND reason IN ('region_not_active','region_reprocessing_required')
+            AND reason IN ('region-not-active','region-reprocessing-required')
         )
         OR (
             readiness_state = 'unavailable'
-            AND reason = 'no_provider_region'
+            AND reason = 'no-provider-region'
         )
         OR (
-            readiness_state IN ('unresolved', 'map_data_ready')
+            readiness_state IN ('unresolved', 'map-data-ready')
             AND reason IS NULL
         )
     ),
-    CHECK ((readiness_state = 'map_data_ready') = (map_data_ready_at IS NOT NULL))
+    CHECK ((readiness_state = 'map-data-ready') = (map_data_ready_at IS NOT NULL))
 );
 
 CREATE TABLE app.workout_coverage_regions (
@@ -93,7 +93,7 @@ SET
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM app.jobs job WHERE job.id = target_job_id AND job.account_id = target_account_id
-          AND job.kind IN ('manual_ingest_source', 'scheduled_ingest_source') AND job.status = 'running'
+          AND job.kind IN ('manual-ingest-source', 'scheduled-ingest-source') AND job.status = 'running'
           AND job.worker_id = claiming_worker AND job.lease_token = current_lease_token
           AND job.lease_expires_at >= clock_timestamp()
     ) THEN RAISE EXCEPTION 'coverage readiness requires a live ingest lease' USING ERRCODE = '42501'; END IF;
@@ -161,13 +161,13 @@ SET
 DECLARE region_value jsonb; changed boolean;
 BEGIN
     PERFORM app.assert_workout_coverage_job_lease(target_account_id, target_job_id, claiming_worker, current_lease_token);
-    IF new_readiness_state NOT IN ('pending', 'unavailable', 'map_data_ready')
-       OR (new_readiness_state = 'pending' AND (new_reason IS NULL OR new_reason NOT IN ('region_not_active','region_reprocessing_required')))
-       OR (new_readiness_state = 'unavailable' AND new_reason IS DISTINCT FROM 'no_provider_region')
-       OR (new_readiness_state = 'map_data_ready' AND new_reason IS NOT NULL)
+    IF new_readiness_state NOT IN ('pending', 'unavailable', 'map-data-ready')
+       OR (new_readiness_state = 'pending' AND (new_reason IS NULL OR new_reason NOT IN ('region-not-active','region-reprocessing-required')))
+       OR (new_readiness_state = 'unavailable' AND new_reason IS DISTINCT FROM 'no-provider-region')
+       OR (new_readiness_state = 'map-data-ready' AND new_reason IS NOT NULL)
        OR new_regions IS NULL OR jsonb_typeof(new_regions) IS DISTINCT FROM 'array'
-       OR (new_readiness_state <> 'map_data_ready' AND jsonb_array_length(new_regions) <> 0)
-       OR (new_readiness_state = 'map_data_ready' AND jsonb_array_length(new_regions) = 0) THEN
+       OR (new_readiness_state <> 'map-data-ready' AND jsonb_array_length(new_regions) <> 0)
+       OR (new_readiness_state = 'map-data-ready' AND jsonb_array_length(new_regions) = 0) THEN
         RAISE EXCEPTION 'invalid workout coverage readiness' USING ERRCODE = '22023';
     END IF;
     PERFORM 1 FROM app.workout_coverage_states state WHERE state.account_id = target_account_id
@@ -185,7 +185,7 @@ BEGIN
         VALUES(target_account_id, target_workout_id, region_value->> 'regionId', (region_value->> 'generation')::bigint);
     END LOOP;
     UPDATE app.workout_coverage_states state SET readiness_state = new_readiness_state, reason = new_reason,
-        map_data_ready_at = CASE WHEN new_readiness_state = 'map_data_ready' THEN transaction_timestamp() ELSE NULL END,
+        map_data_ready_at = CASE WHEN new_readiness_state = 'map-data-ready' THEN transaction_timestamp() ELSE NULL END,
         updated_at = transaction_timestamp()
      WHERE state.account_id = target_account_id AND state.workout_id = target_workout_id
        AND (state.readiness_state, state.reason) IS DISTINCT FROM (new_readiness_state, new_reason);
@@ -286,7 +286,7 @@ BEGIN
  IF requested_limit NOT BETWEEN 1 AND 100 OR requested_offset<0 THEN RAISE EXCEPTION 'invalid pagination' USING ERRCODE='22023';END IF;
  IF NOT EXISTS(SELECT 1 FROM app.jobs owned WHERE owned.id=target_job_id AND owned.account_id=app.current_account_id()) THEN RETURN;END IF;
  RETURN QUERY SELECT event.id,event.job_id,event.severity,event.code,
-  app.coverage_route_artifact_message(workout.provider_label,workout.local_start_date,event.safe_message,512),event.fields,event.created_at
+   app.coverage_route_artifact_message(workout.provider_label,workout.local_start_date,event.safe_message,512),event.fields,event.created_at
  FROM app.job_events event JOIN app.jobs job ON job.id=event.job_id AND job.account_id=event.account_id
  LEFT JOIN app.coverage_route_job_contexts route ON route.job_id=job.id AND route.account_id=job.account_id
  LEFT JOIN app.workouts workout ON workout.id=route.workout_id AND workout.account_id=route.account_id
@@ -321,17 +321,17 @@ BEGIN
     END IF;
     IF NOT EXISTS (SELECT 1 FROM app.jobs owned_job WHERE owned_job.id = target_job_id
         AND owned_job.account_id = app.current_account_id()
-        AND owned_job.kind IN ('manual_ingest', 'scheduled_ingest', 'manual_ingest_source', 'scheduled_ingest_source',
-            'coverage_update', 'coverage_update_route')) THEN RETURN; END IF;
+        AND owned_job.kind IN ('manual-ingest', 'scheduled-ingest', 'manual-ingest-source', 'scheduled-ingest-source',
+            'workout-deletion', 'coverage-update', 'coverage-update-route')) THEN RETURN; END IF;
     RETURN QUERY SELECT count( * ) OVER(), log.id, log.job_id, log.severity, log.code,
       app.coverage_route_artifact_message(workout.provider_label,workout.local_start_date,
-      CASE WHEN log.code = 'coverage-route-start-context' THEN
+       CASE WHEN log.code = 'coverage-route-start-context' THEN
         format('%s (%s): Coverage matching started.', workout.provider_label, to_char(workout.local_start_date, 'Mon FMDD, YYYY'))
         WHEN log.code='coverage-route-result-context' AND app.valid_coverage_statistics_fields(log.fields) THEN
           COALESCE(concise.message,'Coverage matching completed.')
-        ELSE log.redacted_message END,1024),
+         ELSE log.redacted_message END,1024),
       CASE WHEN log.code='coverage-route-result-context' AND app.valid_coverage_statistics_fields(log.fields)
-        THEN '{}'::jsonb ELSE log.fields END, log.created_at
+         THEN '{}'::jsonb ELSE log.fields END, log.created_at
       FROM app.job_logs log JOIN app.jobs job ON job.id = log.job_id AND job.account_id = log.account_id
       LEFT JOIN app.coverage_route_job_contexts route ON route.job_id = job.id AND route.account_id = job.account_id
       LEFT JOIN app.workouts workout ON workout.id = route.workout_id AND workout.account_id = route.account_id
@@ -419,40 +419,40 @@ $block$;
 ALTER TABLE app.jobs
 ADD CONSTRAINT jobs_kind_v16_check CHECK (
     kind IN (
-        'source_connection_check',
-        'workout_deletion',
-        'account_deletion',
-        'manual_ingest',
-        'manual_ingest_source',
-        'scheduled_ingest',
-        'scheduled_ingest_source',
-        'osm_bootstrap',
-        'osm_refresh',
-        'coverage_update',
-        'coverage_update_route'
+        'source-connection-check',
+        'workout-deletion',
+        'account-deletion',
+        'manual-ingest',
+        'manual-ingest-source',
+        'scheduled-ingest',
+        'scheduled-ingest-source',
+        'osm-bootstrap',
+        'osm-refresh',
+        'coverage-update',
+        'coverage-update-route'
     )
 );
 
 ALTER TABLE app.jobs
 ADD CONSTRAINT jobs_parent_kind_v16_check CHECK (
-    (parent_job_id IS NULL) = (kind NOT IN ('manual_ingest_source', 'scheduled_ingest_source', 'coverage_update_route'))
+    (parent_job_id IS NULL) = (kind NOT IN ('manual-ingest-source', 'scheduled-ingest-source', 'coverage-update-route'))
 );
 
 ALTER TABLE app.jobs
 ADD CONSTRAINT jobs_partial_parent_v16_check CHECK (
-    status <> 'partially_succeeded'
-    OR kind IN ('manual_ingest', 'scheduled_ingest', 'coverage_update')
+    status <> 'partially-succeeded'
+    OR kind IN ('manual-ingest', 'scheduled-ingest', 'coverage-update')
 );
 
 ALTER TABLE app.jobs
 ADD CONSTRAINT jobs_parent_attempt_v16_check CHECK (
-    kind NOT IN ('manual_ingest', 'scheduled_ingest', 'coverage_update')
+    kind NOT IN ('manual-ingest', 'scheduled-ingest', 'coverage-update')
     OR attempt = 0
 );
 
 ALTER TABLE app.jobs
 ADD CONSTRAINT jobs_parent_lease_v16_check CHECK (
-    kind NOT IN ('manual_ingest', 'scheduled_ingest', 'coverage_update')
+    kind NOT IN ('manual-ingest', 'scheduled-ingest', 'coverage-update')
     OR (
         worker_id IS NULL
         AND lease_token IS NULL
@@ -466,7 +466,7 @@ ALTER TABLE app.jobs
 ADD CONSTRAINT jobs_running_lease_v16_check CHECK (
     (
         status = 'running'
-        AND kind NOT IN ('manual_ingest', 'scheduled_ingest', 'coverage_update')
+        AND kind NOT IN ('manual-ingest', 'scheduled-ingest', 'coverage-update')
     ) = (
         worker_id IS NOT NULL
         AND lease_token IS NOT NULL
@@ -504,7 +504,7 @@ CREATE TABLE app.coverage_route_job_contexts (
         AND jsonb_array_length(target_generations) BETWEEN 1 AND 256
     ),
     timeout_retry_count integer NOT NULL DEFAULT 0 CHECK (timeout_retry_count BETWEEN 0 AND 16),
-    result_outcome text CHECK (result_outcome IN ('applied', 'no_evidence', 'superseded')),
+    result_outcome text CHECK (result_outcome IN ('applied', 'no-evidence', 'superseded')),
     duration_milliseconds integer CHECK (duration_milliseconds >= 0),
     created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
     FOREIGN KEY (job_id, account_id) REFERENCES app.jobs (id, account_id) ON DELETE CASCADE,
@@ -513,6 +513,115 @@ CREATE TABLE app.coverage_route_job_contexts (
 
 CREATE INDEX coverage_route_job_contexts_workout_idx ON app.coverage_route_job_contexts (account_id, workout_id, created_at DESC);
 
+-- Deleted Coverage workout audit.
+-- +goose StatementBegin
+CREATE FUNCTION app.valid_coverage_deleted_workout_fields(value jsonb)RETURNS boolean
+LANGUAGE plpgsql IMMUTABLE SET search_path=pg_catalog AS $valid$
+DECLARE day date;
+BEGIN
+    IF jsonb_typeof(value)IS DISTINCT FROM'object' THEN RETURN false;END IF;
+    IF (SELECT count(*)FROM jsonb_object_keys(value))<>2 OR NOT(value?&ARRAY['workoutType','localStartDate'])
+      OR jsonb_typeof(value->'workoutType')IS DISTINCT FROM'string' OR length(value->>'workoutType')NOT BETWEEN 1 AND 4096
+      OR jsonb_typeof(value->'localStartDate')IS DISTINCT FROM'string' OR value->>'localStartDate'!~'^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN RETURN false;END IF;
+    BEGIN day:=(value->>'localStartDate')::date;EXCEPTION WHEN invalid_datetime_format OR datetime_field_overflow THEN RETURN false;END;
+    RETURN to_char(day,'YYYY-MM-DD')=value->>'localStartDate';
+END;$valid$;
+-- +goose StatementEnd
+ALTER TABLE app.job_events DROP CONSTRAINT job_events_safe_fields;
+ALTER TABLE app.job_events ADD CONSTRAINT job_events_safe_fields CHECK(
+    (code='coverage-workout-deleted' AND app.valid_coverage_deleted_workout_fields(fields))
+    OR(code='workout-deletion-requested'AND(app.valid_workout_deletion_scope_fields(fields)OR app.valid_job_safe_fields(fields)))
+    OR(code NOT IN('coverage-workout-deleted','workout-deletion-requested')AND app.valid_job_safe_fields(fields)));
+CREATE UNIQUE INDEX job_events_coverage_workout_deleted_idx ON app.job_events(account_id,job_id)
+    WHERE code='coverage-workout-deleted';
+
+-- +goose StatementBegin
+CREATE FUNCTION app.capture_deleted_coverage_workout_audit() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM app.accounts WHERE id=OLD.account_id AND state='active')
+       OR OLD.provider_label IS NULL OR OLD.provider_label=''
+       OR (OLD.local_start_date IS NULL AND OLD.started_at IS NULL) THEN RETURN OLD;END IF;
+    INSERT INTO app.job_events(account_id,job_id,severity,code,safe_message,fields)
+    SELECT route.account_id,route.job_id,'info','coverage-workout-deleted','Workout deleted.',
+        jsonb_build_object('workoutType',OLD.provider_label,'localStartDate',
+            to_char(COALESCE(OLD.local_start_date,(OLD.started_at AT TIME ZONE COALESCE(preference.timezone,'UTC'))::date),'YYYY-MM-DD'))
+    FROM app.coverage_route_job_contexts route
+    JOIN app.jobs job ON job.id=route.job_id AND job.account_id=route.account_id AND job.kind='coverage-update-route'
+    LEFT JOIN app.preferences preference ON preference.account_id=route.account_id
+    WHERE route.account_id=OLD.account_id AND route.workout_id=OLD.id
+    ON CONFLICT(account_id,job_id)WHERE code='coverage-workout-deleted' DO NOTHING;
+    RETURN OLD;
+END;$function$;
+-- +goose StatementEnd
+
+GRANT CREATE ON SCHEMA app TO workouts_security_owner;
+ALTER FUNCTION app.capture_deleted_coverage_workout_audit() OWNER TO workouts_security_owner;
+REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;
+REVOKE ALL ON FUNCTION app.capture_deleted_coverage_workout_audit() FROM PUBLIC,workouts_api,workouts_worker,workouts_coverage_worker,workouts_tiles;
+CREATE TRIGGER workouts_coverage_purge_audit BEFORE DELETE ON app.workouts
+    FOR EACH ROW EXECUTE FUNCTION app.capture_deleted_coverage_workout_audit();
+
+-- +goose StatementBegin
+CREATE FUNCTION app.read_owned_coverage_deleted_workout(target_job uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,app AS $reader$
+    SELECT COALESCE(
+        (SELECT jsonb_build_object('workoutType',workout.provider_label,'localStartDate',
+            to_char(COALESCE(workout.local_start_date,(workout.started_at AT TIME ZONE COALESCE(preference.timezone,'UTC'))::date),'YYYY-MM-DD'))
+         FROM app.jobs job JOIN app.coverage_route_job_contexts route ON route.job_id=job.id AND route.account_id=job.account_id
+         JOIN app.workouts workout ON workout.id=route.workout_id AND workout.account_id=route.account_id
+         LEFT JOIN app.preferences preference ON preference.account_id=job.account_id
+         WHERE job.id=target_job AND job.account_id=app.current_account_id() AND job.kind='coverage-update-route'
+           AND workout.deletion_requested_at IS NOT NULL AND workout.provider_label<>''
+           AND (workout.local_start_date IS NOT NULL OR workout.started_at IS NOT NULL)),
+        (SELECT audit.fields FROM app.jobs job JOIN app.job_events audit ON audit.job_id=job.id AND audit.account_id=job.account_id
+         WHERE job.id=target_job AND job.account_id=app.current_account_id() AND job.kind='coverage-update-route' AND audit.code='coverage-workout-deleted'))
+$reader$;
+-- +goose StatementEnd
+GRANT CREATE ON SCHEMA app TO workouts_security_owner;
+ALTER FUNCTION app.read_owned_coverage_deleted_workout(uuid)OWNER TO workouts_security_owner;
+REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;
+REVOKE ALL ON FUNCTION app.read_owned_coverage_deleted_workout(uuid)FROM PUBLIC,workouts_api,workouts_worker,workouts_coverage_worker,workouts_tiles;
+GRANT EXECUTE ON FUNCTION app.read_owned_coverage_deleted_workout(uuid)TO workouts_api;
+
+-- Restore only recognized system labels backed by a completed range deletion.
+SET LOCAL ROLE workouts_security_owner;
+-- +goose StatementBegin
+DO $backfill$
+DECLARE entry record;parts text[];local_date date;audit_account uuid;
+BEGIN
+    FOR audit_account IN SELECT DISTINCT account_id FROM app.jobs WHERE kind='coverage-update-route' LOOP
+    PERFORM set_config('app.account_id',audit_account::text,true);
+    FOR entry IN SELECT job.id,job.account_id,job.created_at,log.redacted_message
+        FROM app.jobs job
+        JOIN LATERAL(SELECT redacted_message FROM app.job_logs
+            WHERE job_id=job.id AND account_id=job.account_id AND code='coverage-route-started'
+            ORDER BY created_at,id LIMIT 1)log ON true
+        WHERE job.account_id=audit_account AND job.kind='coverage-update-route' AND job.status IN('succeeded','failed','canceled')
+          AND NOT EXISTS(SELECT 1 FROM app.coverage_route_job_contexts WHERE job_id=job.id AND account_id=job.account_id)
+          AND NOT EXISTS(SELECT 1 FROM app.job_events WHERE job_id=job.id AND account_id=job.account_id AND code='coverage-workout-deleted')
+    LOOP
+        parts:=regexp_match(entry.redacted_message,'^(.+) \(([A-Z][a-z]{2} [0-9]{1,2}, [0-9]{4})\): Coverage matching started\.$');
+        IF parts IS NULL OR length(parts[1]) NOT BETWEEN 1 AND 4096 THEN CONTINUE;END IF;
+        BEGIN local_date:=to_date(parts[2],'Mon DD, YYYY');EXCEPTION WHEN datetime_field_overflow OR invalid_datetime_format THEN CONTINUE;END;
+        IF to_char(local_date,'Mon FMDD, YYYY')<>parts[2] THEN CONTINUE;END IF;
+        IF NOT EXISTS(SELECT 1 FROM app.jobs deletion
+            JOIN app.workout_deletion_targets target ON target.root_job_id=deletion.id AND target.account_id=deletion.account_id AND target.state='completed'
+            WHERE deletion.account_id=entry.account_id AND deletion.kind='workout-deletion' AND deletion.status='succeeded'
+              AND deletion.parameters->>'targetType'='range' AND deletion.created_at>=entry.created_at
+              AND local_date::text BETWEEN deletion.parameters->>'startDate' AND deletion.parameters->>'endDate') THEN CONTINUE;END IF;
+        PERFORM set_config('app.account_id',entry.account_id::text,true);
+        INSERT INTO app.job_events(account_id,job_id,severity,code,safe_message,fields)
+        VALUES(entry.account_id,entry.id,'info','coverage-workout-deleted','Workout deleted.',
+            jsonb_build_object('workoutType',parts[1],'localStartDate',to_char(local_date,'YYYY-MM-DD')))
+        ON CONFLICT(account_id,job_id)WHERE code='coverage-workout-deleted' DO NOTHING;
+    END LOOP;
+    END LOOP;
+END;$backfill$;
+-- +goose StatementEnd
+SET LOCAL ROLE workouts_migration;
+-- End deleted Coverage workout audit.
+
 -- +goose StatementBegin
 CREATE FUNCTION app.coverage_route_timeout_retry_count (target_job_id uuid, claiming_worker text, current_lease_token uuid) RETURNS integer LANGUAGE sql SECURITY DEFINER
 SET
@@ -520,7 +629,7 @@ SET
     app AS $function$
     SELECT context.timeout_retry_count FROM app.jobs job
     JOIN app.coverage_route_job_contexts context ON context.job_id = job.id AND context.account_id = job.account_id
-    WHERE job.id = target_job_id AND job.account_id = app.current_account_id() AND job.kind = 'coverage_update_route'
+    WHERE job.id = target_job_id AND job.account_id = app.current_account_id() AND job.kind = 'coverage-update-route'
       AND job.status = 'running' AND job.worker_id = claiming_worker AND job.lease_token = current_lease_token
       AND job.lease_expires_at >= clock_timestamp() AND job.cancel_requested_at IS NULL
 $function$;
@@ -546,7 +655,7 @@ ALTER TABLE app.workout_coverage_states
 DROP CONSTRAINT workout_coverage_states_processing_state_check;
 
 ALTER TABLE app.workout_coverage_states
-ADD CONSTRAINT workout_coverage_states_processing_state_check CHECK (processing_state IN ('not_started', 'queued', 'running', 'current', 'failed', 'stale'));
+ADD CONSTRAINT workout_coverage_states_processing_state_check CHECK (processing_state IN ('not-started', 'queued', 'running', 'current', 'failed', 'stale'));
 
 ALTER TABLE app.workout_coverage_states
 ADD COLUMN target_job_id uuid,
@@ -715,10 +824,10 @@ BEGIN
     IF NEW.parent_job_id IS NULL THEN RETURN NEW; END IF;
     SELECT * INTO parent FROM app.jobs WHERE id = NEW.parent_job_id;
     IF NOT FOUND OR parent.account_id IS DISTINCT FROM NEW.account_id OR NEW.administrator_id IS NOT NULL OR
-       (parent.kind = 'manual_ingest' AND NEW.kind <> 'manual_ingest_source') OR
-       (parent.kind = 'scheduled_ingest' AND NEW.kind <> 'scheduled_ingest_source') OR
-       (parent.kind = 'coverage_update' AND NEW.kind <> 'coverage_update_route') OR
-       parent.kind NOT IN ('manual_ingest', 'scheduled_ingest', 'coverage_update') THEN
+       (parent.kind = 'manual-ingest' AND NEW.kind <> 'manual-ingest-source') OR
+       (parent.kind = 'scheduled-ingest' AND NEW.kind <> 'scheduled-ingest-source') OR
+       (parent.kind = 'coverage-update' AND NEW.kind <> 'coverage-update-route') OR
+       parent.kind NOT IN ('manual-ingest', 'scheduled-ingest', 'coverage-update') THEN
         RAISE EXCEPTION 'invalid job hierarchy' USING ERRCODE = '23514';
     END IF;
     RETURN NEW;
@@ -741,7 +850,7 @@ BEGIN
         END IF;
         RETURN NEW;
     END IF;
-    IF OLD.status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') THEN
+    IF OLD.status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') THEN
         RAISE EXCEPTION 'terminal jobs are immutable' USING ERRCODE = '23514';
     END IF;
     IF OLD.id <> NEW.id OR OLD.kind <> NEW.kind OR OLD.account_id IS DISTINCT FROM NEW.account_id OR
@@ -751,7 +860,7 @@ BEGIN
        OLD.retry_of_job_id IS DISTINCT FROM NEW.retry_of_job_id THEN
         RAISE EXCEPTION 'immutable job fields changed' USING ERRCODE = '23514';
     END IF;
-    IF NEW.kind IN ('manual_ingest', 'scheduled_ingest', 'coverage_update') THEN
+    IF NEW.kind IN ('manual-ingest', 'scheduled-ingest', 'coverage-update') THEN
         IF transition NOT IN ('derive_parent', 'cancel') THEN
             RAISE EXCEPTION 'parent jobs are changed only by state-machine functions' USING ERRCODE = '23514';
         END IF;
@@ -793,13 +902,13 @@ DECLARE derived_status text; parent_kind text; child_count integer; queued_count
 DECLARE succeeded_count integer; failed_count integer; canceled_count integer; superseded_count integer;
 BEGIN
     SELECT kind INTO parent_kind FROM app.jobs WHERE id = parent_id AND account_id = app.current_account_id() FOR UPDATE;
-    IF NOT FOUND OR parent_kind NOT IN ('manual_ingest', 'scheduled_ingest', 'coverage_update') THEN RETURN; END IF;
+    IF NOT FOUND OR parent_kind NOT IN ('manual-ingest', 'scheduled-ingest', 'coverage-update') THEN RETURN; END IF;
     SELECT count( * ), count( * ) FILTER (WHERE status = 'queued'), count( * ) FILTER (WHERE status = 'running'),
            count( * ) FILTER (WHERE status = 'succeeded'), count( * ) FILTER (WHERE status = 'failed'), count( * ) FILTER (WHERE status = 'canceled')
       INTO child_count, queued_count, running_count, succeeded_count, failed_count, canceled_count
       FROM app.jobs WHERE parent_job_id = parent_id AND account_id = app.current_account_id();
     IF child_count = 0 THEN RETURN; END IF;
-    IF parent_kind = 'coverage_update' THEN
+    IF parent_kind = 'coverage-update' THEN
         SELECT count( * ) INTO superseded_count FROM app.jobs child
           JOIN app.coverage_route_job_contexts context ON context.job_id = child.id AND context.account_id = child.account_id
          WHERE child.parent_job_id = parent_id AND child.account_id = app.current_account_id()
@@ -815,15 +924,15 @@ BEGIN
         WHEN queued_count = child_count THEN 'queued'
         WHEN running_count > 0 OR (queued_count > 0 AND queued_count < child_count) THEN 'running'
         WHEN succeeded_count = child_count THEN 'succeeded'
-        WHEN succeeded_count > 0 AND failed_count + canceled_count > 0 THEN 'partially_succeeded'
+        WHEN succeeded_count > 0 AND failed_count + canceled_count > 0 THEN 'partially-succeeded'
         WHEN succeeded_count = 0 AND canceled_count = child_count THEN 'canceled'
         ELSE 'failed' END;
     PERFORM set_config('app.job_transition', 'derive_parent', true);
     UPDATE app.jobs SET status = derived_status,
-        progress_current = CASE WHEN parent_kind = 'coverage_update' THEN succeeded_count + failed_count ELSE progress_current END,
-        progress_total = CASE WHEN parent_kind = 'coverage_update' THEN child_count ELSE progress_total END,
+        progress_current = CASE WHEN parent_kind = 'coverage-update' THEN succeeded_count + failed_count ELSE progress_current END,
+        progress_total = CASE WHEN parent_kind = 'coverage-update' THEN child_count ELSE progress_total END,
         started_at = CASE WHEN derived_status = 'running' THEN COALESCE(started_at, now()) ELSE started_at END,
-        terminal_at = CASE WHEN derived_status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') THEN now() ELSE NULL END
+        terminal_at = CASE WHEN derived_status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') THEN now() ELSE NULL END
      WHERE id = parent_id AND account_id = app.current_account_id() AND status IS DISTINCT FROM derived_status;
 END;
 $function$;
@@ -840,11 +949,11 @@ BEGIN
     IF NEW.retry_of_job_id IS NULL THEN RETURN NEW; END IF;
     SELECT kind, account_id INTO prior_kind, prior_account FROM app.jobs WHERE id = NEW.retry_of_job_id;
     IF NOT FOUND OR prior_account IS DISTINCT FROM NEW.account_id OR
-       (NEW.kind IN ('manual_ingest', 'scheduled_ingest') AND prior_kind NOT IN ('manual_ingest', 'scheduled_ingest')) OR
-       (NEW.kind IN ('manual_ingest_source', 'scheduled_ingest_source') AND prior_kind NOT IN ('manual_ingest_source', 'scheduled_ingest_source')) OR
-       (NEW.kind = 'coverage_update' AND prior_kind <> 'coverage_update') OR
-       (NEW.kind = 'coverage_update_route' AND prior_kind <> 'coverage_update_route') OR
-       (NEW.kind NOT IN ('manual_ingest', 'scheduled_ingest', 'manual_ingest_source', 'scheduled_ingest_source', 'coverage_update', 'coverage_update_route') AND prior_kind <> NEW.kind) THEN
+       (NEW.kind IN ('manual-ingest', 'scheduled-ingest') AND prior_kind NOT IN ('manual-ingest', 'scheduled-ingest')) OR
+       (NEW.kind IN ('manual-ingest-source', 'scheduled-ingest-source') AND prior_kind NOT IN ('manual-ingest-source', 'scheduled-ingest-source')) OR
+       (NEW.kind = 'coverage-update' AND prior_kind <> 'coverage-update') OR
+       (NEW.kind = 'coverage-update-route' AND prior_kind <> 'coverage-update-route') OR
+       (NEW.kind NOT IN ('manual-ingest', 'scheduled-ingest', 'manual-ingest-source', 'scheduled-ingest-source', 'coverage-update', 'coverage-update-route') AND prior_kind <> NEW.kind) THEN
         RAISE EXCEPTION 'invalid job retry lineage' USING ERRCODE = '23514';
     END IF;
     RETURN NEW;
@@ -862,8 +971,8 @@ DECLARE target_status text; child_to_lock uuid;
 BEGIN
     IF requester_id IS NULL THEN RAISE EXCEPTION 'requester is required' USING ERRCODE = '22023'; END IF;
     SELECT status INTO target_status FROM app.jobs
-     WHERE id = job_id AND account_id = app.current_account_id() AND kind = 'coverage_update' FOR UPDATE;
-    IF NOT FOUND OR target_status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') THEN RETURN false; END IF;
+     WHERE id = job_id AND account_id = app.current_account_id() AND kind = 'coverage-update' FOR UPDATE;
+    IF NOT FOUND OR target_status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') THEN RETURN false; END IF;
     FOR child_to_lock IN SELECT child.id FROM app.jobs child
       WHERE child.parent_job_id = job_id AND child.account_id = app.current_account_id()
         AND child.status IN ('queued', 'running') ORDER BY child.id
@@ -922,7 +1031,7 @@ BEGIN
     ) THEN RETURN false; END IF;
     SELECT job.kind INTO target_kind FROM app.jobs job
      WHERE job.id = target_job_id AND job.account_id = app.current_account_id();
-    IF target_kind = 'coverage_update' THEN
+    IF target_kind = 'coverage-update' THEN
         RETURN app.request_coverage_job_cancellation(target_job_id, requester_id);
     END IF;
     RETURN app.request_job_cancellation(target_job_id, requester_id);
@@ -937,13 +1046,13 @@ SET
     search_path = pg_catalog,
     app AS $function$
 BEGIN
-    IF NEW.kind <> 'coverage_update_route' OR NEW.status = OLD.status THEN RETURN NEW; END IF;
+    IF NEW.kind <> 'coverage-update-route' OR NEW.status = OLD.status THEN RETURN NEW; END IF;
     IF NEW.status = 'queued' THEN
         UPDATE app.workout_coverage_states state SET processing_state = 'queued', updated_at = transaction_timestamp()
          WHERE state.account_id = NEW.account_id AND state.target_job_id = NEW.id;
     ELSIF NEW.status = 'canceled' THEN
         UPDATE app.workout_coverage_states state SET
-            processing_state = CASE WHEN state.applied_route_input_revision IS NULL THEN 'not_started' ELSE 'stale' END,
+            processing_state = CASE WHEN state.applied_route_input_revision IS NULL THEN 'not-started' ELSE 'stale' END,
             processing_finished_at = transaction_timestamp(), updated_at = transaction_timestamp()
          WHERE state.account_id = NEW.account_id AND state.target_job_id = NEW.id;
     END IF;
@@ -963,7 +1072,7 @@ SET
     search_path = pg_catalog,
     app AS $function$
 BEGIN
-    IF NEW.kind = 'coverage_update_route' AND NEW.status = 'running' AND NEW.lease_expires_at IS DISTINCT FROM OLD.lease_expires_at THEN
+    IF NEW.kind = 'coverage-update-route' AND NEW.status = 'running' AND NEW.lease_expires_at IS DISTINCT FROM OLD.lease_expires_at THEN
         UPDATE app.matcher_slots slot SET expires_at = NEW.lease_expires_at
          WHERE slot.slot_kind = 'production' AND slot.job_id = NEW.id AND slot.account_id = NEW.account_id
            AND slot.owner_id = NEW.worker_id AND slot.lease_token = NEW.lease_token;
@@ -1021,7 +1130,7 @@ BEGIN
     ELSE
         actual_parent := new_parent_id; reused := false;
         INSERT INTO app.jobs(id, account_id, kind, priority, parameters, progress_total)
-        VALUES(actual_parent, target_account_id, 'coverage_update', 20, jsonb_build_object('regionId', target_region_id), jsonb_array_length(route_targets));
+        VALUES(actual_parent, target_account_id, 'coverage-update', 20, jsonb_build_object('regionId', target_region_id), jsonb_array_length(route_targets));
         INSERT INTO app.coverage_job_contexts(job_id, account_id, region_id, target_osm_generation, target_work_revision,
             rules_version, sampling_version, path_policy_version, minimum_traversal_meters)
         VALUES(actual_parent, target_account_id, target_region_id, target_osm_generation, target_work_revision,
@@ -1054,12 +1163,12 @@ BEGIN
            AND child.parent_job_id = actual_parent AND child.account_id = target_account_id
            AND context.workout_id = (target->> 'workoutId')::uuid AND child.status = 'queued';
         INSERT INTO app.jobs(id, parent_job_id, account_id, kind, priority, parameters)
-        VALUES(child_id, actual_parent, target_account_id, 'coverage_update_route', 20, '{}');
+        VALUES(child_id, actual_parent, target_account_id, 'coverage-update-route', 20, '{}');
         INSERT INTO app.coverage_route_job_contexts(job_id, account_id, workout_id, route_input_revision, route_input_sha256, target_generations)
         SELECT child_id, target_account_id, state.workout_id, state.route_input_revision, state.route_input_sha256, generations
           FROM app.workout_coverage_states state
          WHERE state.account_id = target_account_id AND state.workout_id = (target->> 'workoutId')::uuid
-           AND state.route_input_revision = (target->> 'routeRevision')::bigint AND state.readiness_state = 'map_data_ready';
+           AND state.route_input_revision = (target->> 'routeRevision')::bigint AND state.readiness_state = 'map-data-ready';
         IF NOT FOUND THEN RAISE EXCEPTION 'coverage route target is stale' USING ERRCODE = '40001'; END IF;
         UPDATE app.workout_coverage_states SET processing_state = 'queued', target_job_id = child_id,
             target_revision = route_input_revision, target_rules_version = target_rules,
@@ -1115,7 +1224,7 @@ BEGIN
           JOIN app.coverage_job_contexts parent_context ON parent_context.job_id = parent.id AND parent_context.account_id = parent.account_id
           JOIN app.coverage_route_job_contexts route ON route.job_id = child.id AND route.account_id = child.account_id
           JOIN app.workouts workout ON workout.id = route.workout_id AND workout.account_id = route.account_id
-         WHERE child.kind = 'coverage_update_route' AND parent.kind = 'coverage_update'
+         WHERE child.kind = 'coverage-update-route' AND parent.kind = 'coverage-update'
            AND ((child.status = 'queued' AND child.cancel_requested_at IS NULL) OR
                 (child.status = 'running' AND child.lease_expires_at < transaction_timestamp()))
             AND NOT child.id = ANY(attempted)
@@ -1171,7 +1280,7 @@ SET
 DECLARE target record; terminal_status text;
 DECLARE diagnostic_severity text; diagnostic_code text; diagnostic_message text;
 BEGIN
-    IF result_outcome NOT IN ('applied', 'no_evidence', 'superseded', 'failed') OR duration_milliseconds < 0 OR
+    IF result_outcome NOT IN ('applied', 'no-evidence', 'superseded', 'failed') OR duration_milliseconds < 0 OR
        (result_outcome = 'failed') <> (failure_code_value IS NOT NULL) THEN
         RAISE EXCEPTION 'invalid coverage result' USING ERRCODE = '22023';
     END IF;
@@ -1182,11 +1291,11 @@ BEGIN
       JOIN app.coverage_route_job_contexts context ON context.job_id = job.id AND context.account_id = job.account_id
       JOIN app.coverage_job_contexts parent_context ON parent_context.job_id = job.parent_job_id AND parent_context.account_id = job.account_id
       JOIN app.workouts workout ON workout.id = context.workout_id AND workout.account_id = context.account_id
-     WHERE job.id = finish_coverage_route.target_job_id AND job.account_id = app.current_account_id() AND job.kind = 'coverage_update_route'
+     WHERE job.id = finish_coverage_route.target_job_id AND job.account_id = app.current_account_id() AND job.kind = 'coverage-update-route'
        AND job.status = 'running' AND job.worker_id = claiming_worker AND job.lease_token = current_lease_token
        AND job.lease_expires_at >= clock_timestamp() FOR UPDATE OF job, context;
     IF NOT FOUND THEN RETURN false; END IF;
-    IF result_outcome IN ('applied', 'no_evidence') AND NOT EXISTS (
+    IF result_outcome IN ('applied', 'no-evidence') AND NOT EXISTS (
         SELECT 1 FROM app.workout_coverage_states state WHERE state.account_id = target.account_id AND state.workout_id = target.workout_id
           AND state.route_input_revision = target.route_input_revision AND state.route_input_sha256 = target.route_input_sha256
           AND state.target_job_id = finish_coverage_route.target_job_id
@@ -1194,7 +1303,7 @@ BEGIN
     UPDATE app.coverage_route_job_contexts context SET result_outcome = NULLIF(finish_coverage_route.result_outcome, 'failed'),
         duration_milliseconds = finish_coverage_route.duration_milliseconds
      WHERE context.job_id = finish_coverage_route.target_job_id;
-    IF result_outcome IN ('applied', 'no_evidence') THEN
+    IF result_outcome IN ('applied', 'no-evidence') THEN
         UPDATE app.workout_coverage_states state SET processing_state = 'current', applied_route_input_revision = target.route_input_revision,
             applied_route_input_sha256 = target.route_input_sha256, applied_rules_version = target.rules_version,
             applied_sampling_version = target.sampling_version, applied_path_policy_version = target.path_policy_version,
@@ -1215,7 +1324,7 @@ BEGIN
     terminal_status := CASE WHEN result_outcome = 'failed' THEN 'failed' ELSE 'succeeded' END;
     SELECT severity, code, message INTO diagnostic_severity, diagnostic_code, diagnostic_message FROM (VALUES
         ('applied', 'info', 'coverage-route-applied', 'Coverage matching produced route attribution.'),
-        ('no_evidence', 'info', 'coverage-route-no-evidence', 'Coverage matching completed without attributable paths.'),
+        ('no-evidence', 'info', 'coverage-route-no-evidence', 'Coverage matching completed without attributable paths.'),
         ('superseded', 'warning', 'coverage-route-superseded', 'Coverage matching was superseded.'),
         ('failed', 'error', 'coverage-route-failed', 'Coverage matching failed.')
     ) diagnostic(outcome, severity, code, message) WHERE outcome = result_outcome;
@@ -1247,11 +1356,11 @@ BEGIN
            context.sampling_version, context.path_policy_version, context.minimum_traversal_meters
       INTO prior_parent FROM app.jobs job JOIN app.coverage_job_contexts context
         ON context.job_id = job.id AND context.account_id = job.account_id
-     WHERE job.id = prior_job_id AND job.account_id = target_account AND job.kind = 'coverage_update'
-       AND job.status IN ('failed', 'partially_succeeded', 'canceled') FOR UPDATE OF job;
+     WHERE job.id = prior_job_id AND job.account_id = target_account AND job.kind = 'coverage-update'
+       AND job.status IN ('failed', 'partially-succeeded', 'canceled') FOR UPDATE OF job;
     IF NOT FOUND THEN RAISE EXCEPTION 'coverage retry requires a terminal parent' USING ERRCODE = '55000'; END IF;
     IF EXISTS (SELECT 1 FROM app.jobs retry WHERE retry.retry_of_job_id = prior_job_id AND retry.account_id = target_account
-        AND retry.kind = 'coverage_update') THEN
+        AND retry.kind = 'coverage-update') THEN
         RAISE EXCEPTION 'only the latest coverage attempt may be retried' USING ERRCODE = '55000';
     END IF;
     WITH RECURSIVE lineage AS (
@@ -1266,14 +1375,14 @@ BEGIN
           ON context.job_id = child.id AND context.account_id = child.account_id
          JOIN app.workout_coverage_states state ON state.workout_id = context.workout_id AND state.account_id = context.account_id
          WHERE child.parent_job_id = prior_job_id AND child.account_id = target_account
-           AND child.status IN ('failed', 'canceled') AND state.readiness_state = 'map_data_ready'
+           AND child.status IN ('failed', 'canceled') AND state.readiness_state = 'map-data-ready'
          ORDER BY child.created_at, child.id FOR UPDATE OF state
     LOOP
         child_count := child_count + 1;
     END LOOP;
     IF child_count = 0 THEN RETURN; END IF;
     INSERT INTO app.jobs(id, account_id, kind, priority, parameters, progress_total, retry_of_job_id)
-    VALUES(new_parent_id, target_account, 'coverage_update', prior_parent.priority, prior_parent.parameters, child_count, prior_job_id);
+    VALUES(new_parent_id, target_account, 'coverage-update', prior_parent.priority, prior_parent.parameters, child_count, prior_job_id);
     INSERT INTO app.coverage_job_contexts(job_id, account_id, region_id, target_osm_generation, target_work_revision,
         rules_version, sampling_version, path_policy_version, minimum_traversal_meters)
     VALUES(new_parent_id, target_account, prior_parent.region_id, prior_parent.target_osm_generation, prior_parent.target_work_revision + 1,
@@ -1287,12 +1396,12 @@ BEGIN
             ON context.job_id = child.id AND context.account_id = child.account_id
           JOIN app.workout_coverage_states state ON state.workout_id = context.workout_id AND state.account_id = context.account_id
          WHERE child.parent_job_id = prior_job_id AND child.account_id = target_account
-           AND child.status IN ('failed', 'canceled') AND state.readiness_state = 'map_data_ready'
+           AND child.status IN ('failed', 'canceled') AND state.readiness_state = 'map-data-ready'
          ORDER BY child.created_at, child.id
     LOOP
         new_child_id := gen_random_uuid();
         INSERT INTO app.jobs(id, parent_job_id, account_id, kind, priority, parameters, retry_of_job_id)
-        VALUES(new_child_id, new_parent_id, target_account, 'coverage_update_route', prior_parent.priority, '{}', prior_child.id);
+        VALUES(new_child_id, new_parent_id, target_account, 'coverage-update-route', prior_parent.priority, '{}', prior_child.id);
         INSERT INTO app.coverage_route_job_contexts(job_id, account_id, workout_id, route_input_revision, route_input_sha256, target_generations, timeout_retry_count)
         VALUES(new_child_id, target_account, prior_child.workout_id, prior_child.route_input_revision,
             prior_child.route_input_sha256, prior_child.target_generations, prior_child.timeout_retry_count);
@@ -1323,7 +1432,7 @@ BEGIN
     SELECT job.account_id, ARRAY(SELECT value->> 'regionId' FROM jsonb_array_elements(context.target_generations) value ORDER BY value->> 'regionId')
       INTO target_account, regions FROM app.jobs job
       JOIN app.coverage_route_job_contexts context ON context.job_id = job.id AND context.account_id = job.account_id
-     WHERE job.id = target_job_id AND job.account_id = app.current_account_id() AND job.kind = 'coverage_update_route'
+     WHERE job.id = target_job_id AND job.account_id = app.current_account_id() AND job.kind = 'coverage-update-route'
        AND job.status = 'running' AND job.worker_id = claiming_worker AND job.lease_token = current_lease_token
        AND job.lease_expires_at >= clock_timestamp() FOR UPDATE OF job;
     IF NOT FOUND OR cardinality(regions) = 0 OR EXISTS (SELECT 1 FROM unnest(regions) region WHERE region IS NULL) THEN RETURN false; END IF;
@@ -1557,6 +1666,15 @@ WHERE
     singleton;
 
 -- +goose Down
+ALTER TABLE app.job_events DROP CONSTRAINT job_events_safe_fields;
+ALTER TABLE app.job_events ADD CONSTRAINT job_events_safe_fields CHECK(
+    (code='workout-deletion-requested'AND(app.valid_workout_deletion_scope_fields(fields)OR app.valid_job_safe_fields(fields)))
+    OR(code<>'workout-deletion-requested'AND app.valid_job_safe_fields(fields)));
+DROP FUNCTION app.valid_coverage_deleted_workout_fields(jsonb);
+DROP FUNCTION app.read_owned_coverage_deleted_workout(uuid);
+DROP TRIGGER workouts_coverage_purge_audit ON app.workouts;
+DROP FUNCTION app.capture_deleted_coverage_workout_audit();
+DROP INDEX app.job_events_coverage_workout_deleted_idx;
 SELECT
     app.assert_no_active_manual_ingest ();
 
@@ -1566,7 +1684,7 @@ SELECT
 -- +goose StatementBegin
 DO $block$
 BEGIN
-    IF EXISTS (SELECT 1 FROM app.jobs WHERE kind IN ('coverage_update', 'coverage_update_route')) THEN
+    IF EXISTS (SELECT 1 FROM app.jobs WHERE kind IN ('coverage-update', 'coverage-update-route')) THEN
         RAISE EXCEPTION 'cannot downgrade while coverage jobs exist' USING ERRCODE = '55006';
     END IF;
 END;
@@ -1667,7 +1785,7 @@ ALTER TABLE app.workout_coverage_states
 DROP CONSTRAINT workout_coverage_states_processing_state_check;
 
 ALTER TABLE app.workout_coverage_states
-ADD CONSTRAINT workout_coverage_states_processing_state_check CHECK (processing_state = 'not_started');
+ADD CONSTRAINT workout_coverage_states_processing_state_check CHECK (processing_state = 'not-started');
 
 DROP TABLE app.coverage_job_progress;
 
@@ -1696,36 +1814,36 @@ DROP CONSTRAINT jobs_kind_v16_check;
 ALTER TABLE app.jobs
 ADD CHECK (
     kind IN (
-        'source_connection_check',
-        'workout_deletion',
-        'account_deletion',
-        'manual_ingest',
-        'manual_ingest_source',
-        'scheduled_ingest',
-        'scheduled_ingest_source',
-        'osm_bootstrap',
-        'osm_refresh'
+        'source-connection-check',
+        'workout-deletion',
+        'account-deletion',
+        'manual-ingest',
+        'manual-ingest-source',
+        'scheduled-ingest',
+        'scheduled-ingest-source',
+        'osm-bootstrap',
+        'osm-refresh'
     )
 );
 
 ALTER TABLE app.jobs
-ADD CHECK ((parent_job_id IS NULL) = (kind NOT IN ('manual_ingest_source', 'scheduled_ingest_source')));
+ADD CHECK ((parent_job_id IS NULL) = (kind NOT IN ('manual-ingest-source', 'scheduled-ingest-source')));
 
 ALTER TABLE app.jobs
 ADD CHECK (
-    status <> 'partially_succeeded'
-    OR kind IN ('manual_ingest', 'scheduled_ingest')
+    status <> 'partially-succeeded'
+    OR kind IN ('manual-ingest', 'scheduled-ingest')
 );
 
 ALTER TABLE app.jobs
 ADD CHECK (
-    kind NOT IN ('manual_ingest', 'scheduled_ingest')
+    kind NOT IN ('manual-ingest', 'scheduled-ingest')
     OR attempt = 0
 );
 
 ALTER TABLE app.jobs
 ADD CHECK (
-    kind NOT IN ('manual_ingest', 'scheduled_ingest')
+    kind NOT IN ('manual-ingest', 'scheduled-ingest')
     OR (
         worker_id IS NULL
         AND lease_token IS NULL
@@ -1739,7 +1857,7 @@ ALTER TABLE app.jobs
 ADD CHECK (
     (
         status = 'running'
-        AND kind NOT IN ('manual_ingest', 'scheduled_ingest')
+        AND kind NOT IN ('manual-ingest', 'scheduled-ingest')
     ) = (
         worker_id IS NOT NULL
         AND lease_token IS NOT NULL

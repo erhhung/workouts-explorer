@@ -29,14 +29,14 @@ const workoutPaceExpression = `CASE WHEN route.pace_distance_meters>0 THEN
     WHEN metrics.distance_value>0 THEN w.provider_duration/(60*metrics.distance_value) END`
 
 var workoutSortExpressions = map[string]string{
-	"date":          "w.started_at",
-	"type":          "wt.provider_label COLLATE \"C\"",
-	"duration":      "w.provider_duration",
-	"distance":      "metrics.distance_value",
-	"pace":          workoutPaceExpression,
-	"calories":      "metrics.total_energy_value",
-	"heartRate":     "metrics.heart_rate_value",
-	"elevationGain": "metrics.elevation_value",
+	"date":           "w.started_at",
+	"type":           "wt.provider_label COLLATE \"C\"",
+	"duration":       "w.provider_duration",
+	"distance":       "metrics.distance_value",
+	"pace":           workoutPaceExpression,
+	"calories":       "metrics.total_energy_value",
+	"heart-rate":     "metrics.heart_rate_value",
+	"elevation-gain": "metrics.elevation_value",
 }
 
 func (s *Handlers) ListWorkouts(w http.ResponseWriter, r *http.Request, params generated.ListWorkoutsParams) {
@@ -151,9 +151,9 @@ func queryWorkoutColumnExtents(ctx context.Context, tx pgx.Tx, dateRange apicore
 	 LEFT JOIN app.workout_routes route ON route.account_id=w.account_id AND route.workout_id=w.id
 	 LEFT JOIN LATERAL (SELECT
 		max(value) FILTER (WHERE metric='distance' AND unit='km') AS distance_value,
-		max(value) FILTER (WHERE metric='total_energy' AND unit='kcal') AS calories_value,
-		max(value) FILTER (WHERE metric='heart_rate_average' AND unit='count/min') AS heart_rate_value,
-		max(value) FILTER (WHERE metric='elevation_up' AND unit='m') AS elevation_gain_value
+		max(value) FILTER (WHERE metric='total-energy' AND unit='kcal') AS calories_value,
+		max(value) FILTER (WHERE metric='heart-rate-average' AND unit='count/min') AS heart_rate_value,
+		max(value) FILTER (WHERE metric='elevation-up' AND unit='m') AS elevation_gain_value
 		FROM app.workout_aggregates aggregate WHERE aggregate.workout_id=w.id) metrics ON true
 	 `+filter, arguments...).
 		Scan(&total, &duration, &distance, &pace, &calories, &heartRate, &elevationGain)
@@ -561,11 +561,11 @@ const workoutSelect = `SELECT w.id,w.source_id,wt.id,wt.type_key,wt.provider_lab
 const workoutFrom = `FROM app.workouts w JOIN app.workout_types wt ON wt.id=w.workout_type_id
  LEFT JOIN LATERAL (SELECT
    max(value) FILTER (WHERE metric='distance' AND unit='km') AS distance_value,max(unit) FILTER (WHERE metric='distance' AND unit='km') AS distance_unit,
-	 max(value) FILTER (WHERE metric='total_energy' AND unit='kcal') AS total_energy_value,max(unit) FILTER (WHERE metric='total_energy' AND unit='kcal') AS total_energy_unit,
-	 max(value) FILTER (WHERE metric='active_energy_burned' AND unit='kcal') AS active_energy_value,max(unit) FILTER (WHERE metric='active_energy_burned' AND unit='kcal') AS active_energy_unit,
-   max(value) FILTER (WHERE metric='heart_rate_average' AND unit='count/min') AS heart_rate_value,max(unit) FILTER (WHERE metric='heart_rate_average' AND unit='count/min') AS heart_rate_unit,
-	 max(value) FILTER (WHERE metric='heart_rate_maximum' AND unit='count/min') AS maximum_heart_rate_value,max(unit) FILTER (WHERE metric='heart_rate_maximum' AND unit='count/min') AS maximum_heart_rate_unit,
-   max(value) FILTER (WHERE metric='elevation_up' AND unit='m') AS elevation_value,max(unit) FILTER (WHERE metric='elevation_up' AND unit='m') AS elevation_unit
+	 max(value) FILTER (WHERE metric='total-energy' AND unit='kcal') AS total_energy_value,max(unit) FILTER (WHERE metric='total-energy' AND unit='kcal') AS total_energy_unit,
+	 max(value) FILTER (WHERE metric='active-energy-burned' AND unit='kcal') AS active_energy_value,max(unit) FILTER (WHERE metric='active-energy-burned' AND unit='kcal') AS active_energy_unit,
+   max(value) FILTER (WHERE metric='heart-rate-average' AND unit='count/min') AS heart_rate_value,max(unit) FILTER (WHERE metric='heart-rate-average' AND unit='count/min') AS heart_rate_unit,
+	 max(value) FILTER (WHERE metric='heart-rate-maximum' AND unit='count/min') AS maximum_heart_rate_value,max(unit) FILTER (WHERE metric='heart-rate-maximum' AND unit='count/min') AS maximum_heart_rate_unit,
+   max(value) FILTER (WHERE metric='elevation-up' AND unit='m') AS elevation_value,max(unit) FILTER (WHERE metric='elevation-up' AND unit='m') AS elevation_unit
   FROM app.workout_aggregates aggregate WHERE aggregate.workout_id=w.id) metrics ON true
  LEFT JOIN app.workout_routes route ON route.workout_id=w.id AND route.account_id=w.account_id`
 
@@ -677,7 +677,7 @@ func QuerySummary(ctx context.Context, tx pgx.Tx, dateRange apicore.ResolvedRang
 		 trim_scale(sum(metrics.distance) FILTER (WHERE route.workout_id IS NOT NULL))::text,count(metrics.distance)::bigint,count(metrics.energy)::bigint
 	 FROM app.workouts w JOIN app.workout_types wt ON wt.id=w.workout_type_id
 	 LEFT JOIN LATERAL (SELECT max(value) FILTER (WHERE metric='distance' AND unit='km') AS distance,
-	  max(value) FILTER (WHERE metric='total_energy' AND unit='kcal') AS energy
+	  max(value) FILTER (WHERE metric='total-energy' AND unit='kcal') AS energy
 	  FROM app.workout_aggregates a WHERE a.workout_id=w.id) metrics ON true
 	 LEFT JOIN app.workout_routes route ON route.workout_id=w.id AND route.account_id=w.account_id
 	 `+filter+` GROUP BY wt.id,wt.type_key,wt.provider_label
@@ -716,7 +716,7 @@ func QuerySummary(ctx context.Context, tx pgx.Tx, dateRange apicore.ResolvedRang
 		 trim_scale(sum(metrics.distance) FILTER (WHERE route.workout_id IS NOT NULL))::text,count(metrics.distance)::bigint,count(metrics.energy)::bigint
 	 FROM app.workouts w
 	 LEFT JOIN LATERAL (SELECT max(value) FILTER (WHERE metric='distance' AND unit='km') AS distance,
-	  max(value) FILTER (WHERE metric='total_energy' AND unit='kcal') AS energy
+	  max(value) FILTER (WHERE metric='total-energy' AND unit='kcal') AS energy
 	  FROM app.workout_aggregates a WHERE a.workout_id=w.id) metrics ON true
 	 LEFT JOIN app.workout_routes route ON route.workout_id=w.id AND route.account_id=w.account_id
 	 `+filter, arguments...).Scan(&duration, &distance, &energy, &routeCount, &routedDistance, &distanceCount, &energyCount)

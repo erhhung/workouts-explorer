@@ -17,7 +17,7 @@ const notificationSelect = `SELECT n.id,n.type,n.severity,n.state,n.subject_type
 	COALESCE(j.kind,''),COALESCE(j.status,''),COALESCE(p.workouts_created,0),COALESCE(p.workouts_updated,0),
 	CASE WHEN j.status='failed' AND (p.workouts_created>0 OR p.workouts_updated>0) THEN
 		(SELECT COALESCE(bool_and(child.status='failed'
-			AND child.kind IN ('manual_ingest_source','scheduled_ingest_source')
+			AND child.kind IN ('manual-ingest-source','scheduled-ingest-source')
 			AND child.failure_code IS NOT DISTINCT FROM 'source-file-invalid' AND EXISTS (
 				SELECT 1 FROM app.source_files file WHERE file.job_id=child.id
 				AND file.account_id=child.account_id AND file.state='failed')),false)
@@ -25,7 +25,7 @@ const notificationSelect = `SELECT n.id,n.type,n.severity,n.state,n.subject_type
 		AND child.status IN ('failed','canceled'))
 	ELSE false END
 	FROM selected_notifications n LEFT JOIN app.jobs j ON j.id=n.job_id AND j.account_id=n.account_id
-		AND n.type='ingest-terminal' AND j.parent_job_id IS NULL AND j.kind IN ('manual_ingest','scheduled_ingest')
+		AND n.type='ingest-terminal' AND j.parent_job_id IS NULL AND j.kind IN ('manual-ingest','scheduled-ingest')
 	LEFT JOIN app.job_progress p ON p.job_id=j.id AND p.account_id=j.account_id`
 
 func (s *Handlers) ListNotifications(w http.ResponseWriter, r *http.Request, params generated.ListNotificationsParams) {
@@ -157,7 +157,7 @@ func ScanNotification(row interface{ Scan(...any) error }) (generated.Notificati
 	}
 	if display := IngestPresentationStatus(kind, status, progress); item.Type == "ingest-terminal" && display != status {
 		switch display {
-		case "partially_succeeded":
+		case "partially-succeeded":
 			item.Severity, item.Title = generated.NotificationSeverityWarning, "Data sync partially completed"
 			item.Message = "Data sync partially completed. One or more sources could not finish. Successfully imported data has been kept. You can retry this sync."
 			if fileOnlyFailure {

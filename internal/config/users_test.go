@@ -32,14 +32,14 @@ func TestUserSettingsDefaultsAndOverrides(t *testing.T) {
 	if !reflect.DeepEqual((API{}).UserSettings(), DefaultUsers()) {
 		t.Fatal("programmatic configurations lost default user settings")
 	}
-	t.Setenv("USERS_JSON", `{"invitations":{"expirationDays":30},"defaultPreferences":{"theme":"light","units":"metric","clockFormat":"24h","dateFormat":"yyyy/mm/dd","firstWeekday":"sunday","customDateRanges":1,"tableRowsPerPage":100,"workoutColumns":["pace","heartRate","elevationGain"]}}`)
+	t.Setenv("USERS_JSON", `{"invitations":{"expirationDays":30},"defaultPreferences":{"theme":"light","units":"metric","clockFormat":"24h","dateFormat":"yyyy/mm/dd","firstWeekday":"sunday","customDateRanges":1,"tableRowsPerPage":100,"workoutColumns":["pace","heart-rate","elevation-gain"]}}`)
 	cfg, err = LoadAPI()
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := Users{Invitations: UserInvitations{ExpirationDays: 30}, DefaultPreferences: UserDefaultPreferences{
 		Theme: "light", Units: "metric", ClockFormat: "24h", DateFormat: "yyyy/mm/dd", FirstWeekday: "sunday",
-		CustomDateRanges: 1, TableRowsPerPage: 100, MaxConcurrentUploads: 2, WorkoutColumns: []string{"pace", "heartRate", "elevationGain"},
+		CustomDateRanges: 1, TableRowsPerPage: 100, MaxConcurrentUploads: 2, WorkoutColumns: []string{"pace", "heart-rate", "elevation-gain"},
 	}}
 	if !reflect.DeepEqual(cfg.UserSettings(), want) {
 		t.Fatalf("user overrides=%+v want=%+v", cfg.UserSettings(), want)
@@ -52,18 +52,26 @@ func TestUserSettingsDefaultsAndOverrides(t *testing.T) {
 }
 
 func TestMaxConcurrentUploadsDefaultsAndValidation(t *testing.T) {
-	for _, fixture := range []struct{raw string; want int; valid bool}{
-		{"",2,true},{`{"defaultPreferences":{"maxConcurrentUploads":1}}`,1,true},
-		{`{"defaultPreferences":{"maxConcurrentUploads":5}}`,5,true},
-		{`{"defaultPreferences":{"maxConcurrentUploads":0}}`,0,false},
-		{`{"defaultPreferences":{"maxConcurrentUploads":6}}`,0,false},
-		{`{"defaultPreferences":{"maxConcurrentUploads":2.5}}`,0,false},
-		{`{"defaultPreferences":{"maxConcurrentUploads":"2"}}`,0,false},
+	for _, fixture := range []struct {
+		raw   string
+		want  int
+		valid bool
+	}{
+		{"", 2, true}, {`{"defaultPreferences":{"maxConcurrentUploads":1}}`, 1, true},
+		{`{"defaultPreferences":{"maxConcurrentUploads":5}}`, 5, true},
+		{`{"defaultPreferences":{"maxConcurrentUploads":0}}`, 0, false},
+		{`{"defaultPreferences":{"maxConcurrentUploads":6}}`, 0, false},
+		{`{"defaultPreferences":{"maxConcurrentUploads":2.5}}`, 0, false},
+		{`{"defaultPreferences":{"maxConcurrentUploads":"2"}}`, 0, false},
 	} {
-		t.Setenv("USERS_JSON",fixture.raw)
-		value,err:=loadUsers(100)
-		if fixture.valid && (err!=nil || value.DefaultPreferences.MaxConcurrentUploads!=fixture.want) { t.Fatalf("%s: %+v %v",fixture.raw,value,err) }
-		if !fixture.valid && err==nil { t.Fatalf("invalid upload default accepted: %s",fixture.raw) }
+		t.Setenv("USERS_JSON", fixture.raw)
+		value, err := loadUsers(100)
+		if fixture.valid && (err != nil || value.DefaultPreferences.MaxConcurrentUploads != fixture.want) {
+			t.Fatalf("%s: %+v %v", fixture.raw, value, err)
+		}
+		if !fixture.valid && err == nil {
+			t.Fatalf("invalid upload default accepted: %s", fixture.raw)
+		}
 	}
 }
 
@@ -78,7 +86,8 @@ func TestInvalidUserSettingsFailClosed(t *testing.T) {
 		`{"defaultPreferences":{"customDateRanges":0}}`, `{"defaultPreferences":{"customDateRanges":6}}`,
 		`{"defaultPreferences":{"tableRowsPerPage":15}}`, `{"defaultPreferences":{"tableRowsPerPage":125}}`,
 		`{"defaultPreferences":{"workoutColumns":["date","date"]}}`,
-		`{"defaultPreferences":{"workoutColumns":["heart-rate"]}}`,
+		`{"defaultPreferences":{"workoutColumns":["heart_rate"]}}`,
+		`{"defaultPreferences":{"workoutColumns":["heartRate"]}}`,
 		`{"defaultPreferences":{"workoutColumns":null}}`,
 	} {
 		t.Run(raw, func(t *testing.T) {

@@ -139,7 +139,7 @@ func newCoverageIntegrationFixture(t testing.TB) *coverageIntegrationFixture {
 		}
 	})
 	var active int
-	if err := f.adminDB.QueryRow(ctx, `SELECT (SELECT count(*) FROM app.jobs WHERE kind='coverage_update_route' AND status IN ('queued','running'))
+	if err := f.adminDB.QueryRow(ctx, `SELECT (SELECT count(*) FROM app.jobs WHERE kind='coverage-update-route' AND status IN ('queued','running'))
 		+(SELECT count(*) FROM app.matcher_slots)`).Scan(&active); err != nil {
 		t.Fatal(err)
 	}
@@ -199,9 +199,9 @@ func newCoverageIntegrationFixture(t testing.TB) *coverageIntegrationFixture {
 	f.exec(tx, `INSERT INTO app.sources(id,account_id,display_name,canonical_display_name,type,config_envelope,status)
 		VALUES($1,$2,$3,$3,'health-auto-export-local',$4,'connected')`, f.sourceID, f.accountID, "coverage-"+f.sourceID.String(), []byte("fixture"))
 	parentID := uuid.New()
-	f.exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, parentID, f.accountID)
+	f.exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, parentID, f.accountID)
 	parameters := fmt.Sprintf(`{"sourceId":"%s","generation":1,"mode":"incremental"}`, strings.ToUpper(strings.ReplaceAll(f.sourceID.String(), "-", "")))
-	f.exec(tx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters) VALUES($1,$2,$3,'manual_ingest_source',80,$4)`, f.ingestID, parentID, f.accountID, parameters)
+	f.exec(tx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters) VALUES($1,$2,$3,'manual-ingest-source',80,$4)`, f.ingestID, parentID, f.accountID, parameters)
 	f.exec(tx, `INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope) VALUES($1,$2,$3,1,$4)`, f.ingestID, f.accountID, f.sourceID, []byte("fixture"))
 	f.exec(tx, `INSERT INTO app.job_source_contexts(job_id,account_id,source_id,source_generation,display_name,source_type) VALUES($1,$2,$3,1,'Coverage fixture','health-auto-export-local')`, f.ingestID, f.accountID, f.sourceID)
 	// This harness models retained historical file provenance, not a new receipt.
@@ -446,7 +446,7 @@ func (f *coverageIntegrationFixture) updateRoute(workout uuid.UUID, points []cov
 	var changed bool
 	f.scan(tx, `SELECT route_input_revision,digest_changed FROM app.initialize_workout_coverage($1,$2,$3,$4,'coverage-fixture-ingest',$5)`, []any{f.accountID, workout, digest[:], f.ingestID, f.ingestLease}, &revision, &changed)
 	regions, _ := json.Marshal([]coverageTargetGeneration{{f.regionID, f.generation}})
-	f.scan(tx, `SELECT app.set_workout_coverage_readiness($1,$2,$3,'map_data_ready',NULL,$4,$5,'coverage-fixture-ingest',$6)`, []any{f.accountID, workout, revision, regions, f.ingestID, f.ingestLease}, &changed)
+	f.scan(tx, `SELECT app.set_workout_coverage_readiness($1,$2,$3,'map-data-ready',NULL,$4,$5,'coverage-fixture-ingest',$6)`, []any{f.accountID, workout, revision, regions, f.ingestID, f.ingestLease}, &changed)
 	f.commit(tx)
 	return revision
 }
@@ -613,7 +613,7 @@ func (f *coverageIntegrationFixture) visible() string {
 		'paths',(SELECT jsonb_agg(to_jsonb(p) ORDER BY logical_path_id) FROM app.coverage_paths p WHERE account_id=$1),
 		'attributions',(SELECT jsonb_agg(to_jsonb(a) ORDER BY workout_id,logical_path_id) FROM app.workout_path_attributions a WHERE account_id=$1),
 		'daily',(SELECT jsonb_agg(to_jsonb(d) ORDER BY logical_path_id,visit_date) FROM app.account_path_daily_rollups d WHERE account_id=$1),
-		'allTime',(SELECT jsonb_agg(to_jsonb(a) ORDER BY logical_path_id) FROM app.account_path_all_time a WHERE account_id=$1))::text`, []any{f.accountID}, &result)
+		'all-time',(SELECT jsonb_agg(to_jsonb(a) ORDER BY logical_path_id) FROM app.account_path_all_time a WHERE account_id=$1))::text`, []any{f.accountID}, &result)
 	return result
 }
 
@@ -674,7 +674,7 @@ func (f *coverageIntegrationFixture) assertTerminal(job coverageIntegrationJob, 
 		AND proof.matching_descriptor=parent.matching_descriptor
 		AND app.coverage_generation_vectors_equal(proof.generations,context.target_generations))`, []any{f.accountID, job.childID}, &stamped)
 	f.commit(proofTx)
-	if stamped != (outcome == "applied" || outcome == "no_evidence") {
+	if stamped != (outcome == "applied" || outcome == "no-evidence") {
 		f.t.Fatalf("actual matching provenance stamp=%t for outcome %s", stamped, outcome)
 	}
 	f.assertNoSlots()
@@ -686,7 +686,7 @@ func (f *coverageIntegrationFixture) assertNoSlots() {
 	defer coverageIntegrationRollback(tx)
 	var slots, owners int
 	f.scan(tx, `SELECT (SELECT count(*) FROM app.matcher_slots WHERE account_id=$1),
-		(SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route' AND worker_id IS NOT NULL)`, []any{f.accountID}, &slots, &owners)
+		(SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route' AND worker_id IS NOT NULL)`, []any{f.accountID}, &slots, &owners)
 	if slots != 0 || owners != 0 {
 		f.t.Fatalf("leaked matcher slots/coverage lease owners=%d/%d", slots, owners)
 	}
@@ -697,7 +697,7 @@ func (f *coverageIntegrationFixture) assertCurrent(workout uuid.UUID, job covera
 	tx := f.accountTx(f.ctx, f.apiDB)
 	defer coverageIntegrationRollback(tx)
 	var valid bool
-	f.scan(tx, `SELECT state.processing_state='current' AND state.readiness_state='map_data_ready'
+	f.scan(tx, `SELECT state.processing_state='current' AND state.readiness_state='map-data-ready'
 		AND state.route_input_revision=$3 AND state.applied_route_input_revision=$3 AND state.applied_route_input_sha256=state.route_input_sha256
 		AND state.target_job_id=$2 AND state.target_generations=state.applied_generations
 		AND state.applied_generations=jsonb_build_array(jsonb_build_object('regionId',$4::text,'generation',$5::bigint))
@@ -921,9 +921,9 @@ func TestCoverageRunnerRunOnceNoEvidenceDeletesPriorRetainsSharedCopiesIntegrati
 	f.updateRoute(firstWorkout, points)
 	job := f.queue(firstWorkout)
 	f.run()
-	f.assertTerminal(job, "succeeded", "no_evidence")
+	f.assertTerminal(job, "succeeded", "no-evidence")
 	f.assertCurrent(firstWorkout, job, -1, 2)
-	f.assertAppliedDisplayResult(firstWorkout, "no_matches")
+	f.assertAppliedDisplayResult(firstWorkout, "no-matches")
 	f.assertCurrent(sharedWorkout, sharedJob, 0, 1)
 	f.assertAppliedDisplayResult(sharedWorkout, "matched")
 	tx := f.accountTx(f.ctx, f.apiDB)
@@ -958,8 +958,8 @@ func TestCoverageRunnerFirstEmptyResultAndMatchedRecoveryIntegration(t *testing.
 	workout := f.addWorkout(points)
 	job := f.queue(workout)
 	f.run()
-	f.assertTerminal(job, "succeeded", "no_evidence")
-	f.assertAppliedDisplayResult(workout, "no_matches")
+	f.assertTerminal(job, "succeeded", "no-evidence")
+	f.assertAppliedDisplayResult(workout, "no-matches")
 	if worked, err := f.runner().RunOnce(f.ctx); worked || err != nil {
 		t.Fatalf("completed empty result must not create repeated work: worked=%t err=%v", worked, err)
 	}
@@ -971,8 +971,8 @@ func TestCoverageRunnerFirstEmptyResultAndMatchedRecoveryIntegration(t *testing.
 	f.updateRoute(workout, points)
 	job = f.queue(workout)
 	f.run()
-	f.assertTerminal(job, "succeeded", "no_evidence")
-	f.assertAppliedDisplayResult(workout, "no_matches")
+	f.assertTerminal(job, "succeeded", "no-evidence")
+	f.assertAppliedDisplayResult(workout, "no-matches")
 }
 
 func TestCoverageRunnerRunOnceGenerationFenceBeforeSnapshotIntegration(t *testing.T) {
@@ -1113,7 +1113,7 @@ func TestCoverageRunnerRunOncePersistRejectsStaleOwnershipIntegration(t *testing
 	tx := f.accountTx(f.ctx, f.adminDB)
 	var owned bool
 	f.scan(tx, `SELECT status='running' AND worker_id=$2 AND lease_token=$3 AND attempt=2
-		AND (SELECT count(*) FROM app.jobs WHERE account_id=$4 AND kind='coverage_update_route' AND worker_id IS NOT NULL)=1
+		AND (SELECT count(*) FROM app.jobs WHERE account_id=$4 AND kind='coverage-update-route' AND worker_id IS NOT NULL)=1
 		AND (SELECT count(*) FROM app.matcher_slots WHERE account_id=$4)=0
 		FROM app.jobs WHERE id=$1`, []any{job.childID, replacement.workerID, claim.leaseID, f.accountID}, &owned)
 	f.commit(tx)

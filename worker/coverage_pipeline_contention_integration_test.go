@@ -70,7 +70,7 @@ func TestCoveragePipelineParentContentionBackoffIntegration(t *testing.T) {
 			assertRanIngest(t, runner, f.ctx)
 			var coverageParent, coverageChild uuid.UUID
 			if err := f.adminDB.QueryRow(f.ctx, `SELECT id,parent_job_id FROM app.jobs
-				WHERE account_id=$1 AND kind='coverage_update_route' AND status='queued'`, f.accountID).
+				WHERE account_id=$1 AND kind='coverage-update-route' AND status='queued'`, f.accountID).
 				Scan(&coverageChild, &coverageParent); err != nil {
 				t.Fatal(err)
 			}
@@ -212,7 +212,7 @@ func TestCoveragePipelineParentContentionBackoffIntegration(t *testing.T) {
 			assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.job_progress WHERE job_id=$1 AND files_failed=0 AND workouts_created=0 AND workouts_updated=1 AND workouts_updated_with_route=1`, job.id)
 			if scenario != "release" {
 				assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.adopted_workout_coverage_refreshes WHERE account_id=$1`, f.accountID)
-				assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, f.accountID)
+				assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, f.accountID)
 				assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.adopted_coverage_handoff_receipts WHERE account_id=$1 AND acknowledged_at IS NULL`, f.accountID)
 			}
 			_ = holder.Rollback(f.ctx)
@@ -231,7 +231,7 @@ func TestCoveragePipelineParentContentionBackoffIntegration(t *testing.T) {
 						t.Fatalf("idempotent committed adoption replay: %v", err)
 					}
 				}
-				assertCountQuery(t, f.adminDB, 2, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, f.accountID)
+				assertCountQuery(t, f.adminDB, 2, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, f.accountID)
 				assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.adopted_coverage_handoff_receipts WHERE account_id=$1 AND acknowledged_at IS NOT NULL AND coverage_child_job_id IS NOT NULL AND coverage_child_job_id<>$2`, f.accountID, coverageChild)
 				assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.adopted_workout_coverage_refreshes WHERE account_id=$1`, f.accountID)
 			}

@@ -82,13 +82,13 @@ WITH candidates AS (
     SELECT candidates.*,
         CASE
             WHEN lower(btrim(tags->>'protection_title')) = 'state park'
-              OR lower(btrim(tags->>'park:type')) = 'state_park' THEN 'state_park'
+              OR lower(btrim(tags->>'park:type')) = 'state_park' THEN 'state-park'
             WHEN lower(tags->>'boundary') = 'national_park'
               OR lower(tags->>'protected_area') = 'national_park'
-              OR lower(btrim(tags->>'protection_title')) = 'national park' THEN 'national_park'
-            WHEN tags->>'leisure' = 'park' THEN 'local_park'
-            WHEN tags->>'leisure' = 'nature_reserve' THEN 'nature_reserve'
-            WHEN tags->>'boundary' = 'protected_area' THEN 'protected_area'
+              OR lower(btrim(tags->>'protection_title')) = 'national park' THEN 'national-park'
+            WHEN tags->>'leisure' = 'park' THEN 'local-park'
+            WHEN tags->>'leisure' = 'nature_reserve' THEN 'nature-reserve'
+            WHEN tags->>'boundary' = 'protected_area' THEN 'protected-area'
         END AS park_kind
     FROM candidates
 ), measured AS (
@@ -96,24 +96,24 @@ WITH candidates AS (
         COALESCE(NULLIF(btrim(tags->>'name'), ''),NULLIF(btrim(tags->>'name:en'),'')) AS name,
         NULLIF(lower(regexp_replace(btrim(COALESCE(NULLIF(btrim(tags->>'name'),''),tags->>'name:en')), '[[:space:]]+', ' ', 'g')), '') AS normalized_name,
         ST_Area(geom::geography) AS area_m2,
-        CASE park_kind WHEN 'state_park' THEN 1 WHEN 'national_park' THEN 1
-             WHEN 'local_park' THEN 2 WHEN 'nature_reserve' THEN 3
-             WHEN 'protected_area' THEN 4 END AS type_priority
+        CASE park_kind WHEN 'state-park' THEN 1 WHEN 'national-park' THEN 1
+             WHEN 'local-park' THEN 2 WHEN 'nature-reserve' THEN 3
+             WHEN 'protected-area' THEN 4 END AS type_priority
     FROM classified
     WHERE ST_IsValid(geom) AND NOT ST_IsEmpty(geom)
       AND park_kind IS NOT NULL
-       AND (park_kind IN ('state_park', 'national_park') OR tags->>'protect_class' IS DISTINCT FROM '2')
+       AND (park_kind IN ('state-park', 'national-park') OR tags->>'protect_class' IS DISTINCT FROM '2')
 )
 SELECT source_type, source_id, version, name, normalized_name, park_kind,
     tags, geom, area_m2, type_priority
 FROM measured
 WHERE name IS NOT NULL
   AND (
-    (park_kind = 'local_park' AND area_m2 BETWEEN 500 AND 25000000) OR
-    (park_kind = 'nature_reserve' AND area_m2 BETWEEN 1000 AND 10000000) OR
-    (park_kind = 'protected_area' AND area_m2 BETWEEN 1000 AND 10000000) OR
-    (park_kind = 'state_park' AND area_m2 BETWEEN 1000 AND 100000000000) OR
-    (park_kind = 'national_park' AND area_m2 BETWEEN 1000000 AND 100000000000)
+    (park_kind = 'local-park' AND area_m2 BETWEEN 500 AND 25000000) OR
+    (park_kind = 'nature-reserve' AND area_m2 BETWEEN 1000 AND 10000000) OR
+    (park_kind = 'protected-area' AND area_m2 BETWEEN 1000 AND 10000000) OR
+    (park_kind = 'state-park' AND area_m2 BETWEEN 1000 AND 100000000000) OR
+    (park_kind = 'national-park' AND area_m2 BETWEEN 1000000 AND 100000000000)
 );
 
 ALTER TABLE :"OSM_BUILD_SCHEMA".park_areas ADD PRIMARY KEY (source_type, source_id);

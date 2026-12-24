@@ -26,11 +26,11 @@ const noop=()=>{},session={id:'fixture',csrfToken:'fixture'},baseMaps={families:
 function Fixture(){
   const[tab,setTab]=useState('Summary'),[pageSize,setSize]=useState(25),[stats,setStats]=useState({...DEFAULT_STATS_STATE,activeReport:'new-coverage'});
   window.setTablePageSize=size=>{setSize(size);setStats(old=>({...old,newCoverage:{...old.newCoverage,page:1}}))};
-  const prefs={theme:'dark',units:'metric',timezone:'UTC',dateFormat:'mm/dd/yyyy',clockFormat:'24h',firstWeekday:'monday',pageSize,customDateRangeLimit:3,recentCustomDateRanges:[],initialized:true,coverageDiagnosticsEnabled:false,dateRange:'last30Days',workoutColumns:['date','type','distance','duration']};
+  const prefs={theme:'dark',units:'metric',timezone:'UTC',dateFormat:'mm/dd/yyyy',clockFormat:'24h',firstWeekday:'monday',pageSize,customDateRangeLimit:3,recentCustomDateRanges:[],initialized:true,coverageDiagnosticsEnabled:false,dateRange:'last-30-days',workoutColumns:['date','type','distance','duration']};
   return <QueryClientProvider client={client}><AdminPreferencesProvider value={prefs as any}><div style={{height:'100dvh',display:'flex',flexDirection:'column'}}>
     <header data-fixture-tabs style={{height:76,flexShrink:0,display:'flex',gap:16}}>{['Summary','New Coverage','Regions','Announcements'].map(name=><button key={name} onClick={()=>setTab(name)}>{name}</button>)}</header>
     <RetainedTab id="/summary" active={tab==='Summary'}><Summary preferences={prefs as any} csrfToken="fixture" onDateRangeSaved={noop}/></RetainedTab>
-    <RetainedTab id="/stats" active={tab==='New Coverage'}><StatsPage accountKey="fixture" preferences={prefs as any} csrfToken="fixture" dateRange="allTime" onDateRangeSelected={noop} onRecentDateRangesSaved={noop} state={stats as any} onStateChange={setStats} pollingIntervalSeconds={60}/></RetainedTab>
+    <RetainedTab id="/stats" active={tab==='New Coverage'}><StatsPage accountKey="fixture" preferences={prefs as any} csrfToken="fixture" dateRange="all-time" onDateRangeSelected={noop} onRecentDateRangesSaved={noop} state={stats as any} onStateChange={setStats} pollingIntervalSeconds={60}/></RetainedTab>
     {['Regions','Announcements'].map(name=><RetainedTab key={name} id={'/admin/'+name} active={tab===name}><main className="stats-page admin-page admin-page--table-caption"><NavigationPane title={name==='Regions'?'OSM Maps':'Operations'}><button aria-current="page">{name}</button></NavigationPane><section className="stats-report-viewport"><section className="stats-report admin-content" data-app-content><RetainedTab id={'/admin/'+name+'/table'} active={tab===name}>{name==='Regions'?<AdminOSMRegions session={session as any} baseMaps={baseMaps as any} polling={60} headingId="regions-heading"/>:<AdminAnnouncements session={session as any} polling={60} headingId="announcements-heading"/>}</RetainedTab></section></section></main></RetainedTab>)}
   </div></AdminPreferencesProvider></QueryClientProvider>;
 };const client=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:Infinity}}});createRoot(document.getElementById('root')!).render(<Fixture/>);`,
@@ -96,7 +96,7 @@ const regions = Array.from({ length: 300 }, (_, index) => ({
   name: "Region " + String(index).padStart(3, "0"),
   parentId: "fixture",
   available: true,
-  status: "Ready",
+  status: "ready",
   areaM2: 100,
   generation: 3,
   buildId: 42,
@@ -299,7 +299,7 @@ try {
                 audienceIds: [],
                 audienceUsernames: [],
                 importance: "informational",
-                frequency: "every_signin",
+                frequency: "every-signin",
                 expiresAt: null,
                 subject: "Synthetic notice",
                 message: "Synthetic fixture.",

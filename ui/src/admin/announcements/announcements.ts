@@ -11,7 +11,7 @@ export type Announcement = {
   audienceUsernames: string[];
   audienceUsers?: AudienceUser[];
   importance: "informational" | "attention";
-  frequency: "every_signin" | "next_signin" | "now_every_signin" | null;
+  frequency: "every-signin" | "next-signin" | "now-every-signin" | null;
   expiresAt: string | null;
   subject: string;
   message: string;
@@ -57,9 +57,9 @@ export function announcementEmailFrozen(
   );
 }
 export const FREQUENCIES = [
-  { value: "every_signin", label: "Every sign-in" },
-  { value: "next_signin", label: "Next sign-in only" },
-  { value: "now_every_signin", label: "Now + every sign-in" },
+  { value: "every-signin", label: "Every sign-in" },
+  { value: "next-signin", label: "Next sign-in only" },
+  { value: "now-every-signin", label: "Now + every sign-in" },
 ];
 export const ANNOUNCEMENT_STATUS = {
   draft: "Draft",

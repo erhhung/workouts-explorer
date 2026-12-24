@@ -7,6 +7,7 @@ import type {
   WorkoutNumericColumn,
 } from "../../common/api";
 import { numberFormatter } from "../../common/formatters";
+import { toCamelCase } from "../../common/casing";
 
 export type NumericFilter = {
   enabled: boolean;
@@ -26,8 +27,8 @@ export const WORKOUT_COLUMN_LABELS: Record<WorkoutColumn, string> = {
   distance: "Distance",
   pace: "Pace",
   calories: "Calories",
-  heartRate: "Heart rate",
-  elevationGain: "Elev gain",
+  "heart-rate": "Heart rate",
+  "elevation-gain": "Elev gain",
 };
 
 export function numericFilterScale(
@@ -41,7 +42,7 @@ export function numericFilterScale(
       ? imperial
         ? 1 / 1.609344
         : 1
-      : column === "elevationGain"
+      : column === "elevation-gain"
         ? imperial
           ? 1 / 0.3048
           : 1
@@ -55,14 +56,14 @@ export function numericFilterScale(
         ? 0.5
         : column === "pace"
           ? 30
-          : column === "heartRate"
+          : column === "heart-rate"
             ? 10
-            : column === "elevationGain" && !imperial
+            : column === "elevation-gain" && !imperial
               ? 25
               : 100;
   const min = column === "pace" ? 60 : 0;
   const cap = column === "duration" ? 86400 : column === "pace" ? 3600 : Infinity;
-  const extent = column === "duration" ? extents?.duration : extents?.[column]?.value;
+  const extent = column === "duration" ? extents?.duration : extents?.[toCamelCase(column)]?.value;
   const max = Math.max(
     min + step,
     Math.min(cap, Math.ceil((Number(extent ?? 0) * factor) / step) * step),
@@ -81,7 +82,7 @@ export function numericFilterScale(
         ? imperial
           ? "mi"
           : "km"
-        : column === "elevationGain"
+        : column === "elevation-gain"
           ? imperial
             ? "ft"
             : "m"
@@ -119,7 +120,7 @@ export function workoutFilterParams(filters: ColumnFilters): WorkoutFilters {
     if (column === "date" || column === "type") continue;
     const filter = filters[column];
     if (filter?.enabled)
-      result[column] =
+      result[toCamelCase(column)] =
         column === "pace" && filter.pace
           ? { operator: filter.operator, ...filter.pace }
           : { operator: filter.operator, value: filter.value };

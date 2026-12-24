@@ -64,13 +64,13 @@ BEGIN
             park.park_kind,
             park.tags,
             CASE
-                WHEN park.park_kind = 'state_park' THEN md5(format(
+                WHEN park.park_kind = 'state-park' THEN md5(format(
                     'workouts-explorer/osm-state-park/v1:%s:%s:%s',
                     current_setting('workouts_explorer.osm_region_id'),
                     park.source_type,
                     park.source_id
                 ))::uuid
-                WHEN park.park_kind = 'national_park' THEN md5(format(
+                WHEN park.park_kind = 'national-park' THEN md5(format(
                     'workouts-explorer/osm-national-park/v1:%s:%s:%s',
                     current_setting('workouts_explorer.osm_region_id'),
                     park.source_type,
@@ -90,7 +90,7 @@ BEGIN
             FROM park_areas AS candidate
             WHERE candidate.geom && segment.geom
               AND (
-                  candidate.park_kind IN ('state_park', 'national_park')
+                  candidate.park_kind IN ('state-park', 'national-park')
                   OR EXISTS (
                       SELECT 1
                       FROM localities AS locality

@@ -182,7 +182,7 @@ func TestDeferredGenerationActiveInventoryAndImmutableBaseline(t *testing.T) {
 	}
 	for file, expected := range map[string]string{
 		// Approved read-only presentation includes pending supersession; retry helpers stay unchanged.
-		"027_coverage_recovery_baseline.sql": "f0e9e053a2aa243e9515d14913f10a4e44b8ee22a6f22d97540dd9ff4dd0c335",
+		"027_coverage_recovery_baseline.sql": "7245f1c86872df1d3cf19992be5cf18569e57b9683ab742924f4a34327be9936",
 	} {
 		raw, err := migrations.Files.ReadFile(file)
 		if err != nil {

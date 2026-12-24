@@ -47,12 +47,12 @@ func InsertWorkoutReadFixtures(t *testing.T, adminDB, workerDB *pgxpool.Pool, ac
 	_, err := tx.Exec(ctx, `INSERT INTO app.sources(id,account_id,display_name,canonical_display_name,type,config_envelope,status)
 	 VALUES($1,$2,$3,$3,'health-auto-export-local',$4,'connected')`, sourceID, accountID, "read-fixture-"+sourceID.String(), []byte("fixture"))
 	if err == nil {
-		_, err = tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,status) VALUES($1,$2,'manual_ingest',80,'queued')`, parentID, accountID)
+		_, err = tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,status) VALUES($1,$2,'manual-ingest',80,'queued')`, parentID, accountID)
 	}
 	if err == nil {
 		parameters := fmt.Sprintf(`{"sourceId":"%s","generation":1,"mode":"incremental"}`, apicore.CompactUUID(sourceID))
 		_, err = tx.Exec(ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,status,parameters)
-			VALUES($1,$2,$3,'manual_ingest_source',80,'queued',$4)`, jobID, parentID, accountID, parameters)
+			VALUES($1,$2,$3,'manual-ingest-source',80,'queued',$4)`, jobID, parentID, accountID, parameters)
 	}
 	if err == nil {
 		_, err = tx.Exec(ctx, `INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope) VALUES($1,$2,$3,1,$4)`, jobID, accountID, sourceID, []byte("fixture"))
@@ -104,13 +104,13 @@ func InsertWorkoutReadFixtures(t *testing.T, adminDB, workerDB *pgxpool.Pool, ac
 	}
 	if err == nil {
 		_, err = tx.Exec(ctx, `INSERT INTO app.workout_aggregates(account_id,workout_id,metric,value,unit,origin) VALUES
-		 ($1,$2,'distance',5.5,'km','provider_direct'),($1,$2,'active_energy_burned',200.25,'kcal','provider_direct'),($1,$2,'total_energy',300.25,'kcal','provider_direct'),
-		 ($1,$2,'speed_average',12,'km/hr','provider_direct'),
-		 ($1,$3,'distance',3,'km','provider_direct'),($1,$3,'active_energy_burned',100.25,'kcal','provider_direct'),($1,$3,'total_energy',150.25,'kcal','provider_direct'),
-		 ($1,$3,'heart_rate_average',123.5,'count/min','provider_direct'),($1,$3,'heart_rate_maximum',180,'count/min','provider_direct'),($1,$3,'elevation_up',42.75,'m','provider_direct'),
-		 ($1,$4,'distance',99,'mi','provider_direct'),($1,$4,'active_energy_burned',999,'kJ','provider_direct'),
-		 ($1,$4,'speed_average',20,'m/s','provider_direct'),($1,$4,'heart_rate_average',170,'bpm','provider_direct'),
-		 ($1,$4,'elevation_up',1000,'ft','provider_direct')`, accountID, workouts[0], workouts[1], workouts[2])
+		 ($1,$2,'distance',5.5,'km','provider-direct'),($1,$2,'active-energy-burned',200.25,'kcal','provider-direct'),($1,$2,'total-energy',300.25,'kcal','provider-direct'),
+		 ($1,$2,'speed-average',12,'km/hr','provider-direct'),
+		 ($1,$3,'distance',3,'km','provider-direct'),($1,$3,'active-energy-burned',100.25,'kcal','provider-direct'),($1,$3,'total-energy',150.25,'kcal','provider-direct'),
+		 ($1,$3,'heart-rate-average',123.5,'count/min','provider-direct'),($1,$3,'heart-rate-maximum',180,'count/min','provider-direct'),($1,$3,'elevation-up',42.75,'m','provider-direct'),
+		 ($1,$4,'distance',99,'mi','provider-direct'),($1,$4,'active-energy-burned',999,'kJ','provider-direct'),
+		 ($1,$4,'speed-average',20,'m/s','provider-direct'),($1,$4,'heart-rate-average',170,'bpm','provider-direct'),
+		 ($1,$4,'elevation-up',1000,'ft','provider-direct')`, accountID, workouts[0], workouts[1], workouts[2])
 	}
 	if err == nil {
 		_, err = tx.Exec(ctx, `INSERT INTO app.workout_route_points(account_id,workout_id,sequence,recorded_at,timestamp_offset_minutes,latitude,longitude,altitude,speed,course,horizontal_accuracy,vertical_accuracy,speed_accuracy,course_accuracy) VALUES
@@ -145,8 +145,8 @@ func InsertWorkoutReadFixtures(t *testing.T, adminDB, workerDB *pgxpool.Pool, ac
 	if err == nil {
 		_, err = tx.Exec(ctx, `INSERT INTO app.workout_import_events(id,account_id,source_id,workout_id,source_file_id,job_id,kind,content_sha256,warnings,created_at) VALUES
 		 ($1,$4,$5,$6,$7,$8,'created',$9,'[]','2026-03-08T15:03:00Z'),
-		 ($2,$4,$5,$6,$7,$8,'updated',$9,'[{"code":"invalid_optional_route_value","field":"route_speed","route_point":0}]','2026-03-08T15:04:00Z'),
-		 ($3,$4,$5,$6,$7,$8,'matched_unchanged',$9,'[]','2026-03-08T15:05:00Z')`,
+		 ($2,$4,$5,$6,$7,$8,'updated',$9,'[{"code":"invalid-optional-route-value","field":"route-speed","route_point":0}]','2026-03-08T15:04:00Z'),
+		 ($3,$4,$5,$6,$7,$8,'matched-unchanged',$9,'[]','2026-03-08T15:05:00Z')`,
 			uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), accountID, sourceID, workouts[1], fileID, jobID, hash[:])
 	}
 	if err == nil {

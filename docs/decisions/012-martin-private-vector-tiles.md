@@ -78,31 +78,30 @@ including hits. The API's bounded in-process payload cache is not a cached autho
 browser cache; all responses, including validation errors, remain `private, no-store` with
 `Vary: Cookie, Authorization`.
 
-The [architecture](../architecture.md#tile-local-rendering-031) owns current geometry, focus,
-admission, memory and configuration limits. Provisioned tile-login defaults bound SQL to **4s
+The [tile contract](../functional-spec.md#tile-and-focus-responsiveness) owns current geometry,
+focus, admission, memory and configuration limits. Provisioned tile-login defaults bound SQL to **4s
 statement / 250ms lock / 5s idle transaction**, with RLS on; fresh tile-login settings were verified
 after Martin's controlled zero-to-one restart. Its **1.15.0 pin, pool of four and cache off** remain
 unchanged. HTTP cancellation alone is not proof of immediate SQL cancellation.
-[Controlled migration](../database-migrations.md#tile-local-geometry-031) completed after
-actual-data rehearsal with coordinated API/shared-worker cutover and no old-30 write window.
-Binary-only rollback remains unsupported; the tested pre-writer checkpoint is no longer eligible
-after writers resumed. M8 stays closed; authenticated tile smoke and viewport capacity are not
-claimed in this deployment record, nor a new browser or M12 capacity receipt.
+[Controlled migration](../database-migrations.md#coordinated-rollout) completed after actual-data
+rehearsal with coordinated API/shared-worker cutover and no old-30 write window. Binary-only
+rollback remains unsupported; the tested pre-writer checkpoint is no longer eligible after writers
+resumed. M8 stays closed; authenticated tile smoke and viewport capacity are not claimed in this
+deployment record, nor a new browser or M12 capacity receipt.
 
 ### Rendering And Delivery (031)
 
-Current live is **Helm 67 / APP schema 31/minimum 31 / OSM 10/minimum 10**, baseline **27**, ledger
-**0-31**, high-water **56**. New `raw_route_mvt` and `coverage_mvt` preserve four-scope
-authorization and public URLs; 001-031, legacy functions and the literal ingest fence 31 are
-untouched. Shipped worker-31 and legacy API readiness support rolling image fallback, not database
-rollback. Martin discovered v2 sources by restart **before API-31 startup**, preserving **1.15.0 /
-pool 4 / cache off**; no new worker images or increased server budgets.
+The rendering/delivery refinement preserves scope authorization and public URLs while changing
+tile-local geometry preparation and request delivery. Martin remains internal with its cache
+disabled. Current image/configuration and deployment evidence belong in the dependency/deployment
+sources and [development progress](../development-progress.md), rather than defining a live release
+in this decision record.
 
-The [architecture](../architecture.md#tile-rendering-and-delivery-031) owns whole-component raw LOD,
-Coverage display-precision deduplication, public MapLibre protocol scheduling and four-encoder
-streaming gzip. Initial browser queue **60s** is distinct from the **15s service/retry budget
-starting at first dispatch**. Source-wide `setTiles` recovery and opaque MapLibre internals are not
-used. Final authorization follows encoder admission; all responses retain private/no-store and
+The [tile contract](../functional-spec.md#tile-delivery) owns whole-component raw LOD, Coverage
+display-precision deduplication, public MapLibre protocol scheduling and four-encoder streaming
+gzip. Initial browser queue **60s** is distinct from the **15s service/retry budget starting at
+first dispatch**. Source-wide `setTiles` recovery and opaque MapLibre internals are not used. Final
+authorization follows encoder admission; all responses retain private/no-store and
 `Vary: Cookie, Authorization, Accept-Encoding`. Real empty PBF remains valid, but failures are not
 fabricated empties. `areTilesLoaded()` is not completeness proof. The
 [canonical authorized desktop/4K run](../coverage-acceptance-results.md#tile-delivery-status-031)

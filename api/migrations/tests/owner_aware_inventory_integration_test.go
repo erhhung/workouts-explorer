@@ -356,8 +356,8 @@ func ownershipInventoryJob(t *testing.T, db testDatabases, account, source uuid.
 	if mode == "bounded" {
 		parameters = strings.TrimSuffix(parameters, "}") + `,"startDate":"2026-01-01","endDate":"2026-01-01"}`
 	}
-	ownershipInventoryExec(t, db, tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, f.parent, account)
-	ownershipInventoryExec(t, db, tx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters) VALUES($1,$2,$3,'manual_ingest_source',80,$4)`, f.job, f.parent, account, parameters)
+	ownershipInventoryExec(t, db, tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, f.parent, account)
+	ownershipInventoryExec(t, db, tx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters) VALUES($1,$2,$3,'manual-ingest-source',80,$4)`, f.job, f.parent, account, parameters)
 	ownershipInventoryExec(t, db, tx, `INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope) VALUES($1,$2,$3,$4,$5)`, f.job, account, f.source, generation, []byte(`{"synthetic":true}`))
 	ownershipInventoryExec(t, db, tx, `INSERT INTO app.job_source_contexts(job_id,account_id,source_id,source_generation,display_name,source_type)
 		VALUES($1,$2,$3,$4,'Inventory source','health-auto-export-local') ON CONFLICT DO NOTHING`, f.job, account, f.source, generation)
@@ -399,7 +399,7 @@ func ownershipInventoryBlockedFile(t *testing.T, db testDatabases, f ownershipIn
 	ownershipInventoryExec(t, db, tx, `INSERT INTO app.source_files(id,account_id,source_id,job_id,relative_name,size_bytes,modified_at,state,processing_started_at)
 		VALUES($1,$2,$3,$4,$5,10,now(),'processing',now())`, file, f.account, f.source, f.job, ownershipInventoryName)
 	ownershipInventoryExec(t, db, tx, `INSERT INTO app.workout_import_events(id,account_id,source_id,source_file_id,job_id,workout_id,kind,content_sha256)
-		VALUES($1,$2,$3,$4,$5,$6,'skipped_live_owner',$7)`, uuid.New(), f.account, f.source, file, f.job, workout, bytes.Repeat([]byte{7}, 32))
+		VALUES($1,$2,$3,$4,$5,$6,'skipped-live-owner',$7)`, uuid.New(), f.account, f.source, file, f.job, workout, bytes.Repeat([]byte{7}, 32))
 	if mixed {
 		workoutType, ownWorkout := uuid.New(), uuid.New()
 		ownershipInventoryExec(t, db, tx, `INSERT INTO app.workout_types(id,account_id,type_key,provider_label) VALUES($1,$2,'running','Running')`, workoutType, f.account)

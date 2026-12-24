@@ -13,7 +13,7 @@ BEGIN
     FOR orphan IN
         SELECT job.id, job.account_id, job.parent_job_id, job.status
           FROM app.jobs job
-         WHERE job.kind IN ('source_connection_check', 'manual_ingest_source', 'scheduled_ingest_source')
+         WHERE job.kind IN ('source-connection-check', 'manual-ingest-source', 'scheduled-ingest-source')
            AND job.status IN ('queued', 'running')
            AND NOT EXISTS (SELECT 1 FROM app.job_config_snapshots snapshot WHERE snapshot.job_id = job.id)
          ORDER BY job.account_id, job.id
@@ -124,13 +124,13 @@ BEGIN
       JOIN app.job_source_contexts context ON context.job_id = job.id AND context.account_id = job.account_id
       JOIN app.source_files file ON file.job_id = job.id AND file.account_id = job.account_id AND file.source_id = context.source_id
      WHERE job.id = target_job_id AND job.account_id = app.current_account_id()
-       AND job.kind IN ('manual_ingest_source', 'scheduled_ingest_source')
+       AND job.kind IN ('manual-ingest-source', 'scheduled-ingest-source')
        AND file.id = target_file_id AND file.state = 'failed' AND file.failure_summary IS NOT NULL;
     IF NOT FOUND THEN RETURN false; END IF;
     PERFORM 1 FROM app.sources source WHERE source.id = target_source AND source.account_id = target_account FOR UPDATE;
     IF NOT FOUND THEN RETURN false; END IF;
     PERFORM 1 FROM app.jobs parent WHERE parent.id = target_parent AND parent.account_id = target_account
-       AND parent.kind IN ('manual_ingest', 'scheduled_ingest') FOR UPDATE;
+       AND parent.kind IN ('manual-ingest', 'scheduled-ingest') FOR UPDATE;
     IF NOT FOUND THEN RETURN false; END IF;
     PERFORM 1 FROM app.jobs job WHERE job.id = target_job_id AND job.account_id = target_account
        AND job.parent_job_id = target_parent AND job.status = 'running' AND job.cancel_requested_at IS NULL
@@ -233,13 +233,13 @@ BEGIN
 
     SELECT job.parent_job_id, job.kind INTO parent_id, child_kind FROM app.jobs job
      WHERE job.id = NEW.job_id AND job.account_id = NEW.account_id
-       AND job.kind IN ('manual_ingest_source', 'scheduled_ingest_source');
+       AND job.kind IN ('manual-ingest-source', 'scheduled-ingest-source');
     IF NOT FOUND OR parent_id IS NULL THEN
         RAISE EXCEPTION 'ingest job changed before commit' USING ERRCODE = '40001';
     END IF;
     expected_parent_kind := CASE child_kind
-        WHEN 'manual_ingest_source' THEN 'manual_ingest'
-        WHEN 'scheduled_ingest_source' THEN 'scheduled_ingest'
+        WHEN 'manual-ingest-source' THEN 'manual-ingest'
+        WHEN 'scheduled-ingest-source' THEN 'scheduled-ingest'
     END;
     PERFORM 1 FROM app.jobs parent
      WHERE parent.id = parent_id AND parent.account_id = NEW.account_id
@@ -297,11 +297,11 @@ BEGIN
 
     SELECT job.parent_job_id, job.kind INTO parent_id, child_kind FROM app.jobs job
      WHERE job.id = fence_ingest_job.job_id AND job.account_id = app.current_account_id()
-       AND job.kind IN ('manual_ingest_source', 'scheduled_ingest_source');
+       AND job.kind IN ('manual-ingest-source', 'scheduled-ingest-source');
     IF NOT FOUND OR parent_id IS NULL THEN RETURN; END IF;
     expected_parent_kind := CASE child_kind
-        WHEN 'manual_ingest_source' THEN 'manual_ingest'
-        WHEN 'scheduled_ingest_source' THEN 'scheduled_ingest'
+        WHEN 'manual-ingest-source' THEN 'manual-ingest'
+        WHEN 'scheduled-ingest-source' THEN 'scheduled-ingest'
     END;
     PERFORM 1 FROM app.jobs parent
      WHERE parent.id = parent_id AND parent.account_id = app.current_account_id()
@@ -361,8 +361,8 @@ BEGIN
         SELECT job.id, job.account_id, job.kind, job.status, job.parent_job_id
           INTO candidate_job_id, candidate_account_id, candidate_kind, candidate_status, candidate_parent_id
           FROM app.jobs job
-         WHERE (job.kind = 'source_connection_check' OR
-                (include_manual_ingest AND job.kind IN ('manual_ingest_source', 'scheduled_ingest_source'))) AND
+         WHERE (job.kind = 'source-connection-check' OR
+                (include_manual_ingest AND job.kind IN ('manual-ingest-source', 'scheduled-ingest-source'))) AND
                ((job.status = 'queued' AND job.cancel_requested_at IS NULL) OR
                 (job.status = 'running' AND job.lease_expires_at < transaction_timestamp())) AND
                NOT (job.id = ANY(attempted))
@@ -384,8 +384,8 @@ BEGIN
         IF candidate_parent_id IS NOT NULL THEN
             PERFORM 1 FROM app.jobs parent
              WHERE parent.id = candidate_parent_id AND parent.account_id = candidate_account_id
-               AND ((candidate_kind = 'manual_ingest_source' AND parent.kind = 'manual_ingest') OR
-                    (candidate_kind = 'scheduled_ingest_source' AND parent.kind = 'scheduled_ingest'))
+               AND ((candidate_kind = 'manual-ingest-source' AND parent.kind = 'manual-ingest') OR
+                    (candidate_kind = 'scheduled-ingest-source' AND parent.kind = 'scheduled-ingest'))
              FOR UPDATE SKIP LOCKED;
             IF NOT FOUND THEN CONTINUE; END IF;
         END IF;
@@ -422,11 +422,11 @@ BEGIN
     LOCK TABLE app.jobs, app.job_config_snapshots IN SHARE ROW EXCLUSIVE MODE;
     IF EXISTS (
         SELECT 1 FROM app.jobs job
-         WHERE job.kind = 'scheduled_ingest_source' AND job.status IN ('queued', 'running')
+         WHERE job.kind = 'scheduled-ingest-source' AND job.status IN ('queued', 'running')
     ) OR EXISTS (
         SELECT 1 FROM app.job_config_snapshots snapshot
         JOIN app.jobs job ON job.id = snapshot.job_id AND job.account_id = snapshot.account_id
-        WHERE job.kind = 'scheduled_ingest_source'
+        WHERE job.kind = 'scheduled-ingest-source'
     ) THEN
         RAISE EXCEPTION 'cannot downgrade while scheduled ingest jobs or snapshots are active' USING ERRCODE = '55006';
     END IF;
@@ -499,13 +499,13 @@ BEGIN
 
     SELECT job.parent_job_id INTO parent_id FROM app.jobs job
      WHERE job.id = NEW.job_id AND job.account_id = NEW.account_id
-       AND job.kind = 'manual_ingest_source';
+       AND job.kind = 'manual-ingest-source';
     IF NOT FOUND OR parent_id IS NULL THEN
         RAISE EXCEPTION 'ingest job changed before commit' USING ERRCODE = '40001';
     END IF;
     PERFORM 1 FROM app.jobs parent
      WHERE parent.id = parent_id AND parent.account_id = NEW.account_id
-       AND parent.kind = 'manual_ingest' AND parent.status = 'running'
+       AND parent.kind = 'manual-ingest' AND parent.status = 'running'
        AND parent.cancel_requested_at IS NULL
      FOR UPDATE;
     IF NOT FOUND THEN
@@ -514,7 +514,7 @@ BEGIN
 
     PERFORM 1 FROM app.jobs job
      WHERE job.id = NEW.job_id AND job.account_id = NEW.account_id
-       AND job.kind = 'manual_ingest_source' AND job.status = 'running'
+       AND job.kind = 'manual-ingest-source' AND job.status = 'running'
        AND job.cancel_requested_at IS NULL AND job.worker_id = NEW.worker_id
        AND job.lease_token = NEW.lease_token
      FOR UPDATE;
@@ -557,18 +557,18 @@ BEGIN
 
     SELECT job.parent_job_id INTO parent_id FROM app.jobs job
      WHERE job.id = fence_ingest_job.job_id AND job.account_id = app.current_account_id()
-       AND job.kind = 'manual_ingest_source';
+       AND job.kind = 'manual-ingest-source';
     IF NOT FOUND OR parent_id IS NULL THEN RETURN; END IF;
     PERFORM 1 FROM app.jobs parent
      WHERE parent.id = parent_id AND parent.account_id = app.current_account_id()
-       AND parent.kind = 'manual_ingest'
+       AND parent.kind = 'manual-ingest'
      FOR UPDATE;
     IF NOT FOUND THEN RETURN; END IF;
 
     PERFORM 1 FROM app.jobs job
      WHERE job.id = fence_ingest_job.job_id
        AND job.account_id = app.current_account_id()
-       AND job.kind = 'manual_ingest_source'
+       AND job.kind = 'manual-ingest-source'
        AND job.status = 'running'
        AND job.cancel_requested_at IS NULL
        AND job.worker_id = claiming_worker
@@ -617,8 +617,8 @@ BEGIN
         SELECT job.id, job.account_id, job.kind, job.status, job.parent_job_id
           INTO candidate_job_id, candidate_account_id, candidate_kind, candidate_status, candidate_parent_id
           FROM app.jobs job
-         WHERE (job.kind = 'source_connection_check' OR
-                (include_manual_ingest AND job.kind = 'manual_ingest_source')) AND
+         WHERE (job.kind = 'source-connection-check' OR
+                (include_manual_ingest AND job.kind = 'manual-ingest-source')) AND
                ((job.status = 'queued' AND job.cancel_requested_at IS NULL) OR
                 (job.status = 'running' AND job.lease_expires_at < transaction_timestamp())) AND
                NOT (job.id = ANY(attempted))
@@ -640,7 +640,7 @@ BEGIN
         IF candidate_parent_id IS NOT NULL THEN
             PERFORM 1 FROM app.jobs parent
              WHERE parent.id = candidate_parent_id AND parent.account_id = candidate_account_id
-               AND parent.kind = 'manual_ingest'
+               AND parent.kind = 'manual-ingest'
              FOR UPDATE SKIP LOCKED;
             IF NOT FOUND THEN CONTINUE; END IF;
         END IF;

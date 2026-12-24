@@ -112,7 +112,7 @@ func TestUploadDispatchAndIngestIntegration(t *testing.T) {
 			t.Fatal("reupload replaced workout ID")
 		}
 		prior = id
-		assertCountQuery(t, tx, 1, `SELECT count(*) FROM app.job_events WHERE job_id=(SELECT job_id FROM app.workout_upload_batches WHERE id=$1) AND code='ingest-discovery-summary' AND fields='{"files_selected":1,"uploads_failed":0,"files_processed":0,"files_remaining":1}'::jsonb`, batch)
+		assertCountQuery(t, tx, 1, `SELECT count(*) FROM app.job_events WHERE job_id=(SELECT job_id FROM app.workout_upload_batches WHERE id=$1) AND code='ingest-discovery-summary' AND fields='{"filesSelected":1,"uploadsFailed":0,"filesProcessed":0,"filesRemaining":1}'::jsonb`, batch)
 		assertCountQuery(t, tx, 1, `SELECT count(*) FROM app.job_logs WHERE job_id=(SELECT job_id FROM app.workout_upload_batches WHERE id=$1) AND code='ingest-discovery-summary'`, batch)
 		assertCountQuery(t, tx, 0, `SELECT count(*) FROM app.job_events event JOIN app.job_source_contexts context ON context.job_id=event.job_id WHERE context.upload_file_id=$1 AND (event.code='ingest-discovery-summary' OR (event.code='ingest-progress' AND event.fields ? 'scanned'))`, file)
 		assertCountQuery(t, tx, 0, `SELECT count(*) FROM app.job_logs log JOIN app.job_source_contexts context ON context.job_id=log.job_id WHERE context.upload_file_id=$1 AND (log.code='ingest-discovery-summary' OR (log.code='ingest-progress' AND log.fields ? 'scanned'))`, file)
@@ -239,7 +239,7 @@ func TestUploadDispatchAndIngestIntegration(t *testing.T) {
 				}
 			}
 			exec(`INSERT INTO app.workout_upload_sessions(id,account_id,created_by,username_snapshot,file_count,max_concurrent_uploads,state,expires_at)VALUES($1,$2,$3,$4,80,2,'finished',clock_timestamp()+interval '1 hour')`, session, account, principal, username)
-			exec(`INSERT INTO app.jobs(id,account_id,kind,priority,parameters)VALUES($1,$2,'manual_ingest',80,jsonb_build_object('uploadBatchId',upper(replace($3::uuid::text,'-',''))))`, parent, account, batch)
+			exec(`INSERT INTO app.jobs(id,account_id,kind,priority,parameters)VALUES($1,$2,'manual-ingest',80,jsonb_build_object('uploadBatchId',upper(replace($3::uuid::text,'-',''))))`, parent, account, batch)
 			exec(`INSERT INTO app.job_progress(job_id,account_id)VALUES($1,$2)`, parent, account)
 			exec(`INSERT INTO app.workout_upload_batches(id,account_id,session_id,ordinal,provider_format,file_count,input_state,job_id)VALUES($1,$2,$3,1,'health-auto-export-json',80,'sealed',$4)`, batch, account, session, parent)
 			exec(`INSERT INTO app.workout_upload_files(id,account_id,session_id,batch_id,ordinal,filename,expected_bytes,received_bytes,transfer_state,accepted_at,checksum_sha256,processing_state)

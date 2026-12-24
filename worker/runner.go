@@ -235,6 +235,9 @@ func (r *Runner) RunOnce(ctx context.Context) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
+	if _, err := r.db.Exec(ctx, `SELECT app.reconcile_workout_deletion_cancellations()`); err != nil {
+		return false, err
+	}
 	if r.podUID != "" {
 		if _, err := r.db.Exec(ctx, `SELECT app.clear_private_execution($1,NULL,NULL)`, r.workerID); err != nil {
 			return false, err
@@ -319,12 +322,12 @@ func (r *Runner) executeLogged(ctx context.Context, job claimedJob, execute func
 		r.logger.WarnContext(ctx, "job processing outcome unavailable", terminal...)
 	} else {
 		terminal = append(terminal, "job_status", outcome.status)
-		if result.ingest != nil && (outcome.status == "succeeded" || outcome.status == "partially_succeeded" ||
+		if result.ingest != nil && (outcome.status == "succeeded" || outcome.status == "partially-succeeded" ||
 			((outcome.status == "failed" || outcome.status == "canceled") && result.ingest.hasPartialData())) {
 			terminal = append(terminal, "results", result.ingest)
 		}
 		switch outcome.status {
-		case "succeeded", "partially_succeeded":
+		case "succeeded", "partially-succeeded":
 			if executionErr != nil {
 				terminal = append(terminal, "error", executionErr)
 			}
@@ -391,7 +394,7 @@ func jobLogAttributes(job claimedJob) []any {
 }
 
 func isSourceJob(kind string) bool {
-	return kind == "source_connection_check" || kind == "manual_ingest_source" || kind == "scheduled_ingest_source"
+	return kind == "source-connection-check" || kind == "manual-ingest-source" || kind == "scheduled-ingest-source"
 }
 
 func (r *Runner) claimNext(ctx context.Context) (claimedJob, error) {
@@ -441,7 +444,7 @@ func (r *Runner) claimNext(ctx context.Context) (claimedJob, error) {
 		return claimedJob{}, err
 	}
 	job.lease = lease
-	if job.kind == "manual_ingest_source" || job.kind == "scheduled_ingest_source" {
+	if job.kind == "manual-ingest-source" || job.kind == "scheduled-ingest-source" {
 		var parameters []byte
 		if err := tx.QueryRow(ctx, `SELECT parameters,attempt FROM app.jobs WHERE id=$1 AND account_id=$2`, job.id, job.accountID).Scan(&parameters, &job.attempt); err != nil {
 			return claimedJob{}, err
@@ -496,11 +499,11 @@ func decodeIngestParameters(raw []byte) (ingestMode, *time.Time, *time.Time, err
 
 func (r *Runner) execute(ctx context.Context, job claimedJob) (executionResult, error) {
 	switch job.kind {
-	case "manual_ingest_source", "scheduled_ingest_source":
+	case "manual-ingest-source", "scheduled-ingest-source":
 		return r.executeIngest(ctx, job)
-	case "source_connection_check":
+	case "source-connection-check":
 		return executionResult{}, r.executeConnectionCheck(ctx, job)
-	case "workout_deletion":
+	case "workout-deletion":
 		return executionResult{}, r.executeWorkoutDeletion(ctx, job)
 	default:
 		return executionResult{}, fmt.Errorf("unsupported claimed job kind %q", job.kind)
@@ -544,33 +547,88 @@ func (r *Runner) executeWorkoutDeletion(ctx context.Context, job claimedJob) err
 }
 
 func (r *Runner) purgeWorkoutDeletion(ctx context.Context, job claimedJob) error {
+	for {
+		if _, err := r.db.Exec(ctx, `SELECT app.reconcile_workout_deletion_cancellations()`); err != nil {
+			return err
+		}
+		alive, err := r.heartbeat(ctx, job)
+		if err != nil {
+			return err
+		}
+		if !alive {
+			return errLeaseLost
+		}
+		complete, err := r.purgeWorkoutDeletionBatch(ctx, job)
+		if errors.Is(err, errDeletionCancellationPending) {
+			timer := time.NewTimer(250 * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return ctx.Err()
+			case <-timer.C:
+				continue
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if complete {
+			break
+		}
+	}
+	alive, err := r.heartbeat(ctx, job)
+	if err != nil {
+		return err
+	}
+	if !alive {
+		return errLeaseLost
+	}
 	tx, err := beginAccount(ctx, r.db, job.accountID)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	var fenced int
-	if err = tx.QueryRow(ctx, `SELECT count(*) FROM app.fence_workout_deletion($1,$2,$3)`, job.id, r.workerID, job.lease).Scan(&fenced); err != nil {
-		return err
-	}
-	if fenced == 0 {
-		return errLeaseLost
-	}
-	var targetsCompleted, totalCompleted int
-	if err = tx.QueryRow(ctx, `SELECT targets_completed,total_completed FROM app.purge_workout_deletion($1,$2,$3)`, job.id, r.workerID, job.lease).Scan(&targetsCompleted, &totalCompleted); errors.Is(err, pgx.ErrNoRows) {
-		return errLeaseLost
-	} else if err != nil {
-		return err
-	}
-	if totalCompleted != fenced || targetsCompleted < 0 {
-		return errLeaseLost
-	}
 	var reconciled int
-	if err = tx.QueryRow(ctx, `SELECT app.reconcile_account_workout_timezones($1,$2,$3,$4)`,
-		job.accountID, job.id, r.workerID, job.lease).Scan(&reconciled); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT app.reconcile_account_workout_timezones($1,$2,$3,$4)`, job.accountID, job.id, r.workerID, job.lease).Scan(&reconciled); err != nil {
 		return fmt.Errorf("reconcile workout timezones after deletion: %w", err)
 	}
 	return tx.Commit(ctx)
+}
+
+const workoutDeletionBatchSize = 10
+
+var errDeletionCancellationPending = errors.New("workout deletion cancellation pending")
+
+func (r *Runner) purgeWorkoutDeletionBatch(ctx context.Context, job claimedJob) (bool, error) {
+	tx, err := beginAccount(ctx, r.db, job.accountID)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	var fenced int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM app.fence_workout_deletion($1,$2,$3)`, job.id, r.workerID, job.lease).Scan(&fenced); err != nil {
+		return false, err
+	}
+	if fenced == 0 {
+		var owned bool
+		if err := tx.QueryRow(ctx, `SELECT status='running'AND worker_id=$2 AND lease_token=$3 AND lease_expires_at>=clock_timestamp()FROM app.jobs WHERE id=$1`, job.id, r.workerID, job.lease).Scan(&owned); err != nil {
+			return false, err
+		}
+		if owned {
+			return false, errDeletionCancellationPending
+		}
+		return false, errLeaseLost
+	}
+	var targetsCompleted, totalCompleted int
+	if err = tx.QueryRow(ctx, `SELECT targets_completed,total_completed FROM app.purge_workout_deletion($1,$2,$3,$4)`, job.id, r.workerID, job.lease, workoutDeletionBatchSize).Scan(&targetsCompleted, &totalCompleted); errors.Is(err, pgx.ErrNoRows) {
+		return false, errLeaseLost
+	} else if err != nil {
+		return false, err
+	}
+	if totalCompleted > fenced || targetsCompleted < 0 || (targetsCompleted == 0 && totalCompleted < fenced) {
+		return false, errLeaseLost
+	}
+	return totalCompleted == fenced, tx.Commit(ctx)
 }
 
 func (r *Runner) finishWorkoutDeletion(ctx context.Context, job claimedJob, status string, code, summary *string) (bool, error) {

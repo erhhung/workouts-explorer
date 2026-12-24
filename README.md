@@ -21,6 +21,14 @@ browser-selected manual uploads alongside server-mounted or iCloud Drive Health 
 
 ![Manual and automated data sync](images/data-sync1.png)
 
+## Data Security
+
+The [data security guide](docs/data-security.md) explains how account passwords, private workouts,
+GPS history and source credentials are protected, what an application administrator can access, and
+which responsibilities remain with the deployment operator.
+
+## Contributing
+
 Contributor setup, database verification, and packaging guidance are in
 [CONTRIBUTING.md](CONTRIBUTING.md). UI contributors should also follow the
 [UI style guide](docs/ui-style-guide.md).

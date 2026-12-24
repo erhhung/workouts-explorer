@@ -36,7 +36,7 @@ scope are not changed by this renumbering.
 | Chart semantics | Helm 194 adds a separate limited OSM controller and approved updater template, default dispatch concurrency 1; existing credentials/configuration and Martin preserved |
 | Legacy route repair | Authorized repair and failed-only retries complete; all affected routes have current durable matches, with no failed/queued repair work remaining |
 | Reader policy | Strict replica-only enforcement is active; the chart default remains false |
-| Release | Helm 579, dev-20261210; concise Map API namespace and private-tile URL contracts deployed; all seven Deployments healthy and telemetry unchanged |
+| Release | Helm 597, dev-20261210; canonical record naming deployed across application services and durable records; Run detail spacing, deletion audit and source freshness fixes retained; all seven Deployments healthy and telemetry unchanged |
 | Coverage parking-repair recovery | Historical v83 repair retained; matcher v85 is current; two complete private replays succeeded with 222 prepared segments and no recovery-excluded GPS points; earlier queued recovery follows current-target reconciliation, while successful-v82 reuse and redundant policy-only queue cleanup remain open |
 | Ingest-phase progress | Deployed behavior retained in source 029; actual worker phases and durable Events, source-aware detail and faster Running polling; see [follow-up](#ingest-phase-progress-follow-up-029) |
 | Click-highlight follow-up | Deployed behavior retained in source 030; full-group geometry, cancellation/cache guards and camera/tile-ready highlighting active; earlier test counts retain their original scope |
@@ -52,6 +52,227 @@ Runtime deployment, the earlier authorized legacy repair and M8 acceptance are c
 user approval and the final qualified live browser pass close the milestone; no further owner
 decision is needed. Expired iCloud access was recovered through the API before historical ingest.
 Host `rclone.conf` was not read.
+
+## Record Naming
+
+The 12/23/2026 Helm 597 rollout applies the shared record contract throughout application code, API
+definitions and durable records: camelCase property keys and kebab-case enum identifiers. Column and
+sort identifiers follow the enum contract; shared typed casing helpers provide record-key access.
+Display labels and standard protocol syntax retain their defined forms.
+
+Verification includes the full Go suite, 1,930 UI tests, Helm lint/render and documentation checks,
+fresh-schema and migrated-copy PostgreSQL checks, and published light/dark browser checks at phone,
+tablet and desktop sizes. Preservation comparisons cover 67,010 rows across 22 application tables;
+record keys, identities, timestamps and numeric values remain intact. Runtime readiness passes for
+the API, worker and Coverage worker. The live categorical-column and preference checks pass.
+
+The API, shared worker, OSM updater and UI images use the current tag with matching deployed
+digests. Existing runtime layers are retained. Schema 34, minimum runtime 32, baseline 27, OSM
+schema 12, minimum 10 and both migration ledgers remain unchanged. Sparse Helm overrides, other
+effective values, 37 non-hook resources, held Coverage behavior and seven healthy Deployments are
+preserved.
+
+## Workout Deletion Audit
+
+The 12/22/2026 rollout enables owner-scoped Events/Logs for deletion jobs, with the API at Helm 593
+and UI at Helm 594. Files remain absent. Records follow the deletion controls, retaining the normal
+inset-sized gaps for Cancel/Retry and between terminal progress and the records divider. Open
+deletion records refresh with accepted job snapshots, including terminal catchup; existing ingest
+log-refresh behavior is unchanged.
+
+Events record requested scope, execution start and terminal outcome once each, rather than emitting
+per-workout events. A start message uses the expected count and **Deleting**, such as **Deleting 54
+workouts between Jan 1, 2023 and Apr 30, 2023.** Successful completion has a separate **Deleted**
+summary. Individual jobs capture type/local date before purge, yielding messages such as **Deleted
+Outdoor Walk (Oct 16, 2023).** Cancellation records its actual committed count and, only with
+complete dated receipts, the latest deleted date: **Deletion canceled after 40 workouts (up to Apr
+18, 2023).**
+
+Each committed purge batch adds one redacted count/date receipt in Logs, atomically with deletion
+and progress. Rollback leaves no receipt. Code-scoped field validators allow only bounded audit
+shapes; general safe-field validation is unchanged. Type/date information stays in job-owned audit
+records, with existing artifact/account cleanup governing retention.
+
+A guarded backfill adds saved scope/start/outcome summaries for 17 existing deletion jobs. Saved
+ranges/counts are recoverable; missing individual labels or canceled-through dates are not invented.
+The targeted reconciliation changes three existing routines and adds four helpers, preserving schema
+34, minimum runtime 32, baseline 27 and the ledger. Runtime readiness passes for all three
+application roles; held Coverage/OSM behavior is retained.
+
+Fresh 001-034 and deployed-schema-copy integration tests pass for single/range summaries, start
+wording, canceled boundary dates, incomplete historical receipts, rollback, idempotence, job-event
+cleanup and foreign-account isolation. Relevant API/worker/database and migration tests, 307 Data
+Sync tests, type checking, build and responsive light/dark browser checks pass. The API runtime is
+statically linked. Sparse overrides, other effective values, 37 non-hook resources, current image
+tags and seven healthy Deployments are preserved. Verification does not start, retry or cancel user
+deletion jobs.
+
+## Run Detail Polish
+
+The UI polish at Helm 588-591 and 596 consolidates the Route runs layout, result separators and
+artifact insets. Route rows use the standard panel inset above their heading and below their
+outcome. Workout type, date and region metadata share a 1px optical lift; the smaller date stays
+vertically centered beside the type, and the first adjacent region row shares the date's font
+metrics and baseline. Wrapped dates, narrow below-title region lists, badge placement, accessible
+table names and workout-to-Map links retain their behavior.
+
+Adjacent region lists grow downward independently of the workout/outcome column. One through three
+region rows keep the same workout-to-outcome gap and item height; a fourth or later row increases
+the item height. The responsive below-title composition remains available on narrow screens.
+
+Route outcome/duration, file source/state and event/log timestamp/code use a spaced pipe (` | `).
+Files, Events and Logs headings and expanded list frames align with the panel divider edges while
+retaining framed-record content padding and full-width disclosure targets.
+
+Scoped verification includes 308 Data Sync tests, type checking, build, formatting and light/dark
+browser checks across phone, tablet portrait/landscape and desktop sizes. Geometry checks cover
+centering, baselines, insets, one through four region rows, wrapped dates and fractional DPR 1.25.
+Published assets pass the same responsive spacing checks. The UI-only rollouts preserve sparse
+overrides, other effective values, 37 non-hook resources, current image tags and seven healthy
+Deployments.
+
+## Workout Ordering And Run Detail Follow-Ups
+
+Helm 587 delivers the 12/22/2026 follow-ups. **Cancel running/queued jobs** now includes eligible
+running workout deletions on the displayed history page. Queued deletions, acknowledged cancellation
+and terminal jobs remain excluded. Preparation and submission both recheck eligibility; cancellation
+uses the existing owner-scoped synchronous endpoint. Successful restoration refreshes data even when
+the deleted job is not the selected Run detail, with duplicate refresh notifications suppressed.
+
+The bounded SQL purge now selects the oldest remaining workout local dates, then start time and
+stable workout ID, instead of deletion-target UUID order. A regression fixture deliberately makes
+import order and target UUID order favor the newest workouts; the worker still removes the oldest
+date/start-time/ID sequence first, and cancellation restores the two newest workout dates. The
+targeted live function update waits at active batch boundaries, preserves its OID, owner and ACLs,
+and retains schema 34, minimum runtime 32, baseline 27 and the unchanged ledger. Already committed
+deletions are not reversed by the ordering change.
+
+Manual upload operation metadata shows **Files** with the original selected total used by its
+progress bar; Workout deletion shows **Workouts** instead of Targets. Manual/Automated sync and
+Coverage update keep their source/route fields. All-sources and per-source summaries use the panel
+inset for progress/results spacing; Coverage uses the same explicit composition. Browser checks
+measure the bar-to-divider gap against the responsive panel padding in both themes.
+
+All 306 Data Sync tests, type checking, build and formatting pass, along with deployed-schema-copy
+ordering/cancellation integration and migration contract checks. Light/dark phone,
+portrait/landscape tablet and desktop browser checks cover bulk cancellation, matching metadata
+totals, divider gaps and existing result alignment. The UI rollout preserves sparse overrides, other
+effective values, 37 non-hook resources, current image tags, held Coverage/OSM behavior and seven
+healthy Deployments. Verification does not create, retry or cancel user deletion jobs.
+
+## Deletion History Cancellation
+
+Helm 586 adds red **Cancel deletion** beneath a divider in the running deletion's history ellipsis
+menu, including responsive history cards. History and Run detail share their eligibility policy and
+synchronous cancellation handler. Pending cancellation keeps the menu label stable and disables the
+action; queued, completed and canceled deletion jobs do not offer it. Generic bulk cancellation
+continues to exclude deletion jobs.
+
+All 305 Data Sync tests, type checking, build and formatting pass. Coverage includes fresh menu
+eligibility, the destructive style/divider, pending/terminal states, correct row-job targeting and
+CSRF. Light/dark phone, tablet portrait/landscape and desktop browser checks exercise cancellation
+from the menu through both failure and success, while preserving the Run detail action/progress
+spacing. The UI-only rollout preserves sparse overrides, other effective values, 37 non-hook
+resources, current image tags and seven healthy Deployments.
+
+## Safe Workout Deletion Cancellation
+
+The 12/22/2026 Helm 584 rollout adds **Cancel** beneath the running deletion's progress bar. It
+disables immediately without changing its label. Top/bottom/right gaps use the shared panel inset;
+completed/canceled runs remove the action, and the remaining gap below the progress bar equals the
+heading's top inset. Canceled deletions do not offer Retry, and confirmation copy distinguishes
+keeping unpurged workouts from irreversibly purged data.
+
+An independently committed, owner-validated request fences subsequent batches. A transaction lock
+shared with the purge fence allows the current batch to commit before synchronous cancellation
+restores pending markers and releases only pending identity suppression. Completed targets retain
+their tombstones. Restoration reconciles timezones, records a safe count event and terminalizes the
+job atomically; if all targets were already purged, completion wins. The UI clears optimistic Map
+deletion filters and refreshes restored workout data. Failed restoration rolls back in full and
+releases its request token; expired requests from interrupted API processes are removed by worker
+reconciliation after 90 seconds so deletion resumes. Separate concurrent tokens prevent one failed
+request from clearing another request's intent.
+
+Fresh 001-034 and deployed-schema-copy integration checks pass: an actual held batch commits while
+cancellation waits, injected restoration failure leaves all remaining markers unchanged, stale
+requests expire, completed suppression remains, restored identity suppression is removed, repeated
+cancellation is idempotent, foreign/queued requests are rejected, and restored workouts can be
+deleted by a later new request. API, worker, migration and readiness tests pass, along with 425 UI
+tests, type checking and build. Four browser sizes pass in both themes for progress, pending/failure
+and terminal cancellation, action spacing and terminal bar spacing.
+
+The targeted live reconciliation preserves existing workouts/jobs/targets and the migration ledger:
+schema 34, minimum runtime 32 and baseline 27 remain unchanged. The private request table
+participates in account purge and job-delete cleanup; transaction-bound restoration authorization is
+inaccessible to runtime table writes. Updated guard fingerprints and the dedicated Coverage
+executable ship in the coordinated rollout while held Coverage/OSM readiness and processing
+requirements remain intact. Sparse overrides, all other effective settings, 37 non-hook resources,
+seven healthy Deployments and current image tags are retained. No user deletion job is created,
+retried or canceled by verification.
+
+Helm 585 refines lost-response reconciliation: refreshed Canceled/Completed status takes precedence
+over a failed HTTP response, preventing a false claim that a successfully canceled deletion will
+resume. An unavailable status read reports uncertainty instead. The added dropped-response case
+passes with the synchronous success/failure cases; terminal state still removes the Cancel action.
+
+## Workout Deletion Progress
+
+Helm 583 adds the shared Run detail progress component directly below Workout deletion's operation
+details. The caption uses committed target counts, for example **240 of 507 workouts**, and the
+standard 8px hatched bar. Existing active-job polling updates it; completed and failed runs retain
+their final or partial count. Import progress continues to use file units and its existing empty or
+unknown-total messages. This is a presentation change and does not add deletion cancellation.
+
+All 297 Data Sync tests, type checking, build and formatting pass. Phone, tablet portrait/landscape
+and desktop browser checks pass in light/dark, including advancing 240/507 to 250/507 and final
+507/507, bar alignment/height and existing Retry geometry. The UI-only rollout retains the API and
+worker, sparse overrides, other effective settings, 37 non-hook resources, current Harbor tags and
+seven healthy Deployments.
+
+## Bounded Deletion And Coverage Audit
+
+The 12/21/2026 rollout publishes the API at Helm 580, the general worker at Helm 581 and the UI at
+Helm 582. Workout deletion now commits at most ten targets per purge transaction, releases the job
+lock and renews its lease between batches. A failed later batch does not undo committed cleanup;
+retry continues the remaining immutable targets. Timezone reconciliation starts after a fresh
+renewal. The separately operator-expanded PostgreSQL volume is confirmed at 15Gi, and the owning
+development manifest matches it; this external database PVC is not managed by the application chart.
+
+A pre-purge trigger retains only workout type/local date in the corresponding Coverage job's
+strictly validated audit event. Owner-scoped detail shows **Workout deleted**, its historical status
+and the retained label without Map actions, generation tables or invented matching outcomes. Events
+and logs cascade away when the corresponding jobs are deleted. Historical recovery requires an exact
+generated label and completed range-deletion evidence; unverified old context remains unavailable.
+The confirmation explains type/date retention.
+
+Run detail uses the short **Retry** label, a standard 96px minimum action width and equal 16px gaps
+above, below and to its right at the checked viewports. Its row menu retains **Retry deletion**, and
+failed deletions participate in the page-scoped bulk retry action while generic cancellation remains
+unavailable. Partially successful Manual uploads show **Some files could not be uploaded or
+imported.** in the normal completion notice, including projected partial outcomes.
+
+Fresh 001-034 migration and deployed-schema-copy integration checks pass, including bounded worker
+batches/renewal, rollback/resume, logical/physical audit reads, foreign-account isolation, guarded
+historical recovery and job-event/log deletion. The 423 related UI tests, type checking, build and
+all four phone/tablet/desktop browser sizes in light/dark pass. Existing foundation snapshot guards
+record the bounded-deletion/audit folds in 008/015; the live update applies only those additions,
+preserves all 377 existing functions and retains schema 34, minimum runtime 32, baseline 27 and the
+unchanged ledger. Runtime readiness passes for API, general-worker and Coverage-worker roles.
+
+Each rollout preserves sparse user overrides, all other effective values, 37 non-hook resources,
+seven healthy Deployments, current Harbor tags and held Coverage/OSM behavior. The worker image
+retains the existing dedicated Coverage/controller executables. No raw upload receiver was active,
+and the owner's failed deletion was not retried by the rollout. These scoped checks do not establish
+physical-device or workload-capacity qualification.
+
+Published OpenAPI and Data Sync/Summary/style assets match the build. The same light/dark browser
+checks pass against the published assets at all four sizes; Harbor's API, worker, UI and held OSM
+tags match the deployed digest references. The original failed deletion still has its 507 pending
+targets for the owner's retry.
+
+The final broad Go rerun encounters the host-tool version gate: the installed local rclone is
+v1.76.1 while the test requires v1.75.2. The deployed worker still reports the required v1.75.2; its
+runtime layer is retained. No component is installed or replaced to bypass that local failure.
 
 ## Map API Namespace
 
@@ -9240,16 +9461,15 @@ administration.
 
 The [milestone list](../README.md#development-progress),
 [implementation plan](implementation-plan.md#milestone-9-stats-and-new-coverage),
-[product brief](product-brief.md#stats-and-reports-milestone-9),
+[product brief](product-brief.md#statistics-and-trends),
 [functional specification](functional-spec.md#feature-explore-stats-and-new-coverage) and
-[technical specification](architecture.md#stats-reports-and-new-coverage-m9) record the feature.
-Stats sits between Map and Data Sync, with the shared date picker above an extensible Reports
-sidebar and parent-owned report selection. New Coverage is the initial monthly/yearly report,
-counting named canonical identities with all-history first/predecessor evaluation before range
-filtering. Past-year counts include first-ever visits and returns strictly after a calendar-year
-anniversary; first-ever Previous visit shows grayed-out **n/a**, matching unavailable Summary
-Distance. Whole-cell nonzero actions open compact, searchable visit-detail dialogs with true
-qualifying event dates.
+[technical specification](architecture.md#coverage-and-reporting) record the feature. Stats sits
+between Map and Data Sync, with the shared date picker above an extensible Reports sidebar and
+parent-owned report selection. New Coverage is the initial monthly/yearly report, counting named
+canonical identities with all-history first/predecessor evaluation before range filtering. Past-year
+counts include first-ever visits and returns strictly after a calendar-year anniversary; first-ever
+Previous visit shows grayed-out **n/a**, matching unavailable Summary Distance. Whole-cell nonzero
+actions open compact, searchable visit-detail dialogs with true qualifying event dates.
 
 This is a documentation/planning update. Stats implementation and verification remain future work;
 the current deployed application remains Helm 80.
@@ -9260,10 +9480,10 @@ The owner inserted **GitHub Project Publication** as **Milestone 13**, moving pr
 deployment/scaling/security from 13 to **14**. M9-M12 retain their Stats, administration, tablet and
 verification assignments. The
 [milestone plan](implementation-plan.md#milestone-14-github-project-publication),
-[product brief](product-brief.md#public-distribution-planned-milestone-13),
+[product brief](product-brief.md#product-direction),
 [functional contract](functional-spec.md#feature-install-and-use-the-public-release) and
-[technical design](architecture.md#github-publication-and-public-installation-planned-m14) record
-the public installation path.
+[technical design](implementation-plan.md#milestone-14-github-project-publication) record the public
+installation path.
 
 M13 prepares VERSION 1.0.0 and an initial public GitHub Release; explicitly uses **GitHub Actions**
 for tests, OCI image builds/GHCR publishing, chart publication and GitHub Pages deployment; adds
@@ -10543,11 +10763,11 @@ retain their checkpoint scope; completeness was observed, but dense high-zoom ra
 a latency acceptance. Those results do not define an alternate runtime or migration profile. OSM
 remains independent.
 
-The [architecture](architecture.md#tile-rendering-and-delivery-031) records whole-component LOD
-bands, cold/generic-plan bounded Coverage probes, display-precision deduplication, the public-API
-browser protocol scheduler, and four-encoder streaming gzip with final authorization after
-admission. Canonical counts and exact detail/ focus remain unchanged. Synthetic compression alone
-reduced **373,507 to 49,879 bytes (86.6%)**; this is not a final live latency measurement.
+The [tile contract](functional-spec.md#tile-delivery) records whole-component LOD bands,
+cold/generic-plan bounded Coverage probes, display-precision deduplication, the public-API browser
+protocol scheduler, and four-encoder streaming gzip with final authorization after admission.
+Canonical counts and exact detail/ focus remain unchanged. Synthetic compression alone reduced
+**373,507 to 49,879 bytes (86.6%)**; this is not a final live latency measurement.
 
 **Recorded source verification:** **701 UI tests**, including **267 MapPage and 46 scheduler
 tests**; **9/9 native MapLibre 5.24 / Chromium 151 cases**, including 40 delayed tiles whose
@@ -10590,18 +10810,18 @@ execution occurs in this documentation task.
 is recorded in the [031 follow-up](#tile-rendering-and-delivery-031).
 
 **All six optimizations implemented and deployed for both maps at Helm 65.** The user-approved
-forward-only [031](database-migrations.md#tile-local-geometry-031) raises source
+forward-only [031](database-migrations.md#coordinated-rollout) raises source
 `SupportedSchemaVersion`, schema and minimum runtime to **31**, retaining baseline **27** and ledger
 **0-31**. Historical **001-030 are byte-identical**. At that checkpoint live was **Helm 65 / APP
 31/minimum 31 / OSM 10/minimum 10**, retaining the revision-64 UI fix and unchanged SVG. Historical
 pre-squash `031_ingest_reprocessing` is unrelated to this new tile migration.
 
-The [architecture](architecture.md#tile-local-rendering-031) records projected private chunks, local
-clipping/LOD, source-scoped Coverage deduplication, independent exact focus, bounded UI geometry
-caches, and API payload cache/coalescing/admission. Canonical whole-range counts, original
-GPS/evidence and exact Coverage-focus GeoJSON are unchanged. Default occupied delivery slots remain
-four with a separate six-body-job ceiling even when configured concurrency allows 16. New private
-Helm settings and tile-role SQL defaults are installed; Martin caching stays off.
+The [tile contract](functional-spec.md#tile-and-focus-responsiveness) records projected private
+chunks, local clipping/LOD, source-scoped Coverage deduplication, independent exact focus, bounded
+UI geometry caches, and API payload cache/coalescing/admission. Canonical whole-range counts,
+original GPS/evidence and exact Coverage-focus GeoJSON are unchanged. Default occupied delivery
+slots remain four with a separate six-body-job ceiling even when configured concurrency allows 16.
+New private Helm settings and tile-role SQL defaults are installed; Martin caching stays off.
 
 **Recorded local verification**, using guarded synthetic loopback PostgreSQL **18.6 / PostGIS
 3.6.4**, passed native fresh and 30-to-31 migrations, transactional rollback/forward-only history,
@@ -10642,7 +10862,7 @@ backup**. Guarded pre-writer catalog-checkpoint restoration passed twice at appr
 restoring the exact old catalog without `CASCADE` and preserving sequence high-water. **No recovery
 ran live; resumed writers make that pre-start checkpoint ineligible now.** It is not an ongoing
 rollback guarantee. Actual dataset and storage metrics remain private;
-[migration recovery limits](database-migrations.md#tile-local-geometry-031) apply.
+[migration recovery limits](database-migrations.md#coordinated-rollout) apply.
 
 Both strict-HTTPS origins served HTML and all **eight frozen assets** with matching hashes. No owner
 UI login, session, selection or provider was created for this verification. **Authenticated tile
@@ -10682,7 +10902,7 @@ at catalog-write time. The full fingerprint remains legacy compatible; selection
 all catalog IDs/configuration/boundaries and configured-active presence but not replacement
 generation numbers. Unchanged catalog/head updates are suppressed. Replica event/revision floors and
 one Repeatable Read snapshot reject stale observations without strict-policy fallback. See
-[migration contract](database-migrations.md#metadata-driven-coverage-reconciliation-029-and-osm-010).
+[migration contract](database-migrations.md#changing-matching-or-display-contracts).
 
 **Verification:** the selected real PostgreSQL matrix passed: baseline run **25 top-level / 152
 subtests**, then review run **26 top-level / 45 subtests**. These are separate, overlapping run
@@ -10743,7 +10963,7 @@ published. No code or live operations are performed by this documentation change
 ## Ingest Phase Progress Follow-Up (029)
 
 **Source-30 cutover completed at revision 61; revision-60 evidence below is historical.**
-[029 ingest status reporting](database-migrations.md#ingest-phase-progress-029) combines phase
+[029 ingest status reporting](database-migrations.md#adopting-contract-changes) combines phase
 progress with outcomes, filtering and reprocessing; **030** combines compact and canonical display.
 Final source/runtime `SupportedSchemaVersion=30`, schema/minimum runtime **30**, baseline **27**,
 ledger **0-30**; **001-028 unchanged**. See the
@@ -10803,9 +11023,9 @@ provenance; it does not by itself establish database-backed or deployed-browser 
 This is not an OSM derivation/matcher/path-policy bump: **no OSM regeneration, download or route
 rematching is needed**. Coverage recomputation here means canonical read-model context warm/rebuild
 from existing evidence, not new route jobs. See
-[architecture](architecture.md#canonical-display-identity-requires-30),
-[functional contract](functional-spec.md#canonical-display-identity-030),
-[migration requirements](database-migrations.md#canonical-coverage-display-030) and
+[architecture](functional-spec.md#canonical-display-identity),
+[functional contract](functional-spec.md#canonical-display-identity),
+[migration requirements](database-migrations.md#changing-matching-or-display-contracts) and
 [release requirements](implementation-plan.md#canonical-display-identity-030).
 
 ## Click-Highlight Follow-Up
@@ -10854,7 +11074,7 @@ late-response isolation on desktop and narrow layouts. These earlier receipts re
 scope; current deployment and final browser acceptance are recorded separately in
 [M8 closeout](#milestone-8-closeout). No private data or operational measurements are included. See
 the [functional contract](functional-spec.md#click-highlight-follow-up) and
-[architecture](architecture.md#click-highlight-follow-up).
+[architecture](architecture.md#private-map-rendering).
 
 ## Coverage Display Optimization
 
@@ -10894,8 +11114,8 @@ limited to **50,000 entities / 64 MiB uncompressed JSON including metadata**. Ov
 `bulk`/`limit`, with no partial results or partial cache. Client-side search, unnamed filtering,
 sorting/tie-breaks, preference-sized paging and the five-minute range/generation cache remain
 unchanged. Default API pagination is retained. The
-[architecture](architecture.md#coverage-display-precomputations-requires-30) and
-[migration requirements](database-migrations.md#coverage-display-precomputations-030) define the
+[architecture](architecture.md#coverage-and-reporting) and
+[migration requirements](database-migrations.md#changing-matching-or-display-contracts) define the
 deployed contract and verification boundaries, not live measurements.
 
 Hover now calls the targeted `GET /api/maps/{mapSelectionId}/coverage/{entityKind}/{entityId}/stats`
@@ -10943,8 +11163,8 @@ Relevant source checks are [MapPage tests](../ui/src/user/map/MapPage.test.tsx),
 [map CSS guard](../ui/scripts/check-map-css.mjs),
 [stats contract tests](../api/migrations/tests/coverage_entity_stats_test.go),
 [stats database integration tests](../api/migrations/tests/coverage_entity_stats_integration_test.go),
-[API integration tests](../api/maps_integration_test.go), and
-[catalog readiness mutation tests](../internal/database/coverage_display_precomputations_readiness_integration_test.go).
+[API integration tests](../api/internal/user/maps/maps_integration_test.go), and
+[catalog readiness mutation tests](../internal/database/internal/readiness/maps/coverage_display_precomputations_readiness_integration_test.go).
 These public contracts apply to all users' data; account-specific names, dates, counts, timings and
 operational receipts remain private.
 
@@ -11006,7 +11226,7 @@ identity/source/job/lease/epoch/ runtime/KEY SHARE guards remain. The historic s
 reads nonlocking in the same Repeatable Read snapshot as selected data; stale validation remains.
 Data, counter increments, checkpoints and evidence/progress commit or roll back together; no cache
 invalidation is lost. Commit tails still serialize. See the
-[migration contract](database-migrations.md#deferred-account-generation-folded-into-028).
+[migration contract](database-migrations.md#data-preservation-and-consistency).
 
 New active-ingest normal parents seal **exactly saved B new eligible matching targets**, default 25
 (1-1000), globally across regions within ingest-root/source- sibling scope. Missing-map,

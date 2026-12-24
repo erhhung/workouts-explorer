@@ -1,3 +1,4 @@
+import { toCamelCase } from "../../common/casing";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -61,11 +62,11 @@ type Draft = {
 };
 type InputKey = "displayName" | "path" | "appleId" | "password" | "cookies" | "trustToken";
 type Failure = { title: string; message: string; field?: InputKey };
-type Column = "displayName" | "type" | "autoSyncEnabled" | "status";
+type Column = "display-name" | "type" | "auto-sync-enabled" | "status";
 const COLUMNS: Array<[Column, string]> = [
-  ["displayName", "Name"],
+  ["display-name", "Name"],
   ["type", "Type"],
-  ["autoSyncEnabled", "Auto Sync"],
+  ["auto-sync-enabled", "Auto Sync"],
   ["status", "Status"],
 ];
 
@@ -193,7 +194,7 @@ export function DataSourcesDialog({
   const [deleteTarget, setDeleteTarget] = useState<Source>();
   const [deleteError, setDeleteError] = useState("");
   const [sort, setSort] = useState<{ column: Column; ascending: boolean }>({
-    column: "displayName",
+    column: "display-name",
     ascending: true,
   });
   const list = useQuery({
@@ -502,7 +503,7 @@ export function DataSourcesDialog({
         ? (TYPES.find((type) => type.value === source.type)?.label ?? source.type)
         : sort.column === "status"
           ? STATUS[source.status]
-          : String(source[sort.column]);
+          : String(source[toCamelCase(sort.column)]);
     return (
       (sort.ascending ? 1 : -1) *
         text(a).localeCompare(text(b), "en-US", { sensitivity: "base" }) || a.id.localeCompare(b.id)

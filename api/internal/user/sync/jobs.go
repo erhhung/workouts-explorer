@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"sort"
 	"time"
+	"unicode/utf8"
 
 	"github.com/erhhung/workouts-explorer/api/generated"
 	apicore "github.com/erhhung/workouts-explorer/api/internal/common"
@@ -24,8 +25,8 @@ const uploadFileProgressSelect = `CASE WHEN j.parameters ? 'uploadBatchId' THEN 
  CASE WHEN j.parameters ? 'uploadBatchId' THEN (SELECT count(*) FROM app.workout_upload_files WHERE batch_id=(j.parameters->>'uploadBatchId')::uuid AND (processing_state='failed' OR transfer_state='failed')) ELSE COALESCE(p.files_failed,0) END,
  CASE WHEN j.parameters ? 'uploadBatchId' THEN (SELECT count(*) FROM app.workout_upload_files WHERE batch_id=(j.parameters->>'uploadBatchId')::uuid AND transfer_state='failed') ELSE NULL::bigint END,`
 
-const JobDetailSelect = `SELECT j.id,j.parent_job_id,CASE WHEN j.parameters ? 'uploadBatchId' OR c.upload_file_id IS NOT NULL THEN 'manual_upload' ELSE j.kind END,j.status,j.attempt,j.progress_current,COALESCE(j.progress_total,0),
-	COALESCE(j.cancel_requested_at,app.read_owned_upload_job_cancellation(j.id)),j.started_at,j.terminal_at,j.failure_code,j.failure_summary,j.retry_of_job_id,j.created_at,j.updated_at,
+const JobDetailSelect = `SELECT j.id,j.parent_job_id,CASE WHEN j.parameters ? 'uploadBatchId' OR c.upload_file_id IS NOT NULL THEN 'manual-upload' ELSE j.kind END,j.status,j.attempt,j.progress_current,COALESCE(j.progress_total,0),
+	COALESCE(j.cancel_requested_at,app.read_owned_upload_job_cancellation(j.id),app.read_owned_workout_deletion_cancellation(j.id)),j.started_at,j.terminal_at,j.failure_code,j.failure_summary,j.retry_of_job_id,j.created_at,j.updated_at,
 	` + uploadFileProgressSelect + `
 	COALESCE(p.workouts_created,0),COALESCE(p.workouts_updated,0),COALESCE(p.workouts_unchanged,0),COALESCE(p.workouts_rejected,0),
 	p.workouts_created_with_route,p.workouts_updated_with_route,
@@ -44,7 +45,8 @@ const JobDetailSelect = `SELECT j.id,j.parent_job_id,CASE WHEN j.parameters ? 'u
 		LEFT JOIN app.workout_coverage_regions region ON region.account_id=rc.account_id AND region.workout_id=rc.workout_id
 			AND region.region_id=target.item->>'regionId'
 		LEFT JOIN app.osm_region_catalog catalog ON catalog.id=target.item->>'regionId') END,
-	app.read_owned_upload_job_display_status(j.id)
+	app.read_owned_upload_job_display_status(j.id),
+	CASE WHEN j.kind='coverage-update-route' THEN app.read_owned_coverage_deleted_workout(j.id)END
 	FROM app.jobs j LEFT JOIN app.job_progress p ON p.job_id=j.id AND p.account_id=j.account_id
 	LEFT JOIN app.job_source_contexts c ON c.job_id=j.id AND c.account_id=j.account_id
 	LEFT JOIN app.coverage_job_progress cp ON cp.job_id=j.id AND cp.account_id=j.account_id
@@ -98,8 +100,8 @@ func (s *Handlers) ListJobs(w http.ResponseWriter, r *http.Request, params gener
 	history := s.Config.TaskHistorySettings()
 	rows, err := tx.Query(r.Context(), `WITH history AS MATERIALIZED (
 		SELECT * FROM app.read_upload_aware_job_history($1,$2,$3,$4,$5,$6,$7)
-		) SELECT j.id,CASE WHEN j.parameters ? 'uploadBatchId' THEN 'manual_upload' ELSE COALESCE(j.kind,'') END,COALESCE(j.status,''),COALESCE(j.progress_current,0),COALESCE(j.progress_total,0),
-		j.started_at,j.terminal_at,j.created_at,j.updated_at,COALESCE(j.cancel_requested_at,app.read_owned_upload_job_cancellation(j.id)) IS NOT NULL,
+		) SELECT j.id,CASE WHEN j.parameters ? 'uploadBatchId' THEN 'manual-upload' ELSE COALESCE(j.kind,'') END,COALESCE(j.status,''),COALESCE(j.progress_current,0),COALESCE(j.progress_total,0),
+		j.started_at,j.terminal_at,j.created_at,j.updated_at,COALESCE(j.cancel_requested_at,app.read_owned_upload_job_cancellation(j.id),app.read_owned_workout_deletion_cancellation(j.id)) IS NOT NULL,
 		`+uploadFileProgressSelect+`
 		COALESCE(p.workouts_created,0),COALESCE(p.workouts_updated,0),COALESCE(p.workouts_unchanged,0),COALESCE(p.workouts_rejected,0),
 		p.workouts_created_with_route,p.workouts_updated_with_route,
@@ -141,15 +143,15 @@ func (s *Handlers) ListJobs(w http.ResponseWriter, r *http.Request, params gener
 		}
 		progress.Current, progress.Total = current, progressTotal
 		operation := generated.JobSummaryOperationDataSync
-		if kind == "manual_upload" {
+		if kind == "manual-upload" {
 			operation = generated.JobSummaryOperationManualUpload
 		}
-		if kind == "workout_deletion" {
+		if kind == "workout-deletion" {
 			operation = generated.JobSummaryOperationWorkoutDeletion
-		} else if kind == "coverage_update" {
+		} else if kind == "coverage-update" {
 			operation = generated.JobSummaryOperationCoverageUpdate
 		}
-		if kind == "coverage_update" {
+		if kind == "coverage-update" {
 			jobStatus = CoverageParentPresentationStatus(jobStatus, routeStats.Running)
 		}
 		item := generated.JobSummary{Id: apicore.CompactUUID(*id), Trigger: jobTrigger(kind), Status: generated.JobStatus(jobStatus),
@@ -157,7 +159,7 @@ func (s *Handlers) ListJobs(w http.ResponseWriter, r *http.Request, params gener
 		if displayStatus != nil && string(*displayStatus) != jobStatus {
 			item.DisplayStatus = displayStatus
 		}
-		if kind == "coverage_update" {
+		if kind == "coverage-update" {
 			item.RouteStats = &routeStats
 		}
 		items = append(items, item)
@@ -239,8 +241,9 @@ func (s *Handlers) CreateJobCancellation(w http.ResponseWriter, r *http.Request,
 		writeJobUnavailable(w, r)
 		return
 	}
-	if jobKind == "workout_deletion" {
-		apicore.WriteProblem(w, r, http.StatusConflict, "Conflict", "workout deletion cannot be canceled")
+	if jobKind == "workout-deletion" {
+		_ = tx.Rollback(r.Context())
+		s.cancelWorkoutDeletion(w, r, id, *session.AccountID, session.PrincipalID)
 		return
 	}
 	current, err := ReadJobDetail(r.Context(), tx, id)
@@ -298,8 +301,8 @@ func (s *Handlers) CreateJobRetry(w http.ResponseWriter, r *http.Request, jobID 
 
 	var kind, status string
 	var parentID *uuid.UUID
-	err = tx.QueryRow(r.Context(), `SELECT CASE WHEN parameters ? 'uploadBatchId' OR EXISTS(SELECT 1 FROM app.job_source_contexts context WHERE context.job_id=app.jobs.id AND context.upload_file_id IS NOT NULL) THEN 'manual_upload' ELSE kind END,status,parent_job_id FROM app.jobs WHERE id=$1
-		AND kind IN ('manual_ingest','scheduled_ingest','manual_ingest_source','scheduled_ingest_source','workout_deletion','coverage_update')`, id).Scan(&kind, &status, &parentID)
+	err = tx.QueryRow(r.Context(), `SELECT CASE WHEN parameters ? 'uploadBatchId' OR EXISTS(SELECT 1 FROM app.job_source_contexts context WHERE context.job_id=app.jobs.id AND context.upload_file_id IS NOT NULL) THEN 'manual-upload' ELSE kind END,status,parent_job_id FROM app.jobs WHERE id=$1
+		AND kind IN ('manual-ingest','scheduled-ingest','manual-ingest-source','scheduled-ingest-source','workout-deletion','coverage-update')`, id).Scan(&kind, &status, &parentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		apicore.WriteProblem(w, r, http.StatusNotFound, "Not Found", "job was not found")
 		return
@@ -308,7 +311,7 @@ func (s *Handlers) CreateJobRetry(w http.ResponseWriter, r *http.Request, jobID 
 		writeJobUnavailable(w, r)
 		return
 	}
-	if kind == "manual_upload" {
+	if kind == "manual-upload" {
 		apicore.WriteProblem(w, r, http.StatusConflict, "Conflict", "Select the upload files again to retry this operation.")
 		return
 	}
@@ -318,22 +321,22 @@ func (s *Handlers) CreateJobRetry(w http.ResponseWriter, r *http.Request, jobID 
 		return
 	}
 	if lineages[id].ordinal >= MaxJobRetryOrdinal {
-		if kind == "coverage_update" {
+		if kind == "coverage-update" {
 			WriteCoverageRetryConflict(w, r, "retry-limit")
 		} else {
 			apicore.WriteProblem(w, r, http.StatusConflict, "Conflict", jobRetryLimitDetail)
 		}
 		return
 	}
-	if status != "failed" && status != "canceled" && status != "partially_succeeded" {
-		if kind == "coverage_update" {
+	if status != "failed" && status != "canceled" && status != "partially-succeeded" {
+		if kind == "coverage-update" {
 			WriteCoverageRetryConflict(w, r, "not-terminal")
 		} else {
 			apicore.WriteProblem(w, r, http.StatusConflict, "Conflict", "job is not retryable")
 		}
 		return
 	}
-	if kind == "coverage_update" {
+	if kind == "coverage-update" {
 		var retryID uuid.UUID
 		var routeCount int
 		err = tx.QueryRow(r.Context(), `SELECT job_id,route_count FROM app.retry_coverage_update($1,$2,$3)`,
@@ -367,7 +370,7 @@ func (s *Handlers) CreateJobRetry(w http.ResponseWriter, r *http.Request, jobID 
 		writeIngestAccepted(w, retryID, "queued", false)
 		return
 	}
-	if kind == "workout_deletion" {
+	if kind == "workout-deletion" {
 		var retryID uuid.UUID
 		var targetCount int
 		if err = tx.QueryRow(r.Context(), `SELECT job_id,target_count FROM app.retry_workout_deletion($1,$2,$3)`,
@@ -724,7 +727,7 @@ func ownerPage(pageParam, sizeParam *int) (int, int) {
 func requireOwnedIngestJob(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 	var exists bool
 	err := tx.QueryRow(ctx, `SELECT true FROM app.jobs WHERE id=$1 AND kind IN
-		('manual_ingest','scheduled_ingest','manual_ingest_source','scheduled_ingest_source')`, id).Scan(&exists)
+		('manual-ingest','scheduled-ingest','manual-ingest-source','scheduled-ingest-source')`, id).Scan(&exists)
 	return err
 }
 
@@ -739,10 +742,10 @@ func CoverageParentPresentationStatus(status string, runningChildren int) string
 // remains evidence for retries, including failed source children with imports.
 func IngestPresentationStatus(kind, status string, progress generated.JobProgress) string {
 	switch kind {
-	case "manual_ingest", "scheduled_ingest", "manual_ingest_source", "scheduled_ingest_source":
-		if status == "failed" || status == "partially_succeeded" {
+	case "manual-ingest", "scheduled-ingest", "manual-ingest-source", "scheduled-ingest-source":
+		if status == "failed" || status == "partially-succeeded" {
 			if progress.WorkoutsCreated > 0 || progress.WorkoutsUpdated > 0 {
-				return "partially_succeeded"
+				return "partially-succeeded"
 			}
 			return "failed"
 		}
@@ -753,19 +756,19 @@ func IngestPresentationStatus(kind, status string, progress generated.JobProgres
 func requireOwnedObservableJob(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 	var exists bool
 	return tx.QueryRow(ctx, `SELECT true FROM app.jobs WHERE id=$1 AND kind IN
-		('manual_ingest','scheduled_ingest','manual_ingest_source','scheduled_ingest_source',
-		 'coverage_update','coverage_update_route')`, id).Scan(&exists)
+		('manual-ingest','scheduled-ingest','manual-ingest-source','scheduled-ingest-source',
+		 'workout-deletion','coverage-update','coverage-update-route')`, id).Scan(&exists)
 }
 
 func ReadJobDetail(ctx context.Context, tx pgx.Tx, id uuid.UUID) (generated.JobDetail, error) {
 	detail, kind, err := ScanJobDetail(tx.QueryRow(ctx, JobDetailSelect+`
-		WHERE j.id=$1 AND j.kind IN ('manual_ingest','scheduled_ingest','manual_ingest_source','scheduled_ingest_source','workout_deletion','coverage_update','coverage_update_route')`, id))
+		WHERE j.id=$1 AND j.kind IN ('manual-ingest','scheduled-ingest','manual-ingest-source','scheduled-ingest-source','workout-deletion','coverage-update','coverage-update-route')`, id))
 	if err != nil {
 		return generated.JobDetail{}, err
 	}
-	if kind == "manual_ingest" || kind == "scheduled_ingest" {
+	if kind == "manual-ingest" || kind == "scheduled-ingest" {
 		rows, queryErr := tx.Query(ctx, JobDetailSelect+` WHERE j.parent_job_id=$1
-			AND j.kind IN ('manual_ingest_source','scheduled_ingest_source') ORDER BY c.source_id,j.id`, id)
+			AND j.kind IN ('manual-ingest-source','scheduled-ingest-source') ORDER BY c.source_id,j.id`, id)
 		if queryErr != nil {
 			return generated.JobDetail{}, queryErr
 		}
@@ -782,9 +785,9 @@ func ReadJobDetail(ctx context.Context, tx pgx.Tx, id uuid.UUID) (generated.JobD
 			return generated.JobDetail{}, rows.Err()
 		}
 		rows.Close()
-	} else if kind == "coverage_update" {
+	} else if kind == "coverage-update" {
 		rows, queryErr := tx.Query(ctx, JobDetailSelect+` WHERE j.parent_job_id=$1
-			AND j.kind='coverage_update_route' ORDER BY w.started_at,j.id`, id)
+			AND j.kind='coverage-update-route' ORDER BY w.started_at,j.id`, id)
 		if queryErr != nil {
 			return generated.JobDetail{}, queryErr
 		}
@@ -802,7 +805,7 @@ func ReadJobDetail(ctx context.Context, tx pgx.Tx, id uuid.UUID) (generated.JobD
 		}
 		rows.Close()
 	}
-	if kind == "coverage_update" && detail.Coverage != nil {
+	if kind == "coverage-update" && detail.Coverage != nil {
 		// Read immutable targets directly under account RLS: deletion-pending
 		// workouts can hide route presentation without removing child contexts.
 		var regionIDs []string
@@ -810,7 +813,7 @@ func ReadJobDetail(ctx context.Context, tx pgx.Tx, id uuid.UUID) (generated.JobD
 			FROM app.jobs child JOIN app.coverage_route_job_contexts context
 			ON context.job_id=child.id AND context.account_id=child.account_id
 			CROSS JOIN LATERAL jsonb_array_elements(context.target_generations) target(item)
-			WHERE child.parent_job_id=$1 AND child.kind='coverage_update_route' ORDER BY 1)`, id).Scan(&regionIDs); err != nil {
+			WHERE child.parent_job_id=$1 AND child.kind='coverage-update-route' ORDER BY 1)`, id).Scan(&regionIDs); err != nil {
 			return generated.JobDetail{}, err
 		}
 		detail.Coverage.RegionIds = &regionIDs
@@ -830,12 +833,12 @@ func ReadJobDetail(ctx context.Context, tx pgx.Tx, id uuid.UUID) (generated.JobD
 	if err = readDetailProcessingProgress(ctx, tx, refs); err != nil {
 		return generated.JobDetail{}, err
 	}
-	if kind == "coverage_update" && detail.ParentJobId == nil {
+	if kind == "coverage-update" && detail.ParentJobId == nil {
 		detail.RetryEligibility, err = ReadCoverageRetryEligibility(ctx, tx, id)
 		if err != nil {
 			return generated.JobDetail{}, err
 		}
-		if (detail.Status == generated.JobStatus("failed") || detail.Status == generated.JobStatus("partially_succeeded")) && (detail.RetryEligibility.Reason == generated.AlreadyCurrent || detail.RetryEligibility.Reason == generated.CoverageRetrySuperseded) {
+		if (detail.Status == generated.JobStatus("failed") || detail.Status == generated.JobStatus("partially-succeeded")) && (detail.RetryEligibility.Reason == generated.AlreadyCurrent || detail.RetryEligibility.Reason == generated.CoverageRetrySuperseded) {
 			displayStatus := generated.JobDisplayStatusSuperseded
 			detail.DisplayStatus = &displayStatus
 		}
@@ -843,7 +846,7 @@ func ReadJobDetail(ctx context.Context, tx pgx.Tx, id uuid.UUID) (generated.JobD
 	if err = ReadIngestActivities(ctx, tx, &detail); err != nil {
 		return generated.JobDetail{}, err
 	}
-	if kind == "coverage_update" || kind == "coverage_update_route" {
+	if kind == "coverage-update" || kind == "coverage-update-route" {
 		if err = readCoverageLimitDetails(ctx, tx, &detail, refs); err != nil {
 			return generated.JobDetail{}, err
 		}
@@ -947,7 +950,7 @@ func readJobRetryMetadata(ctx context.Context, tx pgx.Tx, refs []jobDetailRef) e
 
 	rows, err := tx.Query(ctx, `SELECT requested.id,successor.id FROM unnest($1::uuid[]) requested(id)
 		JOIN LATERAL (SELECT job.id,job.created_at FROM app.jobs job WHERE job.retry_of_job_id=requested.id
-			AND job.kind IN ('manual_ingest','scheduled_ingest','manual_ingest_source','scheduled_ingest_source','workout_deletion','coverage_update','coverage_update_route')
+			AND job.kind IN ('manual-ingest','scheduled-ingest','manual-ingest-source','scheduled-ingest-source','workout-deletion','coverage-update','coverage-update-route')
 			ORDER BY job.created_at,job.id LIMIT 100) successor ON true
 		ORDER BY requested.id,successor.created_at,successor.id`, validIDs)
 	if err != nil {
@@ -976,9 +979,9 @@ func readJobRetryMetadata(ctx context.Context, tx pgx.Tx, refs []jobDetailRef) e
 			current.path||successor.id,successor.id=ANY(current.path),successor.created_at
 		FROM descendants current JOIN app.jobs successor ON successor.retry_of_job_id=current.id
 		WHERE current.depth<$2 AND NOT current.cycle AND current.parent_job_id IS NULL AND successor.parent_job_id IS NULL
-			AND ((current.kind IN ('manual_ingest','scheduled_ingest') AND successor.kind IN ('manual_ingest','scheduled_ingest'))
-				OR (current.kind='workout_deletion' AND successor.kind='workout_deletion')
-				OR (current.kind='coverage_update' AND successor.kind='coverage_update'))
+			AND ((current.kind IN ('manual-ingest','scheduled-ingest') AND successor.kind IN ('manual-ingest','scheduled-ingest'))
+				OR (current.kind='workout-deletion' AND successor.kind='workout-deletion')
+				OR (current.kind='coverage-update' AND successor.kind='coverage-update'))
 	), latest AS (
 		SELECT DISTINCT ON (requested_id) requested_id,id,depth,cycle FROM descendants WHERE depth>0
 		ORDER BY requested_id,depth DESC,created_at DESC,id DESC
@@ -1030,27 +1033,27 @@ func readJobRetryLineages(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) (map[
 		UNION ALL
 		SELECT current.requested_id,prior.id,prior.retry_of_job_id,prior.parent_job_id,prior.kind,prior_source.source_id,prior_route.workout_id,current.depth+1,
 			current.path||prior.id,prior.id=ANY(current.path),current.consistent AND
-			((current.kind IN ('manual_ingest','scheduled_ingest') AND prior.kind IN ('manual_ingest','scheduled_ingest')
+			((current.kind IN ('manual-ingest','scheduled-ingest') AND prior.kind IN ('manual-ingest','scheduled-ingest')
 				AND current.parent_job_id IS NULL AND prior.parent_job_id IS NULL) OR
-			 (current.kind='workout_deletion' AND prior.kind='workout_deletion'
+			 (current.kind='workout-deletion' AND prior.kind='workout-deletion'
 				AND current.parent_job_id IS NULL AND prior.parent_job_id IS NULL) OR
-			 (current.kind='coverage_update' AND prior.kind='coverage_update'
+			 (current.kind='coverage-update' AND prior.kind='coverage-update'
 				AND current.parent_job_id IS NULL AND prior.parent_job_id IS NULL) OR
-			 (current.kind='coverage_update_route' AND prior.kind='coverage_update_route'
+			 (current.kind='coverage-update-route' AND prior.kind='coverage-update-route'
 				AND current.workout_id IS NOT NULL AND current.workout_id=prior_route.workout_id
 				AND current.parent_job_id IS NOT NULL AND prior.parent_job_id IS NOT NULL AND EXISTS (
 					SELECT 1 FROM app.jobs current_parent JOIN app.jobs prior_parent ON prior_parent.id=prior.parent_job_id
-					WHERE current_parent.id=current.parent_job_id AND current_parent.kind='coverage_update'
-					AND prior_parent.kind='coverage_update' AND current_parent.retry_of_job_id=prior_parent.id)) OR
-			 (current.kind IN ('manual_ingest_source','scheduled_ingest_source') AND prior.kind IN ('manual_ingest_source','scheduled_ingest_source')
+					WHERE current_parent.id=current.parent_job_id AND current_parent.kind='coverage-update'
+					AND prior_parent.kind='coverage-update' AND current_parent.retry_of_job_id=prior_parent.id)) OR
+			 (current.kind IN ('manual-ingest-source','scheduled-ingest-source') AND prior.kind IN ('manual-ingest-source','scheduled-ingest-source')
 				AND current.source_id IS NOT NULL AND prior_source.source_id IS NOT NULL AND current.source_id=prior_source.source_id
 				AND current.parent_job_id IS NOT NULL AND prior.parent_job_id IS NOT NULL AND EXISTS (
 					SELECT 1 FROM app.jobs current_parent JOIN app.jobs prior_parent ON prior_parent.id=prior.parent_job_id
 					WHERE current_parent.id=current.parent_job_id AND current_parent.retry_of_job_id=prior_parent.id
-					AND ((current.kind='manual_ingest_source' AND current_parent.kind='manual_ingest') OR
-						 (current.kind='scheduled_ingest_source' AND current_parent.kind='scheduled_ingest'))
-					AND ((prior.kind='manual_ingest_source' AND prior_parent.kind='manual_ingest') OR
-						 (prior.kind='scheduled_ingest_source' AND prior_parent.kind='scheduled_ingest')))))
+					AND ((current.kind='manual-ingest-source' AND current_parent.kind='manual-ingest') OR
+						 (current.kind='scheduled-ingest-source' AND current_parent.kind='scheduled-ingest'))
+					AND ((prior.kind='manual-ingest-source' AND prior_parent.kind='manual-ingest') OR
+						 (prior.kind='scheduled-ingest-source' AND prior_parent.kind='scheduled-ingest')))))
 		FROM lineage current JOIN app.jobs prior ON prior.id=current.retry_of_job_id
 		LEFT JOIN app.job_source_contexts prior_source ON prior_source.job_id=prior.id AND prior_source.account_id=prior.account_id
 		LEFT JOIN app.coverage_route_job_contexts prior_route ON prior_route.job_id=prior.id AND prior_route.account_id=prior.account_id
@@ -1059,12 +1062,12 @@ func readJobRetryLineages(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) (map[
 		SELECT requested_id,bool_or(cycle) cycle,bool_and(consistent) consistent FROM lineage GROUP BY requested_id
 	)
 	SELECT checks.requested_id,deepest.id,deepest.depth,checks.cycle,checks.consistent,deepest.retry_of_job_id,
-		COALESCE((deepest.kind IN ('manual_ingest','scheduled_ingest') AND deepest.parent_job_id IS NULL) OR
-		 (deepest.kind='workout_deletion' AND deepest.parent_job_id IS NULL) OR
-		 (deepest.kind='coverage_update' AND deepest.parent_job_id IS NULL) OR
-		 (deepest.kind='coverage_update_route' AND deepest.workout_id IS NOT NULL AND parent.kind='coverage_update' AND parent.retry_of_job_id IS NULL) OR
-		 (deepest.kind='manual_ingest_source' AND deepest.source_id IS NOT NULL AND parent.kind='manual_ingest' AND parent.retry_of_job_id IS NULL) OR
-		 (deepest.kind='scheduled_ingest_source' AND deepest.source_id IS NOT NULL AND parent.kind='scheduled_ingest' AND parent.retry_of_job_id IS NULL),false) root_consistent
+		COALESCE((deepest.kind IN ('manual-ingest','scheduled-ingest') AND deepest.parent_job_id IS NULL) OR
+		 (deepest.kind='workout-deletion' AND deepest.parent_job_id IS NULL) OR
+		 (deepest.kind='coverage-update' AND deepest.parent_job_id IS NULL) OR
+		 (deepest.kind='coverage-update-route' AND deepest.workout_id IS NOT NULL AND parent.kind='coverage-update' AND parent.retry_of_job_id IS NULL) OR
+		 (deepest.kind='manual-ingest-source' AND deepest.source_id IS NOT NULL AND parent.kind='manual-ingest' AND parent.retry_of_job_id IS NULL) OR
+		 (deepest.kind='scheduled-ingest-source' AND deepest.source_id IS NOT NULL AND parent.kind='scheduled-ingest' AND parent.retry_of_job_id IS NULL),false) root_consistent
 	FROM checks JOIN LATERAL (
 		SELECT id,retry_of_job_id,parent_job_id,kind,source_id,workout_id,depth FROM lineage
 		WHERE requested_id=checks.requested_id ORDER BY depth DESC LIMIT 1
@@ -1116,6 +1119,7 @@ func ScanJobDetail(row jobDetailScanner) (generated.JobDetail, string, error) {
 	var rawFailureCode, rawFailureSummary *string
 	var current, total int64
 	var uploadDisplayStatus *generated.JobDisplayStatus
+	var deletedWorkout []byte
 	progress := generated.JobProgress{}
 	routeStats := generated.CoverageRouteStats{}
 	err := row.Scan(&id, &parentID, &kind, &status, &detail.Attempt, &current, &total, &detail.CancelRequestedAt,
@@ -1127,11 +1131,11 @@ func ScanJobDetail(row jobDetailScanner) (generated.JobDetail, string, error) {
 		&routeStats.Total, &routeStats.Processed, &routeStats.Succeeded, &routeStats.Failed,
 		&routeStats.Canceled, &routeStats.Superseded, &routeStats.Running,
 		&coverageRegion, &coverageGeneration, &coverageRevision, &coverageRules, &coverageSampling, &coveragePolicy,
-		&routeWorkoutID, &routeOutcome, &routeDuration, &routeStarted, &routeLocalDate, &routeType, &routeGenerations, &uploadDisplayStatus)
+		&routeWorkoutID, &routeOutcome, &routeDuration, &routeStarted, &routeLocalDate, &routeType, &routeGenerations, &uploadDisplayStatus, &deletedWorkout)
 	if err != nil {
 		return generated.JobDetail{}, "", err
 	}
-	if kind == "coverage_update" {
+	if kind == "coverage-update" {
 		status = CoverageParentPresentationStatus(status, routeStats.Running)
 	}
 	detail.Id, detail.Status, detail.Trigger = apicore.CompactUUID(id), generated.JobStatus(status), jobTrigger(kind)
@@ -1143,12 +1147,12 @@ func ScanJobDetail(row jobDetailScanner) (generated.JobDetail, string, error) {
 		detail.DisplayStatus = uploadDisplayStatus
 	}
 	operation := generated.JobDetailOperationDataSync
-	if kind == "manual_upload" {
+	if kind == "manual-upload" {
 		operation = generated.JobDetailOperationManualUpload
 	}
-	if kind == "workout_deletion" {
+	if kind == "workout-deletion" {
 		operation = generated.JobDetailOperationWorkoutDeletion
-	} else if kind == "coverage_update" || kind == "coverage_update_route" {
+	} else if kind == "coverage-update" || kind == "coverage-update-route" {
 		operation = generated.JobDetailOperationCoverageUpdate
 	}
 	detail.Operation = &operation
@@ -1158,7 +1162,7 @@ func ScanJobDetail(row jobDetailScanner) (generated.JobDetail, string, error) {
 	detail.RetriedByJobIds = []generated.CompactUUID{}
 	progress.Current, progress.Total = current, total
 	detail.Progress = progress
-	if kind != "coverage_update" && kind != "coverage_update_route" {
+	if kind != "coverage-update" && kind != "coverage-update-route" {
 		detail.Results = &struct {
 			FilesFailed              *int64 `json:"filesFailed,omitempty"`
 			FilesSucceeded           *int64 `json:"filesSucceeded,omitempty"`
@@ -1196,7 +1200,16 @@ func ScanJobDetail(row jobDetailScanner) (generated.JobDetail, string, error) {
 			PathPolicyVersion: *coveragePolicy}
 		detail.RouteStats = &routeStats
 	}
-	if routeWorkoutID != nil && routeStarted != nil && routeType != nil {
+	if len(deletedWorkout) > 0 {
+		var audit generated.CoverageDeletedWorkout
+		decoder := json.NewDecoder(bytes.NewReader(deletedWorkout))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&audit); err != nil || audit.WorkoutType == "" || utf8.RuneCountInString(audit.WorkoutType) > 4096 || audit.LocalStartDate.IsZero() {
+			return generated.JobDetail{}, "", errors.New("invalid deleted Coverage workout audit")
+		}
+		detail.CoverageDeletedWorkout = &audit
+	}
+	if detail.CoverageDeletedWorkout == nil && routeWorkoutID != nil && routeStarted != nil && routeType != nil {
 		context := generated.CoverageRouteContext{WorkoutId: apicore.CompactUUID(*routeWorkoutID), StartedAt: *routeStarted,
 			WorkoutType: *routeType, DurationMilliseconds: routeDuration}
 		if len(routeGenerations) == 0 || json.Unmarshal(routeGenerations, &context.TargetGenerations) != nil || len(context.TargetGenerations) == 0 {
@@ -1255,10 +1268,10 @@ func SafeJobFailure(code *string) (*string, *string) {
 }
 
 func jobTrigger(kind string) generated.JobTrigger {
-	if kind == "coverage_update" || kind == "coverage_update_route" {
+	if kind == "coverage-update" || kind == "coverage-update-route" {
 		return generated.JobTrigger("system")
 	}
-	if kind == "scheduled_ingest" || kind == "scheduled_ingest_source" {
+	if kind == "scheduled-ingest" || kind == "scheduled-ingest-source" {
 		return generated.JobTrigger("scheduled")
 	}
 	return generated.JobTrigger("manual")

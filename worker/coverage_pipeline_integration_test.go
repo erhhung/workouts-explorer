@@ -168,7 +168,7 @@ func pipelineParentSizes(t *testing.T, f *coverageIntegrationFixture) []int {
 	rows, err := f.adminDB.Query(f.ctx, `SELECT count(child.id) FROM app.jobs parent
 		JOIN app.coverage_job_contexts context ON context.job_id=parent.id
 		LEFT JOIN app.jobs child ON child.parent_job_id=parent.id
-		WHERE parent.account_id=$1 AND parent.kind='coverage_update' GROUP BY parent.id,context.parent_batch_size
+		WHERE parent.account_id=$1 AND parent.kind='coverage-update' GROUP BY parent.id,context.parent_batch_size
 		HAVING count(child.id)<=context.parent_batch_size ORDER BY count(child.id) DESC`, f.accountID)
 	if err != nil {
 		t.Fatal(err)
@@ -185,14 +185,14 @@ func pipelineParentSizes(t *testing.T, f *coverageIntegrationFixture) []int {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	assertCountQuery(t, f.adminDB, len(sizes), `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update'`, f.accountID)
+	assertCountQuery(t, f.adminDB, len(sizes), `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update'`, f.accountID)
 	return sizes
 }
 
 func pipelineRecoverTerminalRoot(t *testing.T, f *coverageIntegrationFixture, runner *Runner, root uuid.UUID) {
 	t.Helper()
 	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.jobs root WHERE id=$1
-	 AND status IN ('succeeded','partially_succeeded','failed','canceled') AND NOT EXISTS
+	 AND status IN ('succeeded','partially-succeeded','failed','canceled') AND NOT EXISTS
 	 (SELECT 1 FROM app.jobs source WHERE source.parent_job_id=root.id AND source.status IN ('queued','running'))`, root)
 	reconciler := NewCoverageReconciler(f.coverageDB, f.osmDB, runner.logger, CoverageReconcilerOptions{})
 	if worked, err := reconciler.RunOnce(f.ctx); err != nil || !worked {
@@ -217,7 +217,7 @@ func TestCoveragePipelineFileBoundaryIntegration(t *testing.T) {
 				if strings.Contains(query.SQL, "INSERT INTO app.workout_import_events") {
 					inTransactionChecks.Add(1)
 					assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.ingest_coverage_handoffs WHERE account_id=$1`, source.accountID)
-					assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, source.accountID)
+					assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, source.accountID)
 				}
 				return ctx
 			})
@@ -252,7 +252,7 @@ func TestCoveragePipelineFileBoundaryIntegration(t *testing.T) {
 			second := false
 			runner.beforeProcessFile = func(file sourceFile) {
 				if strings.HasSuffix(file.name, "01.json") {
-					assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, source.accountID)
+					assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, source.accountID)
 					return
 				}
 				second = true
@@ -264,7 +264,7 @@ func TestCoveragePipelineFileBoundaryIntegration(t *testing.T) {
 				if got := pipelineParentSizes(t, f); !slices.Equal(got, want) {
 					t.Fatalf("before file2 parent sizes=%v want=%v", got, want)
 				}
-				assertCountQuery(t, f.adminDB, full*test.size, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route' AND status='queued'`, source.accountID)
+				assertCountQuery(t, f.adminDB, full*test.size, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route' AND status='queued'`, source.accountID)
 				if full > 0 {
 					coverageRunner := NewCoverageRunner(f.coverageDB, f.osmDB, runner.logger)
 					claim, found, err := coverageRunner.claim(f.ctx)
@@ -328,7 +328,7 @@ func TestCoveragePipelineCommittedFileNewLeaseIntegration(t *testing.T) {
 		t.Fatalf("file commit=%+v", outcome)
 	}
 	assertCountQuery(t, f.adminDB, 63, `SELECT count(*) FROM app.ingest_coverage_handoffs WHERE account_id=$1 AND acknowledged_at IS NULL`, f.accountID)
-	assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, f.accountID)
+	assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, f.accountID)
 	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.job_progress WHERE job_id=$1 AND workouts_created=0`, job.id)
 	if !workerCallBool(t, f.workerDB, f.accountID, `SELECT app.heartbeat_job($1,$2,$3,interval '1 millisecond')`, job.id, runner.workerID, job.lease) {
 		t.Fatal("shorten original lease")
@@ -455,7 +455,7 @@ func TestCoveragePipelineTerminalRecoveryIntegration(t *testing.T) {
 			if _, err := reconciler.RunOnce(f.ctx); err != nil {
 				t.Fatal(err)
 			}
-			assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, f.accountID)
+			assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, f.accountID)
 			if status == "canceled" {
 				if !workerCallBool(t, f.adminDB, f.accountID, `SELECT app.request_job_cancellation($1,$2)`, job.id, uuid.New()) {
 					t.Fatal("request source cancellation")
@@ -513,7 +513,7 @@ func TestCoveragePipelineMissingMapsAndTransientDeferralIntegration(t *testing.T
 			jobs := enqueueIngestJob(t, f.adminDB, keys, source)
 			assertRanIngest(t, runner, f.ctx)
 			assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.jobs WHERE id=$1 AND status='succeeded'`, jobs.childID)
-			assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, f.accountID)
+			assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, f.accountID)
 			if !transient {
 				assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.ingest_coverage_handoffs WHERE account_id=$1 AND NOT repair AND acknowledged_at IS NOT NULL AND outcome='unavailable'`, f.accountID)
 				assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.ingest_coverage_handoffs WHERE account_id=$1 AND repair AND acknowledged_at IS NOT NULL AND outcome='unavailable'`, f.accountID)
@@ -525,7 +525,7 @@ func TestCoveragePipelineMissingMapsAndTransientDeferralIntegration(t *testing.T
 			if _, err := reconciler.RunOnce(f.ctx); err != nil {
 				t.Fatal(err)
 			}
-			assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, f.accountID)
+			assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, f.accountID)
 			if _, err := f.adminDB.Exec(f.ctx, `UPDATE app.ingest_coverage_handoffs SET next_attempt_at='-infinity' WHERE account_id=$1`, f.accountID); err != nil {
 				t.Fatal(err)
 			}
@@ -586,7 +586,7 @@ func TestCoveragePipelineDiscardsCanceledAndReclaimedProducerIntegration(t *test
 			if reclaim && !errors.Is(err, errJobInterrupted) || !reclaim && err != nil {
 				t.Fatalf("stale producer execution: %v", err)
 			}
-			assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, f.accountID)
+			assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, f.accountID)
 			assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.ingest_coverage_handoffs WHERE account_id=$1 AND acknowledged_at IS NULL`, f.accountID)
 			if reclaim {
 				if _, err := replacement.executeIngest(f.ctx, replacementJob); err != nil {
@@ -649,7 +649,7 @@ func TestCoveragePipelineFreshSnapshotCASIntegration(t *testing.T) {
 			cfg := f.osmDB.Config()
 			cfg.ConnConfig.Tracer = &adoptionCoverageReplayTrace{lookup: func(ctx context.Context, _ pgx.TraceQueryStartData) context.Context {
 				lookups++
-				assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, f.accountID)
+				assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, f.accountID)
 				if lookups != 1 {
 					return ctx
 				}
@@ -674,7 +674,7 @@ func TestCoveragePipelineFreshSnapshotCASIntegration(t *testing.T) {
 			if lookups != 2 {
 				t.Fatalf("stale content/event/epoch snapshot was not re-read: lookups=%d", lookups)
 			}
-			assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, f.accountID)
+			assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, f.accountID)
 			if supersede {
 				// New input is ACKed exactly. The old input is retired only after
 				// its visible ingest root is terminal, never by a workout-wide ACK.
@@ -718,7 +718,7 @@ func TestCoveragePipelineMetadataDoesNotResetFailureButAdoptionForcesIntegration
 	}
 	updated := enqueueIngestJob(t, f.adminDB, keys, source)
 	assertRanIngest(t, runner, f.ctx)
-	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, f.accountID)
+	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, f.accountID)
 	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.workout_coverage_states WHERE account_id=$1 AND target_job_id=$2 AND processing_state='failed' AND route_input_revision=1`, f.accountID, claim.jobID)
 	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.job_progress WHERE job_id=$1 AND workouts_updated=1 AND workouts_updated_with_route=1`, updated.childID)
 	unchanged := enqueueIngestJob(t, f.adminDB, keys, source)
@@ -730,7 +730,7 @@ func TestCoveragePipelineMetadataDoesNotResetFailureButAdoptionForcesIntegration
 	incoming := insertAdoptionSource(t, f.adminDB, keys, f.accountID, sourceconfig.LocalType, source.root)
 	adopted := enqueueAdoptionJob(t, f.adminDB, keys, incoming, sourceconfig.LocalType)
 	assertRanIngest(t, runner, f.ctx)
-	assertCountQuery(t, f.adminDB, 2, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, f.accountID)
+	assertCountQuery(t, f.adminDB, 2, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, f.accountID)
 	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.workout_coverage_states WHERE account_id=$1 AND target_job_id<>$2 AND route_input_revision=1`, f.accountID, claim.jobID)
 	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.adopted_coverage_handoff_receipts WHERE account_id=$1 AND acknowledged_at IS NOT NULL AND coverage_child_job_id IS NOT NULL`, f.accountID)
 	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.job_progress WHERE job_id=$1 AND workouts_updated=1 AND workouts_updated_with_route=1`, adopted.childID)
@@ -757,7 +757,7 @@ func TestCoveragePipelineForcedMissingMapsDoesNotBlockSourceIntegration(t *testi
 	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.jobs WHERE id=$1 AND status='succeeded'`, adopted.childID)
 	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.adopted_workout_coverage_refreshes WHERE account_id=$1 AND next_attempt_at>clock_timestamp()+interval '55 minutes'`, f.accountID)
 	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.adopted_coverage_handoff_receipts WHERE account_id=$1 AND acknowledged_at IS NULL`, f.accountID)
-	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, f.accountID)
+	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, f.accountID)
 	if _, err := f.osmAdminDB.Exec(f.ctx, `UPDATE osm_catalog.generations SET state='active',retired_at=NULL WHERE id=$1`, f.generation); err != nil {
 		t.Fatal(err)
 	}
@@ -770,7 +770,7 @@ func TestCoveragePipelineForcedMissingMapsDoesNotBlockSourceIntegration(t *testi
 	}
 	assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.adopted_workout_coverage_refreshes WHERE account_id=$1`, f.accountID)
 	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.adopted_coverage_handoff_receipts WHERE account_id=$1 AND acknowledged_at IS NOT NULL AND coverage_child_job_id IS NOT NULL`, f.accountID)
-	assertCountQuery(t, f.adminDB, 2, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, f.accountID)
+	assertCountQuery(t, f.adminDB, 2, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, f.accountID)
 }
 
 func TestCoveragePipelineUnknownReadinessFailureIsNotSuccessIntegration(t *testing.T) {
@@ -796,5 +796,5 @@ func TestCoveragePipelineUnknownReadinessFailureIsNotSuccessIntegration(t *testi
 	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.jobs WHERE id=$1 AND status='running'`, jobs.childID)
 	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.source_files WHERE job_id=$1 AND state='succeeded'`, jobs.childID)
 	assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.ingest_coverage_handoffs WHERE account_id=$1 AND acknowledged_at IS NULL AND next_attempt_at<=clock_timestamp()`, f.accountID)
-	assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, f.accountID)
+	assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, f.accountID)
 }

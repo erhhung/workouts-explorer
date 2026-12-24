@@ -117,7 +117,7 @@ func (r *CatalogRefreshRunner) RunOnce(ctx context.Context) (bool, error) {
 	if err != nil || progress.ProvidersCompleted == 0 {
 		state, code = "failed", "catalog-refresh-unavailable"
 	} else if progress.Failed > 0 || progress.ProvidersFailed > 0 {
-		state, code = "partially_succeeded", "catalog-refresh-partial"
+		state, code = "partially-succeeded", "catalog-refresh-partial"
 	}
 	progress.Phase = "complete"
 	raw, _ := json.Marshal(progress)
@@ -225,7 +225,7 @@ func (r *CatalogRefreshRunner) refresh(ctx context.Context, id, lease uuid.UUID,
 		status.State = "succeeded"
 		status.FailureCode = nil
 		if status.MetadataFailed > 0 {
-			status.State = "partially_succeeded"
+			status.State = "partially-succeeded"
 		}
 		if err = r.project(ctx, provider); err != nil {
 			return err

@@ -1,14 +1,14 @@
 import type { DateRangeEnum, DateRangePreference } from "../common/api";
 export const DATE_RANGE_SHORTCUTS: ReadonlyArray<[DateRangeEnum, string]> = [
-  ["thisWeek", "This week"],
-  ["lastWeek", "Last week"],
-  ["last7Days", "Last 7 days"],
-  ["last30Days", "Last 30 days"],
-  ["thisMonth", "This month"],
-  ["lastMonth", "Last month"],
-  ["thisYear", "This year"],
-  ["lastYear", "Last year"],
-  ["allTime", "All time"],
+  ["this-week", "This week"],
+  ["last-week", "Last week"],
+  ["last-7-days", "Last 7 days"],
+  ["last-30-days", "Last 30 days"],
+  ["this-month", "This month"],
+  ["last-month", "Last month"],
+  ["this-year", "This year"],
+  ["last-year", "Last year"],
+  ["all-time", "All time"],
 ];
 
 export function dateRangeRequest(range: DateRangePreference, timezone: string) {
@@ -24,5 +24,5 @@ function isDateRangeEnum(value: string): value is DateRangeEnum {
 export function initialRange(preference?: DateRangePreference | null) {
   if (preference && (isDateRangeEnum(preference) || EXPLICIT_RANGE.test(preference)))
     return preference;
-  return "last30Days" satisfies DateRangeEnum;
+  return "last-30-days" satisfies DateRangeEnum;
 }

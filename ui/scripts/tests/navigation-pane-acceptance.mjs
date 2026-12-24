@@ -27,7 +27,7 @@ const bundle = await build({
       const names=['Reports','Accounts','OSM Maps','Operations','Settings'];
       function Workspace({name}){
         const active=useTabActive();
-        const[range,setRange]=useState('last30Days'),[selected,setSelected]=useState('First item');
+        const[range,setRange]=useState('last-30-days'),[selected,setSelected]=useState('First item');
         const coverage=name==='Reports'&&selected==='First item';
         const storage=name==='OSM Maps'&&selected==='Second item';
         const regions=name==='OSM Maps'&&!storage;
@@ -103,7 +103,7 @@ function progressFixture(state = "processing", count = 58) {
     id: "fixture-progress",
     regionId: "geofabrik:fixture-oregon",
     state,
-    phase: "Processing",
+    phase: "processing",
     operation: count === 3 ? "delete" : "reprocess",
     queued: false,
     monitorDatabaseStorage: true,
@@ -1316,7 +1316,7 @@ try {
         if (url.pathname === "/api/admin/announcements")
           return route.fulfill({
             json: {
-              items: ["every_signin", "next_signin", "now_every_signin"].map(
+              items: ["every-signin", "next-signin", "now-every-signin"].map(
                 (frequency, index) => ({
                   id: "fixture-" + index,
                   revision: 1,

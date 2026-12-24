@@ -20,8 +20,8 @@ func TestCoverageRetryEligibilityMigration(t *testing.T) {
 		"job.account_id = app.current_account_id()", "account.state = 'active'", "job.parent_job_id IS NULL",
 		"max_ordinal BETWEEN 1 AND 100", "app.coverage_retry_targets(owned.id,owned.account_id)",
 		"app.coverage_retry_root(owned.id)", "successor.retry_of_job_id = owned.id", "ordinal >= max_ordinal",
-		"state.readiness_state = 'map_data_ready' AND state.processing_state = 'current'",
-		"unsuccessful > 0 AND current_count = unsuccessful", "ELSE 'no_eligible_routes'",
+		"state.readiness_state = 'map-data-ready' AND state.processing_state = 'current'",
+		"unsuccessful > 0 AND current_count = unsuccessful", "ELSE 'no-eligible-routes'",
 		"current_coverage_job_ids uuid[]", "historical AS MATERIALIZED", "current_child.id = state.target_job_id",
 		"current_child.account_id = child.account_id", "current_context.workout_id = context.workout_id",
 		"current_parent.account_id = child.account_id", "current_parent_context.account_id = child.account_id",
@@ -48,12 +48,12 @@ func TestCoverageRetryEligibilityMigration(t *testing.T) {
 	for _, required := range []string{
 		"LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app",
 		"job.account_id = app.current_account_id()", "account.state = 'active'", "candidates AS MATERIALIZED",
-		"eligibility AS MATERIALIZED", "candidate.status IN ('failed','partially_succeeded')",
-		"app.read_coverage_retry_eligibility(candidate.id,max_ordinal)", "eligibility.reason IN ('already_current','superseded') THEN 'superseded'",
+		"eligibility AS MATERIALIZED", "candidate.status IN ('failed','partially-succeeded')",
+		"app.read_coverage_retry_eligibility(candidate.id,max_ordinal)", "eligibility.reason IN ('already-current','superseded') THEN 'superseded'",
 		"projected AS MATERIALIZED", "filtered AS MATERIALIZED", "projected_status = status_filter",
 		"plain_filtered AS MATERIALIZED", "plain_page AS MATERIALIZED", "proof_targets AS MATERIALIZED",
-		"FROM proof_targets candidate", "FROM plain_page candidate", "COALESCE(status_filter,'') NOT IN ('failed','partially_succeeded','superseded')",
-		"job.status = status_filter", "status_filter = 'superseded' AND job.kind = 'coverage_update'",
+		"FROM proof_targets candidate", "FROM plain_page candidate", "COALESCE(status_filter,'') NOT IN ('failed','partially-succeeded','superseded')",
+		"job.status = status_filter", "status_filter = 'superseded' AND job.kind = 'coverage-update'",
 		"(SELECT count(*) FROM plain_filtered) + (SELECT count(*) FROM filtered)", "LEFT JOIN page ON true", "successor.account_id = job.account_id",
 		"GRANT EXECUTE ON FUNCTION app.read_job_history(text,text,integer,bigint,integer) TO workouts_api",
 	} {
@@ -61,10 +61,11 @@ func TestCoverageRetryEligibilityMigration(t *testing.T) {
 			t.Errorf("history projection lacks %q", required)
 		}
 	}
-	if regexp.MustCompile(`(?i)\b(INSERT|UPDATE|DELETE|PERFORM|CALL|FOR UPDATE|set_config)\b`).MatchString(history) {
+	withoutLiterals := regexp.MustCompile(`'(?:''|[^'])*'`)
+	if regexp.MustCompile(`(?i)\b(INSERT|UPDATE|DELETE|PERFORM|CALL|FOR UPDATE|set_config)\b`).MatchString(withoutLiterals.ReplaceAllString(history, "''")) {
 		t.Fatal("history projection must remain SELECT-only")
 	}
-	if regexp.MustCompile(`(?i)\b(INSERT|UPDATE|DELETE|PERFORM|CALL|FOR UPDATE|set_config)\b`).MatchString(body) {
+	if regexp.MustCompile(`(?i)\b(INSERT|UPDATE|DELETE|PERFORM|CALL|FOR UPDATE|set_config)\b`).MatchString(withoutLiterals.ReplaceAllString(body, "''")) {
 		t.Fatal("eligibility helper must remain SELECT-only")
 	}
 	for _, forbidden := range []string{"current_parent.status =", "has_current_state", "owned.rules_version", "state.route_input_revision = context.route_input_revision"} {
@@ -74,11 +75,11 @@ func TestCoverageRetryEligibilityMigration(t *testing.T) {
 	}
 	previous := -1
 	for _, branch := range []string{
-		"WHEN status NOT IN ('failed','partially_succeeded','canceled')",
-		"WHEN eligible = 0 AND unsuccessful > 0 AND current_count = unsuccessful THEN 'already_current'",
-		"WHEN has_successor THEN 'not_latest'",
+		"WHEN status NOT IN ('failed','partially-succeeded','canceled')",
+		"WHEN eligible = 0 AND unsuccessful > 0 AND current_count = unsuccessful THEN 'already-current'",
+		"WHEN has_successor THEN 'not-latest'",
 		"WHEN eligible = 0 AND unsuccessful > 0 AND resolved_count = unsuccessful THEN 'superseded'",
-		"WHEN ordinal >= max_ordinal THEN 'retry_limit'", "WHEN eligible > 0 THEN 'eligible'",
+		"WHEN ordinal >= max_ordinal THEN 'retry-limit'", "WHEN eligible > 0 THEN 'eligible'",
 	} {
 		index := sqlStrings.Index(body, branch)
 		if index <= previous {

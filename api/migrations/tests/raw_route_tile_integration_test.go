@@ -76,7 +76,7 @@ func TestRawRouteTilePrefilterSemantics(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.map_selections(id,account_id,session_id,generation,expires_at,start_date,end_date,selection_kind)
-		VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes',current_date,current_date,'explicit_subset')`, selection, account, session, generation); err != nil {
+		VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes',current_date,current_date,'explicit-subset')`, selection, account, session, generation); err != nil {
 		t.Fatal(err)
 	}
 	for index, fixture := range fixtures {

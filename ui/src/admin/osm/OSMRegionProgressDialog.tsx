@@ -256,7 +256,7 @@ export function OSMRegionProgressDialog({
           <div className="dialog-heading">
             <Dialog.Title>
               {job
-                ? `${job.operation === "delete" ? (job.state === "succeeded" ? "Deleted" : "Deleting") : job.state === "succeeded" ? "Processed" : job.state === "waiting" && !job.startedAt ? "Downloading" : job.phase} ${job.regionId}`
+                ? `${job.operation === "delete" ? (job.state === "succeeded" ? "Deleted" : "Deleting") : job.state === "succeeded" ? "Processed" : job.state === "waiting" && !job.startedAt ? "Downloading" : job.phase[0].toUpperCase() + job.phase.slice(1)} ${job.regionId}`
                 : "Region update progress"}
             </Dialog.Title>
             <Dialog.Description className="visually-hidden">

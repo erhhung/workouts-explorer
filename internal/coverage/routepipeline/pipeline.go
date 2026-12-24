@@ -329,7 +329,7 @@ func Evaluate(ctx context.Context, snapshot Snapshot, observations []coverage.Ge
 			continue
 		}
 		displayClass := item.portion.DisplayClass
-		if displayClass == "parking_aisle" {
+		if displayClass == "parking-aisle" {
 			if item.window < 0 || item.window >= len(windows) {
 				return Result{}, errors.New("service evidence has no matching window")
 			}

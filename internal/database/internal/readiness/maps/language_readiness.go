@@ -7,14 +7,14 @@ SELECT $1<33 OR (
  NOT EXISTS(SELECT 1 FROM (VALUES
   ('app.map_selection_coverage_labels(uuid,uuid,uuid,bigint,uuid)','b864bb3353c07a6b39c1ebb4fe366814','api','s',true,1,ARRAY['search_path=pg_catalog, app']),
   ('app.stats_coverage_labels(uuid,uuid,uuid,bigint)','743f339005374b44600220778c5a7aca','api','s',true,0,ARRAY['search_path=pg_catalog, app']),
-  ('app.build_coverage_language_context(uuid,uuid)','de25ab6845d286cbc5b233f2f7004f7d','none','v',false,0,ARRAY['search_path=pg_catalog, app','jit=off']),
+  ('app.build_coverage_language_context(uuid,uuid)','c6e5a61eac76ab5825a2722538baf10d','none','v',false,0,ARRAY['search_path=pg_catalog, app','jit=off']),
   ('app.prepare_coverage_language_context(uuid,uuid,uuid,bigint)','e77787fe9610a8a5e8c93035e914e1eb','api','v',false,0,ARRAY['search_path=pg_catalog, app']),
   ('app.queue_coverage_language_invalidation()','42a8c41ba4dd07f4f2ccf7b8089c9fe0','none','v',false,0,ARRAY['search_path=pg_catalog, app']),
-  ('app.attribute_park_language()','04feabacb2f9d33cea84db3cb8a5fb95','none','v',false,0,ARRAY['search_path=pg_catalog, app']),
+  ('app.attribute_park_language()','1826a01b23100dd4234fd5dbb3c47e9c','none','v',false,0,ARRAY['search_path=pg_catalog, app']),
   ('app.map_selection_coverage_entities_bilingual(uuid,uuid,uuid,bigint,text)','02f560ef134787d19539820acd8f353a','api','s',true,1,ARRAY['search_path=pg_catalog, app','jit=off']),
   ('app.stats_new_coverage_events_bilingual(uuid,uuid,uuid,bigint)','264cc34b524696b559d63e1a96e6798e','api','s',true,0,ARRAY['search_path=pg_catalog, app','jit=off']),
   ('app.stats_visit_workouts_bilingual(uuid,uuid,uuid,bigint,uuid,date,date)','4973859abc8aaff155d41f224715c222','api','s',true,0,ARRAY['search_path=pg_catalog, app']),
-  ('app.persist_coverage_route_with_statistics(uuid,text,uuid,integer,jsonb,jsonb,integer,integer,integer)','219e4cf77084fd770e915b25f008b668','coverage','v',false,0,ARRAY['search_path=pg_catalog, app'])
+  ('app.persist_coverage_route_with_statistics(uuid,text,uuid,integer,jsonb,jsonb,integer,integer,integer)','11fc3d9e003ca0b27f2852f235a337cd','coverage','v',false,0,ARRAY['search_path=pg_catalog, app'])
  ) expected(signature,body_hash,access,volatility,returns_set,defaults,config)
  LEFT JOIN pg_proc p ON p.oid=to_regprocedure(expected.signature)
  WHERE p.oid IS NULL OR pg_get_userbyid(p.proowner)<>'workouts_security_owner'

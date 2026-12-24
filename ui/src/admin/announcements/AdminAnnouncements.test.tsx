@@ -41,7 +41,7 @@ const record: Announcement = {
   audienceIds: [],
   audienceUsernames: [],
   importance: "informational",
-  frequency: "every_signin",
+  frequency: "every-signin",
   expiresAt: "2099-01-01T00:00:00Z",
   subject: "",
   message: "Service notice",
@@ -381,7 +381,7 @@ test("posts a banner using Importance/Frequency and the administrator CSRF", asy
     action: "publish",
     delivery: "banner",
     importance: "attention",
-    frequency: "every_signin",
+    frequency: "every-signin",
     message: "Service notice\nSecond line",
   });
   expect(view.saves[0].csrf).toBe(session.csrfToken);

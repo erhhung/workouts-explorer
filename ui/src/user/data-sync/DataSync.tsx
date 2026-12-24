@@ -86,22 +86,22 @@ const ACTIVITY_LABELS: Record<IngestActivity["phase"], string> = {
   preparing: "Preparing to read workout files.",
   discovering: "Looking for workout files that need to be processed.",
   importing: "Parsing workout files and importing new and changed workouts.",
-  analyzing_imported_routes: "Analyzing map data for imported routes.",
-  analyzing_existing_routes: "Analyzing map data for existing routes.",
-  updating_time_zones: "Determining and updating workout time zones.",
+  "analyzing-imported-routes": "Analyzing map data for imported routes.",
+  "analyzing-existing-routes": "Analyzing map data for existing routes.",
+  "updating-time-zones": "Determining and updating workout time zones.",
   cleanup: "Cleaning up temporary files.",
 };
-const RETRYABLE_STATUSES = new Set<JobStatus>(["failed", "canceled", "partially_succeeded"]);
+const RETRYABLE_STATUSES = new Set<JobStatus>(["failed", "canceled", "partially-succeeded"]);
 const RETRY_EXPLANATIONS = {
-  already_current:
+  "already-current":
     "All unsuccessful routes from this historical run now have current coverage. No action is needed.",
   superseded:
     "The unsuccessful routes from this historical run have been replaced by newer Coverage work. Follow the current runs below; matching may still be pending.",
-  no_eligible_routes:
+  "no-eligible-routes":
     "This run has no current failed or canceled route targets eligible for retry. They may have been replaced or may no longer be ready for matching. Review the current runs or refresh the details.",
-  not_latest: "A newer retry exists. Open the latest attempt in this chain.",
-  retry_limit: "This run has reached its retry limit. Another retry cannot be created.",
-  not_terminal: "This run is still active. Wait for it to finish before retrying.",
+  "not-latest": "A newer retry exists. Open the latest attempt in this chain.",
+  "retry-limit": "This run has reached its retry limit. Another retry cannot be created.",
+  "not-terminal": "This run is still active. Wait for it to finish before retrying.",
 };
 
 type RetryUnavailableReason = keyof typeof RETRY_EXPLANATIONS;
@@ -110,23 +110,25 @@ type BlockedJobRetry = { jobId: string; reason: RetryUnavailableReason; dataUpda
 
 function historyCommandStatus(job: JobSummary, command: HistoryCommand) {
   const status = job.displayStatus ?? job.status;
-  return (
-    job.operation !== "workout_deletion" &&
-    (command === "retry"
-      ? job.operation !== "manual_upload" &&
-        (status === "failed" || status === "partially_succeeded")
-      : !job.cancelRequested && (status === "running" || status === "queued"))
-  );
+  return command === "retry"
+    ? job.operation !== "manual-upload" && (status === "failed" || status === "partially-succeeded")
+    : !job.cancelRequested &&
+        (job.operation === "workout-deletion"
+          ? status === "running"
+          : status === "running" || status === "queued");
 }
 
 function jobActionPolicy(job: JobDetail, blockedReason?: RetryUnavailableReason) {
-  const deletion = job.operation === "workout_deletion",
-    coverage = job.operation === "coverage_update";
+  const deletion = job.operation === "workout-deletion",
+    coverage = job.operation === "coverage-update";
   const superseded = coverage && job.displayStatus === "superseded";
   return {
-    cancel: !deletion && !job.cancelRequested && ACTIVE_STATUSES.has(job.status),
+    cancel: deletion
+      ? job.status === "running"
+      : !job.cancelRequested && ACTIVE_STATUSES.has(job.status),
     retry:
-      job.operation !== "manual_upload" &&
+      job.operation !== "manual-upload" &&
+      !(deletion && job.status === "canceled") &&
       RETRYABLE_STATUSES.has(job.status) &&
       !job.latestRetryJobId &&
       (!coverage || !job.parentJobId),
@@ -142,7 +144,7 @@ function jobActionPolicy(job: JobDetail, blockedReason?: RetryUnavailableReason)
 function retryBlockedReason(error: ApiError): RetryUnavailableReason | undefined {
   const prefix = "https://workouts-explorer.invalid/problems/coverage-retry/";
   if (error.problem.type?.startsWith(prefix)) {
-    const reason = error.problem.type.slice(prefix.length).replaceAll("-", "_");
+    const reason = error.problem.type.slice(prefix.length);
     if (Object.hasOwn(RETRY_EXPLANATIONS, reason)) return reason as RetryUnavailableReason;
   }
   return undefined;
@@ -164,7 +166,7 @@ const STATUS_LABELS: Record<JobDisplayStatus, string> = {
   queued: "Queued",
   running: "Running",
   succeeded: "Completed",
-  partially_succeeded: "Partially succeeded",
+  "partially-succeeded": "Partially succeeded",
   failed: "Failed",
   canceled: "Canceled",
   abandoned: "Abandoned",
@@ -172,11 +174,11 @@ const STATUS_LABELS: Record<JobDisplayStatus, string> = {
 };
 const STATUS_OPTIONS = Object.entries(STATUS_LABELS) as Array<[JobDisplayStatus, string]>;
 const OPERATION_OPTIONS = [
-  ["manual_sync", "Manual sync"],
-  ["manual_upload", "Manual upload"],
-  ["automated_sync", "Automated sync"],
-  ["coverage_update", "Coverage update"],
-  ["workout_deletion", "Workout deletion"],
+  ["manual-sync", "Manual sync"],
+  ["manual-upload", "Manual upload"],
+  ["automated-sync", "Automated sync"],
+  ["coverage-update", "Coverage update"],
+  ["workout-deletion", "Workout deletion"],
 ] as const;
 
 function dateTime(
@@ -213,17 +215,27 @@ function calendarDate(value: string | undefined, order?: DateFormat) {
   return Number.isNaN(date.getTime()) ? "Unavailable" : formatDateOnly(value, order);
 }
 
-function staleSourceMessage(source: DataSyncSource, order?: DateFormat) {
+function staleSourceMessage(source: DataSyncSource, preferences: Preferences) {
   const subject = ` for ${source.displayName}`;
-  return source.freshness.lastNewExportDate
-    ? `No new export has been discovered${subject} since ${calendarDate(source.freshness.lastNewExportDate, order)}.`
-    : `No recent export has been discovered${subject}.`;
+  const discovered = new Date(source.freshness.lastNewExportDiscoveredAt ?? "");
+  if (Number.isNaN(discovered.getTime())) return `No recent export has been discovered${subject}.`;
+  let label: string;
+  try {
+    label = formatEnglishDate(
+      discovered,
+      { dateStyle: "medium", timeZone: preferences.timezone },
+      preferences.dateFormat,
+    );
+  } catch {
+    label = formatEnglishDate(discovered, { dateStyle: "medium" }, preferences.dateFormat);
+  }
+  return `No new export has been discovered${subject} since ${label}.`;
 }
 
 function historyOperation(job: JobSummary) {
-  if (job.operation === "manual_upload") return "Manual upload";
-  if (job.operation === "coverage_update") return "Coverage update";
-  return job.operation === "workout_deletion"
+  if (job.operation === "manual-upload") return "Manual upload";
+  if (job.operation === "coverage-update") return "Coverage update";
+  return job.operation === "workout-deletion"
     ? "Workout deletion"
     : job.trigger === "manual"
       ? "Manual sync"
@@ -231,9 +243,9 @@ function historyOperation(job: JobSummary) {
 }
 
 function historyResults(job: JobSummary) {
-  if (job.operation === "coverage_update")
+  if (job.operation === "coverage-update")
     return `${job.routeStats?.processed ?? job.progress.current} of ${job.routeStats?.total ?? job.progress.total} routes`;
-  if (job.operation === "workout_deletion")
+  if (job.operation === "workout-deletion")
     return `${job.progress.current} of ${job.progress.total} deleted`;
   return `${job.progress.filesSucceeded} files / ${job.progress.workoutsCreated} new`;
 }
@@ -337,7 +349,7 @@ function StatusBadge({
     queued: "info",
     running: "running",
     succeeded: "success",
-    partially_succeeded: "partial",
+    "partially-succeeded": "partial",
     failed: "error",
     canceled: "neutral",
     abandoned: "neutral",
@@ -373,27 +385,29 @@ function Progress({
   progress,
   status,
   style,
+  unit = "files",
 }: {
   progress: JobProgress;
   status: JobStatus;
   style?: CSSProperties;
+  unit?: "files" | "workouts";
 }) {
   if (progress.total === 0 && ACTIVE_STATUSES.has(status) && !progress.totalKnown)
     return (
       <p className="sync-progress sync-progress--unknown" style={style}>
-        File total not yet known.
+        {unit === "workouts" ? "Workout" : "File"} total not yet known.
       </p>
     );
   if (progress.total === 0)
     return ACTIVE_STATUSES.has(status) ? (
       <p className="sync-progress sync-progress--unknown" style={style}>
-        No files need processing.
+        No {unit} need processing.
       </p>
     ) : null;
   return (
     <div className="sync-progress" style={style}>
       <span>
-        {progress.current} of {progress.total} files
+        {progress.current} of {progress.total} {unit}
       </span>
       <progress value={Math.min(progress.current, progress.total)} max={progress.total} />
     </div>
@@ -490,7 +504,7 @@ function SyncActivity({
   const active = ACTIVE_STATUSES.has(job.status);
   const values = job.results ?? job.progress;
   const importType =
-    job.operation === "manual_upload"
+    job.operation === "manual-upload"
       ? "Upload"
       : job.trigger === "scheduled"
         ? "Automated sync"
@@ -499,6 +513,11 @@ function SyncActivity({
   if (active && (canceling || job.cancelRequested)) message = "Canceling...";
   else if (job.displayStatus === "abandoned")
     message = "Upload abandoned. Select the files again to start a new upload.";
+  else if (
+    job.operation === "manual-upload" &&
+    (job.displayStatus ?? job.status) === "partially-succeeded"
+  )
+    message = "Some files could not be uploaded or imported.";
   else if (job.status === "succeeded" && (job.displayStatus ?? job.status) === "succeeded")
     message =
       (values.workoutsCreated ?? 0) + (values.workoutsUpdated ?? 0) === 0
@@ -531,8 +550,8 @@ function SyncActivity({
     job.status === "running" &&
     !canceling &&
     !job.cancelRequested &&
-    (activity?.phase === "analyzing_imported_routes" ||
-      activity?.phase === "analyzing_existing_routes") &&
+    (activity?.phase === "analyzing-imported-routes" ||
+      activity?.phase === "analyzing-existing-routes") &&
     activity.current != null;
   return (
     <div className="sync-no-data">
@@ -997,13 +1016,13 @@ function ArtifactDisclosure({
                       {file.uploadOrdinal !== undefined
                         ? "Browser uploads"
                         : (file.source?.displayName ?? "Unknown source")}{" "}
-                      /{" "}
+                      |{" "}
                       {(
                         {
-                          upload_pending: "waiting for upload",
-                          processing_pending: "waiting for processing",
+                          "upload-pending": "waiting for upload",
+                          "processing-pending": "waiting for processing",
                         } as Record<string, string>
-                      )[file.state] ?? file.state.replaceAll("_", " ")}
+                      )[file.state] ?? file.state.replaceAll("-", " ")}
                     </span>
                     <span>{file.sizeBytes.toLocaleString()} bytes</span>
                     {file.failureSummary && (
@@ -1023,7 +1042,7 @@ function ArtifactDisclosure({
                       {item.severity}: {item.message}
                     </strong>
                     <span>
-                      {dateTime(item.createdAt, preferences)} / {item.code}
+                      {dateTime(item.createdAt, preferences)} | {item.code}
                     </span>
                     {Object.keys(item.fields).length > 0 && (
                       <dl className="safe-fields">
@@ -1218,7 +1237,11 @@ function JobHistoryActions({
                 disabled={busy || action.job.cancelRequested}
                 onSelect={() => onCancel(action.job)}
               >
-                {action.job.cancelRequested ? "Canceling..." : "Cancel run"}
+                {action.job.operation === "workout-deletion"
+                  ? "Cancel deletion"
+                  : action.job.cancelRequested
+                    ? "Canceling..."
+                    : "Cancel run"}
               </DropdownMenu.Item>
             )}
             {action?.policy.retry && (
@@ -1317,8 +1340,7 @@ function JobHistoryBulkActions({
               historyCommandStatus(summary, "retry") &&
               historyCommandStatus(job, "retry") &&
               policy.retry &&
-              !policy.retryDisabled &&
-              policy.retryLabel === "Retry run"
+              !policy.retryDisabled
             )
               result.retry.push(job);
             if (
@@ -1466,20 +1488,25 @@ function JobDetailCard({
   suspendArtifacts?: boolean;
   onShowWorkoutOnMap: (target: MapWorkoutTarget) => void;
 }) {
-  const deletion = job.operation === "workout_deletion";
-  const coverage = job.operation === "coverage_update";
+  const deletion = job.operation === "workout-deletion";
+  const coverage = job.operation === "coverage-update";
+  const upload = job.operation === "manual-upload";
   const retryEligibility = coverage ? job.retryEligibility : undefined;
   const superseded = coverage && job.displayStatus === "superseded";
   const policy = jobActionPolicy(job, blockedRetryReason);
+  const canCancel = policy.cancel;
   const retryBlocked = policy.retryDisabled;
   const retryReason =
-    blockedRetryReason ?? retryEligibility?.reason ?? (superseded ? "already_current" : undefined);
-  const alreadyCurrent = retryReason === "already_current";
-  const latestRetryJobId = retryReason === "not_latest" ? job.latestRetryJobId : undefined;
+    blockedRetryReason ?? retryEligibility?.reason ?? (superseded ? "already-current" : undefined);
+  const alreadyCurrent = retryReason === "already-current";
+  const latestRetryJobId = retryReason === "not-latest" ? job.latestRetryJobId : undefined;
   const retryExplanationId = useId();
   const waitingAfterStart = coverage && job.status === "queued" && Boolean(job.startedAt);
   return (
-    <article className="sync-card job-detail-card" inert={readOnly}>
+    <article
+      className={`sync-card job-detail-card${deletion ? " job-detail-card--deletion" : ""}`}
+      inert={readOnly}
+    >
       <div className="sync-card-heading">
         <div>
           <p className="card-kicker">Job {job.id.slice(0, 8)}</p>
@@ -1505,9 +1532,9 @@ function JobDetailCard({
           </dd>
         </div>
         <div>
-          <dt>{deletion ? "Targets" : coverage ? "Routes" : "Sources"}</dt>
+          <dt>{deletion ? "Workouts" : upload ? "Files" : coverage ? "Routes" : "Sources"}</dt>
           <dd>
-            {deletion
+            {deletion || upload
               ? job.progress.total
               : coverage
                 ? (job.routeStats?.total ?? job.children.length)
@@ -1596,13 +1623,15 @@ function JobDetailCard({
           )
         )}
       </dl>
-      {coverage ? (
-        <>
+      {deletion ? (
+        <Progress progress={job.progress} status={job.status} unit="workouts" />
+      ) : coverage ? (
+        <div className="coverage-run-summary">
           <CoverageProgress job={job} />
           <CoverageResults job={job} />
-        </>
+        </div>
       ) : (
-        !deletion && <IngestRunSummary job={job} canceling={busy === "cancel"} />
+        <IngestRunSummary job={job} canceling={busy === "cancel"} />
       )}
       {job.failureSummary && (
         <p className="failure-copy">
@@ -1620,11 +1649,11 @@ function JobDetailCard({
           <strong>
             {alreadyCurrent || retryReason === "superseded"
               ? "No retry needed. "
-              : retryReason === "not_latest"
+              : retryReason === "not-latest"
                 ? "Retry unavailable"
                 : "Retry unavailable. "}
           </strong>
-          {retryReason === "not_latest" ? (
+          {retryReason === "not-latest" ? (
             <>
               —a newer retry exists. Open the latest attempt in this chain
               {latestRetryJobId ? (
@@ -1677,11 +1706,20 @@ function JobDetailCard({
             <article
               key={child.id}
               className={`source-run${coverage ? " coverage-route-run" : ""}`}
+              style={
+                coverage
+                  ? ({
+                      "--coverage-region-rows": child.coverageRoute?.targetGenerations.length ?? 0,
+                    } as CSSProperties)
+                  : undefined
+              }
             >
               {coverage ? (
                 <div className="coverage-route-run-heading">
                   <div className="coverage-route-title">
-                    {child.coverageRoute ? (
+                    {child.coverageDeletedWorkout ? (
+                      <strong>Workout deleted</strong>
+                    ) : child.coverageRoute ? (
                       <a
                         className="coverage-route-reference"
                         href={`/map?workoutId=${encodeURIComponent(child.coverageRoute.workoutId)}`}
@@ -1703,20 +1741,22 @@ function JobDetailCard({
                       <strong>Workout unavailable</strong>
                     )}
                   </div>
-                  {child.coverageRoute && (
-                    <table className="coverage-generation-list">
-                      <caption className="visually-hidden">OSM generations</caption>
-                      <tbody>
-                        {child.coverageRoute.targetGenerations.map((generation) => (
-                          <tr key={`${generation.regionId}-${generation.generation}`}>
-                            <td>{generation.regionId}</td>
-                            <td className={generation.latest ? "is-latest" : undefined}>
-                              {generation.regionalGeneration ?? "\u2014"}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                  {!child.coverageDeletedWorkout && child.coverageRoute && (
+                    <div className="coverage-generation-block">
+                      {/* A hidden caption shifts the inline table's exported baseline. */}
+                      <table className="coverage-generation-list" aria-label="OSM generations">
+                        <tbody>
+                          {child.coverageRoute.targetGenerations.map((generation) => (
+                            <tr key={`${generation.regionId}-${generation.generation}`}>
+                              <td>{generation.regionId}</td>
+                              <td className={generation.latest ? "is-latest" : undefined}>
+                                {generation.regionalGeneration ?? "\u2014"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   )}
                   <StatusBadge status={child.status} cancelRequested={child.cancelRequested} />
                 </div>
@@ -1738,12 +1778,15 @@ function JobDetailCard({
               )}
               {coverage ? (
                 <p className="sync-no-data">
-                  {child.coverageRoute?.resultOutcome
-                    ?.replaceAll("_", " ")
-                    .replace(/^./, (letter) => letter.toUpperCase()) ??
-                    (ACTIVE_STATUSES.has(child.status) ? "Processing" : "No result")}
-                  {child.coverageRoute?.durationMilliseconds != null
-                    ? ` / ${child.coverageRoute.durationMilliseconds.toLocaleString()} ms`
+                  {child.coverageDeletedWorkout
+                    ? `${child.coverageDeletedWorkout.workoutType} (${calendarDate(child.coverageDeletedWorkout.localStartDate)})`
+                    : (child.coverageRoute?.resultOutcome
+                        ?.replaceAll("-", " ")
+                        .replace(/^./, (letter) => letter.toUpperCase()) ??
+                      (ACTIVE_STATUSES.has(child.status) ? "Processing" : "No result"))}
+                  {!child.coverageDeletedWorkout &&
+                  child.coverageRoute?.durationMilliseconds != null
+                    ? ` | ${child.coverageRoute.durationMilliseconds.toLocaleString()} ms`
                     : ""}
                 </p>
               ) : (
@@ -1761,16 +1804,17 @@ function JobDetailCard({
           ))}
         </section>
       )}
-      {(policy.cancel || policy.retry) && (
+      {(canCancel || policy.retry) && (
         <div className="job-actions">
-          {policy.cancel && (
+          {canCancel && (
             <button
               type="button"
               className="secondary danger-button"
               disabled={commandPending || busy !== null || job.cancelRequested}
+              aria-busy={deletion && (busy === "cancel" || job.cancelRequested) ? true : undefined}
               onClick={onCancel}
             >
-              {busy === "cancel" || job.cancelRequested ? "Canceling..." : "Cancel"}
+              {!deletion && (busy === "cancel" || job.cancelRequested) ? "Canceling..." : "Cancel"}
             </button>
           )}
           {policy.retry && (
@@ -1781,40 +1825,38 @@ function JobDetailCard({
               aria-describedby={retryBlocked ? retryExplanationId : undefined}
               onClick={onRetry}
             >
-              {busy === "retry" ? "Retrying..." : policy.retryLabel}
+              {busy === "retry" ? "Retrying..." : deletion ? "Retry" : policy.retryLabel}
             </button>
           )}
         </div>
       )}
-      {!deletion && (
-        <div className="artifact-group" aria-label="Run records">
-          {!coverage && (
-            <ArtifactDisclosure
-              key={`${job.id}-files`}
-              jobId={job.id}
-              kind="files"
-              preferences={preferences}
-              filesFailed={job.progress.filesFailed}
-              active={!suspendArtifacts}
-              jobStatus={job.status}
-            />
-          )}
+      <div className="artifact-group" aria-label="Run records">
+        {!coverage && !deletion && (
           <ArtifactDisclosure
-            key={`${job.id}-events`}
+            key={`${job.id}-files`}
             jobId={job.id}
-            kind="events"
-            active={!suspendArtifacts}
+            kind="files"
             preferences={preferences}
-          />
-          <ArtifactDisclosure
-            key={`${job.id}-logs`}
-            jobId={job.id}
-            kind="logs"
+            filesFailed={job.progress.filesFailed}
             active={!suspendArtifacts}
-            preferences={preferences}
+            jobStatus={job.status}
           />
-        </div>
-      )}
+        )}
+        <ArtifactDisclosure
+          key={`${job.id}-events`}
+          jobId={job.id}
+          kind="events"
+          active={!suspendArtifacts}
+          preferences={preferences}
+        />
+        <ArtifactDisclosure
+          key={`${job.id}-logs`}
+          jobId={job.id}
+          kind="logs"
+          active={!suspendArtifacts}
+          preferences={preferences}
+        />
+      </div>
     </article>
   );
 }
@@ -1850,7 +1892,7 @@ function NotificationBanner({
         </strong>
         <p>
           {notification.type === "source-stale" && notification.subjectType === "source" && source
-            ? staleSourceMessage(source, preferences.dateFormat)
+            ? staleSourceMessage(source, preferences)
             : notification.message}
         </p>
         {sourceFailure && showSourceDetail && (
@@ -1918,6 +1960,7 @@ export function DataSync({
   navigate,
   onShowWorkoutOnMap,
   onDataSources,
+  onWorkoutDeletionCanceled,
   uploadsEnabled = true,
 }: {
   csrfToken: string;
@@ -1927,6 +1970,7 @@ export function DataSync({
   navigate: (to: string, replace?: boolean) => void;
   onShowWorkoutOnMap?: (target: MapWorkoutTarget) => void;
   onDataSources?: () => void;
+  onWorkoutDeletionCanceled?: () => void;
   uploadsEnabled?: boolean;
 }) {
   const tabActive = useTabActive();
@@ -1999,6 +2043,22 @@ export function DataSync({
   const currentCSRF = useRef(csrfToken);
   currentCSRF.current = csrfToken;
   const previousStatus = useRef<{ id: string; status: JobStatus } | undefined>(undefined);
+  const restoredDeletionJobs = useRef(new Set<string>());
+  const observeRestoredDeletion = useCallback(
+    (job: JobSummary) => {
+      if (
+        job.operation !== "workout-deletion" ||
+        job.status !== "canceled" ||
+        restoredDeletionJobs.current.has(job.id)
+      )
+        return;
+      restoredDeletionJobs.current.add(job.id);
+      onWorkoutDeletionCanceled?.();
+      for (const key of ["summary", "workouts", "workout-provenance", "stats"])
+        void queryClient.invalidateQueries({ queryKey: [key] });
+    },
+    [onWorkoutDeletionCanceled, queryClient],
+  );
   const formErrorId = useId();
   const reprocessHelpId = useId();
 
@@ -2059,7 +2119,7 @@ export function DataSync({
       !(query.state.error instanceof ApiError && query.state.error.status === 404) &&
       query.state.data &&
       (ACTIVE_STATUSES.has(query.state.data.status) ||
-        (query.state.data.operation === "coverage_update" &&
+        (query.state.data.operation === "coverage-update" &&
           !query.state.data.parentJobId &&
           RETRYABLE_STATUSES.has(query.state.data.status)))
         ? ACTIVE_STATUSES.has(query.state.data.status)
@@ -2088,9 +2148,18 @@ export function DataSync({
       { cancelRefetch: false },
     );
     // Persisted phase events preserve transitions that happened between polls.
-    if (detail.data?.activity || detail.data?.children.some((child) => child.activity))
+    if (
+      detail.data?.operation === "workout-deletion" ||
+      detail.data?.activity ||
+      detail.data?.children.some((child) => child.activity)
+    )
       void queryClient.invalidateQueries(
         { queryKey: ["job-artifacts", effectiveJobId, "events"] },
+        { cancelRefetch: false },
+      );
+    if (detail.data?.operation === "workout-deletion")
+      void queryClient.invalidateQueries(
+        { queryKey: ["job-artifacts", effectiveJobId, "logs"] },
         { cancelRefetch: false },
       );
   }, [
@@ -2335,14 +2404,22 @@ export function DataSync({
     detail.data?.id,
     detail.data?.status,
     detail.data?.displayStatus,
+    detail.data?.operation,
+    onWorkoutDeletionCanceled,
     ingest.isPending,
     queryClient,
   ]);
+  useEffect(() => {
+    if (detail.data) observeRestoredDeletion(detail.data);
+    for (const job of jobs.data?.items ?? [])
+      if (bulkCommandJobs.current.has(job.id)) observeRestoredDeletion(job);
+  }, [detail.data, jobs.data, observeRestoredDeletion]);
   const [commandBusy, setCommandBusy] = useState<"cancel" | "retry" | null>(null);
   const [commandJobId, setCommandJobId] = useState<string>();
   const commandLock = useRef(false);
   async function cancel(target: JobDetail | undefined = detail.data) {
-    if (!target || commandLock.current || !jobActionPolicy(target).cancel) return;
+    if (!target || commandLock.current || !jobActionPolicy(target).cancel || target.cancelRequested)
+      return;
     commandLock.current = true;
     setCommandJobId(target.id);
     setCommandBusy("cancel");
@@ -2354,6 +2431,7 @@ export function DataSync({
       );
       if (!mounted.current) return;
       queryClient.setQueryData(["job", target.id], updated);
+      observeRestoredDeletion(updated);
       queryClient.setQueriesData<JobList>({ queryKey: ["jobs"] }, (current) =>
         current
           ? {
@@ -2382,10 +2460,29 @@ export function DataSync({
     } catch (error) {
       if (!mounted.current) return;
       await refreshOperations(target.id);
+      if (target.operation === "workout-deletion") {
+        const state = queryClient.getQueryState<JobDetail>(["job", target.id]);
+        if (!state?.error && state?.data?.status === "canceled") {
+          setAnnouncement("Run canceled.");
+          return;
+        }
+        if (!state?.error && state?.data?.status === "succeeded") {
+          setAnnouncement("");
+          return;
+        }
+        if (state?.error || !state?.data) {
+          setAnnouncement(
+            "Cancellation could not be confirmed. Refresh the run to check its status.",
+          );
+          return;
+        }
+      }
       setAnnouncement(
         error instanceof ApiError && error.status === 409
           ? "The run changed before cancellation could be requested."
-          : "Cancellation could not be requested.",
+          : target.operation === "workout-deletion"
+            ? "Cancellation could not be completed. Deletion will resume."
+            : "Cancellation could not be requested.",
       );
     } finally {
       commandLock.current = false;
@@ -2473,7 +2570,7 @@ export function DataSync({
         historyCommandStatus(row, command) &&
         historyCommandStatus(job, command) &&
         (command === "retry"
-          ? policy.retry && !policy.retryDisabled && policy.retryLabel === "Retry run"
+          ? policy.retry && !policy.retryDisabled
           : policy.cancel && !job.cancelRequested)
       );
     });
@@ -2513,8 +2610,10 @@ export function DataSync({
               { method: "POST", body: "{}" },
               executionCSRF,
             );
-            if (mounted.current && currentCSRF.current === executionCSRF)
+            if (mounted.current && currentCSRF.current === executionCSRF) {
               queryClient.setQueryData(["job", job.id], updated);
+              observeRestoredDeletion(updated);
+            }
           }
           accepted++;
         } catch (error) {

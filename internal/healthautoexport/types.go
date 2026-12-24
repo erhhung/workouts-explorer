@@ -6,8 +6,8 @@ package healthautoexport
 import "time"
 
 const (
-	OriginDirect    AggregateOrigin = "provider_direct"
-	OriginHeartRate AggregateOrigin = "provider_heart_rate"
+	OriginDirect    AggregateOrigin = "provider-direct"
+	OriginHeartRate AggregateOrigin = "provider-heart-rate"
 )
 
 // FallbackFingerprintVersion identifies the stable fallback fingerprint wire
@@ -15,7 +15,7 @@ const (
 const FallbackFingerprintVersion = "health-auto-export-fallback-v2"
 
 // ContentHashVersion identifies canonical hashes using exact Decimal values.
-const ContentHashVersion = "health-auto-export-content-v3"
+const ContentHashVersion = "health-auto-export-content-v4"
 
 // MaxTypeKeyBytes bounds normalized type keys including their digest suffix.
 const MaxTypeKeyBytes = 512
@@ -24,21 +24,21 @@ const MaxTypeKeyBytes = 512
 type MetricKey string
 
 const (
-	MetricActiveEnergyBurned MetricKey = "active_energy_burned"
-	MetricAverageHeartRate   MetricKey = "heart_rate_average"
-	MetricAverageSpeed       MetricKey = "speed_average"
+	MetricActiveEnergyBurned MetricKey = "active-energy-burned"
+	MetricAverageHeartRate   MetricKey = "heart-rate-average"
+	MetricAverageSpeed       MetricKey = "speed-average"
 	MetricDistance           MetricKey = "distance"
-	MetricElevationUp        MetricKey = "elevation_up"
-	MetricFlightsClimbed     MetricKey = "flights_climbed"
-	MetricHeartRateMinimum   MetricKey = "heart_rate_minimum"
+	MetricElevationUp        MetricKey = "elevation-up"
+	MetricFlightsClimbed     MetricKey = "flights-climbed"
+	MetricHeartRateMinimum   MetricKey = "heart-rate-minimum"
 	MetricHumidity           MetricKey = "humidity"
 	MetricIntensity          MetricKey = "intensity"
-	MetricMaximumHeartRate   MetricKey = "heart_rate_maximum"
-	MetricMaximumSpeed       MetricKey = "speed_maximum"
+	MetricMaximumHeartRate   MetricKey = "heart-rate-maximum"
+	MetricMaximumSpeed       MetricKey = "speed-maximum"
 	MetricSpeed              MetricKey = "speed"
-	MetricStepCadence        MetricKey = "step_cadence"
+	MetricStepCadence        MetricKey = "step-cadence"
 	MetricTemperature        MetricKey = "temperature"
-	MetricTotalEnergy        MetricKey = "total_energy"
+	MetricTotalEnergy        MetricKey = "total-energy"
 )
 
 type AggregateOrigin string
@@ -46,58 +46,58 @@ type AggregateOrigin string
 type WarningCode string
 
 const (
-	WarningIncompleteMetric          WarningCode = "incomplete_metric"
-	WarningUnexpectedUnit            WarningCode = "unexpected_unit"
-	WarningInvalidOptionalRouteValue WarningCode = "invalid_optional_route_value"
+	WarningIncompleteMetric          WarningCode = "incomplete-metric"
+	WarningUnexpectedUnit            WarningCode = "unexpected-unit"
+	WarningInvalidOptionalRouteValue WarningCode = "invalid-optional-route-value"
 )
 
 // WarningField values are a closed set; they never contain provider text.
 type WarningField string
 
 const (
-	WarningFieldActiveEnergyBurned WarningField = "active_energy_burned"
-	WarningFieldAverageHeartRate   WarningField = "heart_rate_average"
-	WarningFieldAverageSpeed       WarningField = "speed_average"
+	WarningFieldActiveEnergyBurned WarningField = "active-energy-burned"
+	WarningFieldAverageHeartRate   WarningField = "heart-rate-average"
+	WarningFieldAverageSpeed       WarningField = "speed-average"
 	WarningFieldDistance           WarningField = "distance"
-	WarningFieldElevationUp        WarningField = "elevation_up"
-	WarningFieldFlightsClimbed     WarningField = "flights_climbed"
-	WarningFieldHeartRateMinimum   WarningField = "heart_rate_minimum"
+	WarningFieldElevationUp        WarningField = "elevation-up"
+	WarningFieldFlightsClimbed     WarningField = "flights-climbed"
+	WarningFieldHeartRateMinimum   WarningField = "heart-rate-minimum"
 	WarningFieldHumidity           WarningField = "humidity"
 	WarningFieldIntensity          WarningField = "intensity"
-	WarningFieldMaximumHeartRate   WarningField = "heart_rate_maximum"
-	WarningFieldMaximumSpeed       WarningField = "speed_maximum"
+	WarningFieldMaximumHeartRate   WarningField = "heart-rate-maximum"
+	WarningFieldMaximumSpeed       WarningField = "speed-maximum"
 	WarningFieldSpeed              WarningField = "speed"
-	WarningFieldStepCadence        WarningField = "step_cadence"
+	WarningFieldStepCadence        WarningField = "step-cadence"
 	WarningFieldTemperature        WarningField = "temperature"
-	WarningFieldTotalEnergy        WarningField = "total_energy"
-	WarningFieldAltitude           WarningField = "route_altitude"
-	WarningFieldCourse             WarningField = "route_course"
-	WarningFieldCourseAccuracy     WarningField = "route_course_accuracy"
-	WarningFieldHorizontalAccuracy WarningField = "route_horizontal_accuracy"
-	WarningFieldRouteSpeed         WarningField = "route_speed"
-	WarningFieldSpeedAccuracy      WarningField = "route_speed_accuracy"
-	WarningFieldVerticalAccuracy   WarningField = "route_vertical_accuracy"
+	WarningFieldTotalEnergy        WarningField = "total-energy"
+	WarningFieldAltitude           WarningField = "route-altitude"
+	WarningFieldCourse             WarningField = "route-course"
+	WarningFieldCourseAccuracy     WarningField = "route-course-accuracy"
+	WarningFieldHorizontalAccuracy WarningField = "route-horizontal-accuracy"
+	WarningFieldRouteSpeed         WarningField = "route-speed"
+	WarningFieldSpeedAccuracy      WarningField = "route-speed-accuracy"
+	WarningFieldVerticalAccuracy   WarningField = "route-vertical-accuracy"
 )
 
 type ErrorCode string
 
 const (
-	ErrorInvalidJSON         ErrorCode = "invalid_json"
-	ErrorReadFailure         ErrorCode = "read_failure"
-	ErrorInputLimit          ErrorCode = "input_limit_exceeded"
-	ErrorCollectionLimit     ErrorCode = "collection_limit_exceeded"
-	ErrorStringLimit         ErrorCode = "string_limit_exceeded"
-	ErrorNestingLimit        ErrorCode = "nesting_limit_exceeded"
-	ErrorUnknownValueLimit   ErrorCode = "unknown_value_limit_exceeded"
-	ErrorDuplicateKey        ErrorCode = "duplicate_object_key"
-	ErrorDuplicateProviderID ErrorCode = "duplicate_provider_id"
-	ErrorInvalidLimits       ErrorCode = "invalid_limits"
-	ErrorInvalidRoot         ErrorCode = "invalid_root"
-	ErrorInvalidData         ErrorCode = "invalid_data"
-	ErrorInvalidWorkout      ErrorCode = "invalid_workout"
-	ErrorInvalidTimestamp    ErrorCode = "invalid_timestamp"
-	ErrorInvalidNumber       ErrorCode = "invalid_number"
-	ErrorInvalidRoute        ErrorCode = "invalid_route"
+	ErrorInvalidJSON         ErrorCode = "invalid-json"
+	ErrorReadFailure         ErrorCode = "read-failure"
+	ErrorInputLimit          ErrorCode = "input-limit-exceeded"
+	ErrorCollectionLimit     ErrorCode = "collection-limit-exceeded"
+	ErrorStringLimit         ErrorCode = "string-limit-exceeded"
+	ErrorNestingLimit        ErrorCode = "nesting-limit-exceeded"
+	ErrorUnknownValueLimit   ErrorCode = "unknown-value-limit-exceeded"
+	ErrorDuplicateKey        ErrorCode = "duplicate-object-key"
+	ErrorDuplicateProviderID ErrorCode = "duplicate-provider-id"
+	ErrorInvalidLimits       ErrorCode = "invalid-limits"
+	ErrorInvalidRoot         ErrorCode = "invalid-root"
+	ErrorInvalidData         ErrorCode = "invalid-data"
+	ErrorInvalidWorkout      ErrorCode = "invalid-workout"
+	ErrorInvalidTimestamp    ErrorCode = "invalid-timestamp"
+	ErrorInvalidNumber       ErrorCode = "invalid-number"
+	ErrorInvalidRoute        ErrorCode = "invalid-route"
 )
 
 // ParseError intentionally exposes only an allowlisted code and safe indexes.

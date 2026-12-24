@@ -299,9 +299,9 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 		t.Fatalf("contract bearer malformed CSRF status=%d body=%s", contractBearer.Recorder.Code, contractBearer.Recorder.Body.String())
 	}
 
-	dateRangeSet := apitestutil.CallEndpoint(http.MethodPatch, "/api/me/preferences", `{"dateRange":"last30Days"}`, userToken, "")
+	dateRangeSet := apitestutil.CallEndpoint(http.MethodPatch, "/api/me/preferences", `{"dateRange":"last-30-days"}`, userToken, "")
 	server.UpdateMyPreferences(dateRangeSet.Recorder, dateRangeSet.Request, generated.UpdateMyPreferencesParams{})
-	if dateRangeSet.Recorder.Code != http.StatusOK || !strings.Contains(dateRangeSet.Recorder.Body.String(), `"dateRange":"last30Days"`) {
+	if dateRangeSet.Recorder.Code != http.StatusOK || !strings.Contains(dateRangeSet.Recorder.Body.String(), `"dateRange":"last-30-days"`) {
 		t.Fatalf("date-range set: %d %s", dateRangeSet.Recorder.Code, dateRangeSet.Recorder.Body.String())
 	}
 	dateRangeClear := apitestutil.CallEndpoint(http.MethodPatch, "/api/me/preferences", `{"dateRange":null}`, userToken, "")
@@ -366,7 +366,7 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 		t.Fatalf("concurrent custom ranges lost history or lock order: %v", ranges)
 	}
 	disjoint := apitestutil.ConcurrentPreferencePatches(t, server, adminDB, userAccountID, userToken,
-		`{"dateRange":"last7Days"}`,
+		`{"dateRange":"last-7-days"}`,
 		`{"theme":"light","pageSize":50,"workoutColumns":["date","duration"]}`,
 	)
 	for index, response := range disjoint {
@@ -375,7 +375,7 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 		}
 	}
 	preferences := apitestutil.GetPreferences(t, server, userToken)
-	if preferences.DateRange.MustGet() != "last7Days" || preferences.Theme != "light" || preferences.PageSize != 50 || len(preferences.WorkoutColumns) != 2 || preferences.WorkoutColumns[0] != "date" || preferences.WorkoutColumns[1] != "duration" {
+	if preferences.DateRange.MustGet() != "last-7-days" || preferences.Theme != "light" || preferences.PageSize != 50 || len(preferences.WorkoutColumns) != 2 || preferences.WorkoutColumns[0] != "date" || preferences.WorkoutColumns[1] != "duration" {
 		t.Fatalf("concurrent disjoint preference patches did not compose: %+v", preferences)
 	}
 	sameField := apitestutil.ConcurrentPreferencePatches(t, server, adminDB, userAccountID, userToken,
@@ -756,7 +756,7 @@ func TestInvitationSMTPFailureIsRetryable(t *testing.T) {
 	if err := db.QueryRow(context.Background(), `SELECT delivery_state,delivery_category FROM app.password_resets WHERE principal_id=$1 AND revoked_at IS NULL`, adminID).Scan(&state, &category); err != nil {
 		t.Fatal(err)
 	}
-	if state != "failed" || category != "queue_full" {
+	if state != "failed" || category != "queue-full" {
 		t.Fatalf("queue-full recovery state=%s category=%s", state, category)
 	}
 }

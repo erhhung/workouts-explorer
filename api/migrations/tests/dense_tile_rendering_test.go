@@ -48,7 +48,8 @@ func TestDenseTileCurrentContract(t *testing.T) {
 		"SELECT DISTINCT canonical_id, source_kind, source_id, ewkb", "ST_UnaryUnion(ST_Collect(ST_GeomFromEWKB(ewkb)))",
 		"entity.range_workout_count", "member.source_id", "'coverage_parks'")
 	canonicalForbid(t, coverage, "segment.geom", "match.geom", "ST_LineSubstring", "ST_LineLocatePoint")
-	// Approved source includes v85, purge/supersession and account-email/diagnostic folds.
+	// Approved source includes v85, purge/supersession, account-email/diagnostic,
+	// bounded deletion, job-scoped Coverage audit and safe cancellation folds.
 	hash := sha256.New()
 	for _, file := range migrationFiles[:31] {
 		raw, err := migrations.Files.ReadFile(file)
@@ -58,7 +59,7 @@ func TestDenseTileCurrentContract(t *testing.T) {
 		fmt.Fprintln(hash, file)
 		hash.Write(raw)
 	}
-	const expected = "dacf4875db900a5c76f08862b0a7a0e58a23adc9ef5e8c768ed5bf96c483498d"
+	const expected = "cd67780ccc390e8db4eb4a83cec6854f9d8cbc820abc8057f5c3b68915a46b6c"
 	if got := fmt.Sprintf("%x", hash.Sum(nil)); got != expected {
 		t.Fatalf("approved 001-031 (including lifecycle/source 002/003 and history visibility 029 folds) changed: %s", got)
 	}

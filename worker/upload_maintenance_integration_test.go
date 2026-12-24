@@ -85,7 +85,7 @@ func TestUploadMaintenanceIntegration(t *testing.T) {
 			exec(`INSERT INTO app.workout_upload_batches(id,account_id,session_id,ordinal,provider_format,file_count,input_state,created_at,started_at,last_uploaded_at)VALUES($1,$2,$3,1,'health-auto-export-json',1,$4,clock_timestamp()-interval '72 hours',clock_timestamp()-interval '70 hours',clock_timestamp()-$5::interval)`, batch, account, session, example.state, example.lastAge)
 			if example.accepted {
 				job := uuid.New()
-				exec(`INSERT INTO app.jobs(id,account_id,kind,priority,parameters)VALUES($1,$2,'manual_ingest',80,jsonb_build_object('uploadBatchId',upper(replace($3::text,'-',''))))`, job, account, batch)
+				exec(`INSERT INTO app.jobs(id,account_id,kind,priority,parameters)VALUES($1,$2,'manual-ingest',80,jsonb_build_object('uploadBatchId',upper(replace($3::text,'-',''))))`, job, account, batch)
 				exec(`UPDATE app.workout_upload_batches SET job_id=$2 WHERE id=$1`, batch, job)
 				exec(`INSERT INTO app.workout_upload_files(id,account_id,session_id,batch_id,ordinal,filename,expected_bytes,received_bytes,transfer_state,processing_state,checksum_sha256,accepted_at)VALUES($1,$2,$3,$4,1,'HealthAutoExport-2026-12-17.json',2,2,'accepted','canceled',$5,clock_timestamp())`, file, account, session, batch, make([]byte, 32))
 			} else if example.receiving {

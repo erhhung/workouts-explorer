@@ -14,13 +14,13 @@ ADD CONSTRAINT workouts_timezone_derivation_check CHECK (
     )
     OR (
         timezone_name IS NOT NULL
-        AND timezone_source = 'route_boundary'
+        AND timezone_source = 'route-boundary'
         AND timezone_reference_workout_id IS NULL
         AND timezone_dataset_release IS NOT NULL
     )
     OR (
         timezone_name IS NOT NULL
-        AND timezone_source = 'nearest_route_boundary'
+        AND timezone_source = 'nearest-route-boundary'
         AND timezone_reference_workout_id IS NOT NULL
         AND timezone_dataset_release IS NOT NULL
     )
@@ -28,7 +28,7 @@ ADD CONSTRAINT workouts_timezone_derivation_check CHECK (
 
 CREATE INDEX workouts_timezone_seed_idx ON app.workouts (account_id, start_offset_minutes, started_at, id)
 WHERE
-    timezone_source = 'route_boundary'
+    timezone_source = 'route-boundary'
     AND deletion_requested_at IS NULL;
 
 CREATE TABLE app.timezone_migration_function_backup (function_name text PRIMARY KEY, definition text NOT NULL);
@@ -107,6 +107,13 @@ DECLARE
     capability_exists boolean;
 BEGIN
     IF TG_OP = 'UPDATE' AND TG_TABLE_NAME = 'workouts' THEN
+        IF OLD.deletion_target_id IS NOT NULL AND NEW.deletion_target_id IS NULL AND NEW.deletion_requested_at IS NULL
+          AND (to_jsonb(OLD)-ARRAY['deletion_target_id','deletion_requested_at','updated_at'])=
+              (to_jsonb(NEW)-ARRAY['deletion_target_id','deletion_requested_at','updated_at'])
+          AND EXISTS(SELECT 1 FROM app.workout_deletion_cancellations request
+            JOIN app.workout_deletion_targets target ON target.current_job_id=request.job_id AND target.account_id=request.account_id
+            WHERE target.id=OLD.deletion_target_id AND target.workout_id=OLD.id AND target.account_id=OLD.account_id AND target.state='pending'
+              AND request.restoring_backend=pg_backend_pid() AND request.restoring_transaction=txid_current()) THEN RETURN NEW; END IF;
         IF EXISTS (
             SELECT 1 FROM app.workout_timezone_write_capabilities capability
              WHERE capability.backend_pid = pg_backend_pid() AND capability.transaction_id = txid_current()
@@ -242,7 +249,7 @@ BEGIN
         RAISE EXCEPTION 'invalid route timezone derivation' USING ERRCODE = '22023';
     END IF;
     RETURN app.apply_workout_timezone(target_account_id, target_workout_id, new_timezone_name,
-        CASE WHEN new_timezone_name IS NULL THEN NULL ELSE 'route_boundary' END, NULL, new_dataset_release);
+        CASE WHEN new_timezone_name IS NULL THEN NULL ELSE 'route-boundary' END, NULL, new_dataset_release);
 END;
 $function$;
 
@@ -262,7 +269,7 @@ BEGIN
               SELECT candidate.id, candidate.timezone_name, candidate.timezone_dataset_release
                 FROM app.workouts candidate
                WHERE candidate.account_id = target.account_id
-                 AND candidate.timezone_source = 'route_boundary'
+                 AND candidate.timezone_source = 'route-boundary'
                   AND candidate.deletion_requested_at IS NULL
                ORDER BY abs(extract(epoch FROM candidate.started_at - target.started_at)),
                    CASE WHEN extract(epoch FROM ((target.started_at AT TIME ZONE candidate.timezone_name)
@@ -270,11 +277,11 @@ BEGIN
                    candidate.started_at, candidate.id
                LIMIT 1
           ) seed ON true
-         WHERE target.account_id = target_account_id AND target.timezone_source IS DISTINCT FROM 'route_boundary'
+         WHERE target.account_id = target_account_id AND target.timezone_source IS DISTINCT FROM 'route-boundary'
            AND target.deletion_requested_at IS NULL
     LOOP
         IF app.apply_workout_timezone(target_account_id, resolution.id, resolution.timezone_name,
-            CASE WHEN resolution.seed_id IS NULL THEN NULL ELSE 'nearest_route_boundary' END,
+            CASE WHEN resolution.seed_id IS NULL THEN NULL ELSE 'nearest-route-boundary' END,
             resolution.seed_id, resolution.timezone_dataset_release) THEN
             changed := changed + 1;
         END IF;
@@ -296,7 +303,7 @@ BEGIN
          WHERE job.id = target_job_id AND job.account_id = target_account_id AND job.status = 'running'
            AND job.worker_id = claiming_worker AND job.lease_token = current_lease_token
            AND job.lease_expires_at >= clock_timestamp()
-           AND job.kind IN ('manual_ingest_source', 'scheduled_ingest_source', 'workout_deletion')
+           AND job.kind IN ('manual-ingest-source', 'scheduled-ingest-source', 'workout-deletion')
     ) THEN
         RAISE EXCEPTION 'timezone reconciliation requires a live job lease' USING ERRCODE = '42501';
     END IF;
@@ -428,7 +435,7 @@ SELECT
 -- +goose StatementBegin
 DO $block$
 BEGIN
-    IF EXISTS (SELECT 1 FROM app.jobs WHERE kind = 'workout_deletion' AND status = 'running') THEN
+    IF EXISTS (SELECT 1 FROM app.jobs WHERE kind = 'workout-deletion' AND status = 'running') THEN
         RAISE EXCEPTION 'cannot downgrade while workout deletion jobs are running';
     END IF;
 END;
@@ -494,7 +501,7 @@ SET
     timezone_reference_workout_id = NULL,
     timezone_dataset_release = NULL
 WHERE
-    timezone_source IN ('route_boundary', 'nearest_route_boundary');
+    timezone_source IN ('route-boundary', 'nearest-route-boundary');
 
 ALTER TABLE app.workouts ENABLE TRIGGER workouts_capability_before_write;
 

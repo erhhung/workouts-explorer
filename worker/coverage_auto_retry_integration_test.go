@@ -98,7 +98,7 @@ func TestCoverageAutoRetryPostgreSQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := admin.Exec(ctx, `INSERT INTO app.job_progress(job_id,account_id,workouts_created,workouts_updated,workouts_created_with_route,workouts_updated_with_route)
-		SELECT id,account_id,2,3,1,2 FROM app.jobs WHERE account_id=$1 AND kind='manual_ingest_source'`, historical.account); err != nil {
+		SELECT id,account_id,2,3,1,2 FROM app.jobs WHERE account_id=$1 AND kind='manual-ingest-source'`, historical.account); err != nil {
 		t.Fatal(err)
 	}
 	testCoverageRetryMigrationRollback(t, ctx, admin, sqlDB, historical)
@@ -211,7 +211,7 @@ func TestCoverageAutoRetryPostgreSQL(t *testing.T) {
 		f := newFixture(t, 2)
 		f.finish(0, "coverage-route-timeout")
 		f.finish(1, "")
-		assertCountQuery(t, admin, 1, `SELECT count(*) FROM app.jobs WHERE id=$1 AND status='partially_succeeded'`, f.parent)
+		assertCountQuery(t, admin, 1, `SELECT count(*) FROM app.jobs WHERE id=$1 AND status='partially-succeeded'`, f.parent)
 		f.age()
 		retry := f.automatic(1, true)
 		f.checkRetry(retry, f.parent, 1, 1)
@@ -268,7 +268,7 @@ func TestCoverageAutoRetryPostgreSQL(t *testing.T) {
 		retry := f.automatic(1, true)
 		assertCountQuery(t, admin, 1, `SELECT count(*) FROM app.coverage_retry_roots WHERE root_job_id=$1 AND automatic_attempts_used=1`, f.parent)
 		dummy := uuid.New()
-		if _, err := admin.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'coverage_update',20)`, dummy, f.account); err != nil {
+		if _, err := admin.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'coverage-update',20)`, dummy, f.account); err != nil {
 			t.Fatal(err)
 		}
 		for _, statement := range []struct {
@@ -336,7 +336,7 @@ func TestCoverageAutoRetryPostgreSQL(t *testing.T) {
 		if err := tx.Commit(ctx); err != nil {
 			t.Fatal(err)
 		}
-		assertCountQuery(t, admin, 0, `SELECT count(*) FROM app.jobs WHERE retry_of_job_id=$1 AND kind='coverage_update'`, blocked.parent)
+		assertCountQuery(t, admin, 0, `SELECT count(*) FROM app.jobs WHERE retry_of_job_id=$1 AND kind='coverage-update'`, blocked.parent)
 		blocked.automatic(20, false)
 		other.adopt(retry)
 		other.finish(0, "")
@@ -374,8 +374,8 @@ func TestCoverageAutoRetryPostgreSQL(t *testing.T) {
 				"changed input":       `UPDATE app.workout_coverage_states SET route_input_revision=2 WHERE account_id=$1`,
 				"deleting workout":    `UPDATE app.workouts SET deletion_requested_at=clock_timestamp(),deletion_target_id=gen_random_uuid() WHERE account_id=$1`,
 				"inactive account":    `UPDATE app.accounts SET state='deleting' WHERE id=$1`,
-				"child cancellation":  `UPDATE app.jobs SET cancel_requested_at=clock_timestamp(),cancel_requested_by=gen_random_uuid() WHERE account_id=$1 AND kind='coverage_update_route'`,
-				"parent cancellation": `UPDATE app.jobs SET cancel_requested_at=clock_timestamp(),cancel_requested_by=gen_random_uuid() WHERE account_id=$1 AND kind='coverage_update'`,
+				"child cancellation":  `UPDATE app.jobs SET cancel_requested_at=clock_timestamp(),cancel_requested_by=gen_random_uuid() WHERE account_id=$1 AND kind='coverage-update-route'`,
+				"parent cancellation": `UPDATE app.jobs SET cancel_requested_at=clock_timestamp(),cancel_requested_by=gen_random_uuid() WHERE account_id=$1 AND kind='coverage-update'`,
 				"disabled principal":  `UPDATE app.authentication_principals SET disabled_at=clock_timestamp() WHERE id IN (SELECT principal_id FROM app.users WHERE account_id=$1)`,
 			}[exclusion]
 			f.synthetic(sql, f.account)
@@ -451,9 +451,9 @@ func TestCoverageAutoRetryPostgreSQL(t *testing.T) {
 					t.Fatalf("unexpected race error: %v", err)
 				}
 			}
-			assertCountQuery(t, admin, 1, `SELECT count(*) FROM app.jobs WHERE retry_of_job_id=$1 AND kind='coverage_update'`, f.parent)
+			assertCountQuery(t, admin, 1, `SELECT count(*) FROM app.jobs WHERE retry_of_job_id=$1 AND kind='coverage-update'`, f.parent)
 			var retry uuid.UUID
-			if err := admin.QueryRow(ctx, `SELECT id FROM app.jobs WHERE retry_of_job_id=$1 AND kind='coverage_update'`, f.parent).Scan(&retry); err != nil {
+			if err := admin.QueryRow(ctx, `SELECT id FROM app.jobs WHERE retry_of_job_id=$1 AND kind='coverage-update'`, f.parent).Scan(&retry); err != nil {
 				t.Fatal(err)
 			}
 			f.adopt(retry)
@@ -488,12 +488,12 @@ func newCoverageAutoRetryFixture(t *testing.T, ctx context.Context, admin, api, 
 	file, activity, ingestParent, ingestChild := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	// Only synthetic domain setup bypasses ingest fences. Retry construction,
 	// claims, failures, parent derivation and enrollment run with real triggers.
-	if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, ingestParent, f.account); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, ingestParent, f.account); err != nil {
 		t.Fatal(err)
 	}
 	// Reconciliation models committed imports, not an active producer's partial batch.
 	if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters,status,terminal_at)
-		VALUES($1,$2,$3,'manual_ingest_source',80,jsonb_build_object('sourceId',$4::uuid,'generation',1,'mode','incremental'),'succeeded',clock_timestamp())`, ingestChild, ingestParent, f.account, source.sourceID); err != nil {
+		VALUES($1,$2,$3,'manual-ingest-source',80,jsonb_build_object('sourceId',$4::uuid,'generation',1,'mode','incremental'),'succeeded',clock_timestamp())`, ingestChild, ingestParent, f.account, source.sourceID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO app.source_files(id,account_id,source_id,job_id,relative_name,size_bytes,state) VALUES($1,$2,$3,$4,'synthetic.json',1,'discovered')`, file, f.account, source.sourceID, ingestChild); err != nil {
@@ -511,29 +511,38 @@ func newCoverageAutoRetryFixture(t *testing.T, ctx context.Context, admin, api, 
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,map_data_ready_at)
-		VALUES($1,$2,1,decode(repeat('01',32),'hex'),'map_data_ready',clock_timestamp())`, f.account, workout); err != nil {
+		VALUES($1,$2,1,decode(repeat('01',32),'hex'),'map-data-ready',clock_timestamp())`, f.account, workout); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role='origin'`); err != nil {
 		t.Fatal(err)
 	}
-	var targets string
-	for i, workout := range f.workouts {
-		if i > 0 {
-			targets += ","
-		}
-		targets += fmt.Sprintf(`{"jobId":%q,"workoutId":%q,"routeRevision":1,"generations":[{"regionId":"geofabrik:test","generation":1}]}`, f.children[i], workout)
-	}
-	var parent uuid.UUID
-	var routes int
-	var reused bool
-	if err := tx.QueryRow(ctx, `SELECT * FROM app.enqueue_coverage_update($1,$2,'geofabrik:test',1,1,
-		'coverage-experimental-v1','coverage-sampling-experimental-v1','coverage-path-policy-experimental-v82',5,$3::jsonb)`, f.account, f.parent, "["+targets+"]").Scan(&parent, &routes, &reused); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,parameters,progress_total)VALUES($1,$2,'coverage-update',20,'{"regionId":"geofabrik:test"}',$3)`, f.parent, f.account, n); err != nil {
 		t.Fatal(err)
 	}
-	if parent != f.parent || routes != n || reused {
-		t.Fatal("unexpected fixture enqueue")
+	// Capture the mandatory matcher contract explicitly instead of relying on removed defaults.
+	if _, err := tx.Exec(ctx, `INSERT INTO app.coverage_job_contexts(job_id,account_id,region_id,target_osm_generation,target_work_revision,rules_version,sampling_version,path_policy_version,minimum_traversal_meters,matcher_contract_version,parent_batch_size)
+      VALUES($1,$2,'geofabrik:test',1,1,'coverage-experimental-v1','coverage-sampling-experimental-v1','coverage-path-policy-experimental-v82',5,'coverage-production-v1',25)`, f.parent, f.account); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO app.coverage_job_progress(job_id,account_id,routes_total)VALUES($1,$2,$3)`, f.parent, f.account, n); err != nil {
+		t.Fatal(err)
+	}
+	for index, workout := range f.workouts {
+		if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority)VALUES($1,$2,$3,'coverage-update-route',20)`, f.children[index], f.parent, f.account); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO app.coverage_route_job_contexts(job_id,account_id,workout_id,route_input_revision,route_input_sha256,target_generations)
+          VALUES($1,$2,$3,1,decode(repeat('01',32),'hex'),'[{"regionId":"geofabrik:test","generation":1}]')`, f.children[index], f.account, workout); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE app.workout_coverage_states SET processing_state='queued',target_job_id=$1,target_revision=route_input_revision,
+          target_rules_version='coverage-experimental-v1',target_sampling_version='coverage-sampling-experimental-v1',target_path_policy_version='coverage-path-policy-experimental-v82',
+          target_generations='[{"regionId":"geofabrik:test","generation":1}]',processing_failure_code=NULL,processing_failure_summary=NULL,processing_started_at=NULL,processing_finished_at=NULL
+          WHERE account_id=$2 AND workout_id=$3`, f.children[index], f.account, workout); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
@@ -557,7 +566,7 @@ func (f *coverageAutoRetryFixture) finish(index int, code string) {
 	query := `SELECT app.fail_coverage_route($1,'synthetic-retry-worker',$2,1,$3,'Synthetic matching failure.')`
 	args := []any{f.children[index], lease, code}
 	if code == "" {
-		query = `SELECT app.persist_coverage_route($1,'synthetic-retry-worker',$2,1,'[{"regionId":"geofabrik:test","generation":1}]','[]') IN ('applied','no_evidence')`
+		query = `SELECT app.persist_coverage_route($1,'synthetic-retry-worker',$2,1,'[{"regionId":"geofabrik:test","generation":1}]','[]') IN ('applied','no-evidence')`
 		args = args[:2]
 	}
 	if err := tx.QueryRow(f.ctx, query, args...).Scan(&ok); err != nil || !ok {

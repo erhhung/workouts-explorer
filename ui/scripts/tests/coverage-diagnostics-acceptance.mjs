@@ -65,7 +65,7 @@ const bundle = await build({
   stdin: {
     resolveDir: root,
     loader: "tsx",
-    contents: `import React from'react';import{createRoot}from'react-dom/client';import library from'maplibre-gl';import MapPage from'./src/user/map/MapPage';const Original=library.Map;library.Map=class extends Original{constructor(options){super(options);window.diagnosticMap=this;window.diagnosticErrors=[];this.on('error',event=>window.diagnosticErrors.push(String(event.error)));}};const fixture=${JSON.stringify(fixture)};fixture.preferences.theme=new URL(location.href).searchParams.get('theme');createRoot(document.getElementById('root')).render(<MapPage config={fixture.config} preferences={fixture.preferences} csrfToken="fixture" dateRange="last30Days" onDateRangeSelected={()=>{}}/>);`,
+    contents: `import React from'react';import{createRoot}from'react-dom/client';import library from'maplibre-gl';import MapPage from'./src/user/map/MapPage';const Original=library.Map;library.Map=class extends Original{constructor(options){super(options);window.diagnosticMap=this;window.diagnosticErrors=[];this.on('error',event=>window.diagnosticErrors.push(String(event.error)));}};const fixture=${JSON.stringify(fixture)};fixture.preferences.theme=new URL(location.href).searchParams.get('theme');createRoot(document.getElementById('root')).render(<MapPage config={fixture.config} preferences={fixture.preferences} csrfToken="fixture" dateRange="last-30-days" onDateRangeSelected={()=>{}}/>);`,
   },
   bundle: true,
   write: false,

@@ -13,9 +13,9 @@ const (
 	phasePreparing               ingestPhase = "preparing"
 	phaseDiscovering             ingestPhase = "discovering"
 	phaseImporting               ingestPhase = "importing"
-	phaseAnalyzingImportedRoutes ingestPhase = "analyzing_imported_routes"
-	phaseAnalyzingExistingRoutes ingestPhase = "analyzing_existing_routes"
-	phaseUpdatingTimeZones       ingestPhase = "updating_time_zones"
+	phaseAnalyzingImportedRoutes ingestPhase = "analyzing-imported-routes"
+	phaseAnalyzingExistingRoutes ingestPhase = "analyzing-existing-routes"
+	phaseUpdatingTimeZones       ingestPhase = "updating-time-zones"
 	phaseCleanup                 ingestPhase = "cleanup"
 )
 

@@ -913,7 +913,7 @@ func TestUpdaterStorageBlockPreservesResumableGeneration(t *testing.T) {
 			t.Fatalf("storage block performed %q: %v", forbidden, base.events)
 		}
 	}
-	if !contains(base.events, "block:identity-rewrite:insufficient_space") {
+	if !contains(base.events, "block:identity-rewrite:insufficient-space") {
 		t.Fatalf("storage block was not recorded: %v", base.events)
 	}
 }

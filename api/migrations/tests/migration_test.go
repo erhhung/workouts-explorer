@@ -274,7 +274,7 @@ func TestCoverageRecoveryBaselineRetainsFeatureContracts(t *testing.T) {
 		"read_ingest_candidate_actions", "capability.runtime_version",
 		"capability.backend_pid = pg_backend_pid()", "capability.transaction_id = txid_current()",
 		"original_point_count BETWEEN 0 AND 50000", "sampled_point_count BETWEEN 0 AND 12000",
-		"read_coverage_retry_eligibility", "read_job_history", "already_current", "superseded",
+		"read_coverage_retry_eligibility", "read_job_history", "already-current", "superseded",
 		"migration_baseline", "minimum_runtime_version = 26",
 	} {
 		if !sqlStrings.Contains(string(source), required) {
@@ -325,7 +325,7 @@ func TestICloudMigrationContract(t *testing.T) {
 		t.Fatal("iCloud migration must reject unsafe downgrade")
 	}
 	refresh := functionBody(t, parts[0], "CREATE FUNCTION app.refresh_source_credentials")
-	if !sqlStrings.Contains(refresh, "fence.job_kind NOT IN ('manual_ingest_source','scheduled_ingest_source')") {
+	if !sqlStrings.Contains(refresh, "fence.job_kind NOT IN ('manual-ingest-source','scheduled-ingest-source')") {
 		t.Fatal("standalone refresh must reject connection-check jobs")
 	}
 	for _, declaration := range []string{
@@ -515,12 +515,12 @@ func TestCoverageRouteJobsMigrationContract(t *testing.T) {
 	}
 	text := string(source)
 	for _, required := range []string{
-		"'coverage_update','coverage_update_route'", "CREATE TABLE app.coverage_job_contexts",
+		"'coverage-update','coverage-update-route'", "CREATE TABLE app.coverage_job_contexts",
 		"CREATE TABLE app.coverage_route_job_contexts", "CREATE TABLE app.coverage_job_progress",
 		"CREATE FUNCTION app.enqueue_coverage_update", "CREATE FUNCTION app.claim_next_coverage_route",
 		"timeout_retry_count integer NOT NULL DEFAULT 0", "coverage-route-timeout",
 		"CREATE FUNCTION app.coverage_route_timeout_retry_count",
-		"CREATE OR REPLACE FUNCTION app.read_owned_job_logs", "'coverage_update','coverage_update_route'",
+		"CREATE OR REPLACE FUNCTION app.read_owned_job_logs", "'coverage-update','coverage-update-route'",
 		"CREATE OR REPLACE FUNCTION app.count_owned_job_rows", "contextual.code='coverage-route-result-context'",
 		"'coverage-route-started'", "'coverage-route-applied'", "'coverage-route-failed'",
 		"%s (%s): Coverage matching started", "%s (%s): %s after %s ms",
@@ -529,8 +529,8 @@ func TestCoverageRouteJobsMigrationContract(t *testing.T) {
 		"CREATE FUNCTION app.request_coverage_job_cancellation", "CREATE OR REPLACE FUNCTION app.request_owned_job_cancellation",
 		"CREATE FUNCTION app.sync_coverage_route_job_state", "CREATE FUNCTION app.sync_coverage_matcher_slot_lease",
 		"CREATE FUNCTION app.acquire_coverage_matcher_slot", "CREATE FUNCTION app.acquire_diagnostic_matcher_slot",
-		"last_child_claimed_at NULLS FIRST", "result_outcome IN ('applied','no_evidence','superseded')",
-		"processing_state IN ('not_started','queued','running','current','failed','stale')",
+		"last_child_claimed_at NULLS FIRST", "result_outcome IN ('applied','no-evidence','superseded')",
+		"processing_state IN ('not-started','queued','running','current','failed','stale')",
 		"CREATE TABLE app.workout_coverage_states", "CREATE TABLE app.workout_coverage_regions",
 		"CREATE FUNCTION app.initialize_workout_coverage", "CREATE FUNCTION app.set_workout_coverage_readiness",
 		"required role workouts_coverage_worker is missing", "TO workouts_coverage_worker",
@@ -590,7 +590,7 @@ func TestCoverageReconciliationMigrationContract(t *testing.T) {
 		"ADD COLUMN selection_kind", "ADD COLUMN visit_date", "CREATE TABLE app.account_path_daily_rollups",
 		"CREATE TABLE app.account_path_all_time", "CREATE FUNCTION app.increment_coverage_path_rollups",
 		"CREATE FUNCTION app.decrement_coverage_path_rollups", "CREATE FUNCTION app.map_selection_path_counts",
-		"selection.selection_kind='complete_range'", "selection.selection_kind='explicit_subset'",
+		"selection.selection_kind='complete-range'", "selection.selection_kind='explicit-subset'",
 		"workout_coverage_states_data_generation_after_current",
 		"CREATE FUNCTION app.coverage_count_bucket", "WHEN workout_count BETWEEN 3 AND 5 THEN 3",
 		"WHEN workout_count>=26 THEN 6", "CREATE FUNCTION app.coverage_mvt",
@@ -613,9 +613,9 @@ func TestParkAttributionMigrationContract(t *testing.T) {
 	for _, required := range []string{
 		"CREATE TABLE app.coverage_parks", "CREATE TABLE app.workout_park_attributions",
 		"CREATE TABLE app.account_park_daily_rollups", "CREATE FUNCTION app.attribute_workout_segment_to_park",
-		"workouts:park_id", "workouts:park_kind", "park_kind IN ('local_park','nature_reserve','protected_area','state_park','national_park')",
+		"workouts:park_id", "workouts:park_kind", "park_kind IN ('local-park','nature-reserve','protected-area','state-park','national-park')",
 		"locality_relation_id IS NULL AND locality_relation_version IS NULL AND locality_name IS NULL",
-		"park_kind IN ('state_park','national_park') OR locality_relation_id IS NOT NULL", "COALESCE(segment.tags->>'service','') IN ('driveway','parking_aisle')",
+		"park_kind IN ('state-park','national-park') OR locality_relation_id IS NOT NULL", "COALESCE(segment.tags->>'service','') IN ('driveway','parking_aisle')",
 		"segment.tags->>'amenity' IS DISTINCT FROM 'parking'", "SELECT park.park_id,park.name,park.locality_name,'park'",
 		"local-park-attributed unnamed segments exclusively", "regional park as display context in migration 019",
 		"schema_version=18,minimum_runtime_version=17",
@@ -654,9 +654,9 @@ func TestCoverageExplorerReadsMigrationContract(t *testing.T) {
 		"\"countBucket\"",
 		"COALESCE(segment.tags->>'service','') IN ('driveway','parking_aisle')",
 		"segment.tags->>'amenity' IS DISTINCT FROM 'parking'",
-		"path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state_park','national_park')",
-		"metadata.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state_park','national_park')",
-		"path.name IS NOT NULL OR checked.tags->>'workouts:park_kind' IN ('state_park','national_park')",
+		"path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state-park','national-park')",
+		"metadata.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state-park','national-park')",
+		"path.name IS NOT NULL OR checked.tags->>'workouts:park_kind' IN ('state-park','national-park')",
 		"regional_park_path_context", "COALESCE(regional_park.locality_name,identity.locality_name)",
 		"workouts:education_id", "workouts:education_name", "THEN 'other'",
 		"coverage.applied_route_input_revision IS NOT NULL",
@@ -698,7 +698,7 @@ func TestFacilityCoverageIdentityMigrationContract(t *testing.T) {
 			"GROUP BY COALESCE(NULLIF(checked.tags->>'workouts:education_id', '')::uuid, checked.logical_path_id)",
 			"NOT (segment.highway = 'service' AND COALESCE(segment.tags->>'service', '') IN ('driveway', 'parking_aisle'))",
 			"segment.tags->>'amenity' IS DISTINCT FROM 'parking'",
-			"path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state_park', 'national_park') OR NOT (segment.tags ? 'workouts:park_id')",
+			"path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state-park', 'national-park') OR NOT (segment.tags ? 'workouts:park_id')",
 		} {
 			if !sqlStrings.Contains(body, required) {
 				t.Errorf("%s is missing %q", declaration, required)
@@ -729,7 +729,7 @@ func TestFacilityCoverageIdentityMigrationContract(t *testing.T) {
 	detail := functionBody(t, up, "CREATE OR REPLACE FUNCTION app.map_selection_coverage_entity_detail")
 	for _, required := range []string{
 		"COALESCE(NULLIF(segment.tags->>'workouts:education_id', '')::uuid, match.logical_path_id) = metadata.entity_id",
-		"path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state_park', 'national_park') OR NOT (segment.tags ? 'workouts:park_id')",
+		"path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state-park', 'national-park') OR NOT (segment.tags ? 'workouts:park_id')",
 	} {
 		if !sqlStrings.Contains(detail, required) {
 			t.Errorf("education detail is missing %q", required)
@@ -752,8 +752,8 @@ func TestWorkoutCoverageReadinessMigrationContract(t *testing.T) {
 	text := string(source)
 	for _, required := range []string{
 		"CREATE TABLE app.workout_coverage_states", "CREATE TABLE app.workout_coverage_regions",
-		"route_input_revision", "octet_length(route_input_sha256)=32", "processing_state='not_started'",
-		"'unresolved','pending','unavailable','map_data_ready'", "'region_not_active','region_reprocessing_required','no_provider_region'",
+		"route_input_revision", "octet_length(route_input_sha256)=32", "processing_state='not-started'",
+		"'unresolved','pending','unavailable','map-data-ready'", "'region-not-active','region-reprocessing-required','no-provider-region'",
 		"ON DELETE CASCADE", "FORCE ROW LEVEL SECURITY", "CREATE FUNCTION app.initialize_workout_coverage",
 		"CREATE FUNCTION app.assert_workout_coverage_job_lease", "coverage readiness requires a live ingest lease",
 		"prior_digest=new_route_input_sha256", "route_input_revision=prior_revision+1",
@@ -779,7 +779,7 @@ func TestWorkoutTimezoneMigrationContract(t *testing.T) {
 	}
 	text := string(source)
 	for _, required := range []string{
-		"timezone_reference_workout_id", "timezone_dataset_release", "route_boundary", "nearest_route_boundary",
+		"timezone_reference_workout_id", "timezone_dataset_release", "route-boundary", "nearest-route-boundary",
 		"CREATE TABLE app.timezone_migration_function_backup", "pg_get_functiondef('app.require_ingest_write_capability()'::regprocedure)",
 		"CREATE TABLE app.workout_timezone_write_capabilities", "workout_timezone_capabilities_owner_policy",
 		"CREATE CONSTRAINT TRIGGER workout_timezone_write_capability_cleanup", "capability.workout_id=NEW.id",
@@ -944,7 +944,7 @@ func TestDurableWorkoutDeletionMigrationContainsSecurityBoundaries(t *testing.T)
 		"'workout-deletion-range/v1'", "local_start_date BETWEEN start_date AND end_date",
 		"CREATE FUNCTION app.retry_workout_deletion", "retry_of_job_id", "workout deletion retry limit reached",
 		"workout deletion markers require the enqueue function",
-		"'workout_deletion',100", "'workout-deletion-individual/v1'", "CREATE FUNCTION app.claim_next_workout_deletion",
+		"'workout-deletion',100", "'workout-deletion-individual/v1'", "CREATE FUNCTION app.claim_next_workout_deletion",
 		"worker runtime version 8 or newer is required", "CREATE FUNCTION app.fence_workout_deletion",
 		"RETURNS TABLE(target_id uuid,workout_id uuid,target_state text)",
 		"capability.backend_pid=pg_backend_pid()", "capability.transaction_id=txid_current()",
@@ -1202,7 +1202,7 @@ func TestWorkerJobLogContextMigrationContainsSecurityBoundaries(t *testing.T) {
 	text := string(source)
 	for _, required := range []string{
 		"CREATE FUNCTION app.repair_orphaned_source_jobs",
-		"job.kind IN ('source_connection_check', 'manual_ingest_source', 'scheduled_ingest_source')",
+		"job.kind IN ('source-connection-check', 'manual-ingest-source', 'scheduled-ingest-source')",
 		"NOT EXISTS (SELECT 1 FROM app.job_config_snapshots snapshot WHERE snapshot.job_id = job.id)",
 		"failure_code = 'source-snapshot-missing'",
 		"PERFORM app.derive_parent_status(orphan.parent_job_id)",
@@ -1239,9 +1239,9 @@ func TestWorkerJobLogContextMigrationContainsSecurityBoundaries(t *testing.T) {
 	}
 	down := sqlStrings.Split(text, "-- +goose Down")[1]
 	for _, required := range []string{
-		"include_manual_ingest AND job.kind = 'manual_ingest_source'",
-		"AND job.kind = 'manual_ingest_source'",
-		"AND parent.kind = 'manual_ingest'",
+		"include_manual_ingest AND job.kind = 'manual-ingest-source'",
+		"AND job.kind = 'manual-ingest-source'",
+		"AND parent.kind = 'manual-ingest'",
 		"DROP FUNCTION app.assert_no_active_scheduled_ingest()",
 		"DROP FUNCTION app.read_worker_job_log_context(uuid,text,uuid)",
 	} {
@@ -1311,7 +1311,7 @@ func TestNormalizedWorkoutMigrationContainsPersistenceBoundaries(t *testing.T) {
 		"warnings jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (app.valid_workout_warnings(warnings))",
 		"jsonb_array_length(warnings) > 4096",
 		"octet_length(warnings::text) > 262144",
-		"invalid_optional_route_value",
+		"invalid-optional-route-value",
 		"route_point NOT BETWEEN 0 AND 249999",
 		"GRANT EXECUTE ON FUNCTION app.valid_workout_warnings(jsonb)",
 		"PRIMARY KEY (account_id, workout_id, sequence)",
@@ -1328,7 +1328,7 @@ func TestNormalizedWorkoutMigrationContainsPersistenceBoundaries(t *testing.T) {
 		"job.lease_expires_at >= clock_timestamp()",
 		"CREATE FUNCTION app.claim_next_worker_job",
 		"RETURNS TABLE(job_id uuid, account_id uuid, kind text)",
-		"include_manual_ingest AND job.kind = 'manual_ingest_source'",
+		"include_manual_ingest AND job.kind = 'manual-ingest-source'",
 		"ORDER BY job.priority DESC, job.created_at, job.id",
 		"FOR UPDATE SKIP LOCKED",
 		"ALTER FUNCTION app.claim_next_worker_job(text,uuid,interval) OWNER TO workouts_security_owner",

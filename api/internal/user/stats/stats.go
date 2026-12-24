@@ -182,7 +182,7 @@ func (s *Handlers) ListNewCoverageBuckets(w http.ResponseWriter, r *http.Request
 	id, valid := apicore.ParseCompactUUID(string(reportScopeID))
 	group, groupValid := statsGrouping(params.GroupBy)
 	page, size, pageValid := s.statsPagination(params.Page, params.PageSize)
-	order, err := StatsOrder(params.Sort, map[string]string{"bucket": "bucket_start", "allTime": "all_time", "pastYear": "past_year"}, "bucket", "bucket_start DESC")
+	order, err := StatsOrder(params.Sort, map[string]string{"bucket": "bucket_start", "all-time": "all_time", "past-year": "past_year"}, "bucket", "bucket_start DESC")
 	if !valid || params.Generation < 1 || !groupValid || !pageValid || err != nil {
 		apicore.WriteProblem(w, r, http.StatusBadRequest, "Bad Request", "report identifier, grouping, pagination or sort is invalid")
 		return
@@ -269,7 +269,7 @@ func (s *Handlers) ListNewCoverageVisits(w http.ResponseWriter, r *http.Request,
 	id, valid := apicore.ParseCompactUUID(string(reportScopeID))
 	group, groupValid := statsGrouping(params.GroupBy)
 	page, size, pageValid := s.statsPagination(params.Page, params.PageSize)
-	order, err := StatsOrder(params.Sort, map[string]string{"name": "sort_name", "place": "sort_place", "newVisit": "new_visit", "previousVisit": "previous_visit"}, "newVisit", `sort_name COLLATE "C",sort_place COLLATE "C",entity_id`)
+	order, err := StatsOrder(params.Sort, map[string]string{"name": "sort_name", "place": "sort_place", "new-visit": "new_visit", "previous-visit": "previous_visit"}, "new-visit", `sort_name COLLATE "C",sort_place COLLATE "C",entity_id`)
 	if !valid || params.Generation < 1 || !groupValid || !pageValid || err != nil ||
 		params.Metric != generated.AllTime && params.Metric != generated.PastYear || params.Search != nil && len([]rune(*params.Search)) > 256 {
 		apicore.WriteProblem(w, r, http.StatusBadRequest, "Bad Request", "report identifier, grouping, metric, search, pagination or sort is invalid")
@@ -313,7 +313,7 @@ func queryNewCoverageVisits(ctx context.Context, tx pgx.Tx, accountID, sessionID
 			`+apicore.CoveragePreferredNameSQL+` AS sort_name,`+apicore.CoveragePreferredPlaceSQL+` AS sort_place
 		FROM app.stats_new_coverage_events_bilingual($1,$2,$3,$4)
 		LEFT JOIN app.stats_coverage_labels($1,$2,$3,$4) labels USING(entity_id)
-		WHERE new_visit BETWEEN $5 AND $6 AND ($7='past_year' OR all_time_new)
+		WHERE new_visit BETWEEN $5 AND $6 AND ($7='past-year' OR all_time_new)
 	), filtered AS MATERIALIZED (
 		SELECT * FROM events WHERE $8='' OR strpos(
 			normalize(casefold(normalize(concat_ws(' ',name,place,COALESCE(english_name,name),COALESCE(english_place,place),region_name,region_id),NFC) COLLATE pg_catalog.pg_c_utf8),NFC),

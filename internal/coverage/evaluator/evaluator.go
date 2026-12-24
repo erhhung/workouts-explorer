@@ -273,7 +273,7 @@ func (e *AccountResolutionError) Error() string { return "account_" + e.Kind }
 
 func classify(err error, fallback string) string {
 	var resolution *AccountResolutionError
-	if errors.As(err, &resolution) && (resolution.Kind == "not_found" || resolution.Kind == "ambiguous") {
+	if errors.As(err, &resolution) && (resolution.Kind == "not-found" || resolution.Kind == "ambiguous") {
 		return "account_" + resolution.Kind
 	}
 	return fallback

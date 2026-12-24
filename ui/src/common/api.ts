@@ -1,3 +1,5 @@
+import type { CamelCase } from "./casing";
+
 export interface IdentitySummary {
   id: string;
   username: string;
@@ -44,18 +46,18 @@ export type AdminPreferences = Pick<
 >;
 
 export type DateRangeEnum =
-  | "thisWeek"
-  | "lastWeek"
-  | "last7Days"
-  | "last30Days"
-  | "thisMonth"
-  | "lastMonth"
-  | "thisYear"
-  | "lastYear"
-  | "allTime";
+  | "this-week"
+  | "last-week"
+  | "last-7-days"
+  | "last-30-days"
+  | "this-month"
+  | "last-month"
+  | "this-year"
+  | "last-year"
+  | "all-time";
 export type DateRangePreference = DateRangeEnum | `${string}/${string}`;
 export type WorkoutColumn =
-  "date" | "type" | "duration" | "distance" | "pace" | "calories" | "heartRate" | "elevationGain";
+  "date" | "type" | "duration" | "distance" | "pace" | "calories" | "heart-rate" | "elevation-gain";
 export type WorkoutSortDirection = "asc" | "desc";
 export interface WorkoutSort {
   field: WorkoutColumn;
@@ -171,20 +173,20 @@ export type WorkoutFilters = {
   typeIds?: string[];
 } & Partial<
   Record<
-    WorkoutNumericColumn,
+    CamelCase<WorkoutNumericColumn>,
     { operator: WorkoutComparison; value: string; unit?: "s/km" | "s/mi" }
   >
 >;
 
 export interface WorkoutProvenanceWarning {
-  code: "incomplete_metric" | "unexpected_unit" | "invalid_optional_route_value";
+  code: "incomplete-metric" | "unexpected-unit" | "invalid-optional-route-value";
   field: string;
   routePoint?: number;
 }
 
 export interface WorkoutProvenanceEvent {
   id: string;
-  kind: "created" | "updated" | "matched_unchanged" | "adopted" | "skipped_live_owner";
+  kind: "created" | "updated" | "matched-unchanged" | "adopted" | "skipped-live-owner";
   jobId: string;
   sourceId: string;
   sourceName: string;
@@ -243,7 +245,7 @@ export interface BaseMapsConfig {
 }
 
 export type StatsGrouping = "month" | "year";
-export type NewCoverageMetric = "all_time" | "past_year";
+export type NewCoverageMetric = "all-time" | "past-year";
 
 export interface StatsReportScope {
   id: string;
@@ -313,7 +315,7 @@ export interface MapSelectionWorkout {
   coverageReadiness: {
     mapDataStatus: "pending" | "unavailable" | "ready";
     processingStatus: "unprocessed" | "queued" | "running" | "current" | "failed" | "stale";
-    resultStatus: "none" | "current" | "stale" | "no_matches";
+    resultStatus: "none" | "current" | "stale" | "no-matches";
   };
 }
 
@@ -360,13 +362,13 @@ export type CoverageFocusFeatureCollection = {
 };
 
 export type RoadCoverageSortField =
-  | "rangeCount"
+  | "range-count"
   | "name"
-  | "cityOrRegion"
-  | "rangeFirst"
-  | "allTimeFirst"
-  | "rangeLatest"
-  | "allTimeLatest";
+  | "city-or-region"
+  | "range-first"
+  | "all-time-first"
+  | "range-latest"
+  | "all-time-latest";
 export interface RoadCoverageSort {
   field: RoadCoverageSortField;
   direction: WorkoutSortDirection;
@@ -553,9 +555,9 @@ interface CoverageDiagnosticRunThroughV60 {
     | "coverage-path-policy-experimental-v58"
     | "coverage-path-policy-experimental-v59"
     | "coverage-path-policy-experimental-v60";
-  movementMode: "foot" | "bicycle" | "shared_public";
+  movementMode: "foot" | "bicycle" | "shared-public";
   minimumTraversalMeters: number;
-  outcome: "evaluated" | "no_evidence";
+  outcome: "evaluated" | "no-evidence";
   counts: CoverageDiagnosticCounts;
   generations: CoverageDiagnosticGeneration[];
   unavailableRegions: CoverageDiagnosticUnavailableRegion[];
@@ -606,7 +608,7 @@ export interface Source {
   statusSummary?: string | null;
 }
 export type JobStatus =
-  "queued" | "running" | "succeeded" | "partially_succeeded" | "failed" | "canceled";
+  "queued" | "running" | "succeeded" | "partially-succeeded" | "failed" | "canceled";
 export type JobDisplayStatus = JobStatus | "abandoned" | "superseded";
 export type JobTrigger = "manual" | "scheduled" | "system";
 export type NotificationState = "unresolved" | "remind" | "resolved" | "dismissed";
@@ -642,9 +644,9 @@ export interface IngestActivity {
     | "preparing"
     | "discovering"
     | "importing"
-    | "analyzing_imported_routes"
-    | "analyzing_existing_routes"
-    | "updating_time_zones"
+    | "analyzing-imported-routes"
+    | "analyzing-existing-routes"
+    | "updating-time-zones"
     | "cleanup";
   current?: number;
   total?: number;
@@ -660,7 +662,7 @@ export interface JobSourceContext {
 
 export interface JobSummary {
   id: string;
-  operation?: "data_sync" | "manual_upload" | "workout_deletion" | "coverage_update";
+  operation?: "data-sync" | "manual-upload" | "workout-deletion" | "coverage-update";
   trigger: JobTrigger;
   status: JobStatus;
   displayStatus?: JobDisplayStatus;
@@ -705,8 +707,13 @@ export interface CoverageRouteContext {
     regionalGeneration?: number | null;
     latest: boolean;
   }>;
-  resultOutcome?: "applied" | "no_evidence" | "superseded";
+  resultOutcome?: "applied" | "no-evidence" | "superseded";
   durationMilliseconds?: number;
+}
+
+export interface CoverageDeletedWorkout {
+  workoutType: string;
+  localStartDate: string;
 }
 
 export interface JobResults {
@@ -724,12 +731,12 @@ export interface CoverageRetryEligibility {
   canRetry: boolean;
   reason:
     | "eligible"
-    | "not_terminal"
-    | "not_latest"
-    | "retry_limit"
-    | "already_current"
+    | "not-terminal"
+    | "not-latest"
+    | "retry-limit"
+    | "already-current"
     | "superseded"
-    | "no_eligible_routes";
+    | "no-eligible-routes";
   eligibleRouteCount: number;
   unsuccessfulRouteCount: number;
   currentRouteCount: number;
@@ -748,6 +755,7 @@ export interface JobDetail extends JobSummary {
   source?: JobSourceContext;
   coverage?: CoverageJobContext;
   coverageRoute?: CoverageRouteContext;
+  coverageDeletedWorkout?: CoverageDeletedWorkout;
   children: JobDetail[];
   results?: JobResults;
   failureCode?: string;
@@ -854,13 +862,13 @@ export interface JobFile {
     | "processing"
     | "succeeded"
     | "failed"
-    | "upload_pending"
+    | "upload-pending"
     | "uploading"
-    | "processing_pending"
-    | "upload_failed"
-    | "processing_failed"
-    | "upload_canceled"
-    | "processing_canceled";
+    | "processing-pending"
+    | "upload-failed"
+    | "processing-failed"
+    | "upload-canceled"
+    | "processing-canceled";
   sizeBytes: number;
   processingStartedAt?: string;
   processedAt?: string;

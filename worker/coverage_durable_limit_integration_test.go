@@ -35,24 +35,24 @@ func TestCoverageDurableLimitPostgreSQL(t *testing.T) {
 	}
 	f := newCoverageAutoRetryFixture(t, ctx, admin, role("workouts_api"), role("workouts_coverage_worker"), 1)
 	failure := f.finishClassified(coverageStageEvaluate, &osm.MatcherOverflowError{Operation: "incident edges", Limit: 60}, false)
-	if failure.limitField != "query_incident_edges" {
+	if failure.limitField != "query-incident-edges" {
 		t.Fatal("wrong fixture guard")
 	}
 	for _, table := range []string{"job_events", "job_logs"} {
 		var count int
-		err = admin.QueryRow(ctx, `SELECT count(*) FROM app.`+table+` WHERE job_id=$1 AND code='coverage-route-limit' AND fields->>'limit_type'='matcher_overflow' AND fields->>'limit_field'='query_incident_edges' AND fields->>'limit'='60'`, f.children[0]).Scan(&count)
+		err = admin.QueryRow(ctx, `SELECT count(*) FROM app.`+table+` WHERE job_id=$1 AND code='coverage-route-limit' AND fields->>'limitType'='matcher-overflow' AND fields->>'limitField'='query-incident-edges' AND fields->>'limit'='60'`, f.children[0]).Scan(&count)
 		if err != nil || count != 1 {
 			t.Fatal("durable detail missing", table, err)
 		}
 	}
-	for _, bad := range []string{`null`, `[]`, `{"limit_type":"matcher_overflow","limit_field":"query_incident_edges","limit":60,"stage":null}`, `{"limit_type":"matcher_overflow","limit_field":"private-canary","limit":60,"stage":"evaluate"}`, `{"limit_type":"matcher_overflow","limit_field":"query_incident_edges","limit":60,"stage":"evaluate","sql":"private-canary"}`} {
+	for _, bad := range []string{`null`, `[]`, `{"limitType":"matcher-overflow","limitField":"query-incident-edges","limit":60,"stage":null}`, `{"limitType":"matcher-overflow","limitField":"private-canary","limit":60,"stage":"evaluate"}`, `{"limitType":"matcher-overflow","limitField":"query-incident-edges","limit":60,"stage":"evaluate","sql":"private-canary"}`} {
 		var valid bool
 		if err = admin.QueryRow(ctx, `SELECT app.valid_coverage_limit_fields($1::jsonb)`, bad).Scan(&valid); err != nil || valid {
 			t.Fatal("unsafe fields accepted", err)
 		}
 	}
 	var message string
-	if err = admin.QueryRow(ctx, `SELECT redacted_message FROM app.job_logs WHERE job_id=$1 AND code='coverage-route-limit'`, f.children[0]).Scan(&message); err != nil || !strings.Contains(message, "query_incident_edges") || !strings.Contains(message, "60") {
+	if err = admin.QueryRow(ctx, `SELECT redacted_message FROM app.job_logs WHERE job_id=$1 AND code='coverage-route-limit'`, f.children[0]).Scan(&message); err != nil || !strings.Contains(message, "query-incident-edges") || !strings.Contains(message, "60") {
 		t.Fatal("durable description missing", err)
 	}
 }

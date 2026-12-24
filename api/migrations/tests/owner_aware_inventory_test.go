@@ -33,7 +33,7 @@ func TestOwnerAwareInventoryContract(t *testing.T) {
 		"capability.lease_token = current_lease_token", "captured_epoch IS NULL THEN RETURN false",
 		"child.status = 'running' AND child.cancel_requested_at IS NULL",
 		"child.worker_id = claiming_worker AND child.lease_token = current_lease_token",
-		"event.kind = 'skipped_live_owner'", "event.job_id = target_job_id",
+		"event.kind = 'skipped-live-owner'", "event.job_id = target_job_id",
 		"file.job_id = target_job_id AND file.relative_name = object_name",
 		"blocked_epoch := captured_epoch", "ownership_blocked_epoch = EXCLUDED.ownership_blocked_epoch",
 		"IF first_seen THEN", "successful_checksum = EXCLUDED.successful_checksum",

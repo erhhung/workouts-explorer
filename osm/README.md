@@ -17,15 +17,29 @@ processed here, that the workout travelled it, or that matching has finished.
 
 ## From a Regional Download to Coverage
 
-```text
-Regional OSM extract (.osm.pbf)
-    -> selective import into an isolated candidate build
-    -> public residential context and road/path derivation
-    -> boundary clipping, attribution, identities and indexes
-    -> validation
-    -> promotion as the region's active generation
-    -> workout readiness checks and versioned matching
-    -> durable Coverage, map overlays and visit statistics
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    primaryColor: "#ffffff"
+    primaryTextColor: "#111111"
+    primaryBorderColor: "#888888"
+    lineColor: "#888888"
+    defaultLinkColor: "#888888"
+    edgeLabelBackground: "#ffffff"
+---
+flowchart TB
+    accTitle: Regional OSM data to private Coverage
+    accDescr: A public regional extract is imported, derived, validated and promoted before workout matching produces private Coverage and statistics.
+    Extract["Regional OSM extract (.osm.pbf)"] --> Import["Selective import into an isolated candidate build"]
+    Import --> Derive["Public residential context and road/path derivation"]
+    Derive --> Attribute["Boundary clipping, attribution, identities and indexes"]
+    Attribute --> Validate["Validation"]
+    Validate --> Promote["Promotion as the region's active generation"]
+    Promote --> Match["Workout readiness checks and versioned matching"]
+    Match --> Coverage["Durable Coverage, map overlays and visit statistics"]
+    linkStyle default stroke:#888888,stroke-width:2px;
 ```
 
 ### 1. Choose and Download a Region

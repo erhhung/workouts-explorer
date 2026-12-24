@@ -10,21 +10,21 @@ DECLARE
     notification_message text;
     file_only_failure boolean;
 BEGIN
-    IF NEW.parent_job_id IS NOT NULL OR NEW.kind NOT IN ('manual_ingest', 'scheduled_ingest') OR
-       NEW.status NOT IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') OR
-       OLD.status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') OR
-       (NEW.kind = 'scheduled_ingest' AND NEW.status IN ('succeeded', 'canceled')) THEN
+    IF NEW.parent_job_id IS NOT NULL OR NEW.kind NOT IN ('manual-ingest', 'scheduled-ingest') OR
+       NEW.status NOT IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') OR
+       OLD.status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') OR
+       (NEW.kind = 'scheduled-ingest' AND NEW.status IN ('succeeded', 'canceled')) THEN
         RETURN NEW;
     END IF;
     SELECT severity, title, message INTO notification_severity, notification_title, notification_message FROM (VALUES
         ('succeeded', 'info', 'Data sync completed', 'Your requested data sync completed successfully.'),
-        ('partially_succeeded', 'warning', 'Data sync partially completed', 'Data sync partially completed. One or more sources could not finish. Successfully imported data has been kept. You can retry this sync.'),
+        ('partially-succeeded', 'warning', 'Data sync partially completed', 'Data sync partially completed. One or more sources could not finish. Successfully imported data has been kept. You can retry this sync.'),
         ('failed', 'error', 'Data sync failed', 'Data sync could not be completed. Check the source details, then retry this sync.'),
         ('canceled', 'info', 'Data sync canceled', 'Your requested data sync was canceled.')
     ) policy(status, severity, title, message) WHERE status = NEW.status;
-    IF NEW.status IN ('partially_succeeded', 'failed') THEN
+    IF NEW.status IN ('partially-succeeded', 'failed') THEN
         SELECT COALESCE(bool_and(
-            child.status = 'failed' AND child.kind IN ('manual_ingest_source', 'scheduled_ingest_source')
+            child.status = 'failed' AND child.kind IN ('manual-ingest-source', 'scheduled-ingest-source')
             AND child.failure_code IS NOT DISTINCT FROM 'source-file-invalid' AND EXISTS (
                 SELECT 1 FROM app.source_files file WHERE file.job_id = child.id
                   AND file.account_id = child.account_id AND file.state = 'failed'
@@ -32,7 +32,7 @@ BEGIN
           FROM app.jobs child WHERE child.parent_job_id = NEW.id AND child.account_id = NEW.account_id
            AND child.status IN ('failed', 'canceled');
         IF file_only_failure THEN
-            notification_message := CASE WHEN NEW.status = 'partially_succeeded' THEN
+            notification_message := CASE WHEN NEW.status = 'partially-succeeded' THEN
                 'Data sync partially completed. Some source files could not be processed. Successfully imported data has been kept. You can retry this sync.'
             ELSE
                 'Data sync could not be completed because source files could not be processed. You can retry this sync.' END;
@@ -78,7 +78,7 @@ BEGIN
     END IF;
     IF NOT EXISTS (SELECT 1 FROM app.jobs owned_job WHERE owned_job.id = target_job_id
         AND owned_job.account_id = app.current_account_id()
-        AND owned_job.kind IN ('manual_ingest', 'scheduled_ingest', 'manual_ingest_source', 'scheduled_ingest_source')) THEN RETURN; END IF;
+        AND owned_job.kind IN ('manual-ingest', 'scheduled-ingest', 'manual-ingest-source', 'scheduled-ingest-source')) THEN RETURN; END IF;
     RETURN QUERY SELECT count( * ) OVER(), file.id, file.job_id, context.source_id, context.source_generation, context.display_name,
         context.source_type, regexp_replace(file.relative_name, '^.*/', ''), file.state, file.size_bytes, file.processing_started_at,
         file.processed_at,
@@ -143,10 +143,10 @@ GRANT EXECUTE ON FUNCTION app.read_owned_job_files(uuid, integer, integer, boole
 CREATE FUNCTION app.ingest_outcome_status(job_kind text, job_status text, workouts_created bigint, workouts_updated bigint)
 RETURNS text LANGUAGE sql IMMUTABLE SECURITY INVOKER SET search_path = pg_catalog AS $function$
     SELECT CASE
-        WHEN job_kind IN ('manual_ingest', 'scheduled_ingest', 'manual_ingest_source', 'scheduled_ingest_source')
-             AND job_status IN ('failed', 'partially_succeeded') THEN
+        WHEN job_kind IN ('manual-ingest', 'scheduled-ingest', 'manual-ingest-source', 'scheduled-ingest-source')
+             AND job_status IN ('failed', 'partially-succeeded') THEN
             CASE WHEN COALESCE(workouts_created, 0) > 0 OR COALESCE(workouts_updated, 0) > 0
-                THEN 'partially_succeeded' ELSE 'failed' END
+                THEN 'partially-succeeded' ELSE 'failed' END
         ELSE job_status END
 $function$;
 -- +goose StatementEnd
@@ -167,15 +167,15 @@ DECLARE ingest_has_workouts boolean := false;
 BEGIN
     SELECT kind, status INTO parent_kind, parent_status FROM app.jobs
      WHERE id = parent_id AND account_id = app.current_account_id() FOR UPDATE;
-    IF NOT FOUND OR parent_kind NOT IN ('manual_ingest', 'scheduled_ingest', 'coverage_update') THEN RETURN; END IF;
-    IF parent_kind IN ('manual_ingest', 'scheduled_ingest') AND
-       parent_status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') THEN RETURN; END IF;
+    IF NOT FOUND OR parent_kind NOT IN ('manual-ingest', 'scheduled-ingest', 'coverage-update') THEN RETURN; END IF;
+    IF parent_kind IN ('manual-ingest', 'scheduled-ingest') AND
+       parent_status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') THEN RETURN; END IF;
     SELECT count( * ), count( * ) FILTER (WHERE status = 'queued'), count( * ) FILTER (WHERE status = 'running'),
            count( * ) FILTER (WHERE status = 'succeeded'), count( * ) FILTER (WHERE status = 'failed'), count( * ) FILTER (WHERE status = 'canceled')
       INTO child_count, queued_count, running_count, succeeded_count, failed_count, canceled_count
       FROM app.jobs WHERE parent_job_id = parent_id AND account_id = app.current_account_id();
     IF child_count = 0 THEN RETURN; END IF;
-    IF parent_kind = 'coverage_update' THEN
+    IF parent_kind = 'coverage-update' THEN
         SELECT count( * ) INTO superseded_count FROM app.jobs child
           JOIN app.coverage_route_job_contexts context ON context.job_id = child.id AND context.account_id = child.account_id
          WHERE child.parent_job_id = parent_id AND child.account_id = app.current_account_id()
@@ -192,25 +192,25 @@ BEGIN
           FROM app.jobs child
           JOIN app.job_progress progress ON progress.job_id = child.id AND progress.account_id = child.account_id
          WHERE child.parent_job_id = parent_id AND child.account_id = app.current_account_id()
-           AND child.kind IN ('manual_ingest_source', 'scheduled_ingest_source');
+           AND child.kind IN ('manual-ingest-source', 'scheduled-ingest-source');
     END IF;
     derived_status := CASE
         WHEN queued_count = child_count THEN 'queued'
         WHEN running_count > 0 OR (queued_count > 0 AND queued_count < child_count) THEN 'running'
         WHEN succeeded_count = child_count THEN 'succeeded'
-        WHEN parent_kind = 'coverage_update' THEN CASE
-            WHEN succeeded_count > 0 AND failed_count + canceled_count > 0 THEN 'partially_succeeded'
+        WHEN parent_kind = 'coverage-update' THEN CASE
+            WHEN succeeded_count > 0 AND failed_count + canceled_count > 0 THEN 'partially-succeeded'
             WHEN succeeded_count = 0 AND canceled_count = child_count THEN 'canceled'
             ELSE 'failed' END
         WHEN canceled_count = child_count THEN 'canceled'
-        WHEN failed_count + canceled_count > 0 AND ingest_has_workouts THEN 'partially_succeeded'
+        WHEN failed_count + canceled_count > 0 AND ingest_has_workouts THEN 'partially-succeeded'
         ELSE 'failed' END;
     PERFORM set_config('app.job_transition', 'derive_parent', true);
     UPDATE app.jobs SET status = derived_status,
-        progress_current = CASE WHEN parent_kind = 'coverage_update' THEN succeeded_count + failed_count ELSE progress_current END,
-        progress_total = CASE WHEN parent_kind = 'coverage_update' THEN child_count ELSE progress_total END,
+        progress_current = CASE WHEN parent_kind = 'coverage-update' THEN succeeded_count + failed_count ELSE progress_current END,
+        progress_total = CASE WHEN parent_kind = 'coverage-update' THEN child_count ELSE progress_total END,
         started_at = CASE WHEN derived_status = 'running' THEN COALESCE(started_at, now()) ELSE started_at END,
-        terminal_at = CASE WHEN derived_status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') THEN now() ELSE NULL END
+        terminal_at = CASE WHEN derived_status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') THEN now() ELSE NULL END
      WHERE id = parent_id AND account_id = app.current_account_id() AND status IS DISTINCT FROM derived_status;
 END;
 $function$;
@@ -230,51 +230,51 @@ RETURNS TABLE(job_id uuid, display_status text, total_items bigint)
 LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $function$
     WITH candidates AS MATERIALIZED (
         SELECT job.id, job.kind, job.status, job.created_at, CASE
-            WHEN job.kind = 'coverage_update' AND job.status = 'running' AND NOT EXISTS (
+            WHEN job.kind = 'coverage-update' AND job.status = 'running' AND NOT EXISTS (
                 SELECT 1 FROM app.jobs child WHERE child.parent_job_id = job.id
                     AND child.account_id = job.account_id AND child.status = 'running') THEN 'queued'
             ELSE app.ingest_outcome_status(job.kind, job.status, progress.workouts_created, progress.workouts_updated) END AS public_status
         FROM app.jobs job JOIN app.accounts account ON account.id = job.account_id AND account.state = 'active'
         LEFT JOIN app.job_progress progress ON progress.job_id = job.id AND progress.account_id = job.account_id
         WHERE job.account_id = app.current_account_id() AND job.parent_job_id IS NULL
-          AND job.kind IN ('manual_ingest','scheduled_ingest','workout_deletion','coverage_update')
+          AND job.kind IN ('manual-ingest','scheduled-ingest','workout-deletion','coverage-update')
           AND page_size BETWEEN 1 AND 100 AND page_offset >= 0 AND max_ordinal BETWEEN 1 AND 100
-          AND COALESCE(status_filter,'') IN ('','queued','running','succeeded','partially_succeeded','failed','canceled','superseded')
-          AND COALESCE(operation_filter,'') IN ('','manual_sync','automated_sync','workout_deletion','coverage_update')
-          AND (COALESCE(status_filter,'') NOT IN ('failed','partially_succeeded','superseded') OR job.status = status_filter
-              OR (job.kind IN ('manual_ingest','scheduled_ingest') AND job.status IN ('failed','partially_succeeded')
-                  AND status_filter IN ('failed','partially_succeeded'))
-              OR (status_filter = 'superseded' AND job.kind = 'coverage_update' AND job.status IN ('failed','partially_succeeded')))
+          AND COALESCE(status_filter,'') IN ('','queued','running','succeeded','partially-succeeded','failed','canceled','superseded')
+          AND COALESCE(operation_filter,'') IN ('','manual-sync','automated-sync','workout-deletion','coverage-update')
+          AND (COALESCE(status_filter,'') NOT IN ('failed','partially-succeeded','superseded') OR job.status = status_filter
+              OR (job.kind IN ('manual-ingest','scheduled-ingest') AND job.status IN ('failed','partially-succeeded')
+                  AND status_filter IN ('failed','partially-succeeded'))
+              OR (status_filter = 'superseded' AND job.kind = 'coverage-update' AND job.status IN ('failed','partially-succeeded')))
           AND (COALESCE(operation_filter,'') = '' OR job.kind = CASE operation_filter
-              WHEN 'manual_sync' THEN 'manual_ingest' WHEN 'automated_sync' THEN 'scheduled_ingest'
-              WHEN 'workout_deletion' THEN 'workout_deletion' WHEN 'coverage_update' THEN 'coverage_update' END)
+              WHEN 'manual-sync' THEN 'manual-ingest' WHEN 'automated-sync' THEN 'scheduled-ingest'
+              WHEN 'workout-deletion' THEN 'workout-deletion' WHEN 'coverage-update' THEN 'coverage-update' END)
           AND NOT EXISTS (SELECT 1 FROM app.jobs successor WHERE successor.retry_of_job_id = job.id
               AND successor.account_id = job.account_id AND successor.parent_job_id IS NULL
-              AND ((job.kind IN ('manual_ingest','scheduled_ingest') AND successor.kind IN ('manual_ingest','scheduled_ingest'))
-                  OR (job.kind = 'workout_deletion' AND successor.kind = 'workout_deletion')
-                  OR (job.kind = 'coverage_update' AND successor.kind = 'coverage_update')))
+              AND ((job.kind IN ('manual-ingest','scheduled-ingest') AND successor.kind IN ('manual-ingest','scheduled-ingest'))
+                  OR (job.kind = 'workout-deletion' AND successor.kind = 'workout-deletion')
+                  OR (job.kind = 'coverage-update' AND successor.kind = 'coverage-update')))
     ), plain_filtered AS MATERIALIZED (
-        SELECT * FROM candidates WHERE COALESCE(status_filter,'') NOT IN ('failed','partially_succeeded','superseded')
+        SELECT * FROM candidates WHERE COALESCE(status_filter,'') NOT IN ('failed','partially-succeeded','superseded')
           AND (COALESCE(status_filter,'') = '' OR public_status = status_filter)
     ), plain_page AS MATERIALIZED (
         SELECT * FROM plain_filtered ORDER BY created_at DESC,id DESC
         LIMIT CASE WHEN page_size BETWEEN 1 AND 100 THEN page_size ELSE 0 END OFFSET GREATEST(page_offset,0)
     ), proof_targets AS MATERIALIZED (
         SELECT candidate.id FROM candidates candidate
-        WHERE status_filter IN ('failed','partially_succeeded','superseded')
-          AND candidate.kind = 'coverage_update' AND candidate.status IN ('failed','partially_succeeded')
+        WHERE status_filter IN ('failed','partially-succeeded','superseded')
+          AND candidate.kind = 'coverage-update' AND candidate.status IN ('failed','partially-succeeded')
         UNION ALL
         SELECT candidate.id FROM plain_page candidate
-        WHERE candidate.kind = 'coverage_update' AND candidate.status IN ('failed','partially_succeeded')
+        WHERE candidate.kind = 'coverage-update' AND candidate.status IN ('failed','partially-succeeded')
     ), eligibility AS MATERIALIZED (
         SELECT candidate.id, (SELECT proof.reason FROM app.read_coverage_retry_eligibility(candidate.id,max_ordinal) proof) AS reason
         FROM proof_targets candidate
     ), projected AS MATERIALIZED (
         SELECT candidate.id, candidate.created_at, CASE
-            WHEN eligibility.reason IN ('already_current','superseded') THEN 'superseded'
+            WHEN eligibility.reason IN ('already-current','superseded') THEN 'superseded'
             ELSE candidate.public_status END AS projected_status
         FROM candidates candidate LEFT JOIN eligibility ON eligibility.id = candidate.id
-        WHERE status_filter IN ('failed','partially_succeeded','superseded')
+        WHERE status_filter IN ('failed','partially-succeeded','superseded')
     ), filtered AS MATERIALIZED (
         SELECT * FROM projected WHERE projected_status = status_filter
     ), classified_page AS (
@@ -282,7 +282,7 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
         LIMIT CASE WHEN page_size BETWEEN 1 AND 100 THEN page_size ELSE 0 END OFFSET GREATEST(page_offset,0)
     ), page AS (
         SELECT candidate.id, candidate.created_at, CASE
-            WHEN eligibility.reason IN ('already_current','superseded') THEN 'superseded'
+            WHEN eligibility.reason IN ('already-current','superseded') THEN 'superseded'
             ELSE candidate.public_status END AS projected_status
         FROM plain_page candidate LEFT JOIN eligibility ON eligibility.id = candidate.id
         UNION ALL
@@ -301,14 +301,14 @@ RETURNS TABLE(job_id uuid, display_status text, total_items bigint)
 LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $function$
     WITH history_window AS MATERIALIZED (
         SELECT job.id, job.kind, job.status, job.created_at, CASE
-            WHEN job.kind = 'coverage_update' AND job.status = 'running' AND NOT EXISTS (
+            WHEN job.kind = 'coverage-update' AND job.status = 'running' AND NOT EXISTS (
                 SELECT 1 FROM app.jobs child WHERE child.parent_job_id = job.id
                     AND child.account_id = job.account_id AND child.status = 'running') THEN 'queued'
             ELSE app.ingest_outcome_status(job.kind, job.status, progress.workouts_created, progress.workouts_updated) END AS public_status
         FROM app.jobs job JOIN app.accounts account ON account.id = job.account_id AND account.state = 'active'
         LEFT JOIN app.job_progress progress ON progress.job_id = job.id AND progress.account_id = job.account_id
         WHERE job.account_id = app.current_account_id() AND job.parent_job_id IS NULL
-          AND job.kind IN ('manual_ingest','scheduled_ingest','workout_deletion','coverage_update')
+          AND job.kind IN ('manual-ingest','scheduled-ingest','workout-deletion','coverage-update')
            AND page_size BETWEEN 1 AND 1000 AND page_offset >= 0 AND max_ordinal BETWEEN 1 AND 100
            AND history_max_visible BETWEEN 0 AND 1000000
            AND CASE WHEN history_max_age_days=0 THEN true
@@ -317,44 +317,44 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
                ELSE false END
           AND NOT EXISTS (SELECT 1 FROM app.jobs successor WHERE successor.retry_of_job_id = job.id
               AND successor.account_id = job.account_id AND successor.parent_job_id IS NULL
-              AND ((job.kind IN ('manual_ingest','scheduled_ingest') AND successor.kind IN ('manual_ingest','scheduled_ingest'))
-                  OR (job.kind = 'workout_deletion' AND successor.kind = 'workout_deletion')
-                  OR (job.kind = 'coverage_update' AND successor.kind = 'coverage_update')))
+              AND ((job.kind IN ('manual-ingest','scheduled-ingest') AND successor.kind IN ('manual-ingest','scheduled-ingest'))
+                  OR (job.kind = 'workout-deletion' AND successor.kind = 'workout-deletion')
+                  OR (job.kind = 'coverage-update' AND successor.kind = 'coverage-update')))
          ORDER BY job.created_at DESC,job.id DESC
          LIMIT CASE WHEN history_max_visible BETWEEN 0 AND 1000000 THEN NULLIF(history_max_visible,0) ELSE 0 END
     ), candidates AS MATERIALIZED (
          SELECT job.* FROM history_window job WHERE true
-          AND COALESCE(status_filter,'') IN ('','queued','running','succeeded','partially_succeeded','failed','canceled','superseded')
-          AND COALESCE(operation_filter,'') IN ('','manual_sync','automated_sync','workout_deletion','coverage_update')
-          AND (COALESCE(status_filter,'') NOT IN ('failed','partially_succeeded','superseded') OR job.status = status_filter
-              OR (job.kind IN ('manual_ingest','scheduled_ingest') AND job.status IN ('failed','partially_succeeded')
-                  AND status_filter IN ('failed','partially_succeeded'))
-              OR (status_filter = 'superseded' AND job.kind = 'coverage_update' AND job.status IN ('failed','partially_succeeded')))
+          AND COALESCE(status_filter,'') IN ('','queued','running','succeeded','partially-succeeded','failed','canceled','superseded')
+          AND COALESCE(operation_filter,'') IN ('','manual-sync','automated-sync','workout-deletion','coverage-update')
+          AND (COALESCE(status_filter,'') NOT IN ('failed','partially-succeeded','superseded') OR job.status = status_filter
+              OR (job.kind IN ('manual-ingest','scheduled-ingest') AND job.status IN ('failed','partially-succeeded')
+                  AND status_filter IN ('failed','partially-succeeded'))
+              OR (status_filter = 'superseded' AND job.kind = 'coverage-update' AND job.status IN ('failed','partially-succeeded')))
           AND (COALESCE(operation_filter,'') = '' OR job.kind = CASE operation_filter
-              WHEN 'manual_sync' THEN 'manual_ingest' WHEN 'automated_sync' THEN 'scheduled_ingest'
-              WHEN 'workout_deletion' THEN 'workout_deletion' WHEN 'coverage_update' THEN 'coverage_update' END)
+              WHEN 'manual-sync' THEN 'manual-ingest' WHEN 'automated-sync' THEN 'scheduled-ingest'
+              WHEN 'workout-deletion' THEN 'workout-deletion' WHEN 'coverage-update' THEN 'coverage-update' END)
     ), plain_filtered AS MATERIALIZED (
-        SELECT * FROM candidates WHERE COALESCE(status_filter,'') NOT IN ('failed','partially_succeeded','superseded')
+        SELECT * FROM candidates WHERE COALESCE(status_filter,'') NOT IN ('failed','partially-succeeded','superseded')
           AND (COALESCE(status_filter,'') = '' OR public_status = status_filter)
     ), plain_page AS MATERIALIZED (
         SELECT * FROM plain_filtered ORDER BY created_at DESC,id DESC
         LIMIT CASE WHEN page_size BETWEEN 1 AND 1000 THEN page_size ELSE 0 END OFFSET GREATEST(page_offset,0)
     ), proof_targets AS MATERIALIZED (
         SELECT candidate.id FROM candidates candidate
-        WHERE status_filter IN ('failed','partially_succeeded','superseded')
-          AND candidate.kind = 'coverage_update' AND candidate.status IN ('failed','partially_succeeded')
+        WHERE status_filter IN ('failed','partially-succeeded','superseded')
+          AND candidate.kind = 'coverage-update' AND candidate.status IN ('failed','partially-succeeded')
         UNION ALL
         SELECT candidate.id FROM plain_page candidate
-        WHERE candidate.kind = 'coverage_update' AND candidate.status IN ('failed','partially_succeeded')
+        WHERE candidate.kind = 'coverage-update' AND candidate.status IN ('failed','partially-succeeded')
     ), eligibility AS MATERIALIZED (
         SELECT candidate.id, (SELECT proof.reason FROM app.read_coverage_retry_eligibility(candidate.id,max_ordinal) proof) AS reason
         FROM proof_targets candidate
     ), projected AS MATERIALIZED (
         SELECT candidate.id, candidate.created_at, CASE
-            WHEN eligibility.reason IN ('already_current','superseded') THEN 'superseded'
+            WHEN eligibility.reason IN ('already-current','superseded') THEN 'superseded'
             ELSE candidate.public_status END AS projected_status
         FROM candidates candidate LEFT JOIN eligibility ON eligibility.id = candidate.id
-        WHERE status_filter IN ('failed','partially_succeeded','superseded')
+        WHERE status_filter IN ('failed','partially-succeeded','superseded')
     ), filtered AS MATERIALIZED (
         SELECT * FROM projected WHERE projected_status = status_filter
     ), classified_page AS (
@@ -362,7 +362,7 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
         LIMIT CASE WHEN page_size BETWEEN 1 AND 1000 THEN page_size ELSE 0 END OFFSET GREATEST(page_offset,0)
     ), page AS (
         SELECT candidate.id, candidate.created_at, CASE
-            WHEN eligibility.reason IN ('already_current','superseded') THEN 'superseded'
+            WHEN eligibility.reason IN ('already-current','superseded') THEN 'superseded'
             ELSE candidate.public_status END AS projected_status
         FROM plain_page candidate LEFT JOIN eligibility ON eligibility.id = candidate.id
         UNION ALL
@@ -458,8 +458,8 @@ BEGIN
           LEFT JOIN app.job_config_snapshots snapshot ON snapshot.job_id = child.id AND snapshot.account_id = target_account
          WHERE child.id = cursor_id AND child.account_id = target_account;
         IF NOT FOUND THEN RAISE EXCEPTION 'invalid ingest retry lineage' USING ERRCODE = '22023'; END IF;
-        IF node.kind NOT IN ('manual_ingest_source','scheduled_ingest_source') OR
-           node.parent_kind IS DISTINCT FROM (CASE node.kind WHEN 'manual_ingest_source' THEN 'manual_ingest' ELSE 'scheduled_ingest' END) OR
+        IF node.kind NOT IN ('manual-ingest-source','scheduled-ingest-source') OR
+           node.parent_kind IS DISTINCT FROM (CASE node.kind WHEN 'manual-ingest-source' THEN 'manual-ingest' ELSE 'scheduled-ingest' END) OR
            node.parent_parent IS NOT NULL OR node.parent_job_id = ANY(parents) OR
            (cardinality(visited) > 0 AND node.parent_job_id IS DISTINCT FROM expected_parent) OR
            node.source_id IS DISTINCT FROM target_source OR
@@ -528,10 +528,10 @@ BEGIN
        AND capability.source_id = NEW.source_id AND capability.job_id = NEW.job_id
        AND capability.runtime_version >= 29
        AND capability.runtime_version >= (SELECT minimum_runtime_version FROM app.schema_metadata WHERE singleton)
-       AND child.kind IN ('manual_ingest_source','scheduled_ingest_source')
+       AND child.kind IN ('manual-ingest-source','scheduled-ingest-source')
        AND child.status = 'running' AND child.cancel_requested_at IS NULL
        AND child.worker_id = capability.worker_id AND child.lease_token = capability.lease_token
-       AND parent.kind = CASE child.kind WHEN 'manual_ingest_source' THEN 'manual_ingest' ELSE 'scheduled_ingest' END
+       AND parent.kind = CASE child.kind WHEN 'manual-ingest-source' THEN 'manual-ingest' ELSE 'scheduled-ingest' END
        AND parent.status = 'running' AND parent.cancel_requested_at IS NULL AND source.deleted_at IS NULL;
     IF NOT FOUND OR captured_epoch IS NULL THEN
         RAISE EXCEPTION 'source file receipt requires a transaction fence' USING ERRCODE = '42501';
@@ -551,7 +551,7 @@ BEGIN
             candidate.device,candidate.inode,candidate.ctime_sec,candidate.ctime_ns));
     IF EXISTS (SELECT 1 FROM app.workout_import_events event
         WHERE event.account_id = NEW.account_id AND event.source_id = NEW.source_id
-          AND event.job_id = NEW.job_id AND event.source_file_id = NEW.id AND event.kind = 'skipped_live_owner') THEN
+          AND event.job_id = NEW.job_id AND event.source_file_id = NEW.id AND event.kind = 'skipped-live-owner') THEN
         NEW.ownership_blocked_epoch := captured_epoch;
     END IF;
     RETURN NEW;
@@ -720,9 +720,9 @@ BEGIN
         ('preparing', 'Preparing to read workout files.'),
         ('discovering', 'Looking for workout files that need to be processed.'),
         ('importing', 'Parsing workout files and importing new and changed workouts.'),
-        ('analyzing_imported_routes', 'Analyzing map data for imported routes.'),
-        ('analyzing_existing_routes', 'Analyzing map data for existing routes.'),
-        ('updating_time_zones', 'Determining and updating workout time zones.'),
+        ('analyzing-imported-routes', 'Analyzing map data for imported routes.'),
+        ('analyzing-existing-routes', 'Analyzing map data for existing routes.'),
+        ('updating-time-zones', 'Determining and updating workout time zones.'),
         ('cleanup', 'Cleaning up temporary files.')
     ) allowed(name, message) WHERE name = phase;
     IF NOT FOUND OR target_job_id IS NULL OR claiming_worker IS NULL OR claiming_worker = ''
@@ -737,7 +737,7 @@ BEGIN
     -- Return false for stale calls even when this transaction already has a
     -- capability; the shared fence otherwise rejects changed tokens by exception.
     PERFORM 1 FROM app.jobs WHERE id = target_job_id AND account_id = app.current_account_id()
-        AND kind IN ('manual_ingest_source', 'scheduled_ingest_source') AND status = 'running'
+        AND kind IN ('manual-ingest-source', 'scheduled-ingest-source') AND status = 'running'
         AND cancel_requested_at IS NULL AND worker_id = claiming_worker AND lease_token = current_lease_token
         AND lease_expires_at >= clock_timestamp();
     IF NOT FOUND THEN RETURN false; END IF;
@@ -746,7 +746,7 @@ BEGIN
     PERFORM source_id FROM app.fence_ingest_job(target_job_id, claiming_worker, current_lease_token, 30);
     IF NOT FOUND THEN RETURN false; END IF;
     SELECT attempt INTO job_attempt FROM app.jobs WHERE id = target_job_id AND account_id = app.current_account_id();
-    event_code := 'ingest-phase-' || replace(phase, '_', '-');
+    event_code := 'ingest-phase-' || phase;
     event_fields := jsonb_strip_nulls(jsonb_build_object('current', phase_current, 'total', phase_total, 'attempt', job_attempt));
     IF app.valid_job_safe_fields(event_fields) IS NOT TRUE THEN
         RAISE EXCEPTION 'invalid ingest phase arguments' USING ERRCODE = '22023';
@@ -810,8 +810,8 @@ $function$;
 CREATE TRIGGER ingest_coverage_handoffs_reconciliation_wake AFTER INSERT ON app.ingest_coverage_handoffs
     FOR EACH ROW EXECUTE FUNCTION app.wake_coverage_reconciliation();
 CREATE TRIGGER jobs_ingest_reconciliation_wake AFTER UPDATE OF status ON app.jobs FOR EACH ROW
-    WHEN (NEW.kind IN ('manual_ingest','scheduled_ingest','manual_ingest_source','scheduled_ingest_source')
-        AND NEW.status IN ('succeeded','partially_succeeded','failed','canceled') AND NEW.status IS DISTINCT FROM OLD.status)
+    WHEN (NEW.kind IN ('manual-ingest','scheduled-ingest','manual-ingest-source','scheduled-ingest-source')
+        AND NEW.status IN ('succeeded','partially-succeeded','failed','canceled') AND NEW.status IS DISTINCT FROM OLD.status)
     EXECUTE FUNCTION app.wake_coverage_reconciliation();
 
 -- No account FK here: point writes must not acquire an account-generation lock.
@@ -839,15 +839,15 @@ CREATE TABLE app.coverage_route_selection_proofs (
     catalog_fingerprint text NOT NULL CHECK (catalog_fingerprint ~ '^[0-9a-f]{64}$'),
     selection_fingerprint text NOT NULL CHECK (selection_fingerprint ~ '^[0-9a-f]{64}$'),
     selection_policy text NOT NULL CHECK (selection_policy IN ('route-selection-v1:auto-add=true','route-selection-v1:auto-add=false')),
-    readiness text NOT NULL CHECK (readiness IN ('map_data_ready','pending','unavailable')),
+    readiness text NOT NULL CHECK (readiness IN ('map-data-ready','pending','unavailable')),
     reason text,
     region_ids text[] NOT NULL,
-    generations jsonb NOT NULL CHECK (CASE WHEN readiness='map_data_ready' THEN app.valid_coverage_generation_vector(generations) ELSE generations='[]'::jsonb END),
+    generations jsonb NOT NULL CHECK (CASE WHEN readiness='map-data-ready' THEN app.valid_coverage_generation_vector(generations) ELSE generations='[]'::jsonb END),
     PRIMARY KEY(account_id,workout_id),
     FOREIGN KEY(workout_id,account_id) REFERENCES app.workouts(id,account_id) ON DELETE CASCADE,
-    CHECK ((readiness='map_data_ready' AND reason IS NULL AND cardinality(region_ids)>0)
-        OR (readiness='pending' AND reason IN ('region_not_active','region_reprocessing_required') AND cardinality(region_ids)=0)
-        OR (readiness='unavailable' AND reason='no_provider_region' AND cardinality(region_ids)=0))
+    CHECK ((readiness='map-data-ready' AND reason IS NULL AND cardinality(region_ids)>0)
+        OR (readiness='pending' AND reason IN ('region-not-active','region-reprocessing-required') AND cardinality(region_ids)=0)
+        OR (readiness='unavailable' AND reason='no-provider-region' AND cardinality(region_ids)=0))
 );
 CREATE TABLE app.coverage_applied_match_proofs (
     account_id uuid NOT NULL,
@@ -903,8 +903,8 @@ BEGIN
         context.target_generations,parent.matching_descriptor,child.id
     FROM app.jobs child JOIN app.coverage_route_job_contexts context ON context.job_id=child.id AND context.account_id=child.account_id
     JOIN app.coverage_job_contexts parent ON parent.job_id=child.parent_job_id AND parent.account_id=child.account_id
-    WHERE child.id=NEW.target_job_id AND child.account_id=NEW.account_id AND child.kind='coverage_update_route'
-        AND context.workout_id=NEW.workout_id AND context.result_outcome IN ('applied','no_evidence')
+    WHERE child.id=NEW.target_job_id AND child.account_id=NEW.account_id AND child.kind='coverage-update-route'
+        AND context.workout_id=NEW.workout_id AND context.result_outcome IN ('applied','no-evidence')
         AND context.route_input_revision=NEW.applied_route_input_revision AND context.route_input_sha256=NEW.applied_route_input_sha256
         AND app.coverage_generation_vectors_equal(context.target_generations,NEW.applied_generations)
         AND parent.matching_descriptor IS NOT NULL
@@ -935,7 +935,7 @@ BEGIN
         AND (child.id=state.target_job_id OR (state.target_job_id IS NULL AND state.processing_finished_at=child.terminal_at))
     JOIN app.coverage_route_job_contexts context ON context.job_id=child.id AND context.account_id=child.account_id
     JOIN app.coverage_job_contexts parent ON parent.job_id=child.parent_job_id AND parent.account_id=child.account_id
-    WHERE state.processing_state='current' AND child.status='succeeded' AND context.result_outcome IN ('applied','no_evidence')
+    WHERE state.processing_state='current' AND child.status='succeeded' AND context.result_outcome IN ('applied','no-evidence')
         AND context.workout_id=state.workout_id AND context.route_input_revision=state.applied_route_input_revision
         AND context.route_input_sha256=state.applied_route_input_sha256
         AND parent.rules_version=state.applied_rules_version AND parent.sampling_version=state.applied_sampling_version
@@ -1135,7 +1135,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,ap
         'routeDigest',encode(proof.route_input_sha256,'hex'),'routeRevision',proof.route_input_revision,
         'catalogRevision',catalog.catalog_revision,'catalogFingerprint',catalog.catalog_fingerprint,
         'selectionFingerprint',catalog.selection_fingerprint,'selectionPolicy',catalog.selection_policy,
-        'mutationVersion',proof.mutation_version,'generations',CASE WHEN proof.readiness='map_data_ready'
+        'mutationVersion',proof.mutation_version,'generations',CASE WHEN proof.readiness='map-data-ready'
             THEN (SELECT jsonb_agg(jsonb_build_object('regionId',id,'generation',(catalog.active_heads->>id)::bigint) ORDER BY id)
                 FROM unnest(proof.region_ids) id) ELSE '[]'::jsonb END)
     FROM app.coverage_route_selection_proofs proof
@@ -1150,8 +1150,8 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,ap
         AND proof.mutation_version=COALESCE(change.mutation_version,0)
         AND proof.catalog_revision<=catalog.catalog_revision
         AND proof.selection_fingerprint=catalog.selection_fingerprint AND proof.selection_policy=catalog.selection_policy
-        AND (proof.reason IS DISTINCT FROM 'region_reprocessing_required' OR proof.catalog_fingerprint=catalog.catalog_fingerprint)
-        AND (proof.readiness<>'map_data_ready' OR app.coverage_processing_ready(proof.generations,catalog.matching_descriptor->>'pathPolicy'))
+        AND (proof.reason IS DISTINCT FROM 'region-reprocessing-required' OR proof.catalog_fingerprint=catalog.catalog_fingerprint)
+        AND (proof.readiness<>'map-data-ready' OR app.coverage_processing_ready(proof.generations,catalog.matching_descriptor->>'pathPolicy'))
         AND NOT EXISTS (SELECT 1 FROM unnest(proof.region_ids) id WHERE NOT catalog.active_heads ? id)
 $function$;
 -- +goose StatementEnd
@@ -1159,7 +1159,7 @@ $function$;
 -- +goose StatementBegin
 CREATE FUNCTION app.coverage_route_actionable(target_account uuid,target_workout uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
-    SELECT metadata.value IS NULL OR (metadata.value->>'readiness'='map_data_ready' AND NOT EXISTS (
+    SELECT metadata.value IS NULL OR (metadata.value->>'readiness'='map-data-ready' AND NOT EXISTS (
         SELECT 1 FROM app.ingest_coverage_existing_target(target_account,target_workout,
             (metadata.value->>'routeRevision')::bigint,decode(metadata.value->>'routeDigest','hex'),metadata.value->'generations',
             catalog.matching_descriptor->>'rules',catalog.matching_descriptor->>'sampling',catalog.matching_descriptor->>'pathPolicy',
@@ -1232,7 +1232,7 @@ CREATE FUNCTION app.coverage_production_descriptor_current(job uuid,worker text,
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
     SELECT EXISTS (SELECT 1 FROM app.jobs child JOIN app.coverage_job_contexts parent
         ON parent.job_id=child.parent_job_id AND parent.account_id=child.account_id
-        WHERE child.id=job AND child.account_id=app.current_account_id() AND child.kind='coverage_update_route'
+        WHERE child.id=job AND child.account_id=app.current_account_id() AND child.kind='coverage-update-route'
             AND child.status='running' AND child.worker_id=worker AND child.lease_token=lease
             AND child.lease_expires_at>=clock_timestamp() AND parent.matching_descriptor=descriptor
             AND parent.matcher_contract_version=descriptor->>'productionMatcherContract')
@@ -1652,9 +1652,9 @@ BEGIN
     -- Metadata writes need lifecycle stability, not a global writer mutex.
     -- Decide before locking: a changed hint retries rather than upgrading SHARE
     -- into admission after taking route/state locks.
-    queue_change:=item->>'readiness'='map_data_ready' AND NOT EXISTS(
+    queue_change:=item->>'readiness'='map-data-ready' AND NOT EXISTS(
        SELECT 1 FROM app.ingest_coverage_existing_target(target_account,target_workout,route_revision,digest,item->'generations',rules,sampling,policy,minimum));
-    queue_change:=queue_change OR (COALESCE(item->>'reason'='region_reprocessing_required',false) AND EXISTS(
+    queue_change:=queue_change OR (COALESCE(item->>'reason'='region-reprocessing-required',false) AND EXISTS(
         SELECT 1 FROM app.jobs child JOIN app.coverage_route_job_contexts route ON route.job_id=child.id AND route.account_id=child.account_id
         JOIN app.coverage_job_contexts parent ON parent.job_id=child.parent_job_id AND parent.account_id=child.account_id
         WHERE child.account_id=target_account AND route.workout_id=target_workout AND child.status IN('queued','running')
@@ -1681,7 +1681,7 @@ BEGIN
         FROM app.coverage_route_changes WHERE account_id=target_account AND workout_id=target_workout),0) THEN
         RAISE EXCEPTION 'selection route mutation changed' USING ERRCODE='40001';
     END IF;
-    IF item->>'reason'='region_reprocessing_required' THEN
+    IF item->>'reason'='region-reprocessing-required' THEN
         FOR stale_target IN SELECT child.id FROM app.jobs child
             JOIN app.coverage_route_job_contexts route ON route.job_id=child.id AND route.account_id=child.account_id
             JOIN app.coverage_job_contexts parent ON parent.job_id=child.parent_job_id AND parent.account_id=child.account_id
@@ -1691,10 +1691,10 @@ BEGIN
             PERFORM app.request_job_cancellation(stale_target.id,gen_random_uuid());
         END LOOP;
     END IF;
-    IF metadata IS NOT NULL AND item->>'readiness'<>'map_data_ready' THEN
+    IF metadata IS NOT NULL AND item->>'readiness'<>'map-data-ready' THEN
         RETURN app.adopted_coverage_authority_current(target_account,NULL,worker,lease,revision);
     END IF;
-    IF item->>'readiness'='map_data_ready' AND EXISTS (SELECT 1 FROM app.ingest_coverage_existing_target(target_account,target_workout,
+    IF item->>'readiness'='map-data-ready' AND EXISTS (SELECT 1 FROM app.ingest_coverage_existing_target(target_account,target_workout,
         route_revision,digest,item->'generations',rules,sampling,policy,minimum)) THEN
         INSERT INTO app.workout_coverage_regions(account_id,workout_id,region_id,desired_osm_generation)
         SELECT target_account,target_workout,value->>'regionId',(value->>'generation')::bigint FROM jsonb_array_elements(item->'generations')
@@ -1702,7 +1702,7 @@ BEGIN
             WHERE app.workout_coverage_regions.desired_osm_generation IS DISTINCT FROM EXCLUDED.desired_osm_generation;
         applied:=true;
     ELSE
-        IF item->>'readiness'='map_data_ready' AND NOT queue_change THEN
+        IF item->>'readiness'='map-data-ready' AND NOT queue_change THEN
             RAISE EXCEPTION 'coverage target changed before metadata rebind; retry admission' USING ERRCODE='55P03';
         END IF;
         applied:=app.apply_coverage_reconciliation(target_account,revision,worker,lease,target_workout,route_revision,digest,

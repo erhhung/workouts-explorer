@@ -84,9 +84,9 @@ func (s *Handlers) CreateMapSelection(w http.ResponseWriter, r *http.Request, pa
 	if session.ExpiresAt.Before(expiresAt) {
 		expiresAt = session.ExpiresAt
 	}
-	selectionKind := "complete_range"
+	selectionKind := "complete-range"
 	if input.WorkoutIds != nil {
-		selectionKind = "explicit_subset"
+		selectionKind = "explicit-subset"
 	}
 	if _, err := tx.Exec(r.Context(), `INSERT INTO app.map_selections(id,account_id,session_id,generation,expires_at,start_date,end_date,selection_kind,focused_workout_id,all_time)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, selectionID, accountID, session.SessionID, generation, expiresAt,
@@ -241,11 +241,11 @@ func ReadMapSelection(ctx context.Context, tx pgx.Tx, accountID, selectionID uui
 		  LEFT JOIN app.workout_coverage_states coverage ON coverage.workout_id=workout.id AND coverage.account_id=workout.account_id
 		  LEFT JOIN LATERAL (SELECT
 		    max(value) FILTER (WHERE metric='distance' AND unit='km') AS distance_value,max(unit) FILTER (WHERE metric='distance' AND unit='km') AS distance_unit,
-		    max(value) FILTER (WHERE metric='speed_average' AND unit='km/hr') AS speed_value,
-		    max(value) FILTER (WHERE metric='total_energy' AND unit='kcal') AS energy_value,
-		    max(unit) FILTER (WHERE metric='total_energy' AND unit='kcal') AS energy_unit,
-		    max(value) FILTER (WHERE metric='heart_rate_average' AND unit='count/min') AS heart_rate_value,max(unit) FILTER (WHERE metric='heart_rate_average' AND unit='count/min') AS heart_rate_unit,
-		    max(value) FILTER (WHERE metric='elevation_up' AND unit='m') AS elevation_value,max(unit) FILTER (WHERE metric='elevation_up' AND unit='m') AS elevation_unit
+		    max(value) FILTER (WHERE metric='speed-average' AND unit='km/hr') AS speed_value,
+		    max(value) FILTER (WHERE metric='total-energy' AND unit='kcal') AS energy_value,
+		    max(unit) FILTER (WHERE metric='total-energy' AND unit='kcal') AS energy_unit,
+		    max(value) FILTER (WHERE metric='heart-rate-average' AND unit='count/min') AS heart_rate_value,max(unit) FILTER (WHERE metric='heart-rate-average' AND unit='count/min') AS heart_rate_unit,
+		    max(value) FILTER (WHERE metric='elevation-up' AND unit='m') AS elevation_value,max(unit) FILTER (WHERE metric='elevation-up' AND unit='m') AS elevation_unit
 		    FROM app.workout_aggregates aggregate WHERE aggregate.workout_id=workout.id AND aggregate.account_id=workout.account_id) metrics ON true
 		 WHERE selected.account_id=$1 AND selected.selection_id=$2
 		 ORDER BY selected.sort_order`, accountID, selectionID, string(internalcoverage.ExperimentalRulesV1),
@@ -339,7 +339,7 @@ func MapCoverageReadiness(state, processing *string, appliedCoverage, appliedCov
 	}
 	if state != nil {
 		switch *state {
-		case "map_data_ready":
+		case "map-data-ready":
 			result.MapDataStatus = generated.CoverageReadinessMapDataStatusReady
 		case "unavailable":
 			result.MapDataStatus = generated.CoverageReadinessMapDataStatusUnavailable
@@ -360,7 +360,7 @@ func MapCoverageReadiness(state, processing *string, appliedCoverage, appliedCov
 				result.ProcessingStatus = generated.CoverageReadinessProcessingStatusCurrent
 			}
 		}
-		if appliedResultStatus != nil && *appliedResultStatus == "no_matches" {
+		if appliedResultStatus != nil && *appliedResultStatus == "no-matches" {
 			result.ResultStatus = generated.CoverageReadinessResultStatusNoMatches
 		}
 	}
@@ -407,25 +407,25 @@ func (s *Handlers) ListMapSelectionCoveragePaths(w http.ResponseWriter, r *http.
 	if params.PageSize != nil {
 		pageSize = *params.PageSize
 	}
-	sortValue := "rangeCount:desc"
+	sortValue := "range-count:desc"
 	if params.Sort != nil {
 		sortValue = string(*params.Sort)
 	}
 	orderBy := map[string]string{
-		"rangeCount:desc":    "range_workout_count DESC,entity_kind,entity_id",
-		"rangeCount:asc":     "range_workout_count,entity_kind,entity_id",
-		"name:asc":           apicore.CoveragePreferredNameSQL + " ASC NULLS LAST,entity_kind,entity_id",
-		"name:desc":          apicore.CoveragePreferredNameSQL + " DESC NULLS LAST,entity_kind,entity_id",
-		"cityOrRegion:asc":   apicore.CoveragePreferredPlaceSQL + " ASC,entity_kind,entity_id",
-		"cityOrRegion:desc":  apicore.CoveragePreferredPlaceSQL + " DESC,entity_kind,entity_id",
-		"rangeFirst:asc":     "range_first_date,entity_kind,entity_id",
-		"rangeFirst:desc":    "range_first_date DESC,entity_kind,entity_id",
-		"allTimeFirst:asc":   "all_time_first_date,entity_kind,entity_id",
-		"allTimeFirst:desc":  "all_time_first_date DESC,entity_kind,entity_id",
-		"rangeLatest:asc":    "range_latest_date,entity_kind,entity_id",
-		"rangeLatest:desc":   "range_latest_date DESC,entity_kind,entity_id",
-		"allTimeLatest:asc":  "all_time_latest_date,entity_kind,entity_id",
-		"allTimeLatest:desc": "all_time_latest_date DESC,entity_kind,entity_id",
+		"range-count:desc":     "range_workout_count DESC,entity_kind,entity_id",
+		"range-count:asc":      "range_workout_count,entity_kind,entity_id",
+		"name:asc":             apicore.CoveragePreferredNameSQL + " ASC NULLS LAST,entity_kind,entity_id",
+		"name:desc":            apicore.CoveragePreferredNameSQL + " DESC NULLS LAST,entity_kind,entity_id",
+		"city-or-region:asc":   apicore.CoveragePreferredPlaceSQL + " ASC,entity_kind,entity_id",
+		"city-or-region:desc":  apicore.CoveragePreferredPlaceSQL + " DESC,entity_kind,entity_id",
+		"range-first:asc":      "range_first_date,entity_kind,entity_id",
+		"range-first:desc":     "range_first_date DESC,entity_kind,entity_id",
+		"all-time-first:asc":   "all_time_first_date,entity_kind,entity_id",
+		"all-time-first:desc":  "all_time_first_date DESC,entity_kind,entity_id",
+		"range-latest:asc":     "range_latest_date,entity_kind,entity_id",
+		"range-latest:desc":    "range_latest_date DESC,entity_kind,entity_id",
+		"all-time-latest:asc":  "all_time_latest_date,entity_kind,entity_id",
+		"all-time-latest:desc": "all_time_latest_date DESC,entity_kind,entity_id",
 	}[sortValue]
 	if orderBy == "" {
 		apicore.WriteProblem(w, r, http.StatusBadRequest, "Bad Request", "coverage path sort is invalid")

@@ -61,7 +61,7 @@ func TestUploadAbandonedStatusIntegration(t *testing.T) {
 			}
 		}
 		exec(`INSERT INTO app.workout_upload_sessions(id,account_id,created_by,username_snapshot,file_count,max_concurrent_uploads,created_at,last_activity_at,expires_at)VALUES($1,$2,$3,'abandon-fixture',30,2,clock_timestamp()-interval '5 minutes',clock_timestamp()-interval '3 minutes',clock_timestamp()+CASE WHEN $4 THEN interval '-1 second' ELSE interval '1 hour' END)`, session, account, principal, abandoned)
-		exec(`INSERT INTO app.jobs(id,account_id,kind,priority,parameters,progress_total)VALUES($1,$2,'manual_ingest',80,jsonb_build_object('uploadBatchId',upper(replace($3::uuid::text,'-',''))),30)`, parent, account, batch)
+		exec(`INSERT INTO app.jobs(id,account_id,kind,priority,parameters,progress_total)VALUES($1,$2,'manual-ingest',80,jsonb_build_object('uploadBatchId',upper(replace($3::uuid::text,'-',''))),30)`, parent, account, batch)
 		exec(`INSERT INTO app.job_progress(job_id,account_id)VALUES($1,$2)`, parent, account)
 		exec(`INSERT INTO app.workout_upload_batches(id,account_id,session_id,ordinal,provider_format,file_count,input_state,job_id)VALUES($1,$2,$3,1,'health-auto-export-json',30,'receiving',$4)`, batch, account, session, parent)
 		exec(`INSERT INTO app.workout_upload_files(id,account_id,session_id,batch_id,ordinal,filename,expected_bytes,received_bytes,transfer_state,accepted_at,checksum_sha256,processing_state)
@@ -99,7 +99,7 @@ func TestUploadAbandonedStatusIntegration(t *testing.T) {
 		apitestutil.ValidateRecordedResponse(t, http.MethodGet, "/api/jobs/"+detail.Id, response)
 	}
 	for status, want := range map[string]uuid.UUID{"abandoned": abandonedID, "canceled": canceledID} {
-		path := "/api/jobs?page=1&pageSize=25&operation=manual_upload&status=" + status
+		path := "/api/jobs?page=1&pageSize=25&operation=manual-upload&status=" + status
 		response := call("GET", path)
 		var list generated.JobList
 		if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &list) != nil || len(list.Items) != 1 || list.Pagination.TotalItems != 1 || list.Items[0].Id != apicore.CompactUUID(want) {

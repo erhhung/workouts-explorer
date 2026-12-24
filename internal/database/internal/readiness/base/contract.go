@@ -87,6 +87,34 @@ const RuntimeBaseReadinessSQL = `
 		       AND has_function_privilege('workouts_api',routine.oid,'EXECUTE')
 		       AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(routine.proacl,acldefault('f',routine.proowner))) acl
 		           WHERE acl.grantee NOT IN(routine.proowner,(SELECT oid FROM pg_roles WHERE rolname='workouts_api')))))
+		   AND ($1<15 OR (EXISTS(SELECT 1 FROM pg_proc routine WHERE routine.oid=to_regprocedure('app.capture_deleted_coverage_workout_audit()')
+		       AND routine.prosecdef AND pg_get_userbyid(routine.proowner)='workouts_security_owner'
+		       AND routine.proconfig=ARRAY['search_path=pg_catalog, app'])
+		       AND (SELECT count(*)=1 FROM pg_trigger trigger WHERE trigger.tgrelid=to_regclass('app.workouts')
+		           AND trigger.tgname='workouts_coverage_purge_audit' AND trigger.tgenabled='O'
+		           AND NOT trigger.tgisinternal AND trigger.tgfoid=to_regprocedure('app.capture_deleted_coverage_workout_audit()'))
+		       AND EXISTS(SELECT 1 FROM pg_index idx WHERE idx.indexrelid=to_regclass('app.job_events_coverage_workout_deleted_idx')
+		           AND idx.indrelid=to_regclass('app.job_events') AND idx.indisunique AND idx.indisvalid)))
+		   AND ($1<15 OR EXISTS(SELECT 1 FROM pg_proc routine WHERE routine.oid=to_regprocedure('app.read_owned_coverage_deleted_workout(uuid)')
+		       AND routine.prosecdef AND routine.provolatile='s' AND pg_get_userbyid(routine.proowner)='workouts_security_owner'
+		       AND routine.proconfig=ARRAY['search_path=pg_catalog, app'] AND has_function_privilege('workouts_api',routine.oid,'EXECUTE')))
+		   AND ($1<8 OR EXISTS(SELECT 1 FROM pg_proc routine WHERE routine.oid=to_regprocedure('app.purge_workout_deletion(uuid,text,uuid,integer)')
+		       AND routine.prosecdef AND pg_get_userbyid(routine.proowner)='workouts_security_owner'
+		       AND routine.proconfig=ARRAY['search_path=pg_catalog, app']
+		       AND has_function_privilege('workouts_worker',routine.oid,'EXECUTE')))
+		   AND ($1<8 OR (EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=to_regclass('app.workout_deletion_cancellations')
+                   AND c.relrowsecurity AND c.relforcerowsecurity AND pg_get_userbyid(c.relowner)='workouts_security_owner')
+               AND (SELECT count(*)=3 FROM pg_proc routine WHERE routine.oid IN(
+                   to_regprocedure('app.request_owned_workout_deletion_cancellation(uuid,uuid,uuid)'),
+                   to_regprocedure('app.finish_owned_workout_deletion_cancellation(uuid,uuid,uuid)'),
+                   to_regprocedure('app.abort_owned_workout_deletion_cancellation(uuid,uuid,uuid)'))
+                 AND routine.prosecdef AND pg_get_userbyid(routine.proowner)='workouts_security_owner'
+                 AND routine.proconfig=ARRAY['search_path=pg_catalog, app'] AND has_function_privilege('workouts_api',routine.oid,'EXECUTE')
+                 AND NOT has_function_privilege('workouts_worker',routine.oid,'EXECUTE'))
+               AND EXISTS(SELECT 1 FROM pg_proc routine WHERE routine.oid=to_regprocedure('app.reconcile_workout_deletion_cancellations()')
+                 AND routine.prosecdef AND pg_get_userbyid(routine.proowner)='workouts_security_owner'
+                 AND routine.proconfig=ARRAY['search_path=pg_catalog, app'] AND has_function_privilege('workouts_worker',routine.oid,'EXECUTE')
+                 AND NOT has_function_privilege('workouts_api',routine.oid,'EXECUTE'))))
 		   AND has_schema_privilege(current_user, 'app', 'USAGE')
 		   AND has_table_privilege(current_user, 'app.schema_metadata', 'SELECT')
 		   AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='app.preferences'::regclass
@@ -204,8 +232,8 @@ const RuntimeBaseReadinessSQL = `
 		       AND NOT attnotnull AND NOT atthasdef AND attgenerated='' AND attidentity='')
 		   AND EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.workout_segment_matches'::regclass
 		       AND conname='workout_segment_matches_display_class_check' AND contype='c' AND convalidated AND conenforced
-		       AND md5(pg_get_constraintdef(oid))='07a63b751b73765ad5183cc3d86705a0')
-		   AND (SELECT md5(prosrc)='3b388c9b029ecf0791e79269adfc6b28' FROM pg_proc
+		       AND md5(pg_get_constraintdef(oid))='71ff989a0118c60dbce3697febb00198')
+		   AND (SELECT md5(prosrc)='5bd17d2d8f11dd9e6c04993ae5c9cc98' FROM pg_proc
 		       WHERE oid=to_regprocedure('app.persist_coverage_route(uuid,text,uuid,integer,jsonb,jsonb)'))
 		   AND to_regclass('app.workout_path_attributions') IS NOT NULL
 		   AND to_regclass('app.coverage_reconciliation_state') IS NOT NULL
@@ -848,7 +876,7 @@ const RuntimeBaseReadinessSQL = `
 		       SELECT 1 FROM (VALUES
 		           ('app.workouts_account_provider_identity_idx','app.workouts',true,false,'account_id, provider_namespace, provider_id','(provider_id IS NOT NULL)'),
 		           ('app.workout_deletion_targets_provider_namespace_idx','app.workout_deletion_targets',false,false,'account_id, provider_namespace, provider_id','(provider_id IS NOT NULL)'),
-		           ('app.workout_import_events_ownership_blocked_file_idx','app.workout_import_events',false,false,'account_id, job_id, source_file_id','(kind = ''skipped_live_owner''::text)'),
+		           ('app.workout_import_events_ownership_blocked_file_idx','app.workout_import_events',false,false,'account_id, job_id, source_file_id','(kind = ''skipped-live-owner''::text)'),
 		           ('app.workout_adoption_capabilities_pkey','app.workout_adoption_capabilities',true,true,'backend_pid, transaction_id, workout_id',NULL),
 		           ('app.adopted_workout_coverage_refreshes_pkey','app.adopted_workout_coverage_refreshes',true,true,'account_id, workout_id',NULL),
 		           ('app.coverage_batch_policy_pkey','app.coverage_batch_policy',true,true,'singleton',NULL),
@@ -1173,8 +1201,8 @@ const RuntimeBaseReadinessSQL = `
 		         AND t.tgattr::text=(SELECT attnum::text FROM pg_attribute WHERE attrelid=t.tgrelid AND attname='status')
 		         AND t.tgqual IS NOT NULL
 		         AND position('old.status IS DISTINCT FROM new.status' in pg_get_triggerdef(t.oid)) > 0
-		         AND position('new.kind = ''coverage_update''::text' in pg_get_triggerdef(t.oid)) > 0
-		         AND position('new.status = ANY (ARRAY[''failed''::text, ''partially_succeeded''::text])' in pg_get_triggerdef(t.oid)) > 0)
+		         AND position('new.kind = ''coverage-update''::text' in pg_get_triggerdef(t.oid)) > 0
+		         AND position('new.status = ANY (ARRAY[''failed''::text, ''partially-succeeded''::text])' in pg_get_triggerdef(t.oid)) > 0)
 		   AND EXISTS (SELECT 1 FROM pg_attribute a
 		       WHERE a.attrelid='app.ingest_coverage_handoffs'::regclass AND a.attname='ordinal' AND a.attidentity='a')
 		   AND NOT EXISTS (SELECT 1 FROM pg_constraint c

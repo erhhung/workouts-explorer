@@ -13,7 +13,7 @@ import (
 
 func TestAttributionBatchLimitsPreserveSemanticSQLAndFences(t *testing.T) {
 	for stage, fence := range map[string]string{
-		"attribute-parks-tags": "03578a045be46b3ab4f6abab5f4aa3f6ea3851e662e8357349cf9e1e9ecad0e0",
+		"attribute-parks-tags": "b458ac84638c93400c611d149d49cb143714c478531ba98fcf0d4bc9f139c553",
 		"attribute-education":  "e7ecb23c6174de19a0f70df72ef5f695636f5cb2bee91765f78cf8f42c5d4f1d",
 		"attribute-slivers":    "cd7289bfc958412fa69e4036175b7a9c50e9529cfae3c3e86622759fd9481068",
 		"identity-proximity":   "82878ca17d6ab7c0deb8feb0f5d3c2eb8db7cb622275ca8fa0f39c88751981d2",

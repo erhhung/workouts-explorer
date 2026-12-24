@@ -148,7 +148,7 @@ func pipelineChainedRetryIsolation(t *testing.T, db testDatabases, mode string, 
 		var args []any
 		if failure == "" {
 			query = `SELECT app.persist_coverage_route($1,'retry-isolation-matcher',$2,1,
-				'[{"regionId":"geofabrik:test","generation":1}]','[]') IN ('applied','no_evidence')`
+				'[{"regionId":"geofabrik:test","generation":1}]','[]') IN ('applied','no-evidence')`
 			args = []any{route.job, route.lease}
 		} else {
 			query = `SELECT app.fail_coverage_route($1,'retry-isolation-matcher',$2,1,$3,'Synthetic retry isolation failure.')`
@@ -164,7 +164,7 @@ func pipelineChainedRetryIsolation(t *testing.T, db testDatabases, mode string, 
 	if len(items) != originalSize {
 		t.Fatalf("initial full batch=%d want=%d", len(items), originalSize)
 	}
-	pipelineApply(t, db, f, sourceJob, sourceLease, items, "map_data_ready")
+	pipelineApply(t, db, f, sourceJob, sourceLease, items, "map-data-ready")
 	var root uuid.UUID
 	if err := db.migration.QueryRow(ctx, `SELECT parent_job_id FROM app.jobs WHERE id=(SELECT target_job_id
 		FROM app.workout_coverage_states WHERE account_id=$1 AND workout_id=$2)`, f.account, f.workouts[0]).Scan(&root); err != nil {
@@ -189,7 +189,7 @@ func pipelineChainedRetryIsolation(t *testing.T, db testDatabases, mode string, 
 		}
 		finish(route, failure)
 	}
-	check(`SELECT parent.status='partially_succeeded' AND progress.routes_total=$2 AND progress.routes_succeeded=$2-3
+	check(`SELECT parent.status='partially-succeeded' AND progress.routes_total=$2 AND progress.routes_succeeded=$2-3
 		AND progress.routes_failed=3 AND (SELECT count(*)=3 FROM app.coverage_retry_targets($1,$3))
 		FROM app.jobs parent JOIN app.coverage_job_progress progress ON progress.job_id=parent.id WHERE parent.id=$1`, root, originalSize, f.account)
 	// Model already persisted timeout history and advance only the retry due time.
@@ -214,7 +214,7 @@ func pipelineChainedRetryIsolation(t *testing.T, db testDatabases, mode string, 
 	if len(fresh) != currentSize {
 		t.Fatalf("fresh full batch=%d want=%d", len(fresh), currentSize)
 	}
-	payload, err := json.Marshal(pipelineReady(fresh, "map_data_ready"))
+	payload, err := json.Marshal(pipelineReady(fresh, "map-data-ready"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,14 +312,14 @@ func pipelineChainedRetryIsolation(t *testing.T, db testDatabases, mode string, 
 	if len(remaining) != tail {
 		t.Fatalf("partial tail=%d want=%d", len(remaining), tail)
 	}
-	pipelineApply(t, db, f, sourceJob, sourceLease, remaining, "map_data_ready")
+	pipelineApply(t, db, f, sourceJob, sourceLease, remaining, "map-data-ready")
 	if tail < currentSize {
 		check(`SELECT count(*)=$2 FROM app.ingest_coverage_prepared WHERE account_id=$1`, f.account, tail)
 		check(`SELECT NOT EXISTS(SELECT 1 FROM app.workout_coverage_states WHERE account_id=$1 AND workout_id=ANY($2::uuid[]) AND target_job_id IS NOT NULL)`, f.account, f.workouts[originalSize+currentSize:originalSize+currentSize+tail])
 	}
 	start := originalSize + currentSize + tail
 	pipelineRecord(t, db, f, sourceJob, sourceLease, f.workouts[start:start+extra], "created")
-	pipelineApply(t, db, f, sourceJob, sourceLease, read(currentSize, true), "map_data_ready")
+	pipelineApply(t, db, f, sourceJob, sourceLease, read(currentSize, true), "map-data-ready")
 	// The underfull builder, not a queued placeholder parent, retains its saved
 	// capacity even when policy changes while the same visible source root runs.
 	otherSize := 25
@@ -329,7 +329,7 @@ func pipelineChainedRetryIsolation(t *testing.T, db testDatabases, mode string, 
 	pipelineConfigure(t, db, otherSize)
 	last := f.workouts[len(f.workouts)-1]
 	pipelineRecord(t, db, f, sourceJob, sourceLease, []uuid.UUID{last}, "created")
-	pipelineApply(t, db, f, sourceJob, sourceLease, read(otherSize, true), "map_data_ready")
+	pipelineApply(t, db, f, sourceJob, sourceLease, read(otherSize, true), "map-data-ready")
 	check(`SELECT retry.status='queued' AND context.parent_batch_size=$3 AND progress.routes_total=3
 		AND (SELECT count(*)=3 AND bool_and(retry_of_job_id=ANY($4::uuid[])) FROM app.jobs WHERE parent_job_id=retry.id)
 		AND (SELECT status='running' FROM app.jobs WHERE id=$5)

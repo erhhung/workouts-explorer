@@ -140,7 +140,7 @@ func TestCoverageMetadataNativeIdleAndProofContract(t *testing.T) {
 	}
 	for _, required := range []string{"app.record_coverage_selection_proof(target_account_id,workout_id,item)",
 		"app.coverage_verified_route_digest(target_account_id,workout_id)", "mutation_version=app.coverage_route_changes.mutation_version+1",
-		"context.result_outcome IN ('applied','no_evidence')", "parent.matching_descriptor", "OLD TABLE AS changed_points"} {
+		"context.result_outcome IN ('applied','no-evidence')", "parent.matching_descriptor", "OLD TABLE AS changed_points"} {
 		if !strings.Contains(feature, required) {
 			t.Errorf("missing exact input/provenance feature contract %q", required)
 		}

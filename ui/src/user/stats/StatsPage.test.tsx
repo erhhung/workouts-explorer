@@ -24,7 +24,7 @@ const preferences: Preferences = {
   recentCustomDateRanges: ["2025-01-01/2025-12-31"],
   initialized: true,
   coverageDiagnosticsEnabled: false,
-  dateRange: "last30Days",
+  dateRange: "last-30-days",
 };
 const initialRange = "2024-03-25/2026-11-30";
 const json = (body: unknown, status = 200) =>
@@ -93,7 +93,7 @@ function mockReports(
           newVisitWorkoutId: "E".repeat(32),
           previousVisitWorkoutId: null,
         },
-      ].filter((visit) => metric !== "all_time" || visit.previousVisit === null);
+      ].filter((visit) => metric !== "all-time" || visit.previousVisit === null);
       const search = url.searchParams.get("search")?.toLowerCase() ?? "";
       const filtered = visits.filter((visit) =>
         `${visit.name} ${visit.place}`.toLowerCase().includes(search),
@@ -350,7 +350,7 @@ describe("Stats New Coverage", () => {
           scope: [...scopes.values()][0],
           groupBy: "month",
           bucketStart: "2026-11-01",
-          metric: "past_year",
+          metric: "past-year",
           totalVisits: 2,
           items: [
             {
@@ -618,7 +618,7 @@ describe("Stats New Coverage", () => {
     await screen.findByRole("cell", { name: "2026" });
     expect(
       fetch.mock.calls.some(
-        ([url]) => String(url).includes("page=2") && String(url).includes("sort=allTime%3Adesc"),
+        ([url]) => String(url).includes("page=2") && String(url).includes("sort=all-time%3Adesc"),
       ),
     ).toBe(true);
   });

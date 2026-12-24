@@ -61,9 +61,9 @@ func TestWorkoutTimezonePriorityPostgreSQL(t *testing.T) {
 		}
 		return id
 	}
-	seed := insert("2024-05-13T22:50:26Z", -420, "America/New_York", "route_boundary")
+	seed := insert("2024-05-13T22:50:26Z", -420, "America/New_York", "route-boundary")
 	target := insert("2024-05-14T16:58:26Z", -420, "", "")
-	_ = insert("2024-05-16T05:12:41Z", -420, "America/Los_Angeles", "route_boundary")
+	_ = insert("2024-05-16T05:12:41Z", -420, "America/Los_Angeles", "route-boundary")
 	var before []byte
 	err = owner.QueryRow(ctx, `SELECT (to_jsonb(w)-'timezone_name'-'timezone_source'-'timezone_reference_workout_id'-'timezone_dataset_release'-'updated_at')::text FROM app.workouts w WHERE id=$1`, target).Scan(&before)
 	if err != nil {
@@ -78,7 +78,7 @@ func TestWorkoutTimezonePriorityPostgreSQL(t *testing.T) {
 	if err = owner.QueryRow(ctx, `SELECT timezone_name,timezone_source,timezone_reference_workout_id FROM app.workouts WHERE id=$1`, target).Scan(&zone, &source, &reference); err != nil {
 		t.Fatal(err)
 	}
-	if zone != "America/New_York" || source != "nearest_route_boundary" || reference != seed {
+	if zone != "America/New_York" || source != "nearest-route-boundary" || reference != seed {
 		t.Fatal("nearer GPS seed was vetoed by conflicting export offset")
 	}
 	var after []byte
@@ -94,7 +94,7 @@ func TestWorkoutTimezonePriorityPostgreSQL(t *testing.T) {
 	_, other := apitestutil.InsertSourceTestUser(t, owner)
 	old := account
 	account = other
-	_ = insert("2024-07-01T12:00:00Z", -420, "America/New_York", "route_boundary")
+	_ = insert("2024-07-01T12:00:00Z", -420, "America/New_York", "route-boundary")
 	winter := insert("2024-01-01T12:00:00Z", -300, "", "")
 	if err = owner.QueryRow(ctx, `SELECT app.reconcile_account_workout_timezones_internal($1)`, account).Scan(&changed); err != nil {
 		t.Fatal(err)

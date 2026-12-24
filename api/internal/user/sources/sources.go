@@ -421,7 +421,7 @@ func enqueueSourceConnectionCheck(ctx context.Context, tx pgx.Tx, accountID, sou
 		return err
 	}
 	key := SourceConnectionCheckKey(sourceID, generation)
-	_, err = tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,parameters,coalescing_version,coalescing_scope,coalescing_key,originating_request_id) VALUES($1,$2,'source_connection_check',100,$3,1,$4,$5,$6)`, jobID, accountID, parameters, SourceConnectionCheckScope, key[:], requestID)
+	_, err = tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,parameters,coalescing_version,coalescing_scope,coalescing_key,originating_request_id) VALUES($1,$2,'source-connection-check',100,$3,1,$4,$5,$6)`, jobID, accountID, parameters, SourceConnectionCheckScope, key[:], requestID)
 	if err == nil {
 		_, err = tx.Exec(ctx, `INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope) VALUES($1,$2,$3,$4,$5)`, jobID, accountID, sourceID, generation, envelope)
 	}

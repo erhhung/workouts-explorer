@@ -94,7 +94,7 @@ func TestAllTimePostgreSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/api/summary?dateRangeEnum=allTime&tz=UTC", "/api/workouts?dateRangeEnum=allTime&tz=UTC&pageSize=100"} {
+	for _, path := range []string{"/api/summary?dateRangeEnum=all-time&tz=UTC", "/api/workouts?dateRangeEnum=all-time&tz=UTC&pageSize=100"} {
 		response := apitestutil.RouteOwnerRead(handler, path, bearer)
 		if response.Code != http.StatusOK {
 			t.Fatalf("%s: %d %s", path, response.Code, response.Body.String())
@@ -112,7 +112,7 @@ func TestAllTimePostgreSQL(t *testing.T) {
 			}
 		}
 	}
-	selection := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/maps", fmt.Sprintf(`{"dateRangeEnum":"allTime","focusedWorkoutId":%q}`, apicore.CompactUUID(fixture.Workouts[1])), bearer)
+	selection := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/maps", fmt.Sprintf(`{"dateRangeEnum":"all-time","focusedWorkoutId":%q}`, apicore.CompactUUID(fixture.Workouts[1])), bearer)
 	if selection.Code != http.StatusCreated {
 		t.Fatalf("undated route cannot be focused: %d %s", selection.Code, selection.Body.String())
 	}
@@ -135,7 +135,7 @@ func TestAllTimePostgreSQL(t *testing.T) {
 	for _, all := range []bool{false, true} {
 		body := `{"startDate":"1900-01-01","endDate":"2099-12-31"}`
 		if all {
-			body = `{"dateRangeEnum":"allTime"}`
+			body = `{"dateRangeEnum":"all-time"}`
 		}
 		report := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/stats/report-scopes", body, bearer)
 		if report.Code != http.StatusCreated {
@@ -196,7 +196,7 @@ func TestAllTimePostgreSQL(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	large := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/maps", `{"dateRangeEnum":"allTime"}`, bearer)
+	large := apitestutil.RouteMapRequest(handler, http.MethodPost, "/api/maps", `{"dateRangeEnum":"all-time"}`, bearer)
 	if large.Code != http.StatusCreated {
 		t.Fatalf("large All time selection rejected: %d %s", large.Code, large.Body.String())
 	}

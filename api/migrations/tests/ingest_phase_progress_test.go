@@ -12,9 +12,9 @@ var ingestPhaseMessages = [][2]string{
 	{"preparing", "Preparing to read workout files."},
 	{"discovering", "Looking for workout files that need to be processed."},
 	{"importing", "Parsing workout files and importing new and changed workouts."},
-	{"analyzing_imported_routes", "Analyzing map data for imported routes."},
-	{"analyzing_existing_routes", "Analyzing map data for existing routes."},
-	{"updating_time_zones", "Determining and updating workout time zones."},
+	{"analyzing-imported-routes", "Analyzing map data for imported routes."},
+	{"analyzing-existing-routes", "Analyzing map data for existing routes."},
+	{"updating-time-zones", "Determining and updating workout time zones."},
 	{"cleanup", "Cleaning up temporary files."},
 }
 
@@ -49,7 +49,7 @@ func TestIngestPhaseProgressMigrationContract(t *testing.T) {
 		"schema_version >= 29 AND minimum_runtime_version <= 30",
 		"IF NOT FOUND THEN RETURN false", "ERRCODE = '22023'", "ERRCODE = '55000'",
 		"phase_current < 0 OR phase_total < 0", "phase_total < phase_current",
-		"'ingest-phase-' || replace(phase, '_', '-')",
+		"'ingest-phase-' || phase",
 		"jsonb_strip_nulls(jsonb_build_object('current', phase_current, 'total', phase_total, 'attempt', job_attempt))",
 		"app.valid_job_safe_fields(event_fields) IS NOT TRUE", "ORDER BY id DESC LIMIT 1",
 		"previous_event.fields->>'attempt' = job_attempt::text", "previous_event.fields = event_fields THEN RETURN true",

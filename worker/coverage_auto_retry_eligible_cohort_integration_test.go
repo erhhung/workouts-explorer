@@ -74,7 +74,7 @@ func testCoverageAutoRetryEligibleCohort(t *testing.T, newFixture func(*testing.
 				}
 				assertCountQuery(t, f.admin, 5, `SELECT count(*) FROM app.coverage_job_contexts WHERE account_id=$1 AND parent_batch_size=3`, f.account)
 				assertCountQuery(t, f.admin, 4, `SELECT count(*) FROM app.jobs parent WHERE parent.account_id=$1
-					AND parent.kind='coverage_update' AND parent.retry_of_job_id IS NOT NULL
+					AND parent.kind='coverage-update' AND parent.retry_of_job_id IS NOT NULL
 					AND (SELECT count(*) FROM app.jobs child WHERE child.parent_job_id=parent.id)=2`, f.account)
 			})
 		}
@@ -123,7 +123,7 @@ func testCoverageAutoRetryEligibleCohort(t *testing.T, newFixture func(*testing.
 			}[change]
 			f.synthetic(query, f.workouts[1])
 			f.automatic(20, false)
-			assertCountQuery(t, f.admin, 0, `SELECT count(*) FROM app.jobs WHERE retry_of_job_id=$1 AND kind='coverage_update'`, f.parent)
+			assertCountQuery(t, f.admin, 0, `SELECT count(*) FROM app.jobs WHERE retry_of_job_id=$1 AND kind='coverage-update'`, f.parent)
 			assertCountQuery(t, f.admin, 1, `SELECT count(*) FROM app.coverage_retry_roots WHERE root_job_id=$1 AND automatic_attempts_used=0`, f.parent)
 		})
 	}

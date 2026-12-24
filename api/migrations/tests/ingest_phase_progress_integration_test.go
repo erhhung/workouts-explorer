@@ -143,7 +143,7 @@ func TestIngestPhaseProgressPostgreSQL(t *testing.T) {
 		}
 		// All timestamps tie in this transaction. Reentry must use the latest ID,
 		// not a historical same-phase row whose counter is already 1001.
-		for _, phase := range []string{"analyzing_imported_routes", "importing", "importing"} {
+		for _, phase := range []string{"analyzing-imported-routes", "importing", "importing"} {
 			var ok bool
 			if err := tx.QueryRow(ctx, ingestPhaseCall, f.job, reprocessingWorker, f.lease, phase, 0, 1).Scan(&ok); err != nil || !ok {
 				t.Fatalf("phase reentry/idempotency failed: %v", err)

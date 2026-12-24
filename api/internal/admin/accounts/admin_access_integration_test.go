@@ -102,9 +102,9 @@ func TestM10AccountAccessIntegration(t *testing.T) {
 		query string
 		args  []any
 	}{
-		{`INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'coverage_update',20)`, []any{coverageParent, account}},
-		{`INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority) VALUES($1,$2,$3,'coverage_update_route',20)`, []any{coverageChild, coverageParent, account}},
-		{`INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority) VALUES($1,$2,$3,'coverage_update_route',20)`, []any{coverageRunning, coverageParent, account}},
+		{`INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'coverage-update',20)`, []any{coverageParent, account}},
+		{`INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority) VALUES($1,$2,$3,'coverage-update-route',20)`, []any{coverageChild, coverageParent, account}},
+		{`INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority) VALUES($1,$2,$3,'coverage-update-route',20)`, []any{coverageRunning, coverageParent, account}},
 		{`SELECT set_config('app.job_transition','claim',true)`, nil},
 		{`UPDATE app.jobs SET status='running',attempt=1,worker_id='synthetic-coverage',lease_token=$2,
 		 claimed_at=clock_timestamp(),heartbeat_at=clock_timestamp(),lease_expires_at=clock_timestamp()+interval '5 minutes',started_at=clock_timestamp() WHERE id=$1`, []any{coverageRunning, coverageLease}},
@@ -220,7 +220,7 @@ func TestM10AccountAccessIntegration(t *testing.T) {
 		 AND NOT EXISTS(SELECT 1 FROM app.job_config_snapshots WHERE account_id=$1)`, account, fixture.SourceID, []byte("fixture")); err != nil || !intact {
 			t.Fatalf("retained data or terminal snapshot cleanup: %v", err)
 		}
-		if _, err := ownerDB.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'source_connection_check',20)`, uuid.New(), account); err == nil {
+		if _, err := ownerDB.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'source-connection-check',20)`, uuid.New(), account); err == nil {
 			t.Fatal("post-disable enqueue succeeded")
 		}
 	})

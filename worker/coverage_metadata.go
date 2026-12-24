@@ -75,7 +75,7 @@ func rebindCoverageSelection(item *coverageHandoff, catalog osm.RouteRegionCatal
 		item.SelectionFingerprint == "" || item.SelectionFingerprint != catalog.SelectionFingerprint {
 		return false
 	}
-	if item.Reason == "region_reprocessing_required" && item.CatalogFingerprint != catalog.Fingerprint {
+	if item.Reason == "region-reprocessing-required" && item.CatalogFingerprint != catalog.Fingerprint {
 		return false
 	}
 	for _, region := range item.Generations {
@@ -87,8 +87,8 @@ func rebindCoverageSelection(item *coverageHandoff, catalog osm.RouteRegionCatal
 		item.Generations[i].Generation = catalog.ActiveGenerations[item.Generations[i].RegionID]
 	}
 	item.CatalogRevision, item.CatalogFingerprint = catalog.Revision, catalog.Fingerprint
-	if len(requirements) > 0 && item.Readiness == "map_data_ready" && !catalog.ProcessingReady(item.Generations, requirements[0]) {
-		reason := "region_reprocessing_required"
+	if len(requirements) > 0 && item.Readiness == "map-data-ready" && !catalog.ProcessingReady(item.Generations, requirements[0]) {
+		reason := "region-reprocessing-required"
 		item.Readiness, item.Reason, item.Generations = "pending", reason, []osm.RegionGeneration{}
 	}
 	return true

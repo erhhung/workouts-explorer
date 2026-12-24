@@ -26,7 +26,7 @@ func TestCustomDateRangeHistory(t *testing.T) {
 		{"most recent first", []string{a, b, c}, `{"dateRange":"` + d + `"}`, []string{d, a, b}},
 		{"reuse moves to front", []string{a, b, c}, `{"dateRange":"` + b + `"}`, []string{b, a, c}},
 		{"current range is unique", []string{a, b, c}, `{"dateRange":"` + a + `"}`, []string{a, b, c}},
-		{"shortcut does not enter history", []string{a, b}, `{"dateRange":"last7Days"}`, []string{a, b}},
+		{"shortcut does not enter history", []string{a, b}, `{"dateRange":"last-7-days"}`, []string{a, b}},
 		{"clear preserves history", []string{a, b}, `{"dateRange":null}`, []string{a, b}},
 		{"unrelated patch preserves order", []string{a, b}, `{"theme":"light"}`, []string{a, b}},
 		{"shrink evicts oldest", []string{a, b, c}, `{"customDateRangeLimit":1}`, []string{a}},

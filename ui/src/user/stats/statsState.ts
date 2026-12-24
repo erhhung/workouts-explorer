@@ -5,7 +5,7 @@ export const STATS_REPORTS = [
   { id: "consistency", title: "Consistency" },
   { id: "new-coverage", title: "New Coverage" },
 ] as const;
-export type BucketField = "bucket" | "allTime" | "pastYear";
+export type BucketField = "bucket" | "all-time" | "past-year";
 export interface Sort<F extends string> {
   field: F;
   direction: "asc" | "desc";

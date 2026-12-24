@@ -120,7 +120,7 @@ func TestTileFIFOQueueLimitsAndQueuedLastCancellation(t *testing.T) {
 	apitestutil.TileTestState(t, s, func(s *apicore.MapTileService) bool { return s.Queue.Len() == 1 })
 	queuedB := apitestutil.TileTestGet(s, context.Background(), b)
 	apitestutil.TileTestState(t, s, func(s *apicore.MapTileService) bool { return s.Queue.Len() == 2 })
-	if got := s.Get(context.Background(), c, time.Now().Add(time.Minute)); got.Outcome != "queue_full" {
+	if got := s.Get(context.Background(), c, time.Now().Add(time.Minute)); got.Outcome != "queue-full" {
 		t.Fatalf("full queue=%+v", got)
 	}
 	cancel()
@@ -336,7 +336,7 @@ func TestTileZeroCacheAndZeroQueue(t *testing.T) {
 	call := apitestutil.TileTestReceive(t, calls)
 	other := key
 	other.X++
-	if got := s.Get(context.Background(), other, time.Now().Add(time.Minute)); got.Outcome != "queue_full" {
+	if got := s.Get(context.Background(), other, time.Now().Add(time.Minute)); got.Outcome != "queue-full" {
 		t.Fatal("explicit zero queue not respected")
 	}
 	call.Reply <- "tile"
@@ -471,7 +471,7 @@ func TestTileCanceledRequestNeverStarts(t *testing.T) {
 	default:
 	}
 	writer := httptest.NewRecorder()
-	mapsapi.WriteMapTileResult(writer, httptest.NewRequest(http.MethodGet, "/", nil), "route", apicore.TileUnavailable("queue_full"), nil)
+	mapsapi.WriteMapTileResult(writer, httptest.NewRequest(http.MethodGet, "/", nil), "route", apicore.TileUnavailable("queue-full"), nil)
 	if writer.Header().Get("Retry-After") != "1" {
 		t.Fatal("admission retry header missing")
 	}

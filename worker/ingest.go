@@ -851,7 +851,7 @@ func (r *Runner) loadIngestProgress(ctx context.Context, job claimedJob, results
 		count(DISTINCT file.id) FILTER (WHERE file.state='failed'),
 		count(event.id) FILTER (WHERE event.kind='created'),
 		count(event.id) FILTER (WHERE event.kind IN ('updated','adopted')),
-		count(event.id) FILTER (WHERE event.kind IN ('matched_unchanged','skipped_live_owner')),
+		count(event.id) FILTER (WHERE event.kind IN ('matched-unchanged','skipped-live-owner')),
 		count(event.id) FILTER (WHERE event.kind='created' AND event.has_route IS NOT NULL),
 		count(event.id) FILTER (WHERE event.kind IN ('updated','adopted') AND event.has_route IS NOT NULL),
 		count(event.id) FILTER (WHERE event.kind='created' AND event.has_route),
@@ -1158,7 +1158,7 @@ func (r *Runner) persistSourceFile(ctx context.Context, job claimedJob, checkpoi
 			if len(workout.Route) > 0 {
 				result.updatedWithRoute++
 			}
-		case "matched_unchanged", "skipped_live_owner":
+		case "matched-unchanged", "skipped-live-owner":
 			result.unchanged++
 		}
 	}
@@ -1206,11 +1206,11 @@ func (r *Runner) persistWorkout(ctx context.Context, tx pgx.Tx, job claimedJob, 
 	if outcome == "suppressed" {
 		return "suppressed", nil
 	}
-	if outcome != "created" && outcome != "existing" && outcome != "adopted" && outcome != "skipped_live_owner" {
+	if outcome != "created" && outcome != "existing" && outcome != "adopted" && outcome != "skipped-live-owner" {
 		return "", errors.New("invalid ingest identity outcome")
 	}
-	kind := "skipped_live_owner"
-	if outcome != "skipped_live_owner" {
+	kind := "skipped-live-owner"
+	if outcome != "skipped-live-owner" {
 		var err error
 		typeID := uuid.Must(uuid.NewV7())
 		displayLabel := healthautoexport.CanonicalActivityLabel(workout.ProviderLabel)
@@ -1233,7 +1233,7 @@ func (r *Runner) persistWorkout(ctx context.Context, tx pgx.Tx, job claimedJob, 
 		} else {
 			changed = !bytes.Equal(priorHash, workout.ContentSHA256[:])
 			if !changed {
-				kind = "matched_unchanged"
+				kind = "matched-unchanged"
 				// The write capability follows source_file_id to this fenced job.
 				// Repair display without replacing provider content or derived state.
 				_, err = tx.Exec(ctx, `UPDATE app.workouts SET provider_label=$2,source_file_id=$3,source_id=$4

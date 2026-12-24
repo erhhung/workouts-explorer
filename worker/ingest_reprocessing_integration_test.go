@@ -196,7 +196,7 @@ func TestIngestReprocessingPostgreSQL(t *testing.T) {
 				defer rollbackICloudTestTx(tx)
 				assertCountQuery(t, tx, 1, `SELECT count(*) FROM app.workouts WHERE source_id=$1`, fixture.sourceID)
 				assertCountQuery(t, tx, processed, `SELECT count(*) FROM app.source_files WHERE job_id=$1 AND state='succeeded'`, job.childID)
-				assertCountQuery(t, tx, processed, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind='matched_unchanged'`, job.childID)
+				assertCountQuery(t, tx, processed, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind='matched-unchanged'`, job.childID)
 				assertCountQuery(t, tx, 1, `SELECT count(*) FROM app.job_progress WHERE job_id=$1
 					AND files_discovered=1 AND files_succeeded=$2 AND files_skipped=$3 AND files_failed=0
 					AND workouts_created=0 AND workouts_updated=0 AND workouts_unchanged=$2`, job.childID, processed, skipped)
@@ -304,7 +304,7 @@ func TestIngestReprocessingPostgreSQL(t *testing.T) {
 					AND files_discovered=3 AND files_skipped=$2 AND files_succeeded=$3 AND files_failed=$4`, retry.childID, skipped, succeeded, failed)
 				assertCountQuery(t, tx, succeeded, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1`, retry.childID)
 				if force {
-					assertCountQuery(t, tx, succeeded, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind='matched_unchanged'`, retry.childID)
+					assertCountQuery(t, tx, succeeded, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind='matched-unchanged'`, retry.childID)
 				}
 				if attempt == 2 {
 					assertTerminalIngest(t, tx, retry, "succeeded", "succeeded")

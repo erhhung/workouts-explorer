@@ -221,7 +221,7 @@ func QueryFilteredConsistency(ctx context.Context, tx pgx.Tx, dateRange apicore.
 		FROM app.workouts w
 		LEFT JOIN LATERAL (
 			SELECT max(value) FILTER (WHERE metric='distance' AND unit='km') distance,
-				max(value) FILTER (WHERE metric='total_energy' AND unit='kcal') calories
+				max(value) FILTER (WHERE metric='total-energy' AND unit='kcal') calories
 			FROM app.workout_aggregates a WHERE a.workout_id=w.id
 		) metrics ON true
 		WHERE w.local_start_date IS NOT NULL AND w.deletion_requested_at IS NULL

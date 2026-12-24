@@ -4,9 +4,9 @@
 
 Accepted
 
-Accepted on 8/4/2026 before Milestone 3 source configuration persistence. Amended for M8 decisions
-accepted on 10/11/2026. Implementation and synthetic verification are ready for owner review as of
-10/12/2026; this is not milestone closeout, live-cloud acceptance or production validation.
+Implemented. This record defines the encryption format and source/job lifecycle. The
+[data security guide](../data-security.md) provides the overview and responsibility boundaries; the
+[rotation runbook](../source-encryption-key-rotation.md) provides the operational procedure.
 
 ## Context
 

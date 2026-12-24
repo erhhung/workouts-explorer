@@ -213,15 +213,15 @@ func TestCleanSchemaV1Upgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := legacyTx.ExecContext(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES
-		($1,$5,'manual_ingest',80),
-		($2,$5,'source_connection_check',100),
-		($3,$5,'source_connection_check',100),
-		($4,$5,'workout_deletion',50)`, legacyParent, legacyQueuedCheck, legacyRunningCheck, legacyDeletion, legacyAccount); err != nil {
+		($1,$5,'manual-ingest',80),
+		($2,$5,'source-connection-check',100),
+		($3,$5,'source-connection-check',100),
+		($4,$5,'workout-deletion',50)`, legacyParent, legacyQueuedCheck, legacyRunningCheck, legacyDeletion, legacyAccount); err != nil {
 		_ = legacyTx.Rollback()
 		t.Fatal(err)
 	}
 	if _, err := legacyTx.ExecContext(ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority) VALUES
-		($1,$3,$4,'manual_ingest_source',80),($2,$3,$4,'manual_ingest_source',80)`,
+		($1,$3,$4,'manual-ingest-source',80),($2,$3,$4,'manual-ingest-source',80)`,
 		legacyQueuedChild, legacyRunningChild, legacyParent, legacyAccount); err != nil {
 		_ = legacyTx.Rollback()
 		t.Fatal(err)
@@ -420,14 +420,14 @@ func TestCleanSchemaV1Upgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := scheduledTx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority)
-		VALUES($1,$2,'scheduled_ingest',60)`, scheduledParent, scheduledAccount); err != nil {
+		VALUES($1,$2,'scheduled-ingest',60)`, scheduledParent, scheduledAccount); err != nil {
 		_ = scheduledTx.Rollback(ctx)
 		t.Fatal(err)
 	}
 	scheduledParameters := fmt.Sprintf(`{"sourceId":"%s","generation":1,"mode":"incremental"}`,
 		strings.ToUpper(strings.ReplaceAll(scheduledSource.String(), "-", "")))
 	if _, err := scheduledTx.Exec(ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters)
-		VALUES($1,$2,$3,'scheduled_ingest_source',60,$4)`, scheduledChild, scheduledParent, scheduledAccount, scheduledParameters); err != nil {
+		VALUES($1,$2,$3,'scheduled-ingest-source',60,$4)`, scheduledChild, scheduledParent, scheduledAccount, scheduledParameters); err != nil {
 		_ = scheduledTx.Rollback(ctx)
 		t.Fatal(err)
 	}
@@ -493,9 +493,9 @@ func TestCleanSchemaV1Upgrade(t *testing.T) {
 		AND to_regprocedure('app.assert_no_active_scheduled_ingest()') IS NOT NULL
 		AND to_regprocedure('app.create_legacy_ingest_read_models()') IS NULL
 		AND NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='job_config_snapshots_ingest_compatibility_after_insert')
-		AND position('scheduled_ingest_source' in pg_get_functiondef(claim.oid))>0
-		AND position('scheduled_ingest_source' in pg_get_functiondef(fence.oid))>0
-		AND position('scheduled_ingest_source' in pg_get_functiondef(cleanup.oid))>0
+		AND position('scheduled-ingest-source' in pg_get_functiondef(claim.oid))>0
+		AND position('scheduled-ingest-source' in pg_get_functiondef(fence.oid))>0
+		AND position('scheduled-ingest-source' in pg_get_functiondef(cleanup.oid))>0
 		FROM app.schema_metadata
 		JOIN pg_proc p ON p.oid='app.read_worker_job_log_context(uuid,text,uuid)'::regprocedure
 		JOIN pg_proc claim ON claim.oid='app.claim_next_worker_job_internal(text,uuid,interval,boolean)'::regprocedure
@@ -530,14 +530,14 @@ func TestCleanSchemaV1Upgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := drainTx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority)
-		VALUES($1,$2,'manual_ingest',32767)`, drainParent, drainAccount); err != nil {
+		VALUES($1,$2,'manual-ingest',32767)`, drainParent, drainAccount); err != nil {
 		_ = drainTx.Rollback(ctx)
 		t.Fatal(err)
 	}
 	drainParameters := fmt.Sprintf(`{"sourceId":"%s","generation":1}`,
 		strings.ToUpper(strings.ReplaceAll(drainSource.String(), "-", "")))
 	if _, err := drainTx.Exec(ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters)
-		VALUES($1,$2,$3,'manual_ingest_source',32767,$4)`, drainChild, drainParent, drainAccount, drainParameters); err != nil {
+		VALUES($1,$2,$3,'manual-ingest-source',32767,$4)`, drainChild, drainParent, drainAccount, drainParameters); err != nil {
 		_ = drainTx.Rollback(ctx)
 		t.Fatal(err)
 	}
@@ -569,12 +569,12 @@ func TestCleanSchemaV1Upgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := legacyInsert.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,parameters)
-		VALUES($1,$2,'manual_ingest',80,$3)`, rolloutParent, drainAccount, drainParameters); err != nil {
+		VALUES($1,$2,'manual-ingest',80,$3)`, rolloutParent, drainAccount, drainParameters); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := legacyInsert.Exec(ctx, `INSERT INTO app.jobs
 		(id,parent_job_id,account_id,kind,priority,parameters,coalescing_version,coalescing_scope,coalescing_key)
-		VALUES($1,$2,$3,'manual_ingest_source',80,$4,1,'manual-ingest-source',$5)`,
+		VALUES($1,$2,$3,'manual-ingest-source',80,$4,1,'manual-ingest-source',$5)`,
 		rolloutChild, rolloutParent, drainAccount, drainParameters, rolloutKey); err != nil {
 		t.Fatal(err)
 	}
@@ -596,12 +596,12 @@ func TestCleanSchemaV1Upgrade(t *testing.T) {
 	}
 	duplicateParent := uuid.Must(uuid.NewV7())
 	if _, err := duplicate.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,parameters)
-		VALUES($1,$2,'manual_ingest',80,$3)`, duplicateParent, drainAccount, drainParameters); err != nil {
+		VALUES($1,$2,'manual-ingest',80,$3)`, duplicateParent, drainAccount, drainParameters); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := duplicate.Exec(ctx, `INSERT INTO app.jobs
 		(id,parent_job_id,account_id,kind,priority,parameters,coalescing_version,coalescing_scope,coalescing_key)
-		VALUES($1,$2,$3,'manual_ingest_source',80,$4,1,'manual-ingest-source',$5)`,
+		VALUES($1,$2,$3,'manual-ingest-source',80,$4,1,'manual-ingest-source',$5)`,
 		uuid.Must(uuid.NewV7()), duplicateParent, drainAccount, drainParameters, rolloutKey); err == nil {
 		t.Fatal("duplicate schema-5 child coalescing key created a second active job")
 	}
@@ -690,7 +690,7 @@ func TestCleanSchemaV1Upgrade(t *testing.T) {
 		_ = drainClaim.Rollback()
 		t.Fatal(err)
 	}
-	if claimedDrainJob != drainChild || claimedDrainAccount != drainAccount || claimedDrainKind != "manual_ingest_source" {
+	if claimedDrainJob != drainChild || claimedDrainAccount != drainAccount || claimedDrainKind != "manual-ingest-source" {
 		_ = drainClaim.Rollback()
 		t.Fatalf("legacy drain claim=%s/%s/%s", claimedDrainJob, claimedDrainAccount, claimedDrainKind)
 	}
@@ -717,7 +717,7 @@ func TestCleanSchemaV1Upgrade(t *testing.T) {
 		&claimedDrainJob, &claimedDrainAccount, &claimedDrainKind); err != nil {
 		t.Fatal(err)
 	}
-	if claimedDrainJob != rolloutChild || claimedDrainAccount != drainAccount || claimedDrainKind != "manual_ingest_source" {
+	if claimedDrainJob != rolloutChild || claimedDrainAccount != drainAccount || claimedDrainKind != "manual-ingest-source" {
 		t.Fatalf("post-migration legacy claim=%s/%s/%s", claimedDrainJob, claimedDrainAccount, claimedDrainKind)
 	}
 	if err := rolloutClaim.QueryRowContext(ctx, `SELECT app.finish_job($1,'schema6-rollout-worker',$2,'succeeded')`,
@@ -814,14 +814,14 @@ func TestCleanSchemaV1Upgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := guardTx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority)
-		VALUES($1,$2,'manual_ingest',80)`, guardParent, guardAccount); err != nil {
+		VALUES($1,$2,'manual-ingest',80)`, guardParent, guardAccount); err != nil {
 		_ = guardTx.Rollback(ctx)
 		t.Fatal(err)
 	}
 	guardParameters := fmt.Sprintf(`{"sourceId":"%s","generation":1,"mode":"incremental"}`,
 		strings.ToUpper(strings.ReplaceAll(guardSource.String(), "-", "")))
 	if _, err := guardTx.Exec(ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters)
-		VALUES($1,$2,$3,'manual_ingest_source',80,$4)`, guardChild, guardParent, guardAccount, guardParameters); err != nil {
+		VALUES($1,$2,$3,'manual-ingest-source',80,$4)`, guardChild, guardParent, guardAccount, guardParameters); err != nil {
 		_ = guardTx.Rollback(ctx)
 		t.Fatal(err)
 	}

@@ -25,7 +25,7 @@ func TestCoverageDisplayClassificationIsFencedToCurrentPolicyIntegration(t *test
 		{"roadside missing", coverage.ExperimentalPathPolicyV85, "", true},
 		{"roadside invalid", coverage.ExperimentalPathPolicyV85, "untrusted", true},
 		{"roadside classified", coverage.ExperimentalPathPolicyV85, "ordinary", false},
-		{"legacy cannot change presentation", coverage.ExperimentalPathPolicyV83, "parking_aisle", false},
+		{"legacy cannot change presentation", coverage.ExperimentalPathPolicyV83, "parking-aisle", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := newCoverageIntegrationFixture(t)

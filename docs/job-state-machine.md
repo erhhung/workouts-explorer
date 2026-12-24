@@ -3,64 +3,28 @@
 This document defines the durable job contract used by the API, worker, and database schema. It
 elaborates the job architecture without changing the observable behavior in `functional-spec.md`.
 
-Current source uses migrations **001-030**, final source/runtime `SupportedSchemaVersion=30`,
-schema/minimum runtime **30**, baseline **27** and ledger **0-30**. Combined **029** defines ingest
-outcomes/reprocessing/phases; **030** defines compact and canonical display. See the
-[history mapping](database-migrations.md#current-source-layout) and
-[completed revision-61 cutover](database-migrations.md#live-cutover-revision-61). APP 30/minimum 30
-and OSM 10/minimum 10 are deployed; the separate steady-idle measurement remains pending, not
-established by source numbering or readiness. Resources, concurrency, timeouts and retry/matcher
-budgets are unchanged. Image-only rollback across an incompatible database contract is unsupported.
-Milestone acceptance belongs only to
-[Milestone 8 Closeout](development-progress.md#milestone-8-closeout); historical browser receipts
-are not independent certification of that gate or capacity. See
-[Ingest Reprocessing](ingest-reprocessing.md) and [database migrations](database-migrations.md).
-
-Source migration **030**
-[Canonical display identity](decisions/013-canonical-coverage-display-identity.md) adds context
-preparation and deferred all-input invalidation, coalescing display revision/public generation once
-per account/transaction. It retains job hierarchy, matching rules, generation policy/vectors and
-retry budgets. Coverage "recomputation" here means warming/rebuilding a canonical read-model context
-from existing evidence, **not enqueueing `coverage_update`/`coverage_update_route` jobs**. No OSM
-regeneration/download, rematching or provider check is needed for context warming. Existing job
-lifecycle and historical receipts below retain their original scope; they are not new source-30
-verification receipts.
-
-The following folded-028 release evidence predates explicit ingest reprocessing. At that checkpoint
-active migrations were **001-028**, with no active 029. New 028 folds the generation-lock fix,
-strict eligible cohorts and mixed-failure automatic policy into the pipeline. Source
-`SupportedSchemaVersion`, schema and minimum runtime were **28**, marker **27**. The folded contract
-**deployed in `dev-20261020`, Helm revision 29**, schema/Goose/minimum 28, marker 27;
-[Development Progress](development-progress.md) owns receipts.
-
-Ordinary static 027 and 001-027 stay unchanged. The native CLI validates history read-only before
-Goose Up; canonical 27 applies new 028 without replaying 027. Native Goose does not replay an
-applied 028. Old-contract 28 needs a new private guarded offline repair, explicit operator approval
-and protected actual-backup restore rehearsal under the actual migration role with new
-source/catalog proof. Pause all old API/ingest/Coverage runtimes, and tiles if DDL affects their app
-constraints. Old apply-10/defer-6 ABIs are intentionally absent: old runtime-28 readiness fails and
-new runtime-28 readiness requires private builders. Numeric 28 does not fence feature behavior or
-permit rolling reuse of old images. Keep ledger 0-28 IDs/timestamps without DML/rewrite, data, retry
-roots/budgets, sources and credentials; retain backups/images. Incompatible-image rollback requires
-the full old database restore plus matching old OCI images. The approved exact actual-profile repair
-passed protected actual-backup rehearsal and live application under the real non-superuser migration
-login; new readiness and full old-tuple/ledger preservation passed. See
-[migration recovery](database-migrations.md).
+Job state, account scope and execution authority persist in PostgreSQL. Parent operations summarize
+their source or route children; claims, leases and fences control which execution may commit.
+Display-context preparation is a read-model operation and does not itself enqueue route matching.
+See [ingest reprocessing](ingest-reprocessing.md), [Coverage readiness](coverage-readiness.md) and
+[database migrations](database-migrations.md) for their separate contracts.
 
 ## Job Kinds And Ownership
 
 | Kind | Ownership | Hierarchy | Default priority |
 |---|---|---|---:|
-| `source_connection_check` | Account | Standalone | 100 |
-| `workout_deletion` | Account | Standalone | 100 |
-| `account_deletion` | Administrator | Standalone | 100 |
-| `manual_ingest` | Account | Parent | 80 |
-| `manual_ingest_source` | Account | Child | 80 |
-| `scheduled_ingest` | Account | Parent | 60 |
-| `scheduled_ingest_source` | Account | Child | 60 |
-| `osm_region_update` | Administrator | Standalone | 20 |
-| `coverage_update` | Account | Parent | 20 |
-| `coverage_update_route` | Account | Child | 20 |
+| `source-connection-check` | Account | Standalone | 100 |
+| `workout-deletion` | Account | Standalone | 100 |
+| `account-deletion` | Administrator | Standalone | 100 |
+| `manual-ingest` | Account | Parent | 80 |
+| `manual-ingest-source` | Account | Child | 80 |
+| `scheduled-ingest` | Account | Parent | 60 |
+| `scheduled-ingest-source` | Account | Child | 60 |
+| OSM region update | Administrator | Standalone | 20 |
+| `coverage-update` | Account | Parent | 20 |
+| `coverage-update-route` | Account | Child | 20 |
+
+OSM region updates use their dedicated controller/executor state rather than general-worker claims.
 
 Account deletion records sanitized administrative progress and never transfers private job
 diagnostics to administrator ownership. Parent ingest and coverage jobs are not claimed by workers;
@@ -78,7 +42,7 @@ oldest eligible child.
 | `queued` | No | Eligible for a worker claim or waiting for children |
 | `running` | No | Claimed under a live lease or has at least one active child |
 | `succeeded` | Yes | Completed successfully, including a no-data result |
-| `partially_succeeded` | Yes | Stored parent outcome: mixed results; ingest requires at least one imported or updated workout |
+| `partially-succeeded` | Yes | Stored parent outcome: mixed results; ingest requires at least one imported or updated workout |
 | `failed` | Yes | Work failed; unsuccessful ingest has zero imported and zero updated workouts |
 | `canceled` | Yes | Canceled before completion, with no successful parent child |
 
@@ -90,13 +54,28 @@ cancellation boundary.
 
 Allowed status transitions are:
 
-```text
-queued  -> running
-queued  -> canceled
-running -> queued
-running -> succeeded
-running -> failed
-running -> canceled
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    primaryColor: "#ffffff"
+    primaryTextColor: "#111111"
+    primaryBorderColor: "#888888"
+    lineColor: "#888888"
+    defaultLinkColor: "#888888"
+    edgeLabelBackground: "#ffffff"
+---
+flowchart LR
+    accTitle: Standalone and child job status transitions
+    accDescr: Queued jobs can run or be canceled. Running jobs can recover to queued or reach succeeded, failed or canceled. Terminal states have no outgoing transitions.
+    Queued["queued"] --> Running["running"]
+    Queued --> Canceled(["canceled"])
+    Running -->|Expired lease recovery| Queued
+    Running --> Succeeded(["succeeded"])
+    Running --> Failed(["failed"])
+    Running --> Canceled
+    linkStyle default stroke:#888888,stroke-width:2px;
 ```
 
 `running -> queued` occurs only when an expired lease is recovered. Recovery clears the old lease,
@@ -118,13 +97,13 @@ Either parent's status is derived from child statuses:
 - `queued` when every child is queued;
 - `running` when any child is running, or when queued and terminal children are mixed;
 - `succeeded` when every child succeeded;
-- `partially_succeeded` when at least one child succeeded and another failed or was canceled;
+- `partially-succeeded` when at least one child succeeded and another failed or was canceled;
 - `canceled` when no child succeeded and every child was canceled; and
 - `failed` when no child succeeded and at least one child failed, including a mix of failed and
   canceled children.
 
 Combined migration 029 uses workout-based partial success, matching the result counts shown to the
-owner. An unsuccessful ingest parent is `partially_succeeded` when its source progress records at
+owner. An unsuccessful ingest parent is `partially-succeeded` when its source progress records at
 least one imported (`workouts_created`) or updated workout. Otherwise it is `failed`, even if some
 files succeeded, were skipped, or contained only unchanged workouts. All-success empty runs remain
 `succeeded`. This never makes an active run terminal early or changes an all-canceled run to partial
@@ -134,7 +113,7 @@ Failed source children stay failed for selective source retry and do not advance
 freshness. Existing terminal execution history is immutable, but `displayStatus` projects the same
 workout-based rule for historical ingest parents and source children. Detail badges, latest-job
 cards, notifications and history filters/counts all use that presentation. A historical failed run
-with imported or updated workouts therefore displays a warning-colored `partially_succeeded` badge
+with imported or updated workouts therefore displays a warning-colored `partially-succeeded` badge
 without rewriting its job, timestamps, notification or retry lineage.
 
 The Files disclosure can filter failures across the whole run before pagination. Zero failed files
@@ -157,7 +136,7 @@ superseded before commit also terminates successfully with a `superseded` result
 fail matching; desired-state advancement ensures a successor parent covers the new revision. One
 failed route does not cancel siblings or prevent another route child from being claimed. A mixture
 of succeeded and failed or canceled routes therefore makes the coverage parent
-`partially_succeeded`; all failed routes make it `failed`.
+`partially-succeeded`; all failed routes make it `failed`.
 
 ## Ingest Activity Phases (Requires 29)
 
@@ -235,7 +214,7 @@ disabled/disconnected. A single deleted-source match can transfer current
 source/file ownership under the same UUID, with authoritative incoming content
 and append-only historical provenance. Ambiguity fails closed; deletion
 tombstones suppress resurrection. ID-less fallback remains source-local and is
-not auto-adopted. See [identity rules](architecture.md#provider-identity-and-source-adoption-requires-26).
+not auto-adopted. See [identity rules](architecture.md#private-application-data).
 
 The source remains a soft-tombstoned row, not a NULL workout source; source type is API-immutable.
 The account ownership epoch advances **only** on a committed live-to-deleted source transition, not
@@ -428,7 +407,7 @@ route-job retry authorization. Identical authoritative failed or canceled target
 027/028 guards, cancellation footprints and consumed budgets, including cleared-pointer cases.
 Existing live children are not duplicated; old in-flight descriptors are never rewritten to newer
 settings. Genuine changed targets and distinct proven adoption events retain their existing
-eligibility. See [replica fences](osm-read-replicas.md#metadata-fences-osm-010) and
+eligibility. See [replica fences](osm-read-replicas.md#catalog-metadata-fences) and
 [delivery and measured idle cycles](development-progress.md#metadata-driven-coverage-reconciliation).
 An authorized one-shot `NewCoverageReconciler(...).RunOnce` can verify this idle path without
 changing lifecycle state or manufacturing a campaign; see the
@@ -497,7 +476,7 @@ specifies metadata limitations and the bounded-only control.
 ### Current Retry Eligibility And Superseded Presentation
 
 Stored execution state describes the attempt that actually ran. A Coverage parent stored as `failed`
-or `partially_succeeded` has the derived display status `superseded` when all historically
+or `partially-succeeded` has the derived display status `superseded` when all historically
 failed/canceled route children have proven current Coverage, or a latest chain head has a complete
 set of current successes and authoritative queued/running replacements. The parent/history label is
 green **Superseded**; each child retains its actual Failed/Canceled badge. No status, result,
@@ -609,14 +588,14 @@ target.
 
 ## Coverage Route Work And Admission
 
-`coverage_update` is an account-owned, capacity-bounded parent. New ingest cohorts may mix regions;
+`coverage-update` is an account-owned, capacity-bounded parent. New ingest cohorts may mix regions;
 safe `regionId`/`targetGeneration` parameters are representative anchors and optional
 `coverage.regionIds` reports the actual child-region union, including retries. Matching scope always
 comes from the child's full vector, not the representative anchor. Schema-28 ingest records
 obligations in the file transaction, then prepares and seals normal parents after commit and
 cleanup. Ingest terminates independently of Coverage completion.
 
-The parent creates one `coverage_update_route` child per eligible stale workout. Child parameters
+The parent creates one `coverage-update-route` child per eligible stale workout. Child parameters
 identify the workout, route revision and digest, matcher versions, traversal policy, and complete
 target OSM generation vector. Only the dedicated coverage-worker deployment claims route children.
 Each claim matches and commits exactly one route, so progress is durable at every route boundary and
@@ -660,7 +639,7 @@ Each route child and diagnostic uses the same matching policy: at most 50,000 or
 and **12,000 sampled points per route**, inclusive. These processing limits do not restrict
 raw-ingest storage, and import completion does not certify Coverage completion. Overflow is
 explicit, not silent truncation. The complete bounds are defined in the
-[shared matching contract](architecture.md#shared-matching-contract).
+[shared matching contract](architecture.md#coverage-and-reporting).
 
 Within one claimed route, typed graph-node/edge exhaustion may subdivide a normal 128-point window
 to 64, then 32 points. This is in-attempt recovery: it neither creates another job nor consumes an
@@ -726,7 +705,7 @@ transaction. Its complete row is deleted in the same transaction as every termin
 - A child has exactly one parent and the same account ownership as that parent.
 - Only parent kinds may have children; source-child kinds use the corresponding ingest parent and
   coverage-route children use a coverage parent.
-- `partially_succeeded` is valid only for a parent.
+- `partially-succeeded` is valid only for a parent.
 - Terminal jobs have no live lease and cannot transition again.
 - Running claimed work has complete lease fields.
 - A stale lease token cannot heartbeat, commit domain work, or finish a job.

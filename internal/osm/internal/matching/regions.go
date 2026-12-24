@@ -57,8 +57,8 @@ func (catalog RouteRegionCatalog) ProcessingReady(vector []RegionGeneration, req
 }
 
 func (catalog RouteRegionCatalog) QualifyProcessing(readiness RouteRegionReadiness, required MapProcessingRequirements) RouteRegionReadiness {
-	if readiness.State == "map_data_ready" && !catalog.ProcessingReady(readiness.Regions, required) {
-		readiness.State, readiness.Reason, readiness.Regions = "pending", "region_reprocessing_required", []RegionGeneration{}
+	if readiness.State == "map-data-ready" && !catalog.ProcessingReady(readiness.Regions, required) {
+		readiness.State, readiness.Reason, readiness.Regions = "pending", "region-reprocessing-required", []RegionGeneration{}
 	}
 	return readiness
 }
@@ -293,7 +293,7 @@ type regionQuerier interface {
 
 func resolveRouteRegions(ctx context.Context, db regionQuerier, points []RouteCoordinate) (RouteRegionReadiness, error) {
 	if len(points) == 0 {
-		return RouteRegionReadiness{State: "unavailable", Reason: "no_provider_region", Regions: []RegionGeneration{}}, nil
+		return RouteRegionReadiness{State: "unavailable", Reason: "no-provider-region", Regions: []RegionGeneration{}}, nil
 	}
 	longitudes, latitudes := make([]float64, len(points)), make([]float64, len(points))
 	for i, point := range points {
@@ -347,14 +347,14 @@ func readinessFromObservations(observations []pointRegionObservation) RouteRegio
 	regions := make(map[string]int64)
 	for _, observation := range observations {
 		if !observation.inCatalog {
-			return RouteRegionReadiness{State: "unavailable", Reason: "no_provider_region", Regions: []RegionGeneration{}}
+			return RouteRegionReadiness{State: "unavailable", Reason: "no-provider-region", Regions: []RegionGeneration{}}
 		}
 		if observation.regionID == nil || observation.generation == nil {
-			return RouteRegionReadiness{State: "pending", Reason: "region_not_active", Regions: []RegionGeneration{}}
+			return RouteRegionReadiness{State: "pending", Reason: "region-not-active", Regions: []RegionGeneration{}}
 		}
 		regions[*observation.regionID] = *observation.generation
 	}
-	result := RouteRegionReadiness{State: "map_data_ready", Regions: make([]RegionGeneration, 0, len(regions))}
+	result := RouteRegionReadiness{State: "map-data-ready", Regions: make([]RegionGeneration, 0, len(regions))}
 	for regionID, generation := range regions {
 		result.Regions = append(result.Regions, RegionGeneration{RegionID: regionID, Generation: generation})
 	}

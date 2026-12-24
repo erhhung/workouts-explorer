@@ -136,7 +136,7 @@ paths:
         - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 1000000, default: 1}}
         - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
         - {name: search, in: query, schema: {type: string, maxLength: 1000}}
-        - {name: sort, in: query, schema: {type: string, enum: [createdAt, audience, delivery, frequency, expiresAt, status], default: createdAt}}
+        - {name: sort, in: query, schema: {type: string, enum: [created-at, audience, delivery, frequency, expires-at, status], default: created-at}}
         - {name: direction, in: query, schema: {type: string, enum: [asc, desc], default: desc}}
       responses:
         '200': {description: Announcement page, content: {application/json: {schema: {$ref: '#/components/schemas/AnnouncementList'}}}}
@@ -1048,7 +1048,7 @@ paths:
         - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
         - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 1000, default: 25}}
         - {name: status, in: query, description: Filters the projected display status before counting and pagination. Superseded coverage parents are excluded from failed and partially_succeeded filters without changing their execution status., schema: {$ref: '#/components/schemas/JobDisplayStatus'}}
-        - {name: operation, in: query, schema: {type: string, enum: [manual_sync, manual_upload, automated_sync, workout_deletion, coverage_update]}}
+        - {name: operation, in: query, schema: {type: string, enum: [manual-sync, manual-upload, automated-sync, workout-deletion, coverage-update]}}
       responses:
         '200': {description: Top-level task history, content: {application/json: {schema: {$ref: '#/components/schemas/JobList'}}}}
         '400': {$ref: '#/components/responses/Problem'}
@@ -1075,6 +1075,7 @@ paths:
       operationId: createJobCancellation
       description: >-
         Requests cancellation of an owned non-terminal job; running work stops cooperatively at a safe boundary. `jobId` and an empty JSON object are required; cookie authentication requires `X-CSRF-Token`.
+        For a running workout deletion, the response waits for the current batch and atomic restoration of unpurged workouts. Completed deletions remain irreversible. A failed cancellation rolls back restoration and allows deletion to resume; an already completed deletion returns its completed detail.
       tags: [jobs]
       security: [{bearerAuth: []}, {cookieAuth: []}]
       parameters: [{$ref: '#/components/parameters/CSRFToken'}]
@@ -1308,7 +1309,7 @@ paths:
         Returns zero-filled calendar month/year buckets intersecting the scope's inclusive range.
         All-time counts first-ever visits; past-year includes first-ever visits and returns strictly after the
         immediately previous visit plus one calendar year, clamping February 29 anniversaries to February 28.
-        History is evaluated before date filtering. Sort fields are bucket, allTime or pastYear; default bucket:desc.
+        History is evaluated before date filtering. Sort fields are bucket, all-time or past-year; default bucket:desc.
         Unknown, expired, foreign, revoked or generation/policy-stale scopes return 404.
       tags: [stats]
       security: [{bearerAuth: []}, {cookieAuth: []}]
@@ -1458,7 +1459,7 @@ paths:
         - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
         - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
         - {name: search, in: query, schema: {type: string, maxLength: 256}}
-        - {name: sort, in: query, schema: {type: string, enum: [rangeCount:desc, rangeCount:asc, name:asc, name:desc, cityOrRegion:asc, cityOrRegion:desc, rangeFirst:asc, rangeFirst:desc, allTimeFirst:asc, allTimeFirst:desc, rangeLatest:asc, rangeLatest:desc, allTimeLatest:asc, allTimeLatest:desc], default: 'rangeCount:desc'}}
+        - {name: sort, in: query, schema: {type: string, enum: [range-count:desc, range-count:asc, name:asc, name:desc, city-or-region:asc, city-or-region:desc, range-first:asc, range-first:desc, all-time-first:asc, all-time-first:desc, range-latest:asc, range-latest:desc, all-time-latest:asc, all-time-latest:desc], default: 'range-count:desc'}}
       responses:
         '200': {description: Paginated or explicitly bounded complete road coverage entities, content: {application/json: {schema: {$ref: '#/components/schemas/RoadCoverageList'}}}}
         '400': {$ref: '#/components/responses/Problem'}
@@ -1546,7 +1547,7 @@ paths:
         - {$ref: '#/components/parameters/Timezone'}
         - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
         - {name: pageSize, in: query, schema: {type: integer, minimum: 1}}
-        - {name: sort, in: query, style: form, explode: true, schema: {type: array, maxItems: 8, items: {type: string, pattern: '^(date|type|duration|distance|pace|calories|heartRate|elevationGain):(asc|desc)$'}}}
+        - {name: sort, in: query, style: form, explode: true, schema: {type: array, maxItems: 8, items: {type: string, pattern: '^(date|type|duration|distance|pace|calories|heart-rate|elevation-gain):(asc|desc)$'}}}
         - name: filters
           in: query
           description: >-
@@ -2053,7 +2054,7 @@ components:
         regionId: {type: string}
         state: {type: string, enum: [waiting, downloading, processing, pausing, canceling, paused, canceled, failed, succeeded, deleting]}
         queued: {type: boolean, description: Waiting for processing or cancellation capacity. Queued cancellation keeps its canceling lifecycle state but displays Waiting until admitted.}
-        phase: {type: string, enum: [Downloading, Processing]}
+        phase: {type: string, enum: [downloading, processing]}
         operation: {type: string, enum: [download, reprocess, delete]}
         monitorDatabaseStorage: {type: boolean, description: Policy used by the latest execution; refreshed from the global default on each start/resume and retained in completed history.}
         storagePolicyRevision: {type: integer, format: int64, minimum: 1}
@@ -2090,7 +2091,7 @@ components:
       required: [id, state, providers, progress, createdAt, startedAt, finishedAt, failureCode]
       properties:
         id: {$ref: '#/components/schemas/CompactUUID'}
-        state: {type: string, enum: [queued, running, succeeded, partially_succeeded, failed]}
+        state: {type: string, enum: [queued, running, succeeded, partially-succeeded, failed]}
         providers: {type: array, items: {type: string}}
         progress: {type: object, additionalProperties: true}
         createdAt: {type: string, format: date-time}
@@ -2158,7 +2159,7 @@ components:
         audience: {type: string, enum: [all, specific]}
         audienceIds: {type: array, maxItems: 5000, uniqueItems: true, items: {$ref: '#/components/schemas/CompactUUID'}}
         importance: {type: string, enum: [informational, attention]}
-        frequency: {type: string, nullable: true, enum: [every_signin, next_signin, now_every_signin]}
+        frequency: {type: string, nullable: true, enum: [every-signin, next-signin, now-every-signin]}
         expiresAt: {type: string, format: date-time, nullable: true}
         subject: {type: string, maxLength: 200, pattern: '^[^\r\n]*$'}
         message: {type: string, maxLength: 8000}
@@ -2446,7 +2447,7 @@ components:
         firstWeekday: {type: string, enum: [monday, sunday]}
         clockFormat: {type: string, enum: [12h, 24h]}
         dateFormat: {type: string, enum: [mm/dd/yyyy, dd/mm/yyyy, yyyy/mm/dd], default: mm/dd/yyyy, description: English UI date ordering; API calendar dates remain ISO YYYY-MM-DD.}
-        workoutColumns: {type: array, uniqueItems: true, maxItems: 12, items: {type: string, enum: [date, type, duration, distance, pace, calories, heartRate, elevationGain]}}
+        workoutColumns: {type: array, uniqueItems: true, maxItems: 12, items: {type: string, enum: [date, type, duration, distance, pace, calories, heart-rate, elevation-gain]}}
         pageSize: {type: integer, minimum: 10}
         customDateRangeLimit: {type: integer, minimum: 1, maximum: 5, description: Initial value comes from users.defaultPreferences.customDateRanges; existing users retain their saved value.}
         recentCustomDateRanges:
@@ -2474,7 +2475,7 @@ components:
         firstWeekday: {type: string, enum: [monday, sunday]}
         clockFormat: {type: string, enum: [12h, 24h]}
         dateFormat: {type: string, enum: [mm/dd/yyyy, dd/mm/yyyy, yyyy/mm/dd]}
-        workoutColumns: {type: array, uniqueItems: true, maxItems: 12, items: {type: string, enum: [date, type, duration, distance, pace, calories, heartRate, elevationGain]}}
+        workoutColumns: {type: array, uniqueItems: true, maxItems: 12, items: {type: string, enum: [date, type, duration, distance, pace, calories, heart-rate, elevation-gain]}}
         pageSize: {type: integer, minimum: 10}
         customDateRangeLimit: {type: integer, minimum: 1, maximum: 5}
         coverageDiagnosticsEnabled: {type: boolean}
@@ -2635,7 +2636,7 @@ components:
       required: [id, state, maxConcurrentUploads, files]
       properties:
         id: {$ref: '#/components/schemas/CompactUUID'}
-        state: {type: string, enum: [receiving, finished, cancel_requested, canceled, abandoned]}
+        state: {type: string, enum: [receiving, finished, cancel-requested, canceled, abandoned]}
         maxConcurrentUploads: {type: integer, minimum: 1, maximum: 5}
         maxRetriesPerFile: {type: integer, minimum: 0, maximum: 10}
         abandonedTTLSeconds: {type: number, format: double, minimum: 1, readOnly: true, description: Configured transfer-inactivity window shared by API and worker.}
@@ -2683,7 +2684,7 @@ components:
         reused: {type: boolean}
     JobStatus:
       type: string
-      enum: [queued, running, succeeded, partially_succeeded, failed, canceled]
+      enum: [queued, running, succeeded, partially-succeeded, failed, canceled]
     JobDisplayStatus:
       type: string
       description: >-
@@ -2697,7 +2698,7 @@ components:
         Superseded applies only to top-level failed or partially succeeded coverage attempts whose retry eligibility
          reason is already_current or superseded; the latter proves that newer queued/running targets own every
          unresolved route. Route attempts keep their execution status. Workout deletion is unchanged.
-      enum: [queued, running, succeeded, partially_succeeded, failed, canceled, abandoned, superseded]
+      enum: [queued, running, succeeded, partially-succeeded, failed, canceled, abandoned, superseded]
     JobTrigger:
       type: string
       enum: [manual, scheduled, system]
@@ -2732,7 +2733,7 @@ components:
       properties:
         phase:
           type: string
-          enum: [resuming, preparing, discovering, importing, analyzing_imported_routes, analyzing_existing_routes, updating_time_zones, cleanup]
+          enum: [resuming, preparing, discovering, importing, analyzing-imported-routes, analyzing-existing-routes, updating-time-zones, cleanup]
         current: {type: integer, format: int64, minimum: 0, description: "Phase-specific count, omitted when unknown."}
         total: {type: integer, format: int64, minimum: 0, description: "Phase-specific total, omitted when unknown."}
         updatedAt: {type: string, format: date-time}
@@ -2855,8 +2856,16 @@ components:
           minItems: 1
           maxItems: 256
           items: {$ref: '#/components/schemas/CoverageGenerationTarget'}
-        resultOutcome: {type: string, enum: [applied, no_evidence, superseded]}
+        resultOutcome: {type: string, enum: [applied, no-evidence, superseded]}
         durationMilliseconds: {type: integer, minimum: 0}
+    CoverageDeletedWorkout:
+      type: object
+      additionalProperties: false
+      required: [workoutType, localStartDate]
+      description: Minimal deleted-workout descriptor retained only in the Coverage job audit trail and removed with that job. Does not identify a live workout or authorize Map access.
+      properties:
+        workoutType: {type: string, minLength: 1, maxLength: 4096}
+        localStartDate: {type: string, format: date}
     CoverageGenerationTarget:
       type: object
       additionalProperties: false
@@ -2881,7 +2890,7 @@ components:
       required: [id, trigger, status, progress, createdAt, updatedAt]
       properties:
         id: {$ref: '#/components/schemas/CompactUUID'}
-        operation: {type: string, enum: [data_sync, manual_upload, workout_deletion, coverage_update]}
+        operation: {type: string, enum: [data-sync, manual-upload, workout-deletion, coverage-update]}
         trigger: {$ref: '#/components/schemas/JobTrigger'}
         status: {$ref: '#/components/schemas/JobStatus'}
         displayStatus: {$ref: '#/components/schemas/JobDisplayStatus'}
@@ -2898,7 +2907,7 @@ components:
       required: [id, trigger, status, attempt, progress, children, retriedByJobIds, createdAt, updatedAt, cancelRequested]
       properties:
         id: {$ref: '#/components/schemas/CompactUUID'}
-        operation: {type: string, enum: [data_sync, manual_upload, workout_deletion, coverage_update]}
+        operation: {type: string, enum: [data-sync, manual-upload, workout-deletion, coverage-update]}
         parentJobId: {$ref: '#/components/schemas/CompactUUID'}
         trigger: {$ref: '#/components/schemas/JobTrigger'}
         status: {$ref: '#/components/schemas/JobStatus'}
@@ -2909,6 +2918,7 @@ components:
         source: {$ref: '#/components/schemas/JobSourceContext'}
         coverage: {$ref: '#/components/schemas/CoverageJobContext'}
         coverageRoute: {$ref: '#/components/schemas/CoverageRouteContext'}
+        coverageDeletedWorkout: {$ref: '#/components/schemas/CoverageDeletedWorkout'}
         routeStats: {$ref: '#/components/schemas/CoverageRouteStats'}
         children: {type: array, items: {$ref: '#/components/schemas/JobDetail'}}
         results: {type: object, additionalProperties: false, properties: {filesSucceeded: {type: integer, format: int64, minimum: 0}, filesFailed: {type: integer, format: int64, minimum: 0}, workoutsCreated: {type: integer, format: int64, minimum: 0}, workoutsUpdated: {type: integer, format: int64, minimum: 0}, workoutsCreatedWithRoute: {type: integer, format: int64, minimum: 0}, workoutsUpdatedWithRoute: {type: integer, format: int64, minimum: 0}, workoutsUnchanged: {type: integer, format: int64, minimum: 0}, workoutsRejected: {type: integer, format: int64, minimum: 0}}}
@@ -2936,7 +2946,7 @@ components:
         canRetry: {type: boolean}
         reason:
           type: string
-          enum: [eligible, not_terminal, not_latest, retry_limit, already_current, superseded, no_eligible_routes]
+          enum: [eligible, not-terminal, not-latest, retry-limit, already-current, superseded, no-eligible-routes]
           x-enum-varnames: [Eligible, NotTerminal, NotLatest, RetryLimit, AlreadyCurrent, CoverageRetrySuperseded, NoEligibleRoutes]
         eligibleRouteCount: {type: integer, format: int64, minimum: 0}
         unsuccessfulRouteCount: {type: integer, format: int64, minimum: 0}
@@ -2968,6 +2978,7 @@ components:
       maxProperties: 0
     SafeFields:
       type: object
+      description: Safe scalar metadata with canonical camelCase key names and kebab-case enum values.
       additionalProperties: {oneOf: [{type: string}, {type: integer, format: int64, minimum: 0}]}
       maxProperties: 8
     JobFileSource:
@@ -2989,7 +3000,7 @@ components:
         source: {$ref: '#/components/schemas/JobFileSource'}
         uploadOrdinal: {type: integer, minimum: 1, description: Original selection ordinal for a browser-upload inventory entry. Configured-source identifiers are omitted when not applicable.}
         basename: {type: string, minLength: 1, maxLength: 4096}
-        state: {type: string, enum: [discovered, processing, succeeded, failed, upload_pending, uploading, processing_pending, upload_failed, processing_failed, upload_canceled, processing_canceled]}
+        state: {type: string, enum: [discovered, processing, succeeded, failed, upload-pending, uploading, processing-pending, upload-failed, processing-failed, upload-canceled, processing-canceled]}
         sizeBytes: {type: integer, format: int64, minimum: 0}
         processingStartedAt: {type: string, format: date-time}
         processedAt: {type: string, format: date-time}
@@ -3118,14 +3129,14 @@ components:
         notificationsTruncated: {type: boolean}
     DateRangeEnum:
       type: string
-      enum: [thisWeek, lastWeek, last7Days, last30Days, thisMonth, lastMonth, thisYear, lastYear, allTime]
+      enum: [this-week, last-week, last-7-days, last-30-days, this-month, last-month, this-year, last-year, all-time]
       x-enum-varnames: [ThisWeek, LastWeek, Last7Days, Last30Days, ThisMonth, LastMonth, ThisYear, LastYear, AllTimeRange]
-      description: allTime is unfiltered; resolved dates are display metadata, not SQL bounds.
+      description: all-time is unfiltered; resolved dates are display metadata, not SQL bounds.
     DateRangePreference:
       type: string
       nullable: true
       maxLength: 64
-      pattern: '^(thisWeek|lastWeek|last7Days|last30Days|thisMonth|lastMonth|thisYear|lastYear|allTime|[0-9]{4}-[0-9]{2}-[0-9]{2}/[0-9]{4}-[0-9]{2}-[0-9]{2})$'
+      pattern: '^(this-week|last-week|last-7-days|last-30-days|this-month|last-month|this-year|last-year|all-time|[0-9]{4}-[0-9]{2}-[0-9]{2}/[0-9]{4}-[0-9]{2}-[0-9]{2})$'
     ResolvedDateRange:
       type: object
       additionalProperties: false
@@ -3154,7 +3165,7 @@ components:
       default: month
     NewCoverageMetric:
       type: string
-      enum: [all_time, past_year]
+      enum: [all-time, past-year]
     StatsReportScopeCreate:
       type: object
       additionalProperties: false
@@ -3278,7 +3289,7 @@ components:
         processingStatus: {type: string, enum: [unprocessed, queued, running, current, failed, stale]}
         resultStatus:
           type: string
-          enum: [none, current, stale, no_matches]
+          enum: [none, current, stale, no-matches]
           description: Applied display result. no_matches is a completed result with no displayable matched segments, not a pending or failed job; it remains non-renderable until replaced.
     MapSelection:
       type: object
@@ -3419,7 +3430,7 @@ components:
       additionalProperties: false
       required: [code, field]
       properties:
-        code: {type: string, enum: [incomplete_metric, unexpected_unit, invalid_optional_route_value]}
+        code: {type: string, enum: [incomplete-metric, unexpected-unit, invalid-optional-route-value]}
         field: {type: string, minLength: 1, maxLength: 64}
         routePoint: {type: integer, minimum: 0}
     WorkoutProvenanceEvent:
@@ -3428,7 +3439,7 @@ components:
       required: [id, kind, jobId, sourceId, sourceName, sourceType, sourceFile, warnings, importedAt]
       properties:
         id: {$ref: '#/components/schemas/CompactUUID'}
-        kind: {type: string, enum: [created, updated, matched_unchanged, adopted, skipped_live_owner]}
+        kind: {type: string, enum: [created, updated, matched-unchanged, adopted, skipped-live-owner]}
         jobId: {$ref: '#/components/schemas/CompactUUID'}
         sourceId: {$ref: '#/components/schemas/CompactUUID'}
         sourceName: {type: string, minLength: 1, maxLength: 200}
@@ -3761,9 +3772,9 @@ components:
             - coverage-path-policy-experimental-v81
             - coverage-path-policy-experimental-v82
             - coverage-path-policy-experimental-v83
-        movementMode: {type: string, enum: [foot, bicycle, shared_public]}
+        movementMode: {type: string, enum: [foot, bicycle, shared-public]}
         minimumTraversalMeters: {type: number, format: double, minimum: 0.1, maximum: 100}
-        outcome: {type: string, enum: [evaluated, no_evidence]}
+        outcome: {type: string, enum: [evaluated, no-evidence]}
         counts: {$ref: '#/components/schemas/CoverageDiagnosticCounts'}
         generations: {type: array, maxItems: 256, items: {$ref: '#/components/schemas/CoverageDiagnosticGeneration'}}
         unavailableRegions: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/CoverageDiagnosticUnavailableRegion'}}

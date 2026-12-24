@@ -224,7 +224,7 @@ Completed updater pods are retained for six hours by default so you can read the
   invitation expirations retain their saved values.
 - Registration detects the browser's time zone; there is no Helm time-zone default.
 - The default workout columns are `date`, `type`, `duration`, and `distance`. Additional choices are
-  `pace`, `calories`, `heartRate`, and `elevationGain`.
+  `pace`, `calories`, `heart-rate`, and `elevation-gain`.
 - `api.passwordMinimumLength` applies to users and administrators. It defaults to **12**, accepts
   **12-64**, and does not require a mix of character types.
 
@@ -384,7 +384,7 @@ Values under `users`.
 | `defaultPreferences`.<br>`firstWeekday`<br>_(string)_ | Initial first weekday: monday or sunday. | `"monday"` |
 | `defaultPreferences`.<br>`customDateRanges`<br>_(int)_ | Initial number of recent custom date ranges retained (1..5). | `5` |
 | `defaultPreferences`.<br>`tableRowsPerPage`<br>_(int)_ | Initial table rows per page: 10, 25, 50, 75 or 100; cannot exceed api.pageSizeMaximum. | `25` |
-| `defaultPreferences`.<br>`workoutColumns`<br>_(list)_ | Initially visible workout columns; unique values include: date, type, duration, distance, pace, calories, heartRate and elevationGain. If empty, date, type and duration columns will be shown. | `["date","type","duration","distance"]` |
+| `defaultPreferences`.<br>`workoutColumns`<br>_(list)_ | Initially visible workout columns; unique values include: date, type, duration, distance, pace, calories, heart-rate and elevation-gain. If empty, date, type and duration columns will be shown. | `["date","type","duration","distance"]` |
 | `defaultPreferences`.<br>`preferEnglishMapLabels`<br>_(bool)_ | Initial map/entity label preference. When true, prefer English names with native-name fallback where available. | `false` |
 | `defaultPreferences`.<br>`maxConcurrentUploads`<br>_(int)_ | Initial maximum concurrent browser file transfers (1..5). | `2` |
 

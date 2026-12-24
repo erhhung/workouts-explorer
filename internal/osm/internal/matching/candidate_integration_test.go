@@ -161,7 +161,7 @@ func TestCandidateEquivalenceIntegration(t *testing.T) {
 		obs  []MatcherObservation
 	}{
 		{"zero_observations", nil},
-		{"no_matches", []MatcherObservation{{Longitude: 40, Latitude: 40, RadiusMeters: 25}}},
+		{"no-matches", []MatcherObservation{{Longitude: 40, Latitude: 40, RadiusMeters: 25}}},
 		{"ties_and_preference", []MatcherObservation{{RadiusMeters: 25}, {RadiusMeters: 1}}},
 		{"duplicates_variable_radii", []MatcherObservation{{RadiusMeters: 1}, {RadiusMeters: 250}, {RadiusMeters: 25}}},
 		{"discontinuous", []MatcherObservation{{RadiusMeters: 25}, {Longitude: 10, Latitude: 10, RadiusMeters: 250}, {Longitude: -80, Latitude: -30, RadiusMeters: 1}}},

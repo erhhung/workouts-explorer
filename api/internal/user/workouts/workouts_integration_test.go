@@ -284,7 +284,7 @@ func TestWorkoutOwnerReadsIntegration(t *testing.T) {
 		t.Fatal("equal sort values did not use descending workout date as the secondary order")
 	}
 
-	tooLarge := apitestutil.RouteOwnerRead(handler, "/api/workouts?dateRangeEnum=thisMonth&pageSize=101", bearer)
+	tooLarge := apitestutil.RouteOwnerRead(handler, "/api/workouts?dateRangeEnum=this-month&pageSize=101", bearer)
 	if tooLarge.Code != http.StatusBadRequest {
 		t.Fatalf("page max status=%d body=%s", tooLarge.Code, tooLarge.Body.String())
 	}
@@ -380,7 +380,7 @@ func TestWorkoutOwnerReadsIntegration(t *testing.T) {
 					t.Fatal(err)
 				}
 				if m.value != "" {
-					if _, err := tx.Exec(ctx, `INSERT INTO app.workout_aggregates(account_id,workout_id,metric,value,unit,origin) VALUES($1,$2,'distance',$3::numeric,$4,'provider_direct')`, owner.account, id, m.value, m.unit); err != nil {
+					if _, err := tx.Exec(ctx, `INSERT INTO app.workout_aggregates(account_id,workout_id,metric,value,unit,origin) VALUES($1,$2,'distance',$3::numeric,$4,'provider-direct')`, owner.account, id, m.value, m.unit); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -545,7 +545,7 @@ func TestWorkoutOwnerReadsIntegration(t *testing.T) {
 	if job.Code != http.StatusOK {
 		t.Fatalf("deletion job status=%d body=%s", job.Code, job.Body.String())
 	}
-	listedJobs := apitestutil.RouteOwnerRead(handler, "/api/jobs?page=1&pageSize=100&operation=workout_deletion", bearer)
+	listedJobs := apitestutil.RouteOwnerRead(handler, "/api/jobs?page=1&pageSize=100&operation=workout-deletion", bearer)
 	var jobList generated.JobList
 	if err := json.Unmarshal(listedJobs.Body.Bytes(), &jobList); err != nil {
 		t.Fatal(err)

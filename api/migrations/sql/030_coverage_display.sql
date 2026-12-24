@@ -23,7 +23,7 @@ ALTER TABLE app.workout_coverage_states
     ADD CONSTRAINT workout_coverage_states_result_status_check CHECK (
         applied_result_status IS NULL
         OR (applied_result_status = 'matched' AND coverage_minimum_longitude IS NOT NULL)
-        OR (applied_result_status = 'no_matches' AND coverage_minimum_longitude IS NULL));
+        OR (applied_result_status = 'no-matches' AND coverage_minimum_longitude IS NULL));
 
 CREATE TABLE app.workout_path_display_partials (
     account_id uuid NOT NULL,
@@ -111,7 +111,7 @@ CREATE POLICY coverage_display_dirty_owner_policy ON app.coverage_display_dirty
 CREATE FUNCTION app.coverage_match_visible(display_class text,highway text,tags jsonb) RETURNS boolean
 LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $function$
     SELECT CASE
-        WHEN display_class IN ('ordinary','shared_road','parking_aisle') THEN true
+        WHEN display_class IN ('ordinary','shared-road','parking-aisle') THEN true
         WHEN display_class IS NOT NULL AND display_class<>'legacy' THEN false
         ELSE (NOT (highway='service' AND COALESCE(tags->>'service','') IN ('driveway','parking_aisle'))
             OR (tags->>'service'='driveway' AND NULLIF(btrim(tags->>'name'),'') IS NOT NULL
@@ -163,7 +163,7 @@ BEGIN
         )
         SELECT account_id, workout_id,
             COALESCE(NULLIF(tags->>'workouts:education_id', '')::uuid, logical_path_id), logical_path_id,
-            (display_class='parking_aisle' OR tags->>'workouts:park_kind' IN ('state_park', 'national_park')
+            (display_class='parking-aisle' OR tags->>'workouts:park_kind' IN ('state-park', 'national-park')
                 OR NOT (tags ? 'workouts:park_id')) IS TRUE,
             min(region_id), bool_or(tags ? 'workouts:education_id'), min(tags->>'workouts:education_name'),
             ST_XMin(ST_Extent(geom)::box2d), ST_YMin(ST_Extent(geom)::box2d),
@@ -173,7 +173,7 @@ BEGIN
         WHERE app.coverage_match_visible(display_class,highway,tags)
         GROUP BY account_id, workout_id,
             COALESCE(NULLIF(tags->>'workouts:education_id', '')::uuid, logical_path_id), logical_path_id,
-            (display_class='parking_aisle' OR tags->>'workouts:park_kind' IN ('state_park', 'national_park')
+            (display_class='parking-aisle' OR tags->>'workouts:park_kind' IN ('state-park', 'national-park')
                 OR NOT (tags ? 'workouts:park_id')) IS TRUE
     ), path_context AS (
         INSERT INTO app.workout_path_display_context (account_id, workout_id, entity_id, locality_name)
@@ -181,7 +181,7 @@ BEGIN
             COALESCE(NULLIF(tags->>'workouts:education_id', '')::uuid, logical_path_id),
             min(tags->>'workouts:park_name')
         FROM evidence
-        WHERE tags->>'workouts:park_kind' IN ('state_park', 'national_park')
+        WHERE tags->>'workouts:park_kind' IN ('state-park', 'national-park')
             AND NULLIF(tags->>'workouts:park_name', '') IS NOT NULL
         GROUP BY account_id, workout_id,
             COALESCE(NULLIF(tags->>'workouts:education_id', '')::uuid, logical_path_id)
@@ -228,14 +228,14 @@ BEGIN
         coverage_maximum_longitude = bounds.maximum_longitude,
         coverage_maximum_latitude = bounds.maximum_latitude,
         applied_result_status = CASE WHEN state.applied_route_input_revision IS NULL THEN NULL
-            WHEN bounds.minimum_longitude IS NULL THEN 'no_matches' ELSE 'matched' END
+            WHEN bounds.minimum_longitude IS NULL THEN 'no-matches' ELSE 'matched' END
     FROM bounds WHERE state.account_id = bounds.account_id AND state.workout_id = bounds.workout_id
         AND (state.coverage_minimum_longitude, state.coverage_minimum_latitude,
             state.coverage_maximum_longitude, state.coverage_maximum_latitude, state.applied_result_status)
         IS DISTINCT FROM (bounds.minimum_longitude, bounds.minimum_latitude,
             bounds.maximum_longitude, bounds.maximum_latitude,
             CASE WHEN state.applied_route_input_revision IS NULL THEN NULL
-                WHEN bounds.minimum_longitude IS NULL THEN 'no_matches' ELSE 'matched' END);
+                WHEN bounds.minimum_longitude IS NULL THEN 'no-matches' ELSE 'matched' END);
 END;
 $function$;
 -- +goose StatementEnd
@@ -1437,7 +1437,7 @@ BEGIN
  ), park_context_labels AS MATERIALIZED (
   SELECT COALESCE(NULLIF(segment.tags->>'workouts:education_id',''),segment.logical_path_id::text) source_id,
    segment.tags->>'workouts:park_name' native_place,min(NULLIF(btrim(segment.tags->>'workouts:park_name_en'),'') COLLATE "C") english_place
-  FROM app.path_segments segment WHERE segment.account_id=target_account_id AND segment.tags->>'workouts:park_kind' IN('state_park','national_park')
+  FROM app.path_segments segment WHERE segment.account_id=target_account_id AND segment.tags->>'workouts:park_kind' IN('state-park','national-park')
   GROUP BY COALESCE(NULLIF(segment.tags->>'workouts:education_id',''),segment.logical_path_id::text),segment.tags->>'workouts:park_name'
  ), source_labels AS MATERIALIZED (
   SELECT 'path'::text source_kind,partial.entity_id source_id,min(CASE WHEN partial.education_key_present THEN education.english_name ELSE path.english_name END COLLATE "C") english_name,
@@ -1487,7 +1487,7 @@ CREATE FUNCTION app.attribute_park_language() RETURNS trigger LANGUAGE plpgsql S
 BEGIN
  IF app.account_purge_active() THEN RETURN NEW;END IF;
  UPDATE app.coverage_parks park SET english_name=NULLIF(btrim(segment.tags->>'workouts:park_name_en'),''),
-  locality_english_name=CASE WHEN park.park_kind IN('state_park','national_park') THEN NULL ELSE path.locality_english_name END
+  locality_english_name=CASE WHEN park.park_kind IN('state-park','national-park') THEN NULL ELSE path.locality_english_name END
  FROM app.path_segments segment JOIN app.coverage_paths path ON path.account_id=segment.account_id AND path.logical_path_id=segment.logical_path_id
  WHERE segment.account_id=NEW.account_id AND segment.region_id=NEW.region_id AND segment.generation_id=NEW.generation_id AND segment.physical_segment_id=NEW.physical_segment_id
   AND park.account_id=segment.account_id AND park.park_id=NULLIF(segment.tags->>'workouts:park_id','')::uuid;
@@ -1798,7 +1798,7 @@ AS $function$
             JOIN members member ON member.source_kind = 'path'
                 AND member.source_id = COALESCE(NULLIF(segment.tags->>'workouts:education_id', '')::uuid, match.logical_path_id)
             WHERE app.coverage_match_visible(match.display_class,segment.highway,segment.tags)
-                AND (path.name IS NOT NULL OR match.display_class='parking_aisle' OR segment.tags->>'workouts:park_kind' IN ('state_park', 'national_park')
+                AND (path.name IS NOT NULL OR match.display_class='parking-aisle' OR segment.tags->>'workouts:park_kind' IN ('state-park', 'national-park')
                     OR NOT (segment.tags ? 'workouts:park_id'))
             UNION ALL
             SELECT match.geom FROM eligible
@@ -1918,7 +1918,7 @@ BEGIN
             AND member.context_id = display_context_id AND member.source_kind = 'path'
             AND member.source_id = COALESCE(NULLIF(checked.tags->>'workouts:education_id', '')::uuid, checked.logical_path_id)
         WHERE app.coverage_match_visible(checked.display_class,checked.highway,checked.tags)
-            AND (path.name IS NOT NULL OR checked.display_class='parking_aisle' OR checked.tags->>'workouts:park_kind' IN ('state_park', 'national_park')
+            AND (path.name IS NOT NULL OR checked.display_class='parking-aisle' OR checked.tags->>'workouts:park_kind' IN ('state-park', 'national-park')
                 OR NOT (checked.tags ? 'workouts:park_id'))
         UNION ALL
         SELECT member.canonical_id, member.source_kind, member.source_id, checked.workout_id, checked.geom
@@ -2025,7 +2025,7 @@ BEGIN
             AND member.context_id = display_context_id AND member.source_kind = 'path'
             AND member.source_id = COALESCE(NULLIF(checked.tags->>'workouts:education_id', '')::uuid, checked.logical_path_id)
         WHERE app.coverage_match_visible(checked.display_class,checked.highway,checked.tags)
-            AND (path.name IS NOT NULL OR checked.display_class='parking_aisle' OR checked.tags->>'workouts:park_kind' IN ('state_park', 'national_park')
+            AND (path.name IS NOT NULL OR checked.display_class='parking-aisle' OR checked.tags->>'workouts:park_kind' IN ('state-park', 'national-park')
                 OR NOT (checked.tags ? 'workouts:park_id'))
         UNION ALL
         SELECT member.canonical_id, member.source_kind, member.source_id, checked.geom

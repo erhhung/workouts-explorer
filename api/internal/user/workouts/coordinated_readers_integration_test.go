@@ -47,10 +47,10 @@ func TestDiagnosticReaderLedgerIntegration(t *testing.T) {
 	parentID, jobID := uuid.New(), uuid.New()
 	tx := apitestutil.IntegrationAccountTransaction(t, adminDB, workerAccountID)
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'coverage_update',20)`, parentID, workerAccountID); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'coverage-update',20)`, parentID, workerAccountID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority) VALUES($1,$2,$3,'coverage_update_route',20)`, jobID, parentID, workerAccountID); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority) VALUES($1,$2,$3,'coverage-update-route',20)`, jobID, parentID, workerAccountID); err != nil {
 		t.Fatal(err)
 	}
 	for range readerLimit {

@@ -147,13 +147,13 @@ function setup(intercept?: (url: URL) => Promise<Response> | Response | undefine
   function Harness() {
     const [state, setState] = useState<StatsViewState>(DEFAULT_STATS_STATE);
     const [active, setActive] = useState(true);
-    const [range, setRange] = useState<"allTime" | "last7Days">("allTime");
+    const [range, setRange] = useState<"all-time" | "last-7-days">("all-time");
     return (
       <QueryClientProvider client={client}>
         <button onClick={() => setActive(!active)}>
           {active ? "Leave Stats" : "Return to Stats"}
         </button>
-        <button onClick={() => setRange("last7Days")}>Change range</button>
+        <button onClick={() => setRange("last-7-days")}>Change range</button>
         <RetainedTab id="/stats" active={active}>
           <StatsPage
             accountKey="fixture-session"
@@ -293,7 +293,7 @@ describe("Consistency report", () => {
     for (const checkbox of within(picker).getAllByRole("checkbox")) expect(checkbox).toBeChecked();
     expect(
       requests
-        .filter((url) => url.searchParams.get("dateRangeEnum") === "last7Days")
+        .filter((url) => url.searchParams.get("dateRangeEnum") === "last-7-days")
         .every((url) => !url.searchParams.has("typeIds")),
     ).toBe(true);
   });
@@ -883,7 +883,7 @@ describe("Consistency report", () => {
   test("clears incompatible range pixels and ignores an aborted old response", async () => {
     let release!: (response: Response) => void;
     const { user } = setup((url) =>
-      url.searchParams.get("dateRangeEnum") === "last7Days"
+      url.searchParams.get("dateRangeEnum") === "last-7-days"
         ? new Promise<Response>((resolve) => (release = resolve))
         : undefined,
     );

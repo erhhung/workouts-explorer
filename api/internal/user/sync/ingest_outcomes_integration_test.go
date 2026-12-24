@@ -63,8 +63,8 @@ func TestIngestOutcomesIntegration(t *testing.T) {
 		_, account := apitestutil.InsertSourceTestUser(t, adminDB)
 		tx := apitestutil.IntegrationAccountTransaction(t, apiDB, account)
 		defer tx.Rollback(ctx)
-		for _, kind := range []string{"manual_ingest", "scheduled_ingest", "manual_ingest_source", "scheduled_ingest_source", "coverage_update", "coverage_update_route", "workout_deletion", "source_check"} {
-			for _, status := range []string{"queued", "running", "succeeded", "partially_succeeded", "failed", "canceled"} {
+		for _, kind := range []string{"manual-ingest", "scheduled-ingest", "manual-ingest-source", "scheduled-ingest-source", "coverage-update", "coverage-update-route", "workout-deletion", "source_check"} {
+			for _, status := range []string{"queued", "running", "succeeded", "partially-succeeded", "failed", "canceled"} {
 				for _, test := range apitestutil.IngestOutcomeProgressCases {
 					var got string
 					if err := tx.QueryRow(ctx, `SELECT app.ingest_outcome_status($1,$2,$3,$4)`, kind, status,
@@ -83,8 +83,8 @@ func TestIngestOutcomesIntegration(t *testing.T) {
 		name, failureCode, outcome string
 		created, updated           int64
 	}{
-		{"created with invalid file", "source-file-invalid", "partially_succeeded", 2, 0},
-		{"updated with source failure", "source-auth-expired", "partially_succeeded", 0, 2},
+		{"created with invalid file", "source-file-invalid", "partially-succeeded", 2, 0},
+		{"updated with source failure", "source-auth-expired", "partially-succeeded", 0, 2},
 		{"files skips and unchanged are not imports", "source-file-invalid", "failed", 0, 0},
 		{"successful empty sync", "", "succeeded", 0, 0},
 	} {
@@ -211,7 +211,7 @@ func TestIngestOutcomesIntegration(t *testing.T) {
 				if string(child.Status) != "failed" || child.FailureCode == nil || *child.FailureCode != test.failureCode {
 					t.Fatalf("lost failed-source evidence: %+v", child)
 				}
-				if test.outcome == "partially_succeeded" {
+				if test.outcome == "partially-succeeded" {
 					if child.DisplayStatus == nil || string(*child.DisplayStatus) != test.outcome {
 						t.Fatalf("failed source with imports must display partial: %+v", child)
 					}
@@ -219,10 +219,10 @@ func TestIngestOutcomesIntegration(t *testing.T) {
 					t.Fatal("zero imported workouts must remain failed")
 				}
 			}
-			for _, status := range []string{"failed", "partially_succeeded", "succeeded"} {
+			for _, status := range []string{"failed", "partially-succeeded", "succeeded"} {
 				for _, page := range []string{"1", "2"} {
 					var history generated.JobList
-					read("/api/jobs?operation=manual_sync&status="+status+"&pageSize=1&page="+page, bearer, &history)
+					read("/api/jobs?operation=manual-sync&status="+status+"&pageSize=1&page="+page, bearer, &history)
 					want := int64(0)
 					if status == test.outcome {
 						want = 1
@@ -250,11 +250,11 @@ func TestIngestOutcomesIntegration(t *testing.T) {
 					terminal = item
 				}
 			}
-			if terminal == nil || string(terminal.Severity) != map[string]string{"partially_succeeded": "warning", "failed": "error", "succeeded": "info"}[test.outcome] {
+			if terminal == nil || string(terminal.Severity) != map[string]string{"partially-succeeded": "warning", "failed": "error", "succeeded": "info"}[test.outcome] {
 				t.Fatalf("terminal notification=%+v", terminal)
 			}
 			wantTitle, wantMessage := "Data sync completed", "Your requested data sync completed successfully."
-			if test.outcome == "partially_succeeded" {
+			if test.outcome == "partially-succeeded" {
 				wantTitle = "Data sync partially completed"
 				wantMessage = "Data sync partially completed. One or more sources could not finish. Successfully imported data has been kept. You can retry this sync."
 				if test.failureCode == "source-file-invalid" {
@@ -289,7 +289,7 @@ func TestIngestOutcomesIntegration(t *testing.T) {
 				t.Fatal("Data Sync omitted the active terminal banner")
 			}
 			var foreignJobs generated.JobList
-			read("/api/jobs?operation=manual_sync", foreignBearer, &foreignJobs)
+			read("/api/jobs?operation=manual-sync", foreignBearer, &foreignJobs)
 			var foreignSync generated.DataSync
 			read("/api/data-sync", foreignBearer, &foreignSync)
 			var foreignNotifications generated.NotificationList

@@ -31,13 +31,13 @@ const (
 func (s coverageFailureStage) String() string {
 	switch s {
 	case coverageStageRouteRead:
-		return "route_read"
+		return "route-read"
 	case coverageStageSnapshotBegin:
-		return "snapshot_begin"
+		return "snapshot-begin"
 	case coverageStageEvaluate:
 		return "evaluate"
 	case coverageStageVerifyGenerations:
-		return "verify_generations"
+		return "verify-generations"
 	case coverageStagePrepare:
 		return "prepare"
 	case coverageStagePersist:
@@ -95,25 +95,25 @@ func validCoverageLimitMetadata(field string, limit int) bool {
 	}
 	// Metadata caps only: mirror known parking bounds without widening graph metadata.
 	switch field {
-	case "service_support", "service_support_samples",
-		"request_target_generations", "request_target_generation_provenance", "request_unique_target_regions",
-		"request_observation_count", "request_candidate_limit", "request_coordinates", "request_radius_meters", "request_observation_array_lengths",
-		"request_incident_node_count", "request_incident_edge_limit", "request_incident_node_ids",
-		"request_clip_portion_reference_count", "request_clip_portion_provenance", "request_clip_portion_fractions", "request_clip_portion_direction", "request_unique_clip_portion_references",
-		"request_segment_copy_reference_count", "request_segment_copy_provenance", "request_unique_segment_copy_references",
-		"query_candidates", "query_incident_edges", "query_clipped_portions", "query_segment_copy":
+	case "service-support", "service-support-samples",
+		"request-target-generations", "request-target-generation-provenance", "request-unique-target-regions",
+		"request-observation-count", "request-candidate-limit", "request-coordinates", "request-radius-meters", "request-observation-array-lengths",
+		"request-incident-node-count", "request-incident-edge-limit", "request-incident-node-ids",
+		"request-clip-portion-reference-count", "request-clip-portion-provenance", "request-clip-portion-fractions", "request-clip-portion-direction", "request-unique-clip-portion-references",
+		"request-segment-copy-reference-count", "request-segment-copy-provenance", "request-unique-segment-copy-references",
+		"query-candidates", "query-incident-edges", "query-clipped-portions", "query-segment-copy":
 		return limit <= 4096
-	case "route_original_points", "route_sampled_points", "route_portions", "route_dissolved_portions", "route_segments", "route_generations", "route_unavailable_regions":
+	case "route-original-points", "route-sampled-points", "route-portions", "route-dissolved-portions", "route-segments", "route-generations", "route-unavailable-regions":
 		return limit <= 1_000_000
-	case "graph_node", "graph_edge", "graph_layer":
+	case "graph-node", "graph-edge", "graph-layer":
 		return limit <= 1_000_000
-	case "parking_repair_accepted_replacements", "parking_repair_states":
+	case "parking-repair-accepted-replacements", "parking-repair-states":
 		return limit <= 4096
-	case "parking_repair_state_bytes":
+	case "parking-repair-state-bytes":
 		return limit <= 512*1024
-	case "parking_repair_interned_portions", "parking_repair_suffix_nodes":
+	case "parking-repair-interned-portions", "parking-repair-suffix-nodes":
 		return limit <= 16384
-	case "parking_repair_intern_bytes":
+	case "parking-repair-intern-bytes":
 		return limit <= 8*1024*1024
 	default:
 		return false
@@ -123,32 +123,32 @@ func validCoverageLimitMetadata(field string, limit int) bool {
 func coverageLimitField(family, field string) string {
 	var fields map[string]string
 	switch family {
-	case "osm_evaluation":
+	case "osm-evaluation":
 		fields = map[string]string{
-			"graph node": "graph_node", "graph edge": "graph_edge", "graph layer": "graph_layer",
-			"service support": "service_support", "service support samples": "service_support_samples",
-			"parking repair accepted replacements": "parking_repair_accepted_replacements", "parking repair states": "parking_repair_states",
-			"parking repair state bytes": "parking_repair_state_bytes", "parking repair interned portions": "parking_repair_interned_portions",
-			"parking repair intern bytes": "parking_repair_intern_bytes", "parking repair suffix nodes": "parking_repair_suffix_nodes",
+			"graph node": "graph-node", "graph edge": "graph-edge", "graph layer": "graph-layer",
+			"service support": "service-support", "service support samples": "service-support-samples",
+			"parking repair accepted replacements": "parking-repair-accepted-replacements", "parking repair states": "parking-repair-states",
+			"parking repair state bytes": "parking-repair-state-bytes", "parking repair interned portions": "parking-repair-interned-portions",
+			"parking repair intern bytes": "parking-repair-intern-bytes", "parking repair suffix nodes": "parking-repair-suffix-nodes",
 		}
-	case "route_pipeline":
-		fields = map[string]string{"original points": "route_original_points", "sampled points": "route_sampled_points", "portions": "route_portions", "dissolved portions": "route_dissolved_portions", "segments": "route_segments", "generations": "route_generations", "unavailable regions": "route_unavailable_regions"}
-	case "matcher_bounds":
+	case "route-pipeline":
+		fields = map[string]string{"original points": "route-original-points", "sampled points": "route-sampled-points", "portions": "route-portions", "dissolved portions": "route-dissolved-portions", "segments": "route-segments", "generations": "route-generations", "unavailable regions": "route-unavailable-regions"}
+	case "matcher-bounds":
 		fields = map[string]string{
-			"target generations": "request_target_generations", "target generation provenance": "request_target_generation_provenance", "unique target regions": "request_unique_target_regions",
-			"observation count": "request_observation_count", "candidate limit": "request_candidate_limit", "coordinates": "request_coordinates", "radius meters": "request_radius_meters", "observation array lengths": "request_observation_array_lengths",
-			"incident node count": "request_incident_node_count", "incident edge limit": "request_incident_edge_limit", "incident node IDs": "request_incident_node_ids",
-			"clip portion reference count": "request_clip_portion_reference_count", "clip portion provenance": "request_clip_portion_provenance", "clip portion fractions": "request_clip_portion_fractions", "clip portion direction": "request_clip_portion_direction", "unique clip portion references": "request_unique_clip_portion_references",
-			"segment copy reference count": "request_segment_copy_reference_count", "segment copy provenance": "request_segment_copy_provenance", "unique segment copy references": "request_unique_segment_copy_references",
+			"target generations": "request-target-generations", "target generation provenance": "request-target-generation-provenance", "unique target regions": "request-unique-target-regions",
+			"observation count": "request-observation-count", "candidate limit": "request-candidate-limit", "coordinates": "request-coordinates", "radius meters": "request-radius-meters", "observation array lengths": "request-observation-array-lengths",
+			"incident node count": "request-incident-node-count", "incident edge limit": "request-incident-edge-limit", "incident node IDs": "request-incident-node-ids",
+			"clip portion reference count": "request-clip-portion-reference-count", "clip portion provenance": "request-clip-portion-provenance", "clip portion fractions": "request-clip-portion-fractions", "clip portion direction": "request-clip-portion-direction", "unique clip portion references": "request-unique-clip-portion-references",
+			"segment copy reference count": "request-segment-copy-reference-count", "segment copy provenance": "request-segment-copy-provenance", "unique segment copy references": "request-unique-segment-copy-references",
 		}
-	case "matcher_overflow":
-		fields = map[string]string{"candidates": "query_candidates", "incident edges": "query_incident_edges", "clipped portions": "query_clipped_portions", "segment copy": "query_segment_copy"}
+	case "matcher-overflow":
+		fields = map[string]string{"candidates": "query-candidates", "incident edges": "query-incident-edges", "clipped portions": "query-clipped-portions", "segment copy": "query-segment-copy"}
 	}
 	return fields[field]
 }
 
 func validCoverageLimitType(value string) bool {
-	return value == "osm_evaluation" || value == "route_pipeline" || value == "matcher_bounds" || value == "matcher_overflow"
+	return value == "osm-evaluation" || value == "route-pipeline" || value == "matcher-bounds" || value == "matcher-overflow"
 }
 
 func classifyCoverageFailure(ctx context.Context, stage coverageFailureStage, err error) coverageFailure {
@@ -213,27 +213,27 @@ func classifyCoverageFailure(ctx context.Context, stage coverageFailureStage, er
 		switch value := item.err.(type) {
 		case *coverage.OSMEvaluationLimitError:
 			recognized = true
-			recordLimit("osm_evaluation", "", 0)
+			recordLimit("osm-evaluation", "", 0)
 			if value != nil {
-				recordLimit("osm_evaluation", value.Field, value.Limit)
+				recordLimit("osm-evaluation", value.Field, value.Limit)
 			}
 		case *osm.MatcherBoundsError:
 			recognized = true
-			recordLimit("matcher_bounds", "", 0)
+			recordLimit("matcher-bounds", "", 0)
 			if value != nil {
-				recordLimit("matcher_bounds", value.Field, value.Limit)
+				recordLimit("matcher-bounds", value.Field, value.Limit)
 			}
 		case *osm.MatcherOverflowError:
 			recognized = true
-			recordLimit("matcher_overflow", "", 0)
+			recordLimit("matcher-overflow", "", 0)
 			if value != nil {
-				recordLimit("matcher_overflow", value.Operation, value.Limit)
+				recordLimit("matcher-overflow", value.Operation, value.Limit)
 			}
 		case *routepipeline.LimitError:
 			recognized = true
-			recordLimit("route_pipeline", "", 0)
+			recordLimit("route-pipeline", "", 0)
 			if value != nil {
-				recordLimit("route_pipeline", value.Field, value.Limit)
+				recordLimit("route-pipeline", value.Field, value.Limit)
 			}
 		case pgx.ScanArgError, *pgx.ScanArgError:
 			permanent, recognized = true, true
@@ -288,7 +288,7 @@ func classifyCoverageFailure(ctx context.Context, stage coverageFailureStage, er
 func (r *CoverageRunner) failClassifiedDetached(claim coverageClaim, started time.Time, stage coverageFailureStage, failure coverageFailure) error {
 	r.logCoverageFailure(claim.jobID, stage, failure)
 	if failure.code == "coverage-route-too-large" && validCoverageLimitType(failure.limitType) && validCoverageLimitMetadata(failure.limitField, failure.limitValue) {
-		detail, _ := json.Marshal(map[string]any{"limit_type": failure.limitType, "limit_field": failure.limitField, "limit": failure.limitValue, "stage": stage.String(), "provenance": "worker"})
+		detail, _ := json.Marshal(map[string]any{"limitType": failure.limitType, "limitField": failure.limitField, "limit": failure.limitValue, "stage": stage.String(), "provenance": "worker"})
 		return r.failWithDiagnosticsDetached(claim, started, failure, detail)
 	}
 	return r.failDetached(claim, started, failure.code, failure.summary)

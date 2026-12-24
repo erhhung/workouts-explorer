@@ -9,12 +9,12 @@ func TestProcessingReadinessWaitsForPromotedRequiredGeneration(t *testing.T) {
 	old := RouteRegionCatalog{ActiveGenerations: map[string]int64{"norcal": 62}, ProcessingVersions: map[string]MapProcessingVersion{
 		"norcal": {Generation: 62, ImporterVersion: 3, DerivationVersion: 21},
 	}}
-	ready := RouteRegionReadiness{State: "map_data_ready", Regions: []RegionGeneration{{RegionID: "norcal", Generation: 62}}, CatalogFingerprint: "old"}
+	ready := RouteRegionReadiness{State: "map-data-ready", Regions: []RegionGeneration{{RegionID: "norcal", Generation: 62}}, CatalogFingerprint: "old"}
 	blocked := old.QualifyProcessing(ready, required)
-	if blocked.State != "pending" || blocked.Reason != "region_reprocessing_required" || len(blocked.Regions) != 0 {
+	if blocked.State != "pending" || blocked.Reason != "region-reprocessing-required" || len(blocked.Regions) != 0 {
 		t.Fatalf("old promoted map admitted new-policy work: %+v", blocked)
 	}
-	if legacy := old.QualifyProcessing(ready, MapProcessingRequirements{}); legacy.State != "map_data_ready" {
+	if legacy := old.QualifyProcessing(ready, MapProcessingRequirements{}); legacy.State != "map-data-ready" {
 		t.Fatal("legacy matcher lost access to its compatible map")
 	}
 	// A building generation must not appear in the active processing catalog.
@@ -24,7 +24,7 @@ func TestProcessingReadinessWaitsForPromotedRequiredGeneration(t *testing.T) {
 	}
 	ready.Regions[0].Generation = 82
 	old.ActiveGenerations["norcal"] = 82
-	if got := old.QualifyProcessing(ready, required); got.State != "map_data_ready" {
+	if got := old.QualifyProcessing(ready, required); got.State != "map-data-ready" {
 		t.Fatal("promoted current map remained blocked")
 	}
 	old.ProcessingVersions["nevada"] = MapProcessingVersion{Generation: 77, ImporterVersion: 3, DerivationVersion: 21}

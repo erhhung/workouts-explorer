@@ -52,7 +52,7 @@ func TestAdminOSMRegionCountsIntegration(t *testing.T) {
 		exec(`INSERT INTO app.workout_routes(account_id,workout_id,point_count,minimum_longitude,minimum_latitude,maximum_longitude,maximum_latitude,has_complete_altitude,route)
 		 VALUES($1,$2,3,0,0,3,1,false,ST_GeomFromText('LINESTRING(0.5 0.5,1.5 0.5,2.5 0.5)',4326))`, account, workouts[i])
 		exec(`INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,map_data_ready_at,
-		 applied_route_input_revision,applied_route_input_sha256,applied_generations) VALUES($1,$2,1,decode(repeat('01',32),'hex'),'map_data_ready',now(),1,decode(repeat('01',32),'hex'),
+		 applied_route_input_revision,applied_route_input_sha256,applied_generations) VALUES($1,$2,1,decode(repeat('01',32),'hex'),'map-data-ready',now(),1,decode(repeat('01',32),'hex'),
 		 '[{"regionId":"fixture:counts-west","generation":10},{"regionId":"fixture:counts-east","generation":20}]')`, account, workouts[i])
 		exec(`INSERT INTO app.coverage_applied_match_proofs(account_id,workout_id,route_input_revision,route_input_sha256,generations,matching_descriptor,job_id)
 		 VALUES($1,$2,1,decode(repeat('01',32),'hex'),'[{"regionId":"fixture:counts-west","generation":10},{"regionId":"fixture:counts-east","generation":20}]','{}',$3)`, account, workouts[i], uuid.New())
@@ -118,14 +118,14 @@ func TestAdminOSMRegionCountsIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := breakdown.Exec(ctx, `UPDATE app.workout_coverage_states SET readiness_state='unavailable',reason='no_provider_region',map_data_ready_at=NULL WHERE account_id=$1 AND workout_id=$2;
+	if _, err := breakdown.Exec(ctx, `UPDATE app.workout_coverage_states SET readiness_state='unavailable',reason='no-provider-region',map_data_ready_at=NULL WHERE account_id=$1 AND workout_id=$2;
 	`, second, workouts[1]); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := breakdown.Exec(ctx, `INSERT INTO app.coverage_route_selection_proofs(account_id,workout_id,content_sha256,source_id,route_input_revision,route_input_sha256,
 		mutation_version,catalog_revision,catalog_fingerprint,selection_fingerprint,selection_policy,readiness,reason,region_ids,generations)
 		SELECT w.account_id,w.id,w.content_sha256,w.source_id,s.route_input_revision,s.route_input_sha256,0,1,repeat('a',64),repeat('a',64),
-		'route-selection-v1:auto-add=false','unavailable','no_provider_region','{}','[]' FROM app.workouts w JOIN app.workout_coverage_states s ON s.workout_id=w.id AND s.account_id=w.account_id
+		'route-selection-v1:auto-add=false','unavailable','no-provider-region','{}','[]' FROM app.workouts w JOIN app.workout_coverage_states s ON s.workout_id=w.id AND s.account_id=w.account_id
 		WHERE w.account_id=$1 AND w.id=$2`, second, workouts[1]); err != nil {
 		t.Fatal(err)
 	}

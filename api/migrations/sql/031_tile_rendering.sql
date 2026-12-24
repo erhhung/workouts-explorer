@@ -10,7 +10,7 @@ DO $block$
 DECLARE definition text;
 BEGIN
     IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='app.record_ingest_phase(uuid,text,uuid,text,bigint,bigint)'::regprocedure)
-        IS DISTINCT FROM '4a4c2df5b28b6287774bb61c67fa5d44' THEN
+        IS DISTINCT FROM '42f8561ec8f069e06b8fc093f1bb4ce6' THEN
         RAISE EXCEPTION 'unexpected ingest phase definition before runtime31' USING ERRCODE = '55000';
     END IF;
     definition := pg_get_functiondef('app.record_ingest_phase(uuid,text,uuid,text,bigint,bigint)'::regprocedure);
@@ -493,7 +493,7 @@ BEGIN
             AND member.source_kind = 'path'
             AND member.source_id = COALESCE(NULLIF(checked.tags->>'workouts:education_id', '')::uuid, checked.logical_path_id)
         WHERE app.coverage_match_visible(checked.display_class,checked.highway,checked.tags)
-            AND (path.name IS NOT NULL OR checked.display_class='parking_aisle' OR checked.tags->>'workouts:park_kind' IN ('state_park', 'national_park')
+            AND (path.name IS NOT NULL OR checked.display_class='parking-aisle' OR checked.tags->>'workouts:park_kind' IN ('state-park', 'national-park')
                 OR NOT (checked.tags ? 'workouts:park_id'))
         UNION ALL
         SELECT member.canonical_id, member.source_kind, member.source_id, checked.ewkb FROM checked

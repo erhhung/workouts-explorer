@@ -71,7 +71,7 @@ Detail highlights the union of actual eligible in-range matched pieces across th
 render checked pieces and focus renders focused pieces. Preserve real disconnections and gaps. Never
 invent a connecting line, discard a component/gap, or claim unvisited geometry. Exact focus/detail
 remains unchanged; background display-only LOD follows the bounded
-[031 rendering contract](../architecture.md#tile-local-rendering-031), not source-data
+[031 rendering contract](../functional-spec.md#tile-and-focus-responsiveness), not source-data
 simplification.
 
 ### Context Read Model And Invalidation
@@ -136,7 +136,7 @@ Both modes implement independent focus readiness and bounded geometry reuse; foc
 fallback retains canonical IDs/source kind. The two focus caches each have **16 entries / 8 MiB
 serialized JSON / fixed five-minute TTL**, with generation/context/deletion/cancellation guards. The
 separate entity-detail, hover and table caches retain their existing bounds. See
-[architecture](../architecture.md#tile-local-rendering-031) and
+[tile contract](../functional-spec.md#tile-and-focus-responsiveness) and
 [source and deployment record](../development-progress.md#tile-local-map-optimization-031). These
 optimizations shipped at Helm 65 and remain deployed, not capacity-certified; M8 remains closed.
 
@@ -148,10 +148,10 @@ tile-local workout with bounded probes; deduplicate at MVT display precision **b
 canonical/source-isolated union**, never across source identities or from full unvisited OSM
 geometry. The function-local `work_mem=32MB` is not a total-query/global memory bound. Legacy 031
 readers and ingest fence remain unchanged; schema 31/minimum 31 supports the shipped runtime. See
-[rendering/delivery](../architecture.md#tile-rendering-and-delivery-031). Helm 67 delivery is live;
-its canonical authorized desktop/4K run completed required views without observed delivery errors.
-Matched high-zoom responses retained decoded bytes and feature/layer counts, not evidence of pruning
-for wire savings. Dense high-zoom raw client completion remained slow: not a new M8 pass, M12
+[rendering/delivery](../functional-spec.md#tile-delivery). Helm 67 delivery is live; its canonical
+authorized desktop/4K run completed required views without observed delivery errors. Matched
+high-zoom responses retained decoded bytes and feature/layer counts, not evidence of pruning for
+wire savings. Dense high-zoom raw client completion remained slow: not a new M8 pass, M12
 capacity/latency claim or change to display-identity policy.
 
 ## Consequences And Release Gates
@@ -173,14 +173,14 @@ policy is deployed under historical numbering; the source-squash reconciliation 
 at revision 61. The approved 031 rollout completed at revision 65 after actual-data rehearsal. Its
 bounded snapshot excluded raw GPS points and was **not a full backup**. The tested pre-writer
 catalog checkpoint is no longer eligible after writers resumed; no recovery was executed live. See
-the [031 recovery boundary](../database-migrations.md#tile-local-geometry-031). 030 is forward-only;
+the [031 recovery boundary](../database-migrations.md#coordinated-rollout). 030 is forward-only;
 rollback restores the matching database and images together. Do not change
 resource/concurrency/retry budgets, source auto-sync, admin-password debug, TLS/OSM replica policy
 or Martin flags/identity. Keep all dumps/archives on the approved NFS temporary archive tree, linked
 from the matching private `deploy/internal` bundle; monitor workspace, `/tmp`, NFS and
 application-PG filesystem space/inodes regularly. Public examples and test evidence must be
 synthetic; private operational identifiers and data do not belong here. See
-[migration requirements](../database-migrations.md#canonical-coverage-display-030),
+[migration requirements](../database-migrations.md#changing-matching-or-display-contracts),
 [current release status](../development-progress.md#current-status) and
 [Milestone 8 closeout](../development-progress.md#milestone-8-closeout). Historical source-only test
 checkpoints do not establish the current release's browser or milestone acceptance outcome.

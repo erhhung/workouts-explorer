@@ -58,7 +58,7 @@ func TestTaskHistoryVisibilityPostgreSQL(t *testing.T) {
 		_, err = tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,status,created_at,started_at,terminal_at,retry_of_job_id,parent_job_id)
             VALUES($1,$2,$3,10,$4,clock_timestamp()-$5::text::interval,
                 CASE WHEN $6::text IS NOT NULL THEN clock_timestamp()-$6::text::interval END,
-                CASE WHEN $4 IN ('succeeded','failed','canceled','partially_succeeded') THEN clock_timestamp()-COALESCE($6::text,$5::text)::interval+interval '1 second' END,$7,$8)`, id, account, kind, status, createdAgo, startedAgo, retry, parent)
+                CASE WHEN $4 IN ('succeeded','failed','canceled','partially-succeeded') THEN clock_timestamp()-COALESCE($6::text,$5::text)::interval+interval '1 second' END,$7,$8)`, id, account, kind, status, createdAgo, startedAgo, retry, parent)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -68,15 +68,15 @@ func TestTaskHistoryVisibilityPostgreSQL(t *testing.T) {
 		return id
 	}
 	ago := func(value string) *string { return &value }
-	old := seed(account, "manual_ingest", "succeeded", "200 days", ago("200 days"), nil, nil)
-	late := seed(account, "manual_ingest", "succeeded", "200 days", ago("1 minute"), nil, nil)
-	seed(account, "manual_ingest", "succeeded", "3 days", ago("3 days"), nil, nil)
-	queued := seed(account, "scheduled_ingest", "queued", "2 days", nil, nil, nil)
-	original := seed(account, "manual_ingest", "failed", "3 hours", ago("3 hours"), nil, nil)
-	latest := seed(account, "manual_ingest", "succeeded", "1 hour", ago("1 hour"), &original, nil)
-	newest := seed(account, "scheduled_ingest", "succeeded", "30 minutes", ago("30 minutes"), nil, nil)
-	seed(account, "manual_ingest_source", "succeeded", "5 minutes", ago("5 minutes"), nil, &latest)
-	foreign := seed(other, "manual_ingest", "succeeded", "1 minute", ago("1 minute"), nil, nil)
+	old := seed(account, "manual-ingest", "succeeded", "200 days", ago("200 days"), nil, nil)
+	late := seed(account, "manual-ingest", "succeeded", "200 days", ago("1 minute"), nil, nil)
+	seed(account, "manual-ingest", "succeeded", "3 days", ago("3 days"), nil, nil)
+	queued := seed(account, "scheduled-ingest", "queued", "2 days", nil, nil, nil)
+	original := seed(account, "manual-ingest", "failed", "3 hours", ago("3 hours"), nil, nil)
+	latest := seed(account, "manual-ingest", "succeeded", "1 hour", ago("1 hour"), &original, nil)
+	newest := seed(account, "scheduled-ingest", "succeeded", "30 minutes", ago("30 minutes"), nil, nil)
+	seed(account, "manual-ingest-source", "succeeded", "5 minutes", ago("5 minutes"), nil, &latest)
+	foreign := seed(other, "manual-ingest", "succeeded", "1 minute", ago("1 minute"), nil, nil)
 	stateHash := func() string {
 		t.Helper()
 		var hash string
@@ -117,7 +117,7 @@ func TestTaskHistoryVisibilityPostgreSQL(t *testing.T) {
 	if first.Pagination.TotalItems != 3 || first.Pagination.TotalPages != 2 || len(first.Items) != 2 || first.Items[0].Id != apicore.CompactUUID(newest) || first.Items[1].Id != apicore.CompactUUID(latest) || len(second.Items) != 1 || second.Items[0].Id != apicore.CompactUUID(queued) {
 		t.Fatalf("visibility/pagination incorrect: first=%+v second=%+v", first, second)
 	}
-	manual := list(policy, "page=1&pageSize=50&operation=manual_sync")
+	manual := list(policy, "page=1&pageSize=50&operation=manual-sync")
 	if manual.Pagination.TotalItems != 1 || len(manual.Items) != 1 || manual.Items[0].Id != apicore.CompactUUID(latest) {
 		t.Fatal("operation filter reopened rows outside the configured history window")
 	}

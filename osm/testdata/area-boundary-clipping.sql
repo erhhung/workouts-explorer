@@ -33,11 +33,11 @@ ALTER TABLE localities ADD COLUMN tags jsonb NOT NULL DEFAULT '{}';
 CREATE TABLE park_areas(source_type text,source_id bigint,version integer,name text,normalized_name text,
     park_kind text,area_m2 double precision,type_priority integer,geom geometry);
 INSERT INTO park_areas VALUES
-('way',1,1,'Crossing Park','crossing park','state_park',40000,1,ST_GeomFromText('POLYGON((0 -.0005,.003 -.0005,.003 .0005,0 .0005,0 -.0005))',4326)),
-('way',2,1,'Hole Park','hole park','state_park',100000,1,ST_GeomFromText('POLYGON((0 .019,.004 .019,.004 .021,0 .021,0 .019),(.001 .0195,.001 .0205,.003 .0205,.003 .0195,.001 .0195))',4326)),
-('way',3,1,'Outer Local Park','outer local park','local_park',100000,2,ST_GeomFromText('POLYGON((0 .0295,.004 .0295,.004 .0305,0 .0305,0 .0295))',4326)),
-('way',4,1,'Inner State Park','inner state park','state_park',50000,1,ST_GeomFromText('POLYGON((.001 .0295,.003 .0295,.003 .0305,.001 .0305,.001 .0295))',4326)),
-('way',5,1,'Shared Park','shared park','state_park',40000,1,ST_GeomFromText('POLYGON((0 .0695,.003 .0695,.003 .0705,0 .0705,0 .0695))',4326));
+('way',1,1,'Crossing Park','crossing park','state-park',40000,1,ST_GeomFromText('POLYGON((0 -.0005,.003 -.0005,.003 .0005,0 .0005,0 -.0005))',4326)),
+('way',2,1,'Hole Park','hole park','state-park',100000,1,ST_GeomFromText('POLYGON((0 .019,.004 .019,.004 .021,0 .021,0 .019),(.001 .0195,.001 .0205,.003 .0205,.003 .0195,.001 .0195))',4326)),
+('way',3,1,'Outer Local Park','outer local park','local-park',100000,2,ST_GeomFromText('POLYGON((0 .0295,.004 .0295,.004 .0305,0 .0305,0 .0295))',4326)),
+('way',4,1,'Inner State Park','inner state park','state-park',50000,1,ST_GeomFromText('POLYGON((.001 .0295,.003 .0295,.003 .0305,.001 .0305,.001 .0295))',4326)),
+('way',5,1,'Shared Park','shared park','state-park',40000,1,ST_GeomFromText('POLYGON((0 .0695,.003 .0695,.003 .0705,0 .0705,0 .0695))',4326));
 CREATE INDEX ON park_areas USING gist(geom);
 ALTER TABLE park_areas ADD COLUMN tags jsonb NOT NULL DEFAULT '{}';
 CREATE TABLE education_areas(source_type text,source_id bigint,version integer,name text,normalized_name text,

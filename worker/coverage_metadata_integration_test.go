@@ -299,7 +299,7 @@ func TestCoverageMetadataChangedTargetsIntegration(t *testing.T) {
 				}
 				unrelated := f.accountTx(f.ctx, f.adminDB)
 				f.exec(unrelated, `SELECT 1 FROM app.accounts WHERE id=$1 FOR KEY SHARE`, f.accountID)
-				f.exec(unrelated, `SELECT 1 FROM app.jobs WHERE account_id=$1 AND kind='coverage_update' FOR UPDATE`, f.accountID)
+				f.exec(unrelated, `SELECT 1 FROM app.jobs WHERE account_id=$1 AND kind='coverage-update' FOR UPDATE`, f.accountID)
 				f.exec(unrelated, `SELECT 1 FROM app.jobs child JOIN app.coverage_route_job_contexts context ON context.job_id=child.id
 					WHERE child.account_id=$1 AND context.workout_id<>$2 FOR UPDATE OF child`, f.accountID, route.workoutID)
 				fastCtx, fastCancel := context.WithTimeout(f.ctx, time.Second)
@@ -443,7 +443,7 @@ func TestCoverageMetadataLateOldProducerUsesAcceptedTargetIntegration(t *testing
 	}
 	assertCountQuery(t, f.adminDB, 25, `SELECT count(*) FROM app.jobs child JOIN app.coverage_job_contexts parent
 		ON parent.job_id=child.parent_job_id AND parent.account_id=child.account_id
-		WHERE child.account_id=$1 AND child.kind='coverage_update_route' AND parent.minimum_traversal_meters=6
+		WHERE child.account_id=$1 AND child.kind='coverage-update-route' AND parent.minimum_traversal_meters=6
 		AND parent.matching_descriptor->>'minimumTraversalMeters'='6'`, f.accountID)
 }
 
@@ -483,6 +483,6 @@ func TestCoverageMetadataOldProducerContractRejectedIntegration(t *testing.T) {
 	}
 	assertCountQuery(t, f.adminDB, 13, `SELECT count(*) FROM app.ingest_coverage_prepared WHERE account_id=$1`, f.accountID)
 	assertCountQuery(t, f.adminDB, 25, `SELECT count(*) FROM app.ingest_coverage_handoffs WHERE account_id=$1 AND acknowledged_at IS NULL`, f.accountID)
-	assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, f.accountID)
+	assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, f.accountID)
 	assertCountQuery(t, f.adminDB, 0, `SELECT count(*) FROM app.coverage_applied_match_proofs WHERE account_id=$1`, f.accountID)
 }

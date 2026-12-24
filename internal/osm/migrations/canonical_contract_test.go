@@ -271,10 +271,10 @@ func TestParkAttributionDerivationContract(t *testing.T) {
 		"../../../osm/import.lua": {"park_ways", "park_relations", "object.is_closed", "object:as_polygon()",
 			"tags.boundary == 'national_park'", "tags.protected_area == 'national_park'", "string.lower(protection_title)",
 			"education_ways", "education_relations", "tags.amenity == 'school'", "tags.amenity == 'university'", "tags.landuse == 'education'"},
-		"../../../osm/batches/postprocess.sql": {"park_areas", "'national_park'", "'state_park'", "protection_title'))='state park'",
+		"../../../osm/batches/postprocess.sql": {"park_areas", "'national-park'", "'state-park'", "protection_title'))='state park'",
 			"area_m2 BETWEEN 500 AND 25000000", "area_m2 BETWEEN 1000000 AND 100000000000",
-			"park_kind IN ('state_park','national_park') OR tags->>'protect_class' IS DISTINCT FROM '2'",
-			"WHEN 'state_park' THEN 1 WHEN 'national_park' THEN 1", "locality_kind(tags jsonb,country_code text)", "('US',ARRAY[8],ARRAY[6])", "('TW',ARRAY[4,8],ARRAY[4])", "workouts:locality_kind",
+			"park_kind IN ('state-park','national-park') OR tags->>'protect_class' IS DISTINCT FROM '2'",
+			"WHEN 'state-park' THEN 1 WHEN 'national-park' THEN 1", "locality_kind(tags jsonb,country_code text)", "('US',ARRAY[8],ARRAY[6])", "('TW',ARRAY[4,8],ARRAY[4])", "workouts:locality_kind",
 			"education_areas", "education_kind='school'", "education_kind='university'", "area_m2 BETWEEN 5000 AND 500000000"},
 		"../../../osm/batches/attribute-parks-batched.sql": {"ST_Difference(segment.geom,candidate.geom)", "workouts:park_id",
 			"locality.admin_level=8", "workouts:park_kind", "workouts-explorer/osm-park/v1",
@@ -389,8 +389,8 @@ func TestNationalParkSelectiveFilterContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, fragment := range []string{"w/protected_area=national_park", "w/protection_title",
-		"r/protected_area=national_park", "r/protection_title", "w/amenity=school,college,university",
+	for _, fragment := range []string{"w/protected_area=national-park", "w/protection_title",
+		"r/protected_area=national-park", "r/protection_title", "w/amenity=school,college,university",
 		"r/amenity=school,college,university", "w/landuse=education", "r/landuse=education"} {
 		if !containsSQL(string(contents), fragment) {
 			t.Errorf("selective filter is missing %q", fragment)

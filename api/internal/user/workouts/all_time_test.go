@@ -25,7 +25,7 @@ func TestAllTimeRangeIsUnfiltered(t *testing.T) {
 	if filter != "" || len(arguments) != 0 {
 		t.Fatalf("unfiltered mode emitted date bounds: %q %v", filter, arguments)
 	}
-	if !publicaccounts.ValidDateRangePreference("allTime") {
+	if !publicaccounts.ValidDateRangePreference("all-time") {
 		t.Fatal("All time preference rejected")
 	}
 }

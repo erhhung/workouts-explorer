@@ -150,7 +150,7 @@ func TestDeliveryQueueFullIsBoundedAndRecorded(t *testing.T) {
 	if service.Enqueue(apicore.DeliveryWork{Done: func(value string) bool { category = value; return true }}) {
 		t.Fatal("full recovery queue accepted more work")
 	}
-	if category != "queue_full" {
+	if category != "queue-full" {
 		t.Fatalf("queue-full category=%q", category)
 	}
 }

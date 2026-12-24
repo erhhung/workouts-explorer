@@ -75,12 +75,12 @@ func TestPreferencesTimeZoneValidationMessages(t *testing.T) {
 }
 
 func TestDateRangePreferenceValidation(t *testing.T) {
-	for _, value := range []string{"thisWeek", "last30Days", "lastYear", "2024-02-29/2024-03-01", "2026-01-01/2026-01-01"} {
+	for _, value := range []string{"this-week", "last-30-days", "last-year", "2024-02-29/2024-03-01", "2026-01-01/2026-01-01"} {
 		if !publicaccounts.ValidDateRangePreference(value) {
 			t.Errorf("valid date range rejected: %q", value)
 		}
 	}
-	for _, value := range []string{"last-30-days", "last30days", "2023-02-29/2023-03-01", "2026-03-02/2026-03-01", "2026-1-01/2026-01-02", "2026-01-01", ""} {
+	for _, value := range []string{"last_30_days", "last30days", "2023-02-29/2023-03-01", "2026-03-02/2026-03-01", "2026-1-01/2026-01-02", "2026-01-01", ""} {
 		if publicaccounts.ValidDateRangePreference(value) {
 			t.Errorf("invalid date range accepted: %q", value)
 		}
@@ -88,7 +88,7 @@ func TestDateRangePreferenceValidation(t *testing.T) {
 }
 
 func TestDateRangePreferenceContractRejectsLegacyValue(t *testing.T) {
-	request := httptest.NewRequest(http.MethodPatch, "/api/me/preferences", strings.NewReader(`{"dateRange":"last-30-days"}`))
+	request := httptest.NewRequest(http.MethodPatch, "/api/me/preferences", strings.NewReader(`{"dateRange":"last30Days"}`))
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	apitestutil.TestHandler(t).ServeHTTP(response, request)

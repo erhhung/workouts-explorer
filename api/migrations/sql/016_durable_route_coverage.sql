@@ -4,7 +4,7 @@
 DO $block$
 BEGIN
     LOCK TABLE app.jobs IN SHARE ROW EXCLUSIVE MODE;
-    IF EXISTS (SELECT 1 FROM app.jobs WHERE kind = 'coverage_update_route' AND status IN ('queued', 'running')) THEN
+    IF EXISTS (SELECT 1 FROM app.jobs WHERE kind = 'coverage-update-route' AND status IN ('queued', 'running')) THEN
         RAISE EXCEPTION 'cannot install durable coverage while route jobs are active' USING ERRCODE = '55006';
     END IF;
 END;
@@ -112,7 +112,7 @@ CREATE TABLE app.workout_segment_matches (
     created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
     updated_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
     display_class text CONSTRAINT workout_segment_matches_display_class_check
-        CHECK (display_class IN ('ordinary','shared_road','parking_aisle','connector','legacy')),
+        CHECK (display_class IN ('ordinary','shared-road','parking-aisle','connector','legacy')),
     PRIMARY KEY (account_id, workout_id, physical_segment_id),
     UNIQUE (account_id, workout_id, logical_path_id, physical_segment_id, region_id, generation_id),
     FOREIGN KEY (workout_id, account_id) REFERENCES app.workouts (id, account_id) ON DELETE CASCADE,
@@ -312,7 +312,7 @@ SET
       JOIN app.workouts workout ON workout.id = context.workout_id AND workout.account_id = context.account_id
       JOIN app.workout_types workout_type ON workout_type.id = workout.workout_type_id AND workout_type.account_id = workout.account_id
       JOIN app.workout_route_points point ON point.workout_id = workout.id AND point.account_id = workout.account_id
-     WHERE job.id = $1 AND job.account_id = app.current_account_id() AND job.kind = 'coverage_update_route'
+     WHERE job.id = $1 AND job.account_id = app.current_account_id() AND job.kind = 'coverage-update-route'
        AND job.status = 'running' AND job.worker_id = $2 AND job.lease_token = $3
        AND job.lease_expires_at >= clock_timestamp() AND job.cancel_requested_at IS NULL
        AND state.target_job_id = job.id AND state.route_input_revision = context.route_input_revision
@@ -349,7 +349,7 @@ BEGIN
        JOIN app.coverage_job_contexts parent_context ON parent_context.job_id=job.parent_job_id
          AND parent_context.account_id=job.account_id
      WHERE job.id = persist_coverage_route.target_job_id AND job.account_id = app.current_account_id()
-       AND job.kind = 'coverage_update_route' AND job.status = 'running' AND job.worker_id = claiming_worker
+       AND job.kind = 'coverage-update-route' AND job.status = 'running' AND job.worker_id = claiming_worker
        AND job.lease_token = current_lease_token AND job.lease_expires_at >= clock_timestamp() FOR UPDATE OF job, context;
     IF NOT FOUND THEN RETURN NULL; END IF;
     IF NOT app.coverage_generation_vectors_equal(target.target_generations, observed_generations) THEN
@@ -379,7 +379,7 @@ BEGIN
             RAISE EXCEPTION 'coverage match is outside the target generation vector' USING ERRCODE = '22023';
         END IF;
         IF target.path_policy_version IN ('coverage-path-policy-experimental-v84','coverage-path-policy-experimental-v85') AND
-           (item->>'displayClass' IS NULL OR item->>'displayClass' NOT IN ('ordinary','shared_road','parking_aisle','connector','legacy')) THEN
+           (item->>'displayClass' IS NULL OR item->>'displayClass' NOT IN ('ordinary','shared-road','parking-aisle','connector','legacy')) THEN
             RAISE EXCEPTION 'current matcher display classification is required' USING ERRCODE='22023';
         END IF;
         segment_geometry := ST_SetSRID(ST_GeomFromGeoJSON(item->'segmentGeometry'), 4326);
@@ -423,7 +423,7 @@ BEGIN
           AND match.physical_segment_id = segment.physical_segment_id);
     DELETE FROM app.coverage_paths path WHERE path.account_id = target.account_id AND NOT EXISTS (
         SELECT 1 FROM app.path_segments segment WHERE segment.account_id = path.account_id AND segment.logical_path_id = path.logical_path_id);
-    final_outcome := CASE WHEN match_count = 0 THEN 'no_evidence' ELSE 'applied' END;
+    final_outcome := CASE WHEN match_count = 0 THEN 'no-evidence' ELSE 'applied' END;
     IF NOT app.finish_coverage_route(persist_coverage_route.target_job_id, claiming_worker, current_lease_token, final_outcome, duration_milliseconds) THEN
         RAISE EXCEPTION 'coverage persistence lost its lease' USING ERRCODE = '40001';
     END IF;
@@ -466,7 +466,7 @@ BEGIN
    RAISE EXCEPTION 'invalid coverage limit detail' USING ERRCODE='22023';END IF;
  IF app.fail_coverage_route(target_job_id,claiming_worker,current_lease_token,duration_milliseconds,failure_code_value,failure_summary_value) IS NOT TRUE THEN RETURN false;END IF;
  SELECT account_id INTO target_account FROM app.jobs WHERE id=target_job_id;
- description:=format('Processing limit exceeded: %s (type: %s; bound: %s; stage: %s).',detail->>'limit_field',detail->>'limit_type',detail->>'limit',detail->>'stage');
+ description:=format('Processing limit exceeded: %s (type: %s; bound: %s; stage: %s).',detail->>'limitField',detail->>'limitType',detail->>'limit',detail->>'stage');
  INSERT INTO app.job_events(account_id,job_id,severity,code,safe_message,fields) VALUES(target_account,target_job_id,'error','coverage-route-limit',description,detail);
  INSERT INTO app.job_logs(account_id,job_id,severity,code,redacted_message,fields) VALUES(target_account,target_job_id,'error','coverage-route-limit',description,detail);
  RETURN true;
@@ -491,12 +491,12 @@ BEGIN
   SELECT job.account_id,context.workout_id INTO target
  FROM app.jobs job JOIN app.coverage_route_job_contexts context ON context.job_id=job.id AND context.account_id=job.account_id
  JOIN app.workouts workout ON workout.id=context.workout_id AND workout.account_id=context.account_id
- WHERE job.id=target_job_id AND job.account_id=app.current_account_id() AND job.kind='coverage_update_route'
+ WHERE job.id=target_job_id AND job.account_id=app.current_account_id() AND job.kind='coverage-update-route'
   AND job.status='running' AND job.worker_id=claiming_worker AND job.lease_token=current_lease_token
   AND job.lease_expires_at>=clock_timestamp();
  IF NOT FOUND THEN RETURN NULL;END IF;
  outcome:=app.persist_coverage_route(target_job_id,claiming_worker,current_lease_token,duration_milliseconds,observed_generations,target_matches);
- IF outcome IN('applied','no_evidence') THEN
+ IF outcome IN('applied','no-evidence') THEN
   IF original_points<>(SELECT count(*) FROM app.workout_route_points point WHERE point.account_id=target.account_id AND point.workout_id=target.workout_id) THEN
    RAISE EXCEPTION 'coverage original point count disagrees with its input' USING ERRCODE='22023';END IF;
   WITH names AS (
@@ -508,7 +508,7 @@ BEGIN
     FROM names WHERE path.account_id=target.account_id AND path.logical_path_id=names.logical_path_id;
   WITH names AS (
    SELECT DISTINCT ON(park.park_id) park.park_id,NULLIF(btrim(segment.tags->>'workouts:park_name_en'),'') english_name,
-    CASE WHEN park.park_kind IN('state_park','national_park') THEN NULL ELSE path.locality_english_name END locality_english_name
+    CASE WHEN park.park_kind IN('state-park','national-park') THEN NULL ELSE path.locality_english_name END locality_english_name
    FROM app.workout_segment_matches match JOIN app.path_segments segment ON segment.account_id=match.account_id AND segment.region_id=match.region_id
     AND segment.generation_id=match.generation_id AND segment.physical_segment_id=match.physical_segment_id
    JOIN app.coverage_paths path ON path.account_id=segment.account_id AND path.logical_path_id=segment.logical_path_id
@@ -518,8 +518,8 @@ BEGIN
     FROM names WHERE park.account_id=target.account_id AND park.park_id=names.park_id;
   SELECT count(*) INTO segment_count FROM app.workout_segment_matches match WHERE match.account_id=target.account_id AND match.workout_id=target.workout_id;
   SELECT count(*) INTO attribution_count FROM app.workout_path_attributions attribution WHERE attribution.account_id=target.account_id AND attribution.workout_id=target.workout_id;
-  detail:=jsonb_build_object('original_points',original_points,'sampled_points',sampled_points,'segments',segment_count,
-    'unique_attributions',attribution_count,'limit_excluded_points',limit_excluded_points);
+  detail:=jsonb_build_object('originalPoints',original_points,'sampledPoints',sampled_points,'segments',segment_count,
+    'uniqueAttributions',attribution_count,'limitExcludedPoints',limit_excluded_points);
   IF app.valid_coverage_statistics_fields(detail) IS NOT TRUE THEN RAISE EXCEPTION 'invalid persisted coverage statistics' USING ERRCODE='22023';END IF;
   description:=format('Sampled %s GPS %s out of %s for matching, producing %s physical %s and %s unique path %s%s.',
     to_char(sampled_points,'FM999G999G990'),CASE WHEN sampled_points=1 THEN 'point' ELSE 'points' END,

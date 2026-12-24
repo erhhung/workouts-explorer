@@ -52,7 +52,7 @@ func TestJobRouteCountersPostgreSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []string{"manual_ingest", "scheduled_ingest"} {
+	for _, kind := range []string{"manual-ingest", "scheduled-ingest"} {
 		for _, known := range []bool{true, false} {
 			t.Run(kind+"/known="+map[bool]string{true: "true", false: "false"}[known], func(t *testing.T) {
 				principal, account := apitestutil.InsertSourceTestUser(t, setup)

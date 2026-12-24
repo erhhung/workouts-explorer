@@ -3397,7 +3397,7 @@ h2 {
 .sync-status-text--superseded {
   color: var(--status-success-text);
 }
-.sync-status-text--partially_succeeded,
+.sync-status-text--partially-succeeded,
 .sync-status-text--canceling {
   color: var(--partial-status);
 }

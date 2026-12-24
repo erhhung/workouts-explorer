@@ -78,7 +78,7 @@ const RegionUpdateClearedSQL = `NOT(promoted AND state='failed') AND EXISTS(
 
 const RegionUpdateJSON = `jsonb_build_object('id',upper(replace(id::text,'-','')),'regionId',region_id,'state',state,'queued',NOT slot_held AND state IN('waiting','canceling'),'phase',phase,
     'operation',operation,'monitorDatabaseStorage',monitor_database_storage,'storagePolicyRevision',storage_policy_revision,'buildId',generation_id,'resumable',resumable,'promoted',promoted,'currentOrder',current_order,
-    'createdAt',created_at,'startedAt',started_at,'finishedAt',finished_at,'error',error_summary,'elapsedTotal',elapsed_total_ms/1000.0,
+    'created-at',created_at,'startedAt',started_at,'finishedAt',finished_at,'error',error_summary,'elapsedTotal',elapsed_total_ms/1000.0,
     'elapsedSince',CASE WHEN state IN('downloading','processing') AND EXISTS(
         SELECT 1 FROM app.osm_region_update_steps running WHERE running.update_id=app.osm_region_updates.id AND running.task_order=current_order AND running.state='running') THEN (
         SELECT min(started.happened_at) FROM app.osm_region_update_events started

@@ -318,9 +318,9 @@ Related suites use `TILE_GEOMETRY_TEST_DISPOSABLE=1` for geometry/security and
 uses `PROJECT_TILE_READINESS_DISPOSABLE=1` with `PROJECT_TILE_READINESS_DATABASE_URL`; API
 authorization uses `MAP_TILE_TEST_DISPOSABLE=1` with actual API/migration login URLs. See
 [geometry/upgrade tests](../api/migrations/tests/tile_local_geometry_integration_test.go),
-[catalog mutation tests](../internal/database/tile_readiness_integration_test.go) and
-[authorization integration](../api/tile_rendering_integration_test.go) for exact guards. Missing
-opt-ins skip tests and must not be reported as passes.
+[catalog mutation tests](../internal/database/internal/readiness/maps/tile_readiness_integration_test.go)
+and [authorization integration](../api/internal/user/maps/tile_rendering_integration_test.go) for
+exact guards. Missing opt-ins skip tests and must not be reported as passes.
 
 Future separately authorized capacity measurements must distinguish cold/hit/ coalesced requests,
 positive/empty tiles, queue/forward/body-write time, offered HTTP concurrency versus occupied
@@ -328,8 +328,8 @@ render/delivery slots, and actual SQL work. Measure both modes' parallel bursts 
 initial **usable render** and focus latency. Retain failures and original profile bindings; do not
 infer these outcomes from cardinality, local EXPLAIN timings, API payload bounds or deployment
 health. The approved actual-data rehearsal/cutover is recorded with its
-[031 recovery limits](database-migrations.md#tile-local-geometry-031); it does not certify
-authenticated browser performance or provide an ongoing pre-start rollback.
+[031 recovery limits](database-migrations.md#coordinated-rollout); it does not certify authenticated
+browser performance or provide an ongoing pre-start rollback.
 
 ## Tile Verification (031)
 

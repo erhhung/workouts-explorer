@@ -96,11 +96,11 @@ func TestICloudMigrationIntegration(t *testing.T) {
 		return result
 	}
 	db := testDatabases{ctx: ctx, migration: pool("workouts_migration"), api: pool("workouts_api"), worker: pool("workouts_worker")}
-	legacy := newICloudFixture(t, db, "manual_ingest_source", "health-auto-export-local")
+	legacy := newICloudFixture(t, db, "manual-ingest-source", "health-auto-export-local")
 	if state := icloudRecordManifest(t, db, legacy, icloudManifest); state != "created" {
 		t.Fatalf("baseline manifest=%s", state)
 	}
-	oldScheduler := newICloudFixture(t, db, "manual_ingest_source", "health-auto-export-local")
+	oldScheduler := newICloudFixture(t, db, "manual-ingest-source", "health-auto-export-local")
 	if !callBool(t, ctx, db.worker, oldScheduler.account, `SELECT app.finish_job($1,$2,$3,'succeeded')`, oldScheduler.job, icloudWorker, oldScheduler.lease) {
 		t.Fatal("could not finish pre-upgrade scheduler fixture")
 	}
@@ -191,7 +191,7 @@ func TestICloudMigrationIntegration(t *testing.T) {
 		}
 	})
 	t.Run("OldRuntimeWorkerClaimsHaveNoSideEffects", func(t *testing.T) {
-		for _, kind := range []string{"manual_ingest_source", "source_connection_check"} {
+		for _, kind := range []string{"manual-ingest-source", "source-connection-check"} {
 			f := newICloudFixture(t, db, kind, "health-auto-export-icloud")
 			icloudFixtureExec(t, db, f, `UPDATE app.jobs SET priority=32767 WHERE id=$1`, f.job)
 			icloudExpireLease(t, db, f)
@@ -294,7 +294,7 @@ func TestICloudMigrationIntegration(t *testing.T) {
 		}
 	})
 	t.Run("CheckStandaloneRefreshDeniedThenAtomicFinishSucceeds", func(t *testing.T) {
-		f := newICloudFixture(t, db, "source_connection_check", "health-auto-export-icloud")
+		f := newICloudFixture(t, db, "source-connection-check", "health-auto-export-icloud")
 		tx := beginAccount(t, ctx, db.worker, f.account)
 		defer tx.Rollback(ctx)
 		refresh := syntheticICloudEnvelope(t)
@@ -325,7 +325,7 @@ func TestICloudMigrationIntegration(t *testing.T) {
 		}
 	})
 	t.Run("AuthoritativeTypeAndImmutableSnapshot", func(t *testing.T) {
-		f := newICloudFixture(t, db, "manual_ingest_source", "health-auto-export-icloud")
+		f := newICloudFixture(t, db, "manual-ingest-source", "health-auto-export-icloud")
 		tx := beginAccount(t, ctx, db.worker, f.account)
 		var source uuid.UUID
 		var generation int64
@@ -363,7 +363,7 @@ func TestICloudMigrationIntegration(t *testing.T) {
 		}
 	})
 	t.Run("ConcurrentFirstWriterWins", func(t *testing.T) {
-		f := newICloudFixture(t, db, "manual_ingest_source", "health-auto-export-icloud")
+		f := newICloudFixture(t, db, "manual-ingest-source", "health-auto-export-icloud")
 		first := beginAccount(t, ctx, db.worker, f.account)
 		defer first.Rollback(ctx)
 		var accepted bool
@@ -415,7 +415,7 @@ func TestICloudMigrationIntegration(t *testing.T) {
 	t.Run("RefreshAndFailureFences", func(t *testing.T) {
 		for _, scenario := range []string{"cross-account", "worker", "lease", "expired", "lost-lease", "canceled", "parent-canceled", "deleted", "generation", "account-deleting", "connection-failed"} {
 			t.Run(scenario, func(t *testing.T) {
-				f := newICloudFixture(t, db, "manual_ingest_source", "health-auto-export-icloud")
+				f := newICloudFixture(t, db, "manual-ingest-source", "health-auto-export-icloud")
 				worker := icloudWorker
 				account, lease := f.account, f.lease
 				switch scenario {
@@ -462,7 +462,7 @@ func TestICloudMigrationIntegration(t *testing.T) {
 	t.Run("ConnectionCheckRefreshAndCleanup", func(t *testing.T) {
 		for _, scenario := range []string{"refresh", "null", "stale", "canceled", "deleted", "expired", "failure"} {
 			t.Run(scenario, func(t *testing.T) {
-				f := newICloudFixture(t, db, "source_connection_check", "health-auto-export-icloud")
+				f := newICloudFixture(t, db, "source-connection-check", "health-auto-export-icloud")
 				var refresh any = syntheticICloudEnvelope(t)
 				status := "connected"
 				var code, summary any
@@ -528,7 +528,7 @@ func TestICloudMigrationIntegration(t *testing.T) {
 		}
 	})
 	t.Run("CompletionExpiryRollsBackSourceAndNotifications", func(t *testing.T) {
-		f := newICloudFixture(t, db, "source_connection_check", "health-auto-export-icloud")
+		f := newICloudFixture(t, db, "source-connection-check", "health-auto-export-icloud")
 		tx := beginAccount(t, ctx, db.migration, f.account)
 		defer tx.Rollback(ctx)
 		// Expire the lease after the source write, before finish_job's second fence.
@@ -569,7 +569,7 @@ func TestICloudMigrationIntegration(t *testing.T) {
 	})
 	t.Run("SafeSourceFailureAndEligibility", func(t *testing.T) {
 		for _, code := range []string{"source-auth-expired", "source-auth-failed", "source-adp-approval-required"} {
-			f := newICloudFixture(t, db, "scheduled_ingest_source", "health-auto-export-icloud")
+			f := newICloudFixture(t, db, "scheduled-ingest-source", "health-auto-export-icloud")
 			if !callBool(t, ctx, db.worker, f.account, `SELECT app.fail_source_connection($1,$2,$3,1,$4,$5)`, f.job, icloudWorker, f.lease, code, strings.Repeat("secret-marker", 100)) {
 				t.Fatal("matching auth failure was rejected")
 			}
@@ -604,7 +604,7 @@ func TestICloudMigrationIntegration(t *testing.T) {
 			if _, err := setup.Exec(ctx, `UPDATE app.sources SET status='checking-connection' WHERE id=$1`, f.source); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := setup.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'source_connection_check',100)`, checkID, f.account); err != nil {
+			if _, err := setup.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'source-connection-check',100)`, checkID, f.account); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := setup.Exec(ctx, `INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope)
@@ -625,7 +625,7 @@ func TestICloudMigrationIntegration(t *testing.T) {
 			}
 			_ = resolved.Rollback(ctx)
 		}
-		f := newICloudFixture(t, db, "manual_ingest_source", "health-auto-export-icloud")
+		f := newICloudFixture(t, db, "manual-ingest-source", "health-auto-export-icloud")
 		for _, code := range []string{"network-timeout", "source-config-invalid", "", "source-auth-expired secret"} {
 			tx := beginAccount(t, ctx, db.worker, f.account)
 			_, err := tx.Exec(ctx, `SELECT app.fail_source_connection($1,$2,$3,1,$4,'secret-marker')`, f.job, icloudWorker, f.lease, code)
@@ -637,7 +637,7 @@ func TestICloudMigrationIntegration(t *testing.T) {
 		}
 	})
 	t.Run("OpaqueManifestExactRecoveryAndValidation", func(t *testing.T) {
-		f := newICloudFixture(t, db, "manual_ingest_source", "health-auto-export-icloud")
+		f := newICloudFixture(t, db, "manual-ingest-source", "health-auto-export-icloud")
 		identity := "v2:rclone:" + strings.Repeat("a", 64)
 		remote := strings.Replace(icloudManifest, `"action":"process"`, `"action":"process","observed_identity":"`+identity+`"`, 1)
 		if icloudRecordManifest(t, db, f, remote) != "created" {
@@ -693,7 +693,7 @@ func TestICloudMigrationIntegration(t *testing.T) {
 		}
 	})
 	t.Run("EnvelopeValidationFailsClosed", func(t *testing.T) {
-		f := newICloudFixture(t, db, "manual_ingest_source", "health-auto-export-icloud")
+		f := newICloudFixture(t, db, "manual-ingest-source", "health-auto-export-icloud")
 		valid := syntheticICloudEnvelope(t)
 		invalid := []string{"null", `{}`, `[]`, strings.Replace(string(valid), `"version":1`, `"version":2`, 1),
 			strings.Replace(string(valid), `"keyId":"synthetic"`, `"keyId":"bad key"`, 1),
@@ -756,7 +756,7 @@ func newICloudFixture(t *testing.T, db testDatabases, kind, sourceType string) i
 		t.Fatal(err)
 	}
 	status := "connected"
-	if kind == "source_connection_check" {
+	if kind == "source-connection-check" {
 		status = "checking-connection"
 	}
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.sources(id,account_id,display_name,canonical_display_name,type,status,auto_sync_enabled,config_envelope)
@@ -765,7 +765,7 @@ func newICloudFixture(t *testing.T, db testDatabases, kind, sourceType string) i
 	}
 	var parent any
 	parameters := `{}`
-	if kind != "source_connection_check" {
+	if kind != "source-connection-check" {
 		f.parent = uuid.New()
 		parent = f.parent
 		parentKind := strings.TrimSuffix(kind, "_source")

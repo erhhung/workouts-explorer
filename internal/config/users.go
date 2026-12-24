@@ -92,7 +92,7 @@ func loadUsers(pageMaximum int) (*Users, error) {
 	}
 	seen := map[string]bool{}
 	for _, column := range p.WorkoutColumns {
-		if !slices.Contains([]string{"date", "type", "duration", "distance", "pace", "calories", "heartRate", "elevationGain"}, column) || seen[column] {
+		if !slices.Contains([]string{"date", "type", "duration", "distance", "pace", "calories", "heart-rate", "elevation-gain"}, column) || seen[column] {
 			return nil, fmt.Errorf("users.defaultPreferences.workoutColumns contains an unsupported or duplicate column")
 		}
 		seen[column] = true

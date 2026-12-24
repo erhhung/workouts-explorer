@@ -253,7 +253,7 @@ func TestSourceConcurrentMutationsAndRollbackIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,coalescing_version,coalescing_scope,coalescing_key) VALUES($1,$2,'workout_deletion',100,1,$3,$4)`, blockerID, accountID, sourcesapi.SourceConnectionCheckScope, blockerKey[:]); err == nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,coalescing_version,coalescing_scope,coalescing_key) VALUES($1,$2,'workout-deletion',100,1,$3,$4)`, blockerID, accountID, sourcesapi.SourceConnectionCheckScope, blockerKey[:]); err == nil {
 		err = tx.Commit(ctx)
 	} else {
 		_ = tx.Rollback(ctx)

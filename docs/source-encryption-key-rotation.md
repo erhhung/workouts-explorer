@@ -1,6 +1,12 @@
 # Source Encryption Key Rotation
 
-This runbook rotates the master keys defined by ADR 0007. Key-ring files and commands must be
+The source keyring encrypts provider configurations and job credential snapshots so they can be
+stored privately and decrypted by authorized imports. It does not recover account passwords, which
+are hashed, or encrypt all workout data. Read the [data security overview](data-security.md) for the
+threat model, protected data and application/operator boundaries.
+
+This runbook rotates the master keys defined by
+[ADR 0007](decisions/007-source-configuration-encryption.md). Key-ring files and commands must be
 handled through the deployment secret mechanism; never place key material in shell arguments, logs,
 Git, PostgreSQL, or temporary files.
 

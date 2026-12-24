@@ -153,7 +153,7 @@ func TestEligibleCohortPostgreSQL(t *testing.T) {
 		var result []int
 		if err := admin.QueryRow(ctx, `SELECT COALESCE(array_agg(size ORDER BY created_at,id),'{}') FROM (
 			SELECT parent.id,parent.created_at,count(child.id)::integer size FROM app.jobs parent
-			JOIN app.jobs child ON child.parent_job_id=parent.id WHERE parent.account_id=$1 AND parent.kind='coverage_update'
+			JOIN app.jobs child ON child.parent_job_id=parent.id WHERE parent.account_id=$1 AND parent.kind='coverage-update'
 			GROUP BY parent.id) parents`, f.account).Scan(&result); err != nil {
 			t.Fatal(err)
 		}
@@ -163,12 +163,12 @@ func TestEligibleCohortPostgreSQL(t *testing.T) {
 		f, job, lease := pipelineSource(t, db, 28)
 		pipelineRecord(t, db, f, job, lease, f.workouts[:25], "created")
 		for i, item := range pipelineRead(t, db, f, job, lease, true) {
-			readiness := "map_data_ready"
+			readiness := "map-data-ready"
 			if i < 3 {
 				readiness = "unavailable"
 			}
 			region := ""
-			if readiness == "map_data_ready" && i%2 == 0 {
+			if readiness == "map-data-ready" && i%2 == 0 {
 				region = "geofabrik:other"
 			}
 			prepare(f, job, lease, item, readiness, region)
@@ -184,7 +184,7 @@ func TestEligibleCohortPostgreSQL(t *testing.T) {
 		}
 		pipelineRecord(t, db, f, job, lease, f.workouts[25:], "created")
 		for _, item := range pipelineRead(t, db, f, job, lease, false) {
-			prepare(f, job, lease, item, "map_data_ready", "")
+			prepare(f, job, lease, item, "map-data-ready", "")
 		}
 		if count, outcome := seal(f, job, lease, false, false); count != 25 || outcome != "sealed" {
 			t.Fatalf("seal count=%d outcome=%s", count, outcome)
@@ -197,7 +197,7 @@ func TestEligibleCohortPostgreSQL(t *testing.T) {
 		var regions []string
 		var mixed bool
 		if err := tx.QueryRow(ctx, `SELECT scope.* FROM app.jobs parent CROSS JOIN LATERAL app.read_coverage_job_scope(parent.id) scope
-			WHERE parent.account_id=$1 AND parent.kind='coverage_update'`, f.account).Scan(&regions, &mixed); err != nil || !mixed ||
+			WHERE parent.account_id=$1 AND parent.kind='coverage-update'`, f.account).Scan(&regions, &mixed); err != nil || !mixed ||
 			!slices.Equal(regions, []string{"geofabrik:other", "geofabrik:test"}) {
 			t.Fatalf("actual scope union=%v mixed=%v err=%v", regions, mixed, err)
 		}
@@ -209,7 +209,7 @@ func TestEligibleCohortPostgreSQL(t *testing.T) {
 		pipelineRecord(t, db, f, job, lease, f.workouts, "created")
 		item := pipelineRead(t, db, f, job, lease, false)[0]
 		for _, proof := range []any{"<missing>", nil, 42, "", "abc", strings.Repeat("A", 64), strings.Repeat("g", 64), strings.Repeat("a", 65)} {
-			payload := pipelineReady([]pipelineSnapshot{item}, "map_data_ready")
+			payload := pipelineReady([]pipelineSnapshot{item}, "map-data-ready")
 			payload[0]["catalogFingerprint"] = proof
 			if proof == "<missing>" {
 				delete(payload[0], "catalogFingerprint")
@@ -220,7 +220,7 @@ func TestEligibleCohortPostgreSQL(t *testing.T) {
 			bootstrapSQLState(t, err, "22023")
 			_ = tx.Rollback(ctx)
 		}
-		prepare(f, job, lease, item, "map_data_ready", "")
+		prepare(f, job, lease, item, "map-data-ready", "")
 		var builder uuid.UUID
 		var targets []byte
 		read := beginAccount(t, ctx, db.worker, f.account)
@@ -251,11 +251,11 @@ func TestEligibleCohortPostgreSQL(t *testing.T) {
 		}
 		var safe bool
 		if err := admin.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM app.ingest_coverage_prepared WHERE account_id=$1)
-		 AND NOT EXISTS(SELECT 1 FROM app.jobs WHERE account_id=$1 AND kind='coverage_update')
+		 AND NOT EXISTS(SELECT 1 FROM app.jobs WHERE account_id=$1 AND kind='coverage-update')
 		 AND (SELECT count(*)=1 AND bool_and(acknowledged_at IS NULL) FROM app.ingest_coverage_handoffs WHERE account_id=$1)`, f.account).Scan(&safe); err != nil || !safe {
 			t.Fatal("invalidated proof lost obligation or created work", err)
 		}
-		payload := pipelineReady(pipelineRead(t, db, f, job, lease, false), "map_data_ready")
+		payload := pipelineReady(pipelineRead(t, db, f, job, lease, false), "map-data-ready")
 		payload[0]["catalogFingerprint"] = strings.Repeat("b", 64)
 		encoded, _ := json.Marshal(payload)
 		write = beginAccount(t, ctx, db.worker, f.account)
@@ -277,17 +277,17 @@ func TestEligibleCohortPostgreSQL(t *testing.T) {
 		pipelineRecord(t, db, f, job, lease, f.workouts, "created")
 		items := pipelineRead(t, db, f, job, lease, false)
 		for _, item := range items[:3] {
-			prepare(f, job, lease, item, "map_data_ready", "")
+			prepare(f, job, lease, item, "map-data-ready", "")
 		}
 		pipelineConfigure(t, db, 2)
 		for _, item := range items[3:5] {
-			prepare(f, job, lease, item, "map_data_ready", "")
+			prepare(f, job, lease, item, "map-data-ready", "")
 		}
 		if count, outcome := seal(f, job, lease, false, true); count != 0 || outcome != "invalidated" {
 			t.Fatalf("stale vector count=%d outcome=%s", count, outcome)
 		}
 		for _, item := range pipelineRead(t, db, f, job, lease, false) {
-			prepare(f, job, lease, item, "map_data_ready", "")
+			prepare(f, job, lease, item, "map-data-ready", "")
 			_, _ = seal(f, job, lease, false, false)
 		}
 		if got := sizes(f); !slices.Equal(got, []int{5, 2}) {
@@ -297,7 +297,7 @@ func TestEligibleCohortPostgreSQL(t *testing.T) {
 	t.Run("UnderfullSealAndAuthorityCannotBeForged", func(t *testing.T) {
 		f, job, lease := pipelineSource(t, db, 1)
 		pipelineRecord(t, db, f, job, lease, f.workouts, "created")
-		prepare(f, job, lease, pipelineRead(t, db, f, job, lease, true)[0], "map_data_ready", "")
+		prepare(f, job, lease, pipelineRead(t, db, f, job, lease, true)[0], "map-data-ready", "")
 		var builder uuid.UUID
 		var targets []byte
 		if err := admin.QueryRow(ctx, `SELECT builder.builder_id,jsonb_agg(jsonb_build_object('workoutId',prepared.workout_id,
@@ -357,7 +357,7 @@ func TestEligibleCohortPostgreSQL(t *testing.T) {
 		defer pipelineConfigure(t, db, 25)
 		f, job, lease := pipelineSource(t, db, 3)
 		bootstrapExec(t, db, f, `INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,
-			route_input_sha256,readiness_state,map_data_ready_at) SELECT account_id,id,1,$2,'map_data_ready',clock_timestamp()
+			route_input_sha256,readiness_state,map_data_ready_at) SELECT account_id,id,1,$2,'map-data-ready',clock_timestamp()
 			FROM app.workouts WHERE account_id=$1 AND id=ANY($3::uuid[])`, f.account, bootstrapDigest(), f.workouts[:2])
 		prior := pipelineEnqueue(t, db, f, f.workouts[:2], "geofabrik:test", 1)
 		pipelineRecord(t, db, f, job, lease, []uuid.UUID{f.workouts[0], f.workouts[2]}, "created")
@@ -373,7 +373,7 @@ func TestEligibleCohortPostgreSQL(t *testing.T) {
 			t.Fatal(err)
 		}
 		items := pipelineRead(t, db, f, job, lease, true)
-		payload, _ := json.Marshal(pipelineReady(items, "map_data_ready"))
+		payload, _ := json.Marshal(pipelineReady(items, "map-data-ready"))
 		tx = beginAccount(t, ctx, db.worker, f.account)
 		var prepared, existing int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FILTER(WHERE outcome='prepared'),count(*) FILTER(WHERE outcome='existing')
@@ -404,7 +404,7 @@ func TestEligibleCohortPostgreSQL(t *testing.T) {
 				break
 			}
 			for _, item := range items {
-				prepare(f, job, lease, item, "map_data_ready", "")
+				prepare(f, job, lease, item, "map-data-ready", "")
 				_, _ = seal(f, job, lease, false, false)
 			}
 		}

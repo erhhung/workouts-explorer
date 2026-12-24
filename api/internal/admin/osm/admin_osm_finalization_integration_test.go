@@ -47,7 +47,7 @@ func TestAdminOSMFinalizationVisibilityPostgreSQL(t *testing.T) {
 	}
 	exec(`INSERT INTO app.osm_region_catalog(id,provider,payload) VALUES($1,'geofabrik',
         jsonb_build_object('id',$1::text,'provider','geofabrik','name','Finalization fixture','available',true,
-            'status','Ready','buildId',42,'generation',18,'promotionNumbers','{"41":17,"42":18}'::jsonb))`, region)
+            'status','ready','buildId',42,'generation',18,'promotionNumbers','{"41":17,"42":18}'::jsonb))`, region)
 	exec(`INSERT INTO app.osm_region_updates(id,administrator_id,region_id,operation,state,generation_id,promoted)
         VALUES($1,$2,$3,'download','processing',42,true)`, request, admin, region)
 	exec(`INSERT INTO app.osm_region_update_steps(update_id,task_order,name,repeated,state)
@@ -71,7 +71,7 @@ func TestAdminOSMFinalizationVisibilityPostgreSQL(t *testing.T) {
 	for _, state := range []string{"processing", "failed", "waiting"} {
 		exec(`UPDATE app.osm_region_updates SET state=$2 WHERE id=$1`, request, state)
 		value := read()
-		if value.Generation != nil || value.PromotedAt != nil || value.Status == "Ready" || value.PromotionNumbers["42"] != 0 || value.PromotionNumbers["41"] != 17 {
+		if value.Generation != nil || value.PromotedAt != nil || value.Status == "ready" || value.PromotionNumbers["42"] != 0 || value.PromotionNumbers["41"] != 17 {
 			t.Fatalf("unfinished activation leaked administrative promotion: %+v", value)
 		}
 	}
@@ -82,7 +82,7 @@ func TestAdminOSMFinalizationVisibilityPostgreSQL(t *testing.T) {
 		t.Fatal("unfinished finalization could be cleared instead of retried", clear.Recorder.Code)
 	}
 	exec(`INSERT INTO app.osm_region_update_events(update_id,event_type) VALUES($1,'osm.region_update_clear')`, request)
-	if value := read(); value.Update == nil || value.Update.Cleared || value.Generation != nil || value.Status != "Failed" {
+	if value := read(); value.Update == nil || value.Update.Cleared || value.Generation != nil || value.Status != "failed" {
 		t.Fatal("legacy clear hid required finalization or published its generation", value)
 	}
 	call := apitestutil.CallEndpoint("POST", "/api/admin/osm/region-updates/"+strings.ToUpper(strings.ReplaceAll(request.String(), "-", ""))+"/commands", `{"action":"resume"}`, token, "")
@@ -101,7 +101,7 @@ func TestAdminOSMFinalizationVisibilityPostgreSQL(t *testing.T) {
 		t.Fatal("retry reset the activation or committed validation work", err)
 	}
 	exec(`UPDATE app.osm_region_updates SET state='succeeded' WHERE id=$1`, request)
-	if value := read(); value.Generation == nil || *value.Generation != 18 || value.Status != "Ready" || value.PromotionNumbers["42"] != 18 {
+	if value := read(); value.Generation == nil || *value.Generation != 18 || value.Status != "ready" || value.PromotionNumbers["42"] != 18 {
 		t.Fatal("completed finalization did not publish the generation", value)
 	}
 }

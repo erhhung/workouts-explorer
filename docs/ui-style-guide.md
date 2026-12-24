@@ -71,6 +71,10 @@ keyboard navigation.
 
 ### Neutral Naming For Shared UI
 
+Column and sort identifiers use kebab-case; record property keys use camelCase. Use the shared
+casing helpers for structural column/key lookups and retain strict enum validation at API
+boundaries.
+
 - Name widely shared components and their CSS by purpose, not by the first page that used them:
   `DataTable`, `TableViewport`, `TableCaption`, `TableFooter`, `SearchField` and `TableCellValue`
   describe reusable patterns.
@@ -561,16 +565,26 @@ kicker/title block.
 
 Coverage Route Runs reserve an intrinsic-width badge track on the workout type/date heading row.
 Give the title and badge explicit first-row placement so generation-table content cannot push the
-badge to a stretched second row. Center adjacent generation blocks against the workout title/date.
-Keep badge top/right insets equal against the run divider/enclosing card rather than allowing
-wrapped titles to center the badge lower. Generation tables keep their responsive
-below-title/adjacent tracks.
+badge to a stretched second row. Align the first adjacent generation row to the workout date's text
+baseline, using the same font size and line height rather than centering the entire region block.
+Keep the smaller workout date vertically centered beside the workout type inside their link; the
+outer heading aligns regions to the date baseline without changing that inner centering. Keep badge
+top/right insets equal against the run divider/enclosing card rather than allowing wrapped titles to
+center the badge lower. Align the workout type and badge to the same top inset, with a 1px optical
+lift shared by the workout type, date and region block; the title must not center vertically within
+the taller badge/generation row. Match that inset below the route outcome before the next divider.
+Generation tables keep their responsive below-title/adjacent tracks. In adjacent layouts, region
+rows grow downward independently of the workout/outcome column. Keep the workout-to-outcome gap and
+item height consistent for one through three region rows; additional rows may increase the item
+height.
 
 All-sources and per-source import summaries use one `IngestRunSummary` composition. Its explicit
-16px flex-column gaps own progress/results/activity spacing, with no child-margin collapse or
-per-source progress offsets. The workout count and smaller parenthesized route count share a 24px
-line box and baseline alignment, with a shared 1px optical suffix lift matching the accepted glyph
-reference. Keep the suffix margin zero; do not repair either summary with a context-specific offset.
+panel-inset-sized flex-column gaps own progress/results/activity spacing, with no child-margin
+collapse or per-source progress offsets. Coverage progress/results use the same gap composition. The
+gap from a progress bar to the details divider matches the enclosing panel's responsive inset. The
+workout count and smaller parenthesized route count share a 24px line box and baseline alignment,
+with a shared 1px optical suffix lift matching the accepted glyph reference. Keep the suffix margin
+zero; do not repair either summary with a context-specific offset.
 
 The Automated sync Next run value keeps its time and time-zone badge in one non-wrapping group, with
 the badge immediately following AM/PM in 12-hour format or the time in 24-hour format. This whole

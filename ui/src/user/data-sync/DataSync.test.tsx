@@ -103,7 +103,7 @@ const snapshot: DataSyncModel = {
 const detail: JobDetail = {
   id: JOB_ID,
   trigger: "manual",
-  status: "partially_succeeded",
+  status: "partially-succeeded",
   attempt: 0,
   progress,
   children: [],
@@ -117,7 +117,7 @@ const detail: JobDetail = {
 
 const coverageFailure: JobDetail = {
   ...detail,
-  operation: "coverage_update",
+  operation: "coverage-update",
   trigger: "system",
   status: "failed",
   failureCode: "coverage-osm-unavailable",
@@ -135,7 +135,7 @@ const coverageFailure: JobDetail = {
     ...detail,
     id: letter.repeat(32),
     parentJobId: JOB_ID,
-    operation: "coverage_update" as const,
+    operation: "coverage-update" as const,
     status: "failed" as const,
   })),
 };
@@ -166,9 +166,9 @@ const activityLabels: Record<IngestActivity["phase"], string> = {
   preparing: "Preparing to read workout files.",
   discovering: "Looking for workout files that need to be processed.",
   importing: "Parsing workout files and importing new and changed workouts.",
-  analyzing_imported_routes: "Analyzing map data for imported routes.",
-  analyzing_existing_routes: "Analyzing map data for existing routes.",
-  updating_time_zones: "Determining and updating workout time zones.",
+  "analyzing-imported-routes": "Analyzing map data for imported routes.",
+  "analyzing-existing-routes": "Analyzing map data for existing routes.",
+  "updating-time-zones": "Determining and updating workout time zones.",
   cleanup: "Cleaning up temporary files.",
 };
 
@@ -213,7 +213,12 @@ function renderDataSync(
   navigate = vi.fn(),
   pollingIntervalSeconds = 30,
   userPreferences = preferences,
-  extras: Partial<Pick<Parameters<typeof DataSync>[0], "onDataSources" | "uploadsEnabled">> = {},
+  extras: Partial<
+    Pick<
+      Parameters<typeof DataSync>[0],
+      "onDataSources" | "uploadsEnabled" | "onWorkoutDeletionCanceled"
+    >
+  > = {},
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -334,7 +339,7 @@ describe("DataSync", () => {
     const run = (letter: string, overrides: Partial<JobDetail> = {}): JobDetail => ({
       ...detail,
       id: letter.repeat(32),
-      operation: "coverage_update",
+      operation: "coverage-update",
       routeStats: coverageFailure.routeStats,
       retryEligibility: { ...eligibleCoverageRetry },
       ...overrides,
@@ -354,6 +359,40 @@ describe("DataSync", () => {
       await screen.findByRole("menuitem", { name: "Retry (partially) failed jobs" });
       return trigger;
     };
+    test("deletion retry remains named in row actions and is eligible for page bulk retry", async () => {
+      const deletion = run("A", {
+        operation: "workout-deletion",
+        status: "failed",
+        routeStats: undefined,
+        retryEligibility: undefined,
+      });
+      const submitted: string[] = [];
+      baseFetch((path, init) => {
+        if (path.startsWith("/api/jobs?")) return json(page([deletion]));
+        if (path === `/api/jobs/${deletion.id}`) return json(deletion);
+        if (path === `/api/jobs/${deletion.id}/retry`) {
+          submitted.push(path);
+          return json({ jobId: "F".repeat(32), status: "queued", reused: false }, 202);
+        }
+        return undefined;
+      });
+      renderDataSync();
+      await screen.findByRole("heading", { name: "Recent activity" });
+      await waitFor(() =>
+        expect(document.querySelector(".sync-history-table tbody tr")).not.toBeNull(),
+      );
+      const row = within(
+        document.querySelector<HTMLElement>(".sync-history-table tbody tr")!,
+      ).getByRole("button", { name: /^Actions for Workout deletion/ });
+      await userEvent.click(row);
+      expect(await screen.findByRole("menuitem", { name: "Retry deletion" })).toBeEnabled();
+      await userEvent.keyboard("{Escape}");
+      await open();
+      const retry = screen.getByRole("menuitem", { name: "Retry (partially) failed jobs" });
+      expect(retry).toBeEnabled();
+      await userEvent.click(retry);
+      await waitFor(() => expect(submitted).toEqual([`/api/jobs/${deletion.id}/retry`]));
+    });
     test("bulk retry covers the preferred 50-job page, not route counts or the next page", async () => {
       const items = Array.from({ length: 51 }, (_, index) =>
         run("A", {
@@ -398,14 +437,14 @@ describe("DataSync", () => {
         run("B"),
         run("C", { status: "canceled" }),
         run("D", { status: "succeeded" }),
-        run("E", { operation: "workout_deletion", status: "failed" }),
+        run("E", { operation: "workout-deletion", status: "failed" }),
         run("F", { latestRetryJobId: "newer" }),
         run("G", { displayStatus: "superseded" }),
         run("H", {
           retryEligibility: {
             ...eligibleCoverageRetry,
             canRetry: false,
-            reason: "already_current",
+            reason: "already-current",
           },
         }),
         run("I", { parentJobId: "parent" }),
@@ -441,13 +480,14 @@ describe("DataSync", () => {
       expect(posts.sort()).toEqual([
         `/api/jobs/${items[0].id}/retry`,
         `/api/jobs/${items[1].id}/retry`,
+        `/api/jobs/${items[4].id}/retry`,
       ]);
       expect(navigate).not.toHaveBeenCalled();
       expect(fetch.mock.calls.some(([path]) => String(path) === `/api/jobs/${items[2].id}`)).toBe(
         false,
       );
       expect(fetch.mock.calls.some(([path]) => String(path) === `/api/jobs/${items[4].id}`)).toBe(
-        false,
+        true,
       );
     });
     test("cancels shown running/queued jobs once and retains the bulk acceptance notice", async () => {
@@ -455,7 +495,10 @@ describe("DataSync", () => {
         run("A", { status: "running", terminalAt: undefined }),
         run("B", { status: "queued", terminalAt: undefined }),
         run("C", { status: "running", cancelRequested: true }),
-        run("D", { operation: "workout_deletion", status: "running" }),
+        run("D", { operation: "workout-deletion", status: "running" }),
+        run("E", { operation: "workout-deletion", status: "queued" }),
+        run("F", { operation: "workout-deletion", status: "running", cancelRequested: true }),
+        run("G", { operation: "workout-deletion", status: "succeeded" }),
       ];
       const byId = new Map(items.map((item) => [item.id, item])),
         posts: string[] = [];
@@ -486,6 +529,7 @@ describe("DataSync", () => {
       expect(posts).toEqual([
         `/api/jobs/${items[0].id}/cancellation`,
         `/api/jobs/${items[1].id}/cancellation`,
+        `/api/jobs/${items[3].id}/cancellation`,
       ]);
       await act(async () => {
         await Promise.resolve();
@@ -494,12 +538,55 @@ describe("DataSync", () => {
         "Cancel all accepted.",
       );
     });
+    test("enables bulk cancellation when only an unselected running deletion is eligible", async () => {
+      const target = run("D", { operation: "workout-deletion", status: "running" });
+      const selected = run("E", { operation: "workout-deletion", status: "succeeded" });
+      const restored = vi.fn();
+      let release!: (response: Response) => void;
+      const posts: string[] = [];
+      baseFetch((path, init) => {
+        if (path.startsWith("/api/jobs?")) return json(page([selected, target]));
+        if (path === `/api/jobs/${selected.id}`) return json(selected);
+        if (path === `/api/jobs/${target.id}`) return json(target);
+        if (path === `/api/jobs/${target.id}/cancellation` && init?.method === "POST") {
+          posts.push(path);
+          expect(new Headers(init.headers).get("X-CSRF-Token")).toBe("csrf-data-sync");
+          return new Promise<Response>((resolve) => {
+            release = resolve;
+          });
+        }
+      });
+      renderDataSync(selected.id, vi.fn(), 30, preferences, {
+        onWorkoutDeletionCanceled: restored,
+      });
+      await open();
+      const cancel = screen.getByRole("menuitem", { name: "Cancel running/queued jobs" });
+      expect(cancel).not.toHaveAttribute("data-disabled");
+      await userEvent.click(cancel);
+      await waitFor(() => expect(posts).toHaveLength(1));
+      for (const button of screen.getAllByRole("button", { name: "Task history actions" }))
+        expect(button).toBeDisabled();
+      target.status = "canceled";
+      target.cancelRequested = true;
+      await act(async () => release(json(target)));
+      await waitFor(() =>
+        expect(screen.getByRole("status", { name: "Sync feedback" })).toHaveTextContent(
+          "Cancel all accepted.",
+        ),
+      );
+      expect(restored).toHaveBeenCalledTimes(1);
+      expect(posts).toEqual([`/api/jobs/${target.id}/cancellation`]);
+      await open();
+      expect(screen.getByRole("menuitem", { name: "Cancel running/queued jobs" })).toHaveAttribute(
+        "data-disabled",
+      );
+    });
     test("disables both actions when no shown job has an eligible row action", async () => {
       const items = [
         run("A", { status: "succeeded" }),
         run("B", { status: "canceled" }),
         run("C", {
-          retryEligibility: { ...eligibleCoverageRetry, canRetry: false, reason: "retry_limit" },
+          retryEligibility: { ...eligibleCoverageRetry, canRetry: false, reason: "retry-limit" },
         }),
       ];
       const fetch = baseFetch((path) =>
@@ -887,7 +974,7 @@ describe("DataSync", () => {
             ? json({
                 ...sourceRun(),
                 activity: {
-                  phase: "analyzing_existing_routes",
+                  phase: "analyzing-existing-routes",
                   current,
                   total,
                   updatedAt: detail.updatedAt,
@@ -896,7 +983,7 @@ describe("DataSync", () => {
             : undefined,
         );
         renderDataSync(JOB_ID);
-        const message = await screen.findByText(activityLabels.analyzing_existing_routes);
+        const message = await screen.findByText(activityLabels["analyzing-existing-routes"]);
         expect(message).not.toHaveTextContent("Routes checked");
         if (copy) {
           const count = screen.getByText(copy);
@@ -906,7 +993,7 @@ describe("DataSync", () => {
       },
     );
 
-    test.each(["importing", "updating_time_zones", "cleanup"] as const)(
+    test.each(["importing", "updating-time-zones", "cleanup"] as const)(
       "does not reinterpret %s counts as route or time zone counters",
       async (phase) => {
         baseFetch((path) =>
@@ -930,7 +1017,7 @@ describe("DataSync", () => {
         sourceRun({
           id: SOURCE_B,
           source: { ...sourceRun().source!, sourceId: SOURCE_B, displayName: "Other source" },
-          activity: { phase: "updating_time_zones", updatedAt: detail.updatedAt },
+          activity: { phase: "updating-time-zones", updatedAt: detail.updatedAt },
         }),
       ];
       baseFetch((path) =>
@@ -940,10 +1027,12 @@ describe("DataSync", () => {
       );
       renderDataSync(JOB_ID);
       await screen.findByText(`Activity source: ${activityLabels.importing}`);
-      expect(screen.getByText(`Other source: ${activityLabels.updating_time_zones}`)).toBeVisible();
+      expect(
+        screen.getByText(`Other source: ${activityLabels["updating-time-zones"]}`),
+      ).toBeVisible();
       const sources = document.querySelectorAll<HTMLElement>(".source-run");
       expect(within(sources[0]).getByText(activityLabels.importing)).toBeVisible();
-      expect(within(sources[1]).getByText(activityLabels.updating_time_zones)).toBeVisible();
+      expect(within(sources[1]).getByText(activityLabels["updating-time-zones"])).toBeVisible();
     });
 
     test.each([
@@ -981,42 +1070,42 @@ describe("DataSync", () => {
 
     test.each([
       {
-        operation: "manual_upload",
+        operation: "manual-upload",
         trigger: "manual",
         created: 2,
         updated: 0,
         copy: "Upload and import completed successfully.",
       },
       {
-        operation: "manual_upload",
+        operation: "manual-upload",
         trigger: "manual",
         created: 0,
         updated: 0,
         copy: "Upload completed, but no new data were imported.",
       },
       {
-        operation: "data_sync",
+        operation: "data-sync",
         trigger: "manual",
         created: 2,
         updated: 0,
         copy: "Manual sync completed successfully.",
       },
       {
-        operation: "data_sync",
+        operation: "data-sync",
         trigger: "manual",
         created: 0,
         updated: 0,
         copy: "Manual sync completed, but no new data were imported.",
       },
       {
-        operation: "data_sync",
+        operation: "data-sync",
         trigger: "scheduled",
         created: 0,
         updated: 2,
         copy: "Automated sync completed successfully.",
       },
       {
-        operation: "data_sync",
+        operation: "data-sync",
         trigger: "scheduled",
         created: 0,
         updated: 0,
@@ -1039,7 +1128,7 @@ describe("DataSync", () => {
       },
     );
 
-    test.each(["failed", "canceled", "partially_succeeded"] as const)(
+    test.each(["failed", "canceled", "partially-succeeded"] as const)(
       "never presents stale cleanup or success for %s",
       async (status) => {
         baseFetch((path) =>
@@ -1080,7 +1169,7 @@ describe("DataSync", () => {
           ...detail,
           id: "E".repeat(32),
           trigger,
-          operation: "data_sync" as const,
+          operation: "data-sync" as const,
           status: "succeeded" as const,
           progress: parsed,
           results: undefined,
@@ -1139,7 +1228,7 @@ describe("DataSync", () => {
     test("shows external upload cancellation in history and detail without a run-detail cancel button", async () => {
       const run = {
         ...detail,
-        operation: "manual_upload" as const,
+        operation: "manual-upload" as const,
         status: "running" as const,
         cancelRequested: true,
         terminalAt: undefined,
@@ -1170,13 +1259,13 @@ describe("DataSync", () => {
 
     test.each([
       ["canceled", 4, 0, 4, "Canceled"],
-      ["partially_succeeded", 75, 5, 80, "Partially succeeded"],
+      ["partially-succeeded", 75, 5, 80, "Partially succeeded"],
     ] as const)(
       "keeps manual upload %s progress at processed plus failed files",
       async (status, succeeded, failed, current, badge) => {
         const run = {
           ...detail,
-          operation: "manual_upload" as const,
+          operation: "manual-upload" as const,
           status,
           cancelRequested: status === "canceled",
           children: [],
@@ -1209,7 +1298,7 @@ describe("DataSync", () => {
     test("counts read/parse failures as processed without treating failed uploads as processing attempts", async () => {
       const run = {
         ...detail,
-        operation: "manual_upload" as const,
+        operation: "manual-upload" as const,
         status: "running" as const,
         terminalAt: undefined,
         children: [],
@@ -1234,7 +1323,7 @@ describe("DataSync", () => {
     test("distinguishes gray Abandoned upload status and filtering from explicit Canceled", async () => {
       const abandoned = {
         ...detail,
-        operation: "manual_upload" as const,
+        operation: "manual-upload" as const,
         status: "canceled" as const,
         displayStatus: "abandoned" as const,
         cancelRequested: true,
@@ -1277,7 +1366,7 @@ describe("DataSync", () => {
       const run = sourceRun({
         progress: { ...progress, current: 100, total: 100 },
         activity: {
-          phase: "analyzing_imported_routes",
+          phase: "analyzing-imported-routes",
           current: 1,
           total: 2,
           updatedAt: detail.updatedAt,
@@ -1288,7 +1377,9 @@ describe("DataSync", () => {
       );
       const { client } = renderDataSync(JOB_ID);
       await screen.findByText("Canceling...", { selector: '[role="status"]' });
-      expect(screen.queryByText(activityLabels.analyzing_imported_routes)).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(activityLabels["analyzing-imported-routes"]),
+      ).not.toBeInTheDocument();
       expect(screen.queryByText(/Routes checked/)).not.toBeInTheDocument();
       act(() => client.setQueryData(["job", JOB_ID], { ...run, status: "queued" }));
       expect(await screen.findByText("Waiting for sync job to start.")).toBeVisible();
@@ -1388,7 +1479,7 @@ describe("DataSync", () => {
           historyReads += 1;
           return json({
             items: [
-              { ...detail, id: otherId, operation: "manual_upload", status, cancelRequested: true },
+              { ...detail, id: otherId, operation: "manual-upload", status, cancelRequested: true },
             ],
             pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
           });
@@ -1613,11 +1704,11 @@ describe("DataSync", () => {
             await advanceSyncTimers(1);
           }
           const before = { events: reads("events"), files: reads("files"), logs: reads("logs") };
-          phases.push("discovering", "importing", "analyzing_imported_routes");
+          phases.push("discovering", "importing", "analyzing-imported-routes");
           run = {
             ...run,
             activity: {
-              phase: "analyzing_imported_routes",
+              phase: "analyzing-imported-routes",
               current: 0,
               updatedAt: detail.updatedAt,
             },
@@ -1638,7 +1729,7 @@ describe("DataSync", () => {
           expect(reads("events")).toBe(before.events + 1);
           expect(reads("files")).toBe(before.files + 1);
           unavailable = false;
-          phases.push("analyzing_existing_routes", "updating_time_zones", "cleanup");
+          phases.push("analyzing-existing-routes", "updating-time-zones", "cleanup");
           run = {
             ...run,
             status: "succeeded",
@@ -2644,10 +2735,10 @@ describe("DataSync", () => {
       const counters = { ...progress, workoutsCreated, workoutsUpdated };
       const run: JobDetail = {
         ...detail,
-        operation: "data_sync",
+        operation: "data-sync",
         trigger,
         status: "failed",
-        displayStatus: "partially_succeeded",
+        displayStatus: "partially-succeeded",
         progress: counters,
         results: counters,
         createdAt: "2024-03-01T12:00:00Z",
@@ -2703,10 +2794,10 @@ describe("DataSync", () => {
       const parentBadge = await within(region).findByText("Partially succeeded", {
         selector: ".job-detail-card > .sync-card-heading .sync-status",
       });
-      expect(parentBadge).toHaveClass("sync-status--partially_succeeded");
+      expect(parentBadge).toHaveClass("sync-status--partially-succeeded");
       const child = region.querySelector<HTMLElement>(".source-run")!;
       expect(within(child).getByText("Partially succeeded")).toHaveClass(
-        "sync-status--partially_succeeded",
+        "sync-status--partially-succeeded",
       );
       expect(region.querySelector(".sync-status--failed, .sync-status--succeeded")).toBeNull();
       expect(within(region).getByText(trigger === "manual" ? "Manual" : "Scheduled")).toBeVisible();
@@ -2719,7 +2810,7 @@ describe("DataSync", () => {
       await screen.findAllByText("Partially succeeded", { selector: ".sync-status-text" });
       for (const selector of [".sync-history-table", ".sync-history-cards"]) {
         const container = document.querySelector(selector)!;
-        expect(container.querySelector(".sync-status-text--partially_succeeded")).toHaveTextContent(
+        expect(container.querySelector(".sync-status-text--partially-succeeded")).toHaveTextContent(
           "Partially succeeded",
         );
         expect(
@@ -2789,8 +2880,8 @@ describe("DataSync", () => {
           document.querySelector(`${selector} .sync-status-text--${status}`),
         ).toHaveTextContent(label);
       }
-      expect(document.querySelector(".sync-status--partially_succeeded")).toBeNull();
-      expect(document.querySelector(".sync-status-text--partially_succeeded")).toBeNull();
+      expect(document.querySelector(".sync-status--partially-succeeded")).toBeNull();
+      expect(document.querySelector(".sync-status-text--partially-succeeded")).toBeNull();
       if (status === "failed") {
         expect(within(region).getByRole("button", { name: "Retry run" })).toBeEnabled();
         expect(
@@ -2985,7 +3076,7 @@ describe("DataSync", () => {
             {
               id: JOB_ID,
               trigger: "manual",
-              status: "partially_succeeded",
+              status: "partially-succeeded",
               progress,
               createdAt: detail.createdAt,
               updatedAt: detail.updatedAt,
@@ -3021,7 +3112,7 @@ describe("DataSync", () => {
               {
                 id: JOB_ID,
                 trigger: "manual",
-                status: "partially_succeeded",
+                status: "partially-succeeded",
                 progress,
                 createdAt: detail.createdAt,
                 updatedAt: detail.updatedAt,
@@ -3339,7 +3430,7 @@ describe("DataSync", () => {
   test("distinguishes original queue time from a previously started Coverage parent waiting again", async () => {
     const waiting = {
       ...detail,
-      operation: "coverage_update" as const,
+      operation: "coverage-update" as const,
       trigger: "system" as const,
       status: "queued" as const,
       startedAt: "2026-08-06T12:01:00Z",
@@ -3427,12 +3518,84 @@ describe("DataSync", () => {
     },
   );
 
+  test("deleted Coverage rows show retained audit labels without Map links or invented outcomes", async () => {
+    const child = {
+      ...detail,
+      operation: "coverage-update" as const,
+      trigger: "system" as const,
+      status: "succeeded" as const,
+      children: [],
+      results: undefined,
+      source: undefined,
+      coverage: undefined,
+    };
+    const route = {
+      workoutId: "5".repeat(32),
+      workoutType: "Outdoor Run",
+      startedAt: "2022-04-08T12:00:00Z",
+      localStartDate: "2022-04-08",
+      targetGenerations: [{ regionId: "geofabrik:test", generation: 1, latest: true }],
+      resultOutcome: "applied" as const,
+    };
+    const coverageJob = {
+      ...detail,
+      operation: "coverage-update",
+      trigger: "system",
+      status: "succeeded",
+      children: [
+        {
+          ...child,
+          id: "6".repeat(32),
+          coverageRoute: route,
+          coverageDeletedWorkout: { workoutType: "Outdoor Walk", localStartDate: "2022-04-08" },
+        },
+        { ...child, id: "7".repeat(32) },
+      ],
+    };
+    baseFetch((path) => (path === `/api/jobs/${JOB_ID}` ? json(coverageJob) : undefined));
+    renderDataSync(JOB_ID);
+    const region = await screen.findByRole("region", { name: "Selected run" });
+    await within(region).findByRole("heading", { name: "Route runs" });
+    const rows = region.querySelectorAll<HTMLElement>(".coverage-route-run");
+    expect(within(rows[0]).getByText("Workout deleted")).toBeInTheDocument();
+    expect(rows[0]).toHaveTextContent("Outdoor Walk (Apr 8, 2022)");
+    expect(within(rows[0]).queryByRole("link")).not.toBeInTheDocument();
+    expect(
+      within(rows[0]).queryByRole("table", { name: "OSM generations" }),
+    ).not.toBeInTheDocument();
+    expect(within(rows[0]).queryByText("No result")).not.toBeInTheDocument();
+    expect(within(rows[0]).getByText("Completed")).toHaveClass("sync-status--succeeded");
+    expect(within(rows[1]).getByText("Workout unavailable")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("No result")).toBeInTheDocument();
+  });
+  test.each([
+    { status: "partially-succeeded" as const },
+    { status: "succeeded" as const, displayStatus: "partially-succeeded" as const },
+  ])("partial manual uploads show their completion notice ($status)", async (projection) => {
+    baseFetch((path) =>
+      path === `/api/jobs/${JOB_ID}`
+        ? json({ ...detail, ...projection, operation: "manual-upload", trigger: "manual" })
+        : undefined,
+    );
+    renderDataSync(JOB_ID);
+    const region = await screen.findByRole("region", { name: "Selected run" });
+    const notice = await within(region).findByText("Some files could not be uploaded or imported.");
+    const metadata = within(region.querySelector<HTMLElement>(".job-metadata")!);
+    expect(metadata.getByText("Files").closest("div")).toHaveTextContent(
+      String(detail.progress.total),
+    );
+    expect(metadata.queryByText("Sources")).not.toBeInTheDocument();
+    expect(notice.closest(".sync-no-data")).not.toBeNull();
+    expect(
+      within(region).queryByText("Upload and import completed successfully."),
+    ).not.toBeInTheDocument();
+  });
   test("renders coverage route outcomes, counters, and ingest-style retry navigation", async () => {
     const first = "11111111111111111111111111111111";
     const third = "33333333333333333333333333333333";
     const coverageJob: JobDetail = {
       ...detail,
-      operation: "coverage_update",
+      operation: "coverage-update",
       trigger: "system",
       retryOrdinal: 4,
       retryRootJobId: first,
@@ -3458,7 +3621,7 @@ describe("DataSync", () => {
         {
           ...detail,
           id: "44444444444444444444444444444444",
-          operation: "coverage_update",
+          operation: "coverage-update",
           trigger: "system",
           status: "succeeded",
           results: undefined,
@@ -3525,7 +3688,7 @@ describe("DataSync", () => {
     expect(within(generations).getByText("12")).not.toHaveClass("is-latest");
     expect(within(generations).queryByText("62")).not.toBeInTheDocument();
     expect(within(generations).queryByText("70")).not.toBeInTheDocument();
-    expect(within(region).getByText(/Applied \/ 1,234 ms/)).toBeInTheDocument();
+    expect(within(region).getByText(/Applied \| 1,234 ms/)).toBeInTheDocument();
     expect(within(region).queryByText("Attempt")).not.toBeInTheDocument();
     expect(within(region).getByRole("link", { name: first.slice(0, 8) })).toHaveAttribute(
       "href",
@@ -3552,7 +3715,7 @@ describe("DataSync", () => {
     async ({ regionIds, label }) => {
       const coverageJob: JobDetail = {
         ...detail,
-        operation: "coverage_update",
+        operation: "coverage-update",
         trigger: "system",
         coverage: {
           regionId: "geofabrik:anchor",
@@ -3580,7 +3743,7 @@ describe("DataSync", () => {
     const matching = {
       ...detail,
       id: "1".repeat(32),
-      operation: "coverage_update" as const,
+      operation: "coverage-update" as const,
       trigger: "system" as const,
       status: "running" as const,
       routeStats: {
@@ -3702,7 +3865,7 @@ describe("DataSync", () => {
   });
 
   test("uses filled semantic detail statuses and explicit schedule states", async () => {
-    const statuses = ["succeeded", "failed", "partially_succeeded", "canceled"] as const;
+    const statuses = ["succeeded", "failed", "partially-succeeded", "canceled"] as const;
     const children = statuses.map((status, index) => ({
       ...detail,
       id: String(index + 3).repeat(32),
@@ -3773,10 +3936,10 @@ describe("DataSync", () => {
     test("lists browser upload inventory and scopes F to its open Files failure filter", async () => {
       const items = [
         "succeeded",
-        "upload_failed",
-        "processing_failed",
-        "upload_canceled",
-        "processing_canceled",
+        "upload-failed",
+        "processing-failed",
+        "upload-canceled",
+        "processing-canceled",
       ].map((state, index) => ({
         id: String(index + 1).repeat(32),
         jobId: JOB_ID,
@@ -3791,7 +3954,7 @@ describe("DataSync", () => {
         if (path === `/api/jobs/${JOB_ID}`)
           return json({
             ...detail,
-            operation: "manual_upload",
+            operation: "manual-upload",
             progress: { ...progress, filesFailed: 0 },
             children: [],
           });
@@ -3814,7 +3977,7 @@ describe("DataSync", () => {
       const trigger = await screen.findByRole("button", { name: /^Files/ });
       await userEvent.click(trigger);
       const panel = trigger.closest(".artifact-disclosure") as HTMLElement;
-      await within(panel).findByText("Browser uploads / upload failed");
+      await within(panel).findByText("Browser uploads | upload failed");
       expect(
         [...panel.querySelectorAll(".artifact-list > li > strong")].map((node) => node.textContent),
       ).toEqual(items.map((file) => file.basename));
@@ -3825,7 +3988,7 @@ describe("DataSync", () => {
         "upload canceled",
         "processing canceled",
       ])
-        expect(within(panel).getByText(`Browser uploads / ${state}`)).toBeVisible();
+        expect(within(panel).getByText(`Browser uploads | ${state}`)).toBeVisible();
       const checkbox = within(panel).getByRole("checkbox", { name: "Show failures only" });
       expect(checkbox).toBeEnabled();
       expect(checkbox).toHaveAttribute("aria-keyshortcuts", "F");
@@ -3837,7 +4000,7 @@ describe("DataSync", () => {
       unfocused.remove();
       await waitFor(() => expect(panel.querySelectorAll(".artifact-list > li")).toHaveLength(2));
       expect(
-        within(panel).queryByText("Browser uploads / upload canceled"),
+        within(panel).queryByText("Browser uploads | upload canceled"),
       ).not.toBeInTheDocument();
       expect(within(panel).queryByText("No failed files recorded.")).not.toBeInTheDocument();
       const input = document.createElement("input");
@@ -3946,7 +4109,7 @@ describe("DataSync", () => {
     );
 
     test.each([
-      ["empty run", "partially_succeeded", 0, 0],
+      ["empty run", "partially-succeeded", 0, 0],
       ["completed successful run", "succeeded", 1, 1],
       ["source connection failure with no files", "failed", 0, 0],
     ] as const)(
@@ -4125,7 +4288,7 @@ describe("DataSync", () => {
           ).toHaveAttribute("aria-busy", "false"),
         );
         const readsBefore = fetchMock.mock.calls.filter(([path]) => path === filesUrl).length;
-        run = { ...run, status: "partially_succeeded" };
+        run = { ...run, status: "partially-succeeded" };
         await act(async () => {
           await client.refetchQueries({ queryKey: ["job", JOB_ID] });
         });
@@ -5370,13 +5533,17 @@ describe("DataSync", () => {
     expect(second).toBeChecked();
   });
 
-  test("uses the latest export date in top notices without repeating it below source fields", async () => {
+  test("uses the discovery date in top notices while preserving the filename export date below", async () => {
     const sources = [
       {
         ...snapshot.sources[1],
         displayName: "Local exports",
         autoSyncEnabled: true,
-        freshness: { lastNewExportDate: "2026-08-07", staleSince: "2026-08-13" },
+        freshness: {
+          lastNewExportDate: "2026-08-07",
+          lastNewExportDiscoveredAt: "2026-08-10T16:00:00Z",
+          staleSince: "2026-08-13",
+        },
       },
       {
         ...snapshot.sources[0],
@@ -5407,7 +5574,7 @@ describe("DataSync", () => {
     renderDataSync();
     expect(
       await screen.findByText(
-        `No new export has been discovered for Cloud exports since ${calendarLabel("2026-08-05")}.`,
+        `No new export has been discovered for Cloud exports since ${calendarLabel("2026-08-08")}.`,
       ),
     ).toBeVisible();
     expect(
@@ -5417,7 +5584,7 @@ describe("DataSync", () => {
     expect(screen.queryByText("Reminded until a later review.")).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        `No new export has been discovered for Local exports since ${calendarLabel("2026-08-07")}.`,
+        `No new export has been discovered for Local exports since ${calendarLabel("2026-08-10")}.`,
       ),
     ).toBeVisible();
     const card = screen.getByRole("heading", { name: "Schedule & freshness" }).closest("section")!;
@@ -5443,25 +5610,46 @@ describe("DataSync", () => {
     ).not.toBeInTheDocument();
   });
 
-  test("does not invent a latest export date for a stale source with no recorded export", async () => {
-    baseFetch();
-    renderDataSync();
-    expect(
-      await screen.findByText("No recent export has been discovered for Old folder."),
-    ).toBeVisible();
-    const source = screen
-      .getByText("Old folder", { selector: ".freshness-list strong" })
-      .closest("article")!;
-    expect(within(source).getByText("Latest export date").closest("div")).toHaveTextContent(
-      "Never",
-    );
-    expect(
-      within(source).queryByText(/No recent export has been discovered/),
-    ).not.toBeInTheDocument();
-    expect(source).not.toHaveTextContent("discovered since");
-  });
+  test.each([undefined, "2026-08-05"])(
+    "does not substitute filename date %s when a stale source has no discovery timestamp",
+    async (filenameDate) => {
+      baseFetch((path) =>
+        path === "/api/data-sync"
+          ? json({
+              ...snapshot,
+              sources: snapshot.sources.map((source) =>
+                source.displayName === "Old folder"
+                  ? {
+                      ...source,
+                      freshness: {
+                        ...source.freshness,
+                        lastNewExportDate: filenameDate,
+                        lastNewExportDiscoveredAt: undefined,
+                      },
+                    }
+                  : source,
+              ),
+            })
+          : undefined,
+      );
+      renderDataSync();
+      expect(
+        await screen.findByText("No recent export has been discovered for Old folder."),
+      ).toBeVisible();
+      const source = screen
+        .getByText("Old folder", { selector: ".freshness-list strong" })
+        .closest("article")!;
+      expect(within(source).getByText("Latest export date").closest("div")).toHaveTextContent(
+        filenameDate ? calendarLabel(filenameDate) : "Never",
+      );
+      expect(
+        within(source).queryByText(/No recent export has been discovered/),
+      ).not.toBeInTheDocument();
+      expect(source).not.toHaveTextContent("discovered since");
+    },
+  );
 
-  test("refreshes stale messages with the source's current name and latest export date", async () => {
+  test("refreshes stale messages with the source's current name and timezone-local discovery date", async () => {
     let updated = false;
     baseFetch((path) =>
       path === "/api/data-sync"
@@ -5473,6 +5661,9 @@ describe("DataSync", () => {
                 displayName: updated ? "Renamed exports" : "Cloud exports",
                 freshness: {
                   lastNewExportDate: updated ? "2026-08-06" : "2026-08-05",
+                  lastNewExportDiscoveredAt: updated
+                    ? "2026-08-10T01:00:00Z"
+                    : "2026-08-09T01:00:00Z",
                   staleSince: "2026-08-11",
                 },
               },
@@ -5486,7 +5677,7 @@ describe("DataSync", () => {
       timezone: "America/Los_Angeles",
     });
     await screen.findByText(
-      `No new export has been discovered for Cloud exports since ${calendarLabel("2026-08-05")}.`,
+      `No new export has been discovered for Cloud exports since ${calendarLabel("2026-08-08")}.`,
     );
     updated = true;
     await act(async () => {
@@ -5494,7 +5685,7 @@ describe("DataSync", () => {
     });
     expect(
       await screen.findByText(
-        `No new export has been discovered for Renamed exports since ${calendarLabel("2026-08-06")}.`,
+        `No new export has been discovered for Renamed exports since ${calendarLabel("2026-08-09")}.`,
       ),
     ).toBeVisible();
     const source = screen
@@ -5897,7 +6088,7 @@ describe("DataSync", () => {
         detailReads += 1;
         return json({
           ...detail,
-          operation: "workout_deletion",
+          operation: "workout-deletion",
           status: detailReads === 1 ? "running" : "succeeded",
           progress: detailReads === 1 ? runningProgress : completedProgress,
         });
@@ -5910,7 +6101,7 @@ describe("DataSync", () => {
           items: [
             {
               id: JOB_ID,
-              operation: "workout_deletion",
+              operation: "workout-deletion",
               trigger: "manual",
               status: completed ? "succeeded" : "running",
               progress: completed ? completedProgress : runningProgress,
@@ -6008,7 +6199,7 @@ describe("DataSync", () => {
     expect(detailReads).toBeGreaterThan(1);
   });
 
-  test.each(["failed", "partially_succeeded"] as const)(
+  test.each(["failed", "partially-succeeded"] as const)(
     "shows a green Superseded parent for resolved %s history, retaining failed route badges",
     async (status) => {
       const currentJobs = ["E".repeat(32), "F".repeat(32)];
@@ -6019,7 +6210,7 @@ describe("DataSync", () => {
         retryEligibility: {
           ...eligibleCoverageRetry,
           canRetry: false,
-          reason: "already_current",
+          reason: "already-current",
           eligibleRouteCount: 0,
           currentRouteCount: 2,
           currentCoverageJobIds: currentJobs,
@@ -6095,8 +6286,8 @@ describe("DataSync", () => {
   test("keeps mixed current and retryable failures actionable without a Superseded parent", async () => {
     const mixed: JobDetail = {
       ...coverageFailure,
-      status: "partially_succeeded",
-      displayStatus: "partially_succeeded",
+      status: "partially-succeeded",
+      displayStatus: "partially-succeeded",
       retryEligibility: {
         ...eligibleCoverageRetry,
         eligibleRouteCount: 1,
@@ -6119,9 +6310,9 @@ describe("DataSync", () => {
   });
 
   test.each([
-    ["no_eligible_routes", /no current failed or canceled route targets eligible/],
-    ["not_latest", /Open the latest attempt/],
-    ["retry_limit", /reached its retry limit/],
+    ["no-eligible-routes", /no current failed or canceled route targets eligible/],
+    ["not-latest", /Open the latest attempt/],
+    ["retry-limit", /reached its retry limit/],
   ] as const)("explains blocked coverage retry: %s", async (reason, copy) => {
     baseFetch((path) =>
       path === `/api/jobs/${JOB_ID}`
@@ -6141,7 +6332,7 @@ describe("DataSync", () => {
     expect(retry).toBeDisabled();
     expect(retry).toHaveAccessibleDescription(copy);
     expect(screen.queryByText("Superseded")).not.toBeInTheDocument();
-    if (reason === "not_latest") {
+    if (reason === "not-latest") {
       expect(
         within(screen.getByRole("note", { name: "Retry availability" })).queryByRole("link"),
       ).not.toBeInTheDocument();
@@ -6154,7 +6345,7 @@ describe("DataSync", () => {
         ? json({
             ...coverageFailure,
             status: "running",
-            retryEligibility: { ...eligibleCoverageRetry, canRetry: false, reason: "not_terminal" },
+            retryEligibility: { ...eligibleCoverageRetry, canRetry: false, reason: "not-terminal" },
           })
         : undefined,
     );
@@ -6181,7 +6372,7 @@ describe("DataSync", () => {
             retryEligibility: {
               ...eligibleCoverageRetry,
               canRetry: false,
-              reason: "not_latest",
+              reason: "not-latest",
               eligibleRouteCount: 0,
             },
           })
@@ -6216,7 +6407,7 @@ describe("DataSync", () => {
             ? {
                 ...eligibleCoverageRetry,
                 canRetry: false,
-                reason: "already_current",
+                reason: "already-current",
                 eligibleRouteCount: 0,
                 currentRouteCount: 2,
               }
@@ -6293,7 +6484,7 @@ describe("DataSync", () => {
                 ...eligibleCoverageRetry,
                 canRetry: false,
                 eligibleRouteCount: 0,
-                reason: phase === "resolved" ? "already_current" : "no_eligible_routes",
+                reason: phase === "resolved" ? "already-current" : "no-eligible-routes",
                 currentRouteCount: phase === "resolved" ? 2 : 0,
               },
       });
@@ -6426,7 +6617,7 @@ describe("DataSync", () => {
         retryEligibility: {
           ...eligibleCoverageRetry,
           canRetry: false,
-          reason: "already_current",
+          reason: "already-current",
           eligibleRouteCount: 0,
           currentRouteCount: 2,
         },
@@ -6545,10 +6736,71 @@ describe("DataSync", () => {
     );
   });
 
-  test("renders deletion targets without sync artifacts and retries the captured set", async () => {
+  test.each(["success", "failure", "lost-response"] as const)(
+    "waits for synchronous deletion cancellation and reconciles %s",
+    async (outcome) => {
+      const fail = outcome === "failure";
+      let current: JobDetail = {
+        ...detail,
+        operation: "workout-deletion",
+        status: "running",
+        progress: { ...progress, current: 240, total: 507 },
+        children: [],
+        failureSummary: undefined,
+      };
+      let release!: (response: Response) => void;
+      let rejectResponse!: (error: Error) => void;
+      let posts = 0;
+      const restored = vi.fn();
+      baseFetch((path, init) => {
+        if (path === `/api/jobs/${JOB_ID}`) return json(current);
+        if (path.endsWith("/cancellation") && init?.method === "POST") {
+          posts++;
+          expect(new Headers(init.headers).get("X-CSRF-Token")).toBe("csrf-data-sync");
+          return new Promise<Response>((resolve, reject) => {
+            release = resolve;
+            rejectResponse = reject;
+          });
+        }
+      });
+      renderDataSync(JOB_ID, vi.fn(), 30, preferences, { onWorkoutDeletionCanceled: restored });
+      const region = await screen.findByRole("region", { name: "Selected run" });
+      const button = await within(region).findByRole("button", { name: "Cancel" });
+      await userEvent.click(button);
+      expect(button).toBeDisabled();
+      expect(button).toHaveTextContent(/^Cancel$/);
+      expect(button).toHaveAttribute("aria-busy", "true");
+      await userEvent.click(button);
+      expect(posts).toBe(1);
+      if (fail) {
+        release(json({ title: "Unavailable", detail: "Cancellation failed" }, 503));
+        await waitFor(() => expect(button).toBeEnabled());
+        expect(restored).not.toHaveBeenCalled();
+        expect(
+          await screen.findByText("Cancellation could not be completed. Deletion will resume."),
+        ).toBeInTheDocument();
+      } else {
+        current = {
+          ...current,
+          status: "canceled",
+          cancelRequested: true,
+          progress: { ...current.progress, current: 250 },
+        };
+        if (outcome === "lost-response") rejectResponse(new TypeError("Connection lost"));
+        else release(json(current));
+        await waitFor(() =>
+          expect(within(region).queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument(),
+        );
+        expect(within(region).getByText("250 of 507 workouts")).toBeInTheDocument();
+        expect(restored).toHaveBeenCalledTimes(1);
+      }
+    },
+  );
+
+  test("renders deletion progress and event/log records without files and retries the captured set", async () => {
     const deletionDetail: JobDetail = {
       ...detail,
-      operation: "workout_deletion",
+      operation: "workout-deletion",
       status: "failed",
       progress: { ...progress, current: 0, total: 3 },
       failureCode: "workout-delete-failed",
@@ -6568,11 +6820,71 @@ describe("DataSync", () => {
     });
     renderDataSync(JOB_ID);
     expect(await screen.findByRole("heading", { name: "Workout deletion" })).toBeInTheDocument();
-    expect(screen.getByText("Targets").closest("div")).toHaveTextContent("3");
+    expect(screen.getByText("Workouts").closest("div")).toHaveTextContent("3");
+    const region = screen.getByRole("region", { name: "Selected run" });
+    expect(within(region).getByText("0 of 3 workouts")).toBeInTheDocument();
+    expect(within(region).getByRole("progressbar")).toHaveAttribute("value", "0");
+    expect(within(region).getByRole("progressbar")).toHaveAttribute("max", "3");
+    expect(region.querySelector(".job-metadata + .sync-progress")).not.toBeNull();
+    expect(within(region).queryByText("Files Processed")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Run records")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Retry deletion" }));
+    expect(within(region).getByLabelText("Run records")).toBeInTheDocument();
+    expect(within(region).getByRole("button", { name: /^Events/ })).toBeInTheDocument();
+    expect(within(region).getByRole("button", { name: /^Logs/ })).toBeInTheDocument();
+    expect(within(region).queryByRole("button", { name: /^Files/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(retry).toEqual({ body: "{}", csrf: "csrf-data-sync" }));
+  });
+
+  test("refreshes open deletion Events and Logs through cancellation without exposing Files", async () => {
+    vi.useFakeTimers();
+    let canceled = false;
+    const message = () =>
+      canceled
+        ? "Deletion canceled after 40 workouts (up to Apr 18, 2023)."
+        : "Deleting 54 workouts between Jan 1, 2023 and Apr 30, 2023.";
+    baseFetch((path) => {
+      if (path === `/api/jobs/${JOB_ID}`)
+        return json({
+          ...detail,
+          operation: "workout-deletion",
+          status: canceled ? "canceled" : "running",
+          children: [],
+          progress: { ...progress, current: canceled ? 40 : 30, total: 54 },
+          failureSummary: undefined,
+        });
+      if (path.includes("/events?") || path.includes("/logs?"))
+        return json({
+          items: [
+            {
+              id: 1,
+              jobId: JOB_ID,
+              severity: "info",
+              code: "workout-deletion-summary",
+              message: message(),
+              fields: {},
+              createdAt: detail.createdAt,
+            },
+          ],
+          pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
+        });
+    });
+    const view = renderDataSync(JOB_ID);
+    try {
+      await advanceSyncTimers(0);
+      fireEvent.click(screen.getByRole("button", { name: /^Events/ }));
+      fireEvent.click(screen.getByRole("button", { name: /^Logs/ }));
+      await advanceSyncTimers(1);
+      expect(screen.getAllByText("info: " + message())).toHaveLength(2);
+      canceled = true;
+      await advanceSyncTimers(10001);
+      expect(screen.getAllByText("info: " + message())).toHaveLength(2);
+      expect(screen.queryByRole("button", { name: /^Files/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
   });
 
   test("links a superseded deletion to its latest retry and removes the stale retry action", async () => {
@@ -6582,7 +6894,7 @@ describe("DataSync", () => {
       path === `/api/jobs/${JOB_ID}`
         ? json({
             ...detail,
-            operation: "workout_deletion",
+            operation: "workout-deletion",
             status: "failed",
             latestRetryJobId,
             latestRetryOrdinal: 2,
@@ -6596,9 +6908,7 @@ describe("DataSync", () => {
     expect(link.closest("dt")).toHaveTextContent(`Retry by job ${latestRetryJobId.slice(0, 8)}`);
     expect(link.closest("div")?.querySelector("dd")).toHaveClass("visually-hidden");
     expect(link.closest("div")).not.toHaveTextContent("Second");
-    expect(
-      within(region).queryByRole("button", { name: "Retry deletion" }),
-    ).not.toBeInTheDocument();
+    expect(within(region).queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     await userEvent.click(link);
     expect(navigate).toHaveBeenCalledWith(`/data-sync/jobs/${latestRetryJobId}`);
   });
@@ -6650,7 +6960,7 @@ describe("DataSync", () => {
     const navigate = vi.fn();
     const deletionDetail: JobDetail = {
       ...detail,
-      operation: "workout_deletion",
+      operation: "workout-deletion",
       status: "failed",
       progress: { ...progress, current: 0, total: 1 },
       failureCode: "workout-delete-failed",
@@ -6664,7 +6974,7 @@ describe("DataSync", () => {
           items: [
             {
               id: JOB_ID,
-              operation: "workout_deletion",
+              operation: "workout-deletion",
               trigger: "manual",
               status: "failed",
               progress: deletionDetail.progress,
@@ -6682,7 +6992,7 @@ describe("DataSync", () => {
     await userEvent.click(document.querySelector(".sync-history-table tbody tr")!);
     expect(navigate).toHaveBeenCalledWith(`/data-sync/jobs/${JOB_ID}`);
     view.rerenderJob(JOB_ID);
-    expect(await screen.findByRole("button", { name: "Retry deletion" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
   test("filters history with Radix radio menus, exact queries, Escape, and page reset", async () => {
@@ -6740,7 +7050,7 @@ describe("DataSync", () => {
     await userEvent.keyboard("{Enter}");
     await waitFor(() =>
       expect(requests).toContain(
-        "/api/jobs?page=1&pageSize=25&operation=automated_sync&status=failed",
+        "/api/jobs?page=1&pageSize=25&operation=automated-sync&status=failed",
       ),
     );
     expect(operationTrigger).toHaveTextContent("OperationAutomated syncv");
@@ -6828,25 +7138,49 @@ describe("DataSync", () => {
       expect(retained).not.toHaveAttribute("inert");
     });
     test.each([
-      ["active ingest", { operation: "data_sync", status: "running" }, "Cancel run", false],
-      ["failed ingest", { operation: "data_sync", status: "failed" }, "Retry run", false],
-      ["completed ingest", { operation: "data_sync", status: "succeeded" }, undefined, false],
+      ["active ingest", { operation: "data-sync", status: "running" }, "Cancel run", false],
+      ["failed ingest", { operation: "data-sync", status: "failed" }, "Retry run", false],
+      ["completed ingest", { operation: "data-sync", status: "succeeded" }, undefined, false],
       [
         "failed deletion",
-        { operation: "workout_deletion", status: "failed" },
+        { operation: "workout-deletion", status: "failed" },
         "Retry deletion",
         false,
       ],
-      ["active deletion", { operation: "workout_deletion", status: "running" }, undefined, false],
+      [
+        "active deletion",
+        { operation: "workout-deletion", status: "running" },
+        "Cancel deletion",
+        false,
+      ],
+      [
+        "canceling deletion",
+        { operation: "workout-deletion", status: "running", cancelRequested: true },
+        "Cancel deletion",
+        true,
+      ],
+      ["queued deletion", { operation: "workout-deletion", status: "queued" }, undefined, false],
+      [
+        "completed deletion",
+        { operation: "workout-deletion", status: "succeeded" },
+        undefined,
+        false,
+      ],
+      [
+        "canceled deletion",
+        { operation: "workout-deletion", status: "canceled" },
+        undefined,
+        false,
+      ],
       [
         "blocked coverage",
         {
-          operation: "coverage_update",
+          operation: "coverage-update",
           status: "failed",
           retryEligibility: {
             ...eligibleCoverageRetry,
             canRetry: false,
-            reason: "already_current",
+            reason: "already-current",
           },
         },
         "Retry run",
@@ -6854,14 +7188,14 @@ describe("DataSync", () => {
       ],
       [
         "eligible coverage",
-        { operation: "coverage_update", status: "failed", retryEligibility: eligibleCoverageRetry },
+        { operation: "coverage-update", status: "failed", retryEligibility: eligibleCoverageRetry },
         "Retry run",
         false,
       ],
       [
         "retried coverage",
         {
-          operation: "coverage_update",
+          operation: "coverage-update",
           status: "failed",
           latestRetryJobId: NEXT,
           retryEligibility: eligibleCoverageRetry,
@@ -6886,6 +7220,10 @@ describe("DataSync", () => {
         expect(navigate).not.toHaveBeenCalled();
         if (label) {
           const action = screen.getByRole("menuitem", { name: label });
+          if (label === "Cancel deletion") {
+            expect(action).toHaveClass("danger-item");
+            expect(action.previousElementSibling).toHaveAttribute("role", "separator");
+          }
           if (disabled) expect(action).toHaveAttribute("data-disabled");
           else expect(action).not.toHaveAttribute("data-disabled");
         } else
@@ -6927,6 +7265,37 @@ describe("DataSync", () => {
       expect(call?.[1]).toMatchObject({ method: "POST", body: "{}" });
       expect(new Headers(call?.[1]?.headers).get("X-CSRF-Token")).toBe("csrf-data-sync");
       expect(navigate).not.toHaveBeenCalled();
+    });
+    test("cancels a deletion from its row menu and removes its terminal action", async () => {
+      const target: JobDetail = {
+        ...detail,
+        id: OTHER,
+        operation: "workout-deletion",
+        status: "running",
+      };
+      const { user, navigate, fetch } = rows(target, (path) => {
+        if (path === `/api/jobs/${OTHER}/cancellation`) {
+          target.status = "canceled";
+          target.cancelRequested = true;
+          return json(target);
+        }
+      });
+      const row = (await tableRows())[1];
+      await user.click(within(row).getByRole("button", { name: /Actions for/ }));
+      await user.click(await screen.findByRole("menuitem", { name: "Cancel deletion" }));
+      await screen.findByText("Run canceled.");
+      const call = fetch.mock.calls.find(
+        ([path]) => String(path) === `/api/jobs/${OTHER}/cancellation`,
+      );
+      expect(call?.[1]).toMatchObject({ method: "POST", body: "{}" });
+      expect(new Headers(call?.[1]?.headers).get("X-CSRF-Token")).toBe("csrf-data-sync");
+      expect(
+        fetch.mock.calls.some(([path]) => String(path) === `/api/jobs/${JOB_ID}/cancellation`),
+      ).toBe(false);
+      expect(navigate).not.toHaveBeenCalled();
+      await user.click(within(row).getByRole("button", { name: /Actions for/ }));
+      await screen.findByRole("menuitem", { name: "View detail" });
+      expect(screen.queryByRole("menuitem", { name: "Cancel deletion" })).not.toBeInTheDocument();
     });
     test("retries the menu's parent job and selects the accepted retry", async () => {
       const { user, navigate, fetch } = rows({ ...detail, id: OTHER, status: "failed" }, (path) =>

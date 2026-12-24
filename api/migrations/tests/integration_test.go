@@ -461,8 +461,8 @@ func TestCoverageJobMetadataPermissions(t *testing.T) {
 	db := openTestDatabases(t)
 	assertRuntimeRole(t, db.ctx, db.coverage, "workouts_coverage_worker")
 	account, foreignAccount := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-	job := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source_connection_check")
-	foreignJob := insertQueued(t, db.ctx, db.api, foreignAccount, uuid.Nil, "source_connection_check")
+	job := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source-connection-check")
+	foreignJob := insertQueued(t, db.ctx, db.api, foreignAccount, uuid.Nil, "source-connection-check")
 	lease := uuid.New()
 	if !callBool(t, db.ctx, db.worker, account, `SELECT app.claim_job($1,'coverage-metadata-test',$2,interval '1 minute')`, job, lease) {
 		t.Fatal("metadata fixture claim was rejected")
@@ -617,7 +617,7 @@ func TestRawRouteMapRoleAndPostGISContract(t *testing.T) {
 func TestTenantIsolationAndSingleConnectionReuse(t *testing.T) {
 	db := openTestDatabases(t)
 	accountA, accountB := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-	jobID := insertQueued(t, db.ctx, db.api, accountA, uuid.Nil, "workout_deletion")
+	jobID := insertQueued(t, db.ctx, db.api, accountA, uuid.Nil, "workout-deletion")
 	assertJobVisible(t, db.ctx, db.api, accountA.String(), jobID, true)
 	assertJobVisible(t, db.ctx, db.api, accountB.String(), jobID, false)
 	requester := accountRequester(t, db, accountA)
@@ -747,7 +747,7 @@ func TestScheduledEnqueueIsolatesInvalidSourcesAndDerivesParents(t *testing.T) {
 		JOIN app.notifications notification ON notification.job_id=job.id WHERE job.id=$1`, mixed.parent).Scan(&partialStatus, &severity); err != nil {
 		t.Fatal(err)
 	}
-	if partialStatus != "partially_succeeded" || severity != "warning" {
+	if partialStatus != "partially-succeeded" || severity != "warning" {
 		t.Fatalf("mixed terminal parent=%s notification=%s", partialStatus, severity)
 	}
 	if err := partialCheck.Rollback(db.ctx); err != nil {
@@ -987,7 +987,7 @@ func TestSchedulerAccountLifecycleStopsClaimedAndUnseededAccounts(t *testing.T) 
 	if err := db.migration.QueryRow(db.ctx, `SELECT
 		(SELECT count(*) FROM app.account_sync_schedules WHERE account_id=$1),
 		(SELECT count(*) FROM app.account_sync_schedules WHERE account_id=$2),
-		(SELECT count(*) FROM app.jobs WHERE account_id=$3 AND kind='scheduled_ingest'),
+		(SELECT count(*) FROM app.jobs WHERE account_id=$3 AND kind='scheduled-ingest'),
 		(SELECT count(*) FROM app.account_sync_schedules WHERE account_id=$3 AND lease_token IS NOT NULL)`,
 		seededBeforeDeleting, neverActiveDeleting, claimedAccount).Scan(&retainedSchedules, &neverActiveSchedules, &scheduledJobs, &activeLeases); err != nil {
 		t.Fatal(err)
@@ -1081,7 +1081,7 @@ func TestConcurrentSchedulerReplicasEnqueueOneParent(t *testing.T) {
 	}
 	var parents int
 	if err := db.migration.QueryRow(db.ctx, `SELECT count(*) FROM app.jobs
-		WHERE account_id=$1 AND kind='scheduled_ingest' AND parent_job_id IS NULL`, account).Scan(&parents); err != nil {
+		WHERE account_id=$1 AND kind='scheduled-ingest' AND parent_job_id IS NULL`, account).Scan(&parents); err != nil {
 		t.Fatal(err)
 	}
 	if targetClaims != 1 || parents != 1 {
@@ -1097,7 +1097,7 @@ func TestDeferredSnapshotConsistencyAcceptsOrdinaryAndSourceJobCommits(t *testin
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.jobs(id,account_id,kind,priority)
-		VALUES($1,$2,'workout_deletion',80)`, ordinaryJob, ordinaryAccount); err != nil {
+		VALUES($1,$2,'workout-deletion',80)`, ordinaryJob, ordinaryAccount); err != nil {
 		_ = tx.Rollback(db.ctx)
 		t.Fatal(err)
 	}
@@ -1119,7 +1119,7 @@ func TestDeferredSnapshotConsistencyAcceptsOrdinaryAndSourceJobCommits(t *testin
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.jobs(id,account_id,kind,priority)
-		VALUES($1,$2,'source_connection_check',100)`, sourceJob, sourceAccount); err != nil {
+		VALUES($1,$2,'source-connection-check',100)`, sourceJob, sourceAccount); err != nil {
 		_ = tx.Rollback(db.ctx)
 		t.Fatal(err)
 	}
@@ -1146,7 +1146,7 @@ func TestDeferredSnapshotConsistencyAcceptsOrdinaryAndSourceJobCommits(t *testin
 func TestDeleteSourceFunctionOwnershipRLSAndAtomicCleanup(t *testing.T) {
 	db := openTestDatabases(t)
 	account, foreignAccount := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source_connection_check")
+	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source-connection-check")
 	sourceID := snapshotSourceID(t, db, account, jobID)
 	requester := uuid.Must(uuid.NewV7())
 	if callBool(t, db.ctx, db.api, foreignAccount, `SELECT app.delete_source($1,$2)`, sourceID, requester) {
@@ -1343,7 +1343,7 @@ func TestDatabaseOwnedRateLimitProfiles(t *testing.T) {
 func TestStandaloneTransitionsFencingCancellationAndAttempts(t *testing.T) {
 	db := openTestDatabases(t)
 	account := uuid.Must(uuid.NewV7())
-	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source_connection_check")
+	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source-connection-check")
 	lease := uuid.New()
 	if !callBool(t, db.ctx, db.worker, account, `SELECT app.claim_job($1, $2, $3, interval '1 minute')`, jobID, "worker-a", lease) {
 		t.Fatal("claim failed")
@@ -1371,7 +1371,7 @@ func TestStandaloneTransitionsFencingCancellationAndAttempts(t *testing.T) {
 		t.Fatal("terminal cancellation unexpectedly succeeded")
 	}
 
-	queued := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "workout_deletion")
+	queued := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "workout-deletion")
 	if !requestCancellation(t, db, account, queued) {
 		t.Fatal("queued cancellation failed")
 	}
@@ -1384,7 +1384,7 @@ func TestStandaloneTransitionsFencingCancellationAndAttempts(t *testing.T) {
 func TestExpiredLeaseCannotHeartbeatOrFinish(t *testing.T) {
 	db := openTestDatabases(t)
 	account := uuid.Must(uuid.NewV7())
-	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source_connection_check")
+	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source-connection-check")
 	lease := uuid.New()
 	if !callBool(t, db.ctx, db.worker, account, `SELECT app.claim_job($1,'late-worker',$2,interval '1 millisecond')`, jobID, lease) {
 		t.Fatal("claim failed")
@@ -1407,7 +1407,7 @@ func TestExpiredLeaseCannotHeartbeatOrFinish(t *testing.T) {
 func TestSourceCompletionAndDeletionUseSameLockOrder(t *testing.T) {
 	db := openTestDatabases(t)
 	account := uuid.Must(uuid.NewV7())
-	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source_connection_check")
+	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source-connection-check")
 	sourceID := snapshotSourceID(t, db, account, jobID)
 	lease := uuid.New()
 	if !callBool(t, db.ctx, db.worker, account, `SELECT app.claim_job($1,'lock-worker',$2,interval '1 minute')`, jobID, lease) {
@@ -1500,7 +1500,7 @@ func TestSourceCompletionAndDeletionUseSameLockOrder(t *testing.T) {
 func TestSourceSnapshotIsolationFencingImmutabilityAndCleanup(t *testing.T) {
 	db := openTestDatabases(t)
 	account, foreignAccount := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source_connection_check")
+	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source-connection-check")
 
 	if _, err := db.worker.Exec(db.ctx, `SELECT config_envelope FROM app.job_config_snapshots WHERE job_id=$1`, jobID); err == nil {
 		t.Fatal("worker unexpectedly has an unfenced snapshot table read")
@@ -1538,12 +1538,12 @@ func TestSourceSnapshotIsolationFencingImmutabilityAndCleanup(t *testing.T) {
 		t.Fatal("finished job retained its snapshot")
 	}
 
-	queued := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source_connection_check")
+	queued := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source-connection-check")
 	if !requestCancellation(t, db, account, queued) || snapshotCount(t, db, account, queued) != 0 {
 		t.Fatal("queued cancellation did not atomically remove its snapshot")
 	}
 
-	recovering := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source_connection_check")
+	recovering := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source-connection-check")
 	if !callBool(t, db.ctx, db.worker, account, `SELECT app.claim_job($1,'snapshot-worker',$2,interval '1 millisecond')`, recovering, uuid.New()) ||
 		!requestCancellation(t, db, account, recovering) {
 		t.Fatal("could not prepare canceled lease recovery")
@@ -1557,7 +1557,7 @@ func TestSourceSnapshotIsolationFencingImmutabilityAndCleanup(t *testing.T) {
 func TestWorkerJobLogContextFencingIdentityIsolationAndSourceLifecycle(t *testing.T) {
 	db := openTestDatabases(t)
 	account := uuid.Must(uuid.NewV7())
-	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source_connection_check")
+	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source-connection-check")
 	sourceID := snapshotSourceID(t, db, account, jobID)
 	principalID := uuid.Must(uuid.NewV7())
 	identity := strings.ReplaceAll(principalID.String(), "-", "")
@@ -1648,7 +1648,7 @@ func TestWorkerJobLogContextFencingIdentityIsolationAndSourceLifecycle(t *testin
 		t.Fatalf("terminal job context error=%v, want no rows", err)
 	}
 
-	reclaimedJob := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source_connection_check")
+	reclaimedJob := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source-connection-check")
 	expiredLease := uuid.New()
 	if !callBool(t, db.ctx, db.worker, account, `SELECT app.claim_job($1,'expired-context-worker',$2,interval '1 millisecond')`, reclaimedJob, expiredLease) {
 		t.Fatal("expired context fixture claim failed")
@@ -1695,7 +1695,7 @@ func TestWorkerJobLogContextFencingIdentityIsolationAndSourceLifecycle(t *testin
 func TestDeletedSourceSnapshotLifecycle(t *testing.T) {
 	db := openTestDatabases(t)
 	account := uuid.Must(uuid.NewV7())
-	runningJob := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source_connection_check")
+	runningJob := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source-connection-check")
 	runningSource := snapshotSourceID(t, db, account, runningJob)
 	tx := beginAccount(t, db.ctx, db.api, account)
 	var lookupJob, lookupAccount, lookupSource uuid.UUID
@@ -1764,7 +1764,7 @@ func TestDeletedSourceSnapshotLifecycle(t *testing.T) {
 
 	tx = beginAccount(t, db.ctx, db.api, account)
 	newJob := uuid.Must(uuid.NewV7())
-	if _, err := tx.Exec(db.ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'source_connection_check',100)`, newJob, account); err != nil {
+	if _, err := tx.Exec(db.ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'source-connection-check',100)`, newJob, account); err != nil {
 		_ = tx.Rollback(db.ctx)
 		t.Fatal(err)
 	}
@@ -1778,7 +1778,7 @@ func TestDeletedSourceSnapshotLifecycle(t *testing.T) {
 		t.Fatal("new snapshot for deleted source unexpectedly committed")
 	}
 
-	queuedJob := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source_connection_check")
+	queuedJob := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source-connection-check")
 	queuedSource := snapshotSourceID(t, db, account, queuedJob)
 	deleteSourceFixture(t, db, account, queuedSource)
 	if requestCancellation(t, db, account, queuedJob) {
@@ -1866,17 +1866,17 @@ func TestNormalizedImportPersistenceClaimsRLSConstraintsAndPrivileges(t *testing
 	db := openTestDatabases(t)
 	var warningValidationCorrect bool
 	if err := db.migration.QueryRow(db.ctx, `SELECT
-		app.valid_workout_warnings('[{"code":"incomplete_metric","field":"distance","route_point":-1}]'::jsonb)
-		AND NOT app.valid_workout_warnings('[{"code":"unexpected_unit","field":"speed_average","route_point":-1,"payload":"unsafe"}]'::jsonb)
+		app.valid_workout_warnings('[{"code":"incomplete-metric","field":"distance","route_point":-1}]'::jsonb)
+		AND NOT app.valid_workout_warnings('[{"code":"unexpected-unit","field":"speed-average","route_point":-1,"payload":"unsafe"}]'::jsonb)
 		AND NOT app.valid_workout_warnings('[{"code":"provider_text","field":"distance","route_point":-1}]'::jsonb)
 		AND NOT app.valid_workout_warnings((SELECT jsonb_agg(jsonb_build_object(
-			'code','invalid_optional_route_value','field','route_speed','route_point',index))
+			'code','invalid-optional-route-value','field','route-speed','route_point',index))
 			FROM generate_series(0,4096) index))`).Scan(&warningValidationCorrect); err != nil || !warningValidationCorrect {
 		t.Fatalf("warning validator accepted unsafe or unbounded data: valid=%t err=%v", warningValidationCorrect, err)
 	}
 	account, foreignAccount := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-	parent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "manual_ingest")
-	jobID := insertQueued(t, db.ctx, db.api, account, parent, "manual_ingest_source")
+	parent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "manual-ingest")
+	jobID := insertQueued(t, db.ctx, db.api, account, parent, "manual-ingest-source")
 	sourceID := snapshotSourceID(t, db, account, jobID)
 	tx := beginAccount(t, db.ctx, db.migration, account)
 	if _, err := tx.Exec(db.ctx, `UPDATE app.jobs SET priority=32767 WHERE id=$1`, jobID); err != nil {
@@ -1895,7 +1895,7 @@ func TestNormalizedImportPersistenceClaimsRLSConstraintsAndPrivileges(t *testing
 		&claimedJob, &claimedAccount, &claimedKind); err != nil {
 		t.Fatal(err)
 	}
-	if claimedJob != jobID || claimedAccount != account || claimedKind != "manual_ingest_source" {
+	if claimedJob != jobID || claimedAccount != account || claimedKind != "manual-ingest-source" {
 		t.Fatalf("claimed job/account/kind=%s/%s/%s", claimedJob, claimedAccount, claimedKind)
 	}
 
@@ -1958,7 +1958,7 @@ func TestNormalizedImportPersistenceClaimsRLSConstraintsAndPrivileges(t *testing
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.workout_aggregates(account_id,workout_id,metric,value,unit,origin)
-		VALUES($1,$2,'distance',5.125,'km','provider_direct')`, account, workoutID); err != nil {
+		VALUES($1,$2,'distance',5.125,'km','provider-direct')`, account, workoutID); err != nil {
 		_ = tx.Rollback(db.ctx)
 		t.Fatal(err)
 	}
@@ -1989,7 +1989,7 @@ func TestNormalizedImportPersistenceClaimsRLSConstraintsAndPrivileges(t *testing
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.workout_import_events
 		(id,account_id,source_id,workout_id,source_file_id,job_id,kind,content_sha256,warnings)
 		VALUES($1,$2,$3,$4,$5,$6,'created',$7,$8::jsonb)`, eventID, account, sourceID, workoutID, fileID, jobID, hash,
-		`[{"code":"unexpected_unit","field":"speed_average","route_point":-1},{"code":"invalid_optional_route_value","field":"route_speed","route_point":0}]`); err != nil {
+		`[{"code":"unexpected-unit","field":"speed-average","route_point":-1},{"code":"invalid-optional-route-value","field":"route-speed","route_point":0}]`); err != nil {
 		_ = tx.Rollback(db.ctx)
 		t.Fatal(err)
 	}
@@ -2011,7 +2011,7 @@ func TestNormalizedImportPersistenceClaimsRLSConstraintsAndPrivileges(t *testing
 		_ = coverageTx.Rollback(db.ctx)
 		t.Fatalf("initial coverage revision=%d changed=%t err=%v", revision, digestChanged, err)
 	}
-	if err := coverageTx.QueryRow(db.ctx, `SELECT app.set_workout_coverage_readiness($1,$2,$3,'map_data_ready',NULL,
+	if err := coverageTx.QueryRow(db.ctx, `SELECT app.set_workout_coverage_readiness($1,$2,$3,'map-data-ready',NULL,
 		'[{"regionId":"geofabrik:test","generation":7}]'::jsonb,$4,'import-worker',$5)`, account, workoutID, revision, jobID, lease).Scan(&readinessChanged); err != nil || !readinessChanged {
 		_ = coverageTx.Rollback(db.ctx)
 		t.Fatalf("map-data readiness changed=%t err=%v", readinessChanged, err)
@@ -2181,8 +2181,8 @@ func TestNormalizedImportPersistenceClaimsRLSConstraintsAndPrivileges(t *testing
 		uuid.Must(uuid.NewV7()), account, strings.Repeat("x", 513))
 	expectFencedIngestMutationRejected(t, db, account, jobID, "import-worker", lease, `INSERT INTO app.workout_import_events
 		(id,account_id,source_id,workout_id,source_file_id,job_id,kind,content_sha256,warnings)
-		VALUES($1,$2,$3,$4,$5,$6,'matched_unchanged',$7,
-		 '[{"code":"unexpected_unit","field":"speed_average","route_point":-1,"payload":"unsafe"}]'::jsonb)`,
+		VALUES($1,$2,$3,$4,$5,$6,'matched-unchanged',$7,
+		 '[{"code":"unexpected-unit","field":"speed-average","route_point":-1,"payload":"unsafe"}]'::jsonb)`,
 		uuid.Must(uuid.NewV7()), account, sourceID, workoutID, fileID, jobID, hash)
 
 	var apiInsert, workerWorkoutDelete, workerFileDelete, workerEventUpdate, workerEventDelete, workerRouteDelete bool
@@ -2247,8 +2247,8 @@ func TestNormalizedImportPersistenceClaimsRLSConstraintsAndPrivileges(t *testing
 	}
 
 	recoveryAccount := uuid.Must(uuid.NewV7())
-	recoveryParent := insertQueued(t, db.ctx, db.worker, recoveryAccount, uuid.Nil, "manual_ingest")
-	recoveryJob := insertQueued(t, db.ctx, db.api, recoveryAccount, recoveryParent, "manual_ingest_source")
+	recoveryParent := insertQueued(t, db.ctx, db.worker, recoveryAccount, uuid.Nil, "manual-ingest")
+	recoveryJob := insertQueued(t, db.ctx, db.api, recoveryAccount, recoveryParent, "manual-ingest-source")
 	tx = beginAccount(t, db.ctx, db.migration, recoveryAccount)
 	if _, err := tx.Exec(db.ctx, `UPDATE app.jobs SET priority=32767 WHERE id=$1`, recoveryJob); err != nil {
 		_ = tx.Rollback(db.ctx)
@@ -2267,7 +2267,7 @@ func TestNormalizedImportPersistenceClaimsRLSConstraintsAndPrivileges(t *testing
 		&claimedJob, &claimedAccount, &claimedKind); err != nil {
 		t.Fatal(err)
 	}
-	if claimedJob != recoveryJob || claimedAccount != recoveryAccount || claimedKind != "manual_ingest_source" {
+	if claimedJob != recoveryJob || claimedAccount != recoveryAccount || claimedKind != "manual-ingest-source" {
 		t.Fatalf("recovered claim job/account/kind=%s/%s/%s", claimedJob, claimedAccount, claimedKind)
 	}
 	if !callBool(t, db.ctx, db.worker, recoveryAccount, `SELECT app.finish_job($1,'recovery-worker',$2,'succeeded')`, recoveryJob, recoveryLease) {
@@ -2278,8 +2278,8 @@ func TestNormalizedImportPersistenceClaimsRLSConstraintsAndPrivileges(t *testing
 func TestScheduledIngestClaimFenceCommitAndKindPairing(t *testing.T) {
 	db := openTestDatabases(t)
 	account := uuid.Must(uuid.NewV7())
-	parent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "scheduled_ingest")
-	jobID := insertQueued(t, db.ctx, db.api, account, parent, "scheduled_ingest_source")
+	parent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "scheduled-ingest")
+	jobID := insertQueued(t, db.ctx, db.api, account, parent, "scheduled-ingest-source")
 	sourceID := snapshotSourceID(t, db, account, jobID)
 	tx := beginAccount(t, db.ctx, db.migration, account)
 	if _, err := tx.Exec(db.ctx, `UPDATE app.jobs SET priority=32767 WHERE id=$1`, jobID); err != nil {
@@ -2298,7 +2298,7 @@ func TestScheduledIngestClaimFenceCommitAndKindPairing(t *testing.T) {
 		&claimedJob, &claimedAccount, &claimedKind); err != nil {
 		t.Fatal(err)
 	}
-	if claimedJob != jobID || claimedAccount != account || claimedKind != "scheduled_ingest_source" {
+	if claimedJob != jobID || claimedAccount != account || claimedKind != "scheduled-ingest-source" {
 		t.Fatalf("scheduled claim=%s/%s/%s", claimedJob, claimedAccount, claimedKind)
 	}
 
@@ -2328,12 +2328,12 @@ func TestScheduledIngestClaimFenceCommitAndKindPairing(t *testing.T) {
 		t.Fatalf("scheduled parent status=%s", parentStatus)
 	}
 
-	wrongParent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "manual_ingest")
+	wrongParent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "manual-ingest")
 	tx = beginAccount(t, db.ctx, db.api, account)
 	wrongPairParameters := fmt.Sprintf(`{"sourceId":"%s","generation":1,"mode":"incremental"}`,
 		strings.ToUpper(strings.ReplaceAll(sourceID.String(), "-", "")))
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters)
-		VALUES($1,$2,$3,'scheduled_ingest_source',80,$4)`, uuid.Must(uuid.NewV7()), wrongParent, account, wrongPairParameters); err == nil {
+		VALUES($1,$2,$3,'scheduled-ingest-source',80,$4)`, uuid.Must(uuid.NewV7()), wrongParent, account, wrongPairParameters); err == nil {
 		_ = tx.Rollback(db.ctx)
 		t.Fatal("scheduled child with manual parent was accepted")
 	}
@@ -2342,7 +2342,7 @@ func TestScheduledIngestClaimFenceCommitAndKindPairing(t *testing.T) {
 		t.Fatal("wrong-parent fixture cleanup failed")
 	}
 
-	wrongKind := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source_connection_check")
+	wrongKind := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source-connection-check")
 	wrongLease := uuid.New()
 	if !callBool(t, db.ctx, db.worker, account, `SELECT app.claim_job($1,'wrong-kind-worker',$2,interval '1 minute')`, wrongKind, wrongLease) {
 		t.Fatal("wrong-kind fixture claim failed")
@@ -2361,10 +2361,10 @@ func TestScheduledIngestClaimFenceCommitAndKindPairing(t *testing.T) {
 func TestWorkerClaimSkipsParentLockedForCancellation(t *testing.T) {
 	db := openTestDatabases(t)
 	lockedAccount, availableAccount := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-	lockedParent := insertQueued(t, db.ctx, db.worker, lockedAccount, uuid.Nil, "manual_ingest")
-	lockedChild := insertQueued(t, db.ctx, db.api, lockedAccount, lockedParent, "manual_ingest_source")
-	availableParent := insertQueued(t, db.ctx, db.worker, availableAccount, uuid.Nil, "manual_ingest")
-	availableChild := insertQueued(t, db.ctx, db.api, availableAccount, availableParent, "manual_ingest_source")
+	lockedParent := insertQueued(t, db.ctx, db.worker, lockedAccount, uuid.Nil, "manual-ingest")
+	lockedChild := insertQueued(t, db.ctx, db.api, lockedAccount, lockedParent, "manual-ingest-source")
+	availableParent := insertQueued(t, db.ctx, db.worker, availableAccount, uuid.Nil, "manual-ingest")
+	availableChild := insertQueued(t, db.ctx, db.api, availableAccount, availableParent, "manual-ingest-source")
 	for _, fixture := range []struct {
 		account  uuid.UUID
 		job      uuid.UUID
@@ -2393,7 +2393,7 @@ func TestWorkerClaimSkipsParentLockedForCancellation(t *testing.T) {
 		_ = cancellation.Rollback(db.ctx)
 		t.Fatal(err)
 	}
-	if jobID != availableChild || accountID != availableAccount || kind != "manual_ingest_source" {
+	if jobID != availableChild || accountID != availableAccount || kind != "manual-ingest-source" {
 		_ = cancellation.Rollback(db.ctx)
 		t.Fatalf("claim did not skip locked parent: job/account/kind=%s/%s/%s", jobID, accountID, kind)
 	}
@@ -2408,7 +2408,7 @@ func TestWorkerClaimSkipsParentLockedForCancellation(t *testing.T) {
 	}
 
 	connectionAccount := uuid.Must(uuid.NewV7())
-	connectionJob := insertQueued(t, db.ctx, db.api, connectionAccount, uuid.Nil, "source_connection_check")
+	connectionJob := insertQueued(t, db.ctx, db.api, connectionAccount, uuid.Nil, "source-connection-check")
 	tx := beginAccount(t, db.ctx, db.migration, connectionAccount)
 	if _, err := tx.Exec(db.ctx, `UPDATE app.jobs SET priority=32767 WHERE id=$1`, connectionJob); err != nil {
 		_ = tx.Rollback(db.ctx)
@@ -2437,8 +2437,8 @@ func TestWorkerClaimSkipsParentLockedForCancellation(t *testing.T) {
 func TestDeferredIngestFenceRollsBackCanceledCommit(t *testing.T) {
 	db := openTestDatabases(t)
 	account := uuid.Must(uuid.NewV7())
-	parent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "manual_ingest")
-	jobID := insertQueued(t, db.ctx, db.api, account, parent, "manual_ingest_source")
+	parent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "manual-ingest")
+	jobID := insertQueued(t, db.ctx, db.api, account, parent, "manual-ingest-source")
 	sourceID := snapshotSourceID(t, db, account, jobID)
 	lease, fileID := uuid.New(), uuid.Must(uuid.NewV7())
 	if !callBool(t, db.ctx, db.worker, account, `SELECT app.claim_job($1,'commit-fence-worker',$2,interval '1 minute')`, jobID, lease) {
@@ -2472,8 +2472,8 @@ func TestDeferredIngestFenceRollsBackCanceledCommit(t *testing.T) {
 func TestFencedCommitSurvivesLeaseExpiryAndBlocksRecovery(t *testing.T) {
 	db := openTestDatabases(t)
 	account := uuid.Must(uuid.NewV7())
-	parent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "manual_ingest")
-	jobID := insertQueued(t, db.ctx, db.api, account, parent, "manual_ingest_source")
+	parent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "manual-ingest")
+	jobID := insertQueued(t, db.ctx, db.api, account, parent, "manual-ingest-source")
 	sourceID := snapshotSourceID(t, db, account, jobID)
 	lease, fileID := uuid.New(), uuid.Must(uuid.NewV7())
 	if !callBool(t, db.ctx, db.worker, account, `SELECT app.claim_job($1,'slow-fenced-worker',$2,interval '500 milliseconds')`, jobID, lease) {
@@ -2558,8 +2558,8 @@ func TestFencedCommitSurvivesLeaseExpiryAndBlocksRecovery(t *testing.T) {
 func TestParentCancellationAndChildFinishDoNotDeadlock(t *testing.T) {
 	db := openTestDatabases(t)
 	account := uuid.Must(uuid.NewV7())
-	parent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "manual_ingest")
-	child := insertQueued(t, db.ctx, db.api, account, parent, "manual_ingest_source")
+	parent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "manual-ingest")
+	child := insertQueued(t, db.ctx, db.api, account, parent, "manual-ingest-source")
 	lease := uuid.New()
 	if !callBool(t, db.ctx, db.worker, account, `SELECT app.claim_job($1,'ordered-finish-worker',$2,interval '1 minute')`, child, lease) {
 		t.Fatal("could not claim ordered finish fixture")
@@ -2612,8 +2612,8 @@ func TestParentCancellationAndChildFinishDoNotDeadlock(t *testing.T) {
 func TestSourceDeletionAndChildCancellationDoNotInvertLocks(t *testing.T) {
 	db := openTestDatabases(t)
 	account := uuid.Must(uuid.NewV7())
-	parent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "manual_ingest")
-	child := insertQueued(t, db.ctx, db.api, account, parent, "manual_ingest_source")
+	parent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "manual-ingest")
+	child := insertQueued(t, db.ctx, db.api, account, parent, "manual-ingest-source")
 	sourceID := snapshotSourceID(t, db, account, child)
 	lease := uuid.New()
 	if !callBool(t, db.ctx, db.worker, account, `SELECT app.claim_job($1,'source-delete-worker',$2,interval '1 minute')`, child, lease) {
@@ -2683,7 +2683,7 @@ func TestSourceDeletionAndChildCancellationDoNotInvertLocks(t *testing.T) {
 func TestLeaseRecoveryAndTerminalImmutability(t *testing.T) {
 	db := openTestDatabases(t)
 	account := uuid.Must(uuid.NewV7())
-	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source_connection_check")
+	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source-connection-check")
 	if !callBool(t, db.ctx, db.worker, account, `SELECT app.claim_job($1, 'worker-a', $2, interval '1 millisecond')`, jobID, uuid.New()) {
 		t.Fatal("claim failed")
 	}
@@ -2710,19 +2710,19 @@ func TestLeaseRecoveryAndTerminalImmutability(t *testing.T) {
 func TestIllegalStateMutationsAndCancellationRecovery(t *testing.T) {
 	db := openTestDatabases(t)
 	account := uuid.Must(uuid.NewV7())
-	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source_connection_check")
+	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source-connection-check")
 	expectOwnerMutationRejected(t, db, account, `UPDATE app.jobs SET attempt = attempt + 1 WHERE id = $1`, jobID)
 	expectOwnerMutationRejected(t, db, account, `UPDATE app.jobs SET lease_token = $2 WHERE id = $1`, jobID, uuid.New())
 	expectOwnerMutationRejected(t, db, account, `UPDATE app.jobs SET status = 'canceled', terminal_at = now() WHERE id = $1`, jobID)
 	expectOwnerMutationRejected(t, db, account, `INSERT INTO app.jobs
 		(id, account_id, kind, priority, status, attempt, worker_id, lease_token, claimed_at, heartbeat_at, lease_expires_at, started_at)
-		VALUES ($1, $2, 'source_connection_check', 100, 'running', 1, 'worker', $3, now(), now(), now() + interval '1 minute', now())`,
+		VALUES ($1, $2, 'source-connection-check', 100, 'running', 1, 'worker', $3, now(), now(), now() + interval '1 minute', now())`,
 		uuid.Must(uuid.NewV7()), account, uuid.New())
 	expectOwnerMutationRejected(t, db, account, `INSERT INTO app.jobs
-		(id, account_id, kind, priority, lease_token) VALUES ($1, $2, 'source_connection_check', 100, $3)`,
+		(id, account_id, kind, priority, lease_token) VALUES ($1, $2, 'source-connection-check', 100, $3)`,
 		uuid.Must(uuid.NewV7()), account, uuid.New())
 
-	recoverID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source_connection_check")
+	recoverID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "source-connection-check")
 	if !callBool(t, db.ctx, db.worker, account, `SELECT app.claim_job($1, 'worker-a', $2, interval '1 millisecond')`, recoverID, uuid.New()) {
 		t.Fatal("claim failed")
 	}
@@ -2753,9 +2753,9 @@ func TestParentDerivationAndControlledMutation(t *testing.T) {
 		{"canceled", "canceled", "canceled"},
 	} {
 		t.Run(test.left+"_"+test.right, func(t *testing.T) {
-			parent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "manual_ingest")
-			left := insertQueued(t, db.ctx, db.api, account, parent, "manual_ingest_source")
-			right := insertQueued(t, db.ctx, db.api, account, parent, "manual_ingest_source")
+			parent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "manual-ingest")
+			left := insertQueued(t, db.ctx, db.api, account, parent, "manual-ingest-source")
+			right := insertQueued(t, db.ctx, db.api, account, parent, "manual-ingest-source")
 			finishChild(t, db, account, left, test.left)
 			intermediate, _ := readStatus(t, db.ctx, db.worker, account, parent)
 			if intermediate != "running" {
@@ -2781,8 +2781,8 @@ func TestParentDerivationAndControlledMutation(t *testing.T) {
 			_ = tx.Rollback(db.ctx)
 		})
 	}
-	scheduledSuccess := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "scheduled_ingest")
-	scheduledChild := insertQueued(t, db.ctx, db.api, account, scheduledSuccess, "scheduled_ingest_source")
+	scheduledSuccess := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "scheduled-ingest")
+	scheduledChild := insertQueued(t, db.ctx, db.api, account, scheduledSuccess, "scheduled-ingest-source")
 	finishChild(t, db, account, scheduledChild, "succeeded")
 	silentCheck := beginAccount(t, db.ctx, db.migration, account)
 	var scheduledSuccessNotifications int
@@ -2794,9 +2794,9 @@ func TestParentDerivationAndControlledMutation(t *testing.T) {
 	}
 	_ = silentCheck.Rollback(db.ctx)
 
-	parent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "scheduled_ingest")
-	insertQueued(t, db.ctx, db.api, account, parent, "scheduled_ingest_source")
-	insertQueued(t, db.ctx, db.api, account, parent, "scheduled_ingest_source")
+	parent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "scheduled-ingest")
+	insertQueued(t, db.ctx, db.api, account, parent, "scheduled-ingest-source")
+	insertQueued(t, db.ctx, db.api, account, parent, "scheduled-ingest-source")
 	if !requestCancellation(t, db, account, parent) {
 		t.Fatal("parent cancellation failed")
 	}
@@ -2810,7 +2810,7 @@ func TestParentDerivationAndControlledMutation(t *testing.T) {
 	}
 	_ = scheduledCheck.Rollback(db.ctx)
 
-	mutableParent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "manual_ingest")
+	mutableParent := insertQueued(t, db.ctx, db.worker, account, uuid.Nil, "manual-ingest")
 	tx := beginAccount(t, db.ctx, db.migration, account)
 	if _, err := tx.Exec(db.ctx, `UPDATE app.jobs SET status = 'running' WHERE id = $1`, mutableParent); err == nil {
 		t.Fatal("arbitrary parent transition unexpectedly succeeded")
@@ -2977,8 +2977,8 @@ func TestAppendOnlyRowsPermitOnlyParentCascades(t *testing.T) {
 	if _, err := db.migration.Exec(db.ctx, `INSERT INTO app.accounts(id) VALUES($1) ON CONFLICT (id) DO NOTHING`, account); err != nil {
 		t.Fatal(err)
 	}
-	parent := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "manual_ingest")
-	jobCascade := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "manual_ingest")
+	parent := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "manual-ingest")
+	jobCascade := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "manual-ingest")
 	setup := beginAccount(t, db.ctx, db.migration, account)
 	sourceID := uuid.Must(uuid.NewV7())
 	if _, err := setup.Exec(db.ctx, `INSERT INTO app.sources
@@ -3081,7 +3081,7 @@ func TestActiveCoalescingConstraint(t *testing.T) {
 	account := uuid.Must(uuid.NewV7())
 	key := make([]byte, 32)
 	tx := beginAccount(t, db.ctx, db.api, account)
-	insert := `INSERT INTO app.jobs (id, account_id, kind, priority, coalescing_version, coalescing_scope, coalescing_key) VALUES ($1, $2, 'workout_deletion', 100, 1, 'workout-deletion', $3)`
+	insert := `INSERT INTO app.jobs (id, account_id, kind, priority, coalescing_version, coalescing_scope, coalescing_key) VALUES ($1, $2, 'workout-deletion', 100, 1, 'workout-deletion', $3)`
 	if _, err := tx.Exec(db.ctx, insert, uuid.Must(uuid.NewV7()), account, key); err != nil {
 		t.Fatal(err)
 	}
@@ -3122,7 +3122,7 @@ func TestWorkoutDeletionFenceAndPurge(t *testing.T) {
 		t.Fatal(err)
 	}
 	parameters := fmt.Sprintf(`{"sourceId":"%s","generation":1}`, strings.ToUpper(strings.ReplaceAll(sourceID.String(), "-", "")))
-	if _, err := tx.Exec(db.ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,parameters) VALUES($1,$2,'source_connection_check',60,$3)`, ingestJobID, account, parameters); err != nil {
+	if _, err := tx.Exec(db.ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,parameters) VALUES($1,$2,'source-connection-check',60,$3)`, ingestJobID, account, parameters); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope) VALUES($1,$2,$3,1,$4)`, ingestJobID, account, sourceID, []byte(`{"fixture":true}`)); err != nil {
@@ -3230,8 +3230,8 @@ func TestIngestFileSlotPolicyLifecycle(t *testing.T) {
 	}
 	claims := make([]claimed, 0, 8)
 	claim := func(account uuid.UUID, worker string) claimed {
-		parent := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "manual_ingest")
-		child := insertQueued(t, db.ctx, db.api, account, parent, "manual_ingest_source")
+		parent := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "manual-ingest")
+		child := insertQueued(t, db.ctx, db.api, account, parent, "manual-ingest-source")
 		sourceID := snapshotSourceID(t, db, account, child)
 		tx := beginAccount(t, db.ctx, db.api, account)
 		if _, err := tx.Exec(db.ctx, `INSERT INTO app.job_source_contexts
@@ -3388,8 +3388,8 @@ func TestConcurrentIngestFileSlotLimitsAcrossPools(t *testing.T) {
 	claims := make([]claim, 0, 6)
 	for accountIndex, account := range accounts {
 		for childIndex := 0; childIndex < 3; childIndex++ {
-			parent := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "manual_ingest")
-			child := insertQueued(t, db.ctx, db.api, account, parent, "manual_ingest_source")
+			parent := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "manual-ingest")
+			child := insertQueued(t, db.ctx, db.api, account, parent, "manual-ingest-source")
 			sourceID := snapshotSourceID(t, db, account, child)
 			tx := beginAccount(t, db.ctx, db.api, account)
 			if _, err := tx.Exec(db.ctx, `INSERT INTO app.job_source_contexts
@@ -3477,8 +3477,8 @@ func TestConcurrentIngestFileSlotLimitsAcrossPools(t *testing.T) {
 func TestIngestFileManifestIsExactAndPrivate(t *testing.T) {
 	db := openTestDatabases(t)
 	account := uuid.Must(uuid.NewV7())
-	parent := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "manual_ingest")
-	child := insertQueued(t, db.ctx, db.api, account, parent, "manual_ingest_source")
+	parent := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "manual-ingest")
+	child := insertQueued(t, db.ctx, db.api, account, parent, "manual-ingest-source")
 	sourceID := snapshotSourceID(t, db, account, child)
 	tx := beginAccount(t, db.ctx, db.api, account)
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.job_source_contexts
@@ -3580,8 +3580,8 @@ func TestIngestFileManifestIsExactAndPrivate(t *testing.T) {
 func TestDurableProgressFencingAggregationAndAppendOnlyRows(t *testing.T) {
 	db := openTestDatabases(t)
 	account := uuid.Must(uuid.NewV7())
-	parent := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "manual_ingest")
-	child := insertQueued(t, db.ctx, db.api, account, parent, "manual_ingest_source")
+	parent := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "manual-ingest")
+	child := insertQueued(t, db.ctx, db.api, account, parent, "manual-ingest-source")
 	sourceID := snapshotSourceID(t, db, account, child)
 	tx := beginAccount(t, db.ctx, db.api, account)
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.job_source_contexts
@@ -3597,7 +3597,7 @@ func TestDurableProgressFencingAggregationAndAppendOnlyRows(t *testing.T) {
 	}
 	legacy := beginAccount(t, db.ctx, db.api, account)
 	if _, err := legacy.Exec(db.ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority)
-		VALUES($1,$2,$3,'manual_ingest_source',80)`, uuid.Must(uuid.NewV7()), parent, account); err == nil {
+		VALUES($1,$2,$3,'manual-ingest-source',80)`, uuid.Must(uuid.NewV7()), parent, account); err == nil {
 		_ = legacy.Rollback(db.ctx)
 		t.Fatal("schema-5 API child parameters were accepted after schema 6")
 	}
@@ -3607,7 +3607,7 @@ func TestDurableProgressFencingAggregationAndAppendOnlyRows(t *testing.T) {
 		strings.ToUpper(strings.ReplaceAll(sourceID.String(), "-", "")))
 	if _, err := legacy.Exec(db.ctx, `INSERT INTO app.jobs
 		(id,parent_job_id,account_id,kind,priority,coalescing_version,coalescing_scope,coalescing_key,parameters)
-		VALUES($1,$2,$3,'manual_ingest_source',80,1,'legacy-child',$4,$5)`, uuid.Must(uuid.NewV7()), parent, account,
+		VALUES($1,$2,$3,'manual-ingest-source',80,1,'legacy-child',$4,$5)`, uuid.Must(uuid.NewV7()), parent, account,
 		make([]byte, 32), coalescedParameters); err == nil {
 		_ = legacy.Rollback(db.ctx)
 		t.Fatal("schema-5 child-level coalescing was accepted")
@@ -3682,7 +3682,7 @@ func TestDurableProgressFencingAggregationAndAppendOnlyRows(t *testing.T) {
 func TestOwnedCancellationAttributionAndWorkerDenial(t *testing.T) {
 	db := openTestDatabases(t)
 	account, foreignAccount := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "workout_deletion")
+	jobID := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "workout-deletion")
 	owner := accountRequester(t, db, account)
 	foreign := accountRequester(t, db, foreignAccount)
 	if callBool(t, db.ctx, db.api, account, `SELECT app.request_owned_job_cancellation($1,$2)`, jobID, uuid.New()) {
@@ -3702,10 +3702,10 @@ func TestOwnedCancellationAttributionAndWorkerDenial(t *testing.T) {
 func TestConcurrentSiblingProgressHasExactParentAggregate(t *testing.T) {
 	db := openTestDatabases(t)
 	account := uuid.Must(uuid.NewV7())
-	parent := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "manual_ingest")
+	parent := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "manual-ingest")
 	children := []uuid.UUID{
-		insertQueued(t, db.ctx, db.api, account, parent, "manual_ingest_source"),
-		insertQueued(t, db.ctx, db.api, account, parent, "manual_ingest_source"),
+		insertQueued(t, db.ctx, db.api, account, parent, "manual-ingest-source"),
+		insertQueued(t, db.ctx, db.api, account, parent, "manual-ingest-source"),
 	}
 	tx := beginAccount(t, db.ctx, db.api, account)
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.job_progress(job_id,account_id) VALUES($1,$3),($2,$3)`, parent, children[0], account); err != nil {
@@ -3925,7 +3925,7 @@ func TestCoverageRouteFailureIsolationMatcherSlotsAndSelectiveRetry(t *testing.T
 	for _, workout := range workouts {
 		if _, err := tx.Exec(db.ctx, `INSERT INTO app.workout_coverage_states
 			(account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,map_data_ready_at)
-			VALUES($1,$2,1,$3,'map_data_ready',transaction_timestamp())`, account, workout, digest); err != nil {
+			VALUES($1,$2,1,$3,'map-data-ready',transaction_timestamp())`, account, workout, digest); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec(db.ctx, `INSERT INTO app.workout_routes(account_id,workout_id,point_count,
@@ -4120,7 +4120,7 @@ func TestCoverageRouteFailureIsolationMatcherSlotsAndSelectiveRetry(t *testing.T
 	if err := tx.Commit(db.ctx); err != nil {
 		t.Fatal(err)
 	}
-	if status != "partially_succeeded" || total != 3 || processed != 3 || succeeded != 1 || failed != 1 || canceled != 0 || superseded != 1 {
+	if status != "partially-succeeded" || total != 3 || processed != 3 || succeeded != 1 || failed != 1 || canceled != 0 || superseded != 1 {
 		t.Fatalf("parent=%s counters=%d/%d/%d/%d/%d/%d", status, total, processed, succeeded, failed, canceled, superseded)
 	}
 	if segmentMatches != 1 || pathAttributions != 1 {
@@ -4189,7 +4189,7 @@ func TestCoverageRouteFailureIsolationMatcherSlotsAndSelectiveRetry(t *testing.T
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.map_selections(id,account_id,session_id,generation,expires_at,start_date,end_date,selection_kind,focused_workout_id)
-		VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes',current_date,current_date,'explicit_subset',$5)`,
+		VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes',current_date,current_date,'explicit-subset',$5)`,
 		selectionID, account, sessionID, generation, workouts[0]); err != nil {
 		t.Fatal(err)
 	}
@@ -4205,7 +4205,7 @@ func TestCoverageRouteFailureIsolationMatcherSlotsAndSelectiveRetry(t *testing.T
 	var diagnosticPersisted bool
 	if err := tx.QueryRow(db.ctx, `SELECT app.persist_coverage_diagnostic($1,$2,$3,state.route_input_revision,state.route_input_sha256,
 		'coverage-experimental-v1','coverage-sampling-experimental-v1','coverage-path-policy-experimental-v82',
-		'foot',8.0,'no_evidence',1,1,0,0,1,0,0,0,0,1,'[]'::jsonb,'[]'::jsonb)
+		'foot',8.0,'no-evidence',1,1,0,0,1,0,0,0,0,1,'[]'::jsonb,'[]'::jsonb)
 		FROM app.workout_coverage_states state WHERE state.account_id=$1 AND state.workout_id=$3`,
 		account, diagnosticRunID, workouts[0]).Scan(&diagnosticPersisted); err != nil {
 		t.Fatal(err)
@@ -4287,7 +4287,7 @@ func TestCoverageRouteFailureIsolationMatcherSlotsAndSelectiveRetry(t *testing.T
 	invalidSelectionID := uuid.New()
 	tx = beginAccount(t, db.ctx, db.migration, account)
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.map_selections(id,account_id,session_id,generation,expires_at,start_date,end_date,selection_kind,focused_workout_id)
-		VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes',current_date,current_date,'explicit_subset',$5)`,
+		VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes',current_date,current_date,'explicit-subset',$5)`,
 		invalidSelectionID, account, sessionID, generation, workouts[0]); err != nil {
 		t.Fatal(err)
 	}
@@ -4339,7 +4339,7 @@ func TestCoverageRouteFailureIsolationMatcherSlotsAndSelectiveRetry(t *testing.T
 	if err := tx.Commit(db.ctx); err != nil {
 		t.Fatal(err)
 	}
-	if retryParentStatus != "canceled" || retryChildStatus != "canceled" || processingState != "not_started" {
+	if retryParentStatus != "canceled" || retryChildStatus != "canceled" || processingState != "not-started" {
 		t.Fatalf("canceled coverage parent/child/state=%s/%s/%s", retryParentStatus, retryChildStatus, processingState)
 	}
 }
@@ -4388,7 +4388,7 @@ func TestParkOwnedUnnamedCoverageReads(t *testing.T) {
 			route_input_sha256,readiness_state,map_data_ready_at,processing_state,applied_route_input_revision,
 			applied_route_input_sha256,applied_rules_version,applied_sampling_version,applied_path_policy_version,
 			applied_generations,processing_finished_at)
-			VALUES($1,$2,1,$3,'map_data_ready',transaction_timestamp(),'current',1,$3,'coverage-experimental-v1',
+			VALUES($1,$2,1,$3,'map-data-ready',transaction_timestamp(),'current',1,$3,'coverage-experimental-v1',
 			'coverage-sampling-experimental-v1','coverage-path-policy-experimental-v82','[{"regionId":"geofabrik:test","generation":1}]',transaction_timestamp())`,
 			account, fixtureWorkout, digest); err != nil {
 			t.Fatal(err)
@@ -4405,7 +4405,7 @@ func TestParkOwnedUnnamedCoverageReads(t *testing.T) {
 		($1,$4,101,1,'Test City',NULL,NULL,'footway')`, account, unnamedParkPath, namedParkPath, unnamedOutsidePath); err != nil {
 		t.Fatal(err)
 	}
-	parkTags := fmt.Sprintf(`{"workouts:park_id":"%s","workouts:park_kind":"local_park","workouts:park_name":"Fixture Park","workouts:park_normalized_name":"fixture park"}`, parkID)
+	parkTags := fmt.Sprintf(`{"workouts:park_id":"%s","workouts:park_kind":"local-park","workouts:park_name":"Fixture Park","workouts:park_normalized_name":"fixture park"}`, parkID)
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.path_segments(account_id,region_id,generation_id,physical_segment_id,
 		logical_path_id,derivation_version,locality_relation_id,source_way_id,source_way_version,name,normalized_name,
 		highway,broad_class,tags,segment_meters,geom) VALUES
@@ -4455,7 +4455,7 @@ func TestParkOwnedUnnamedCoverageReads(t *testing.T) {
 	}
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.map_selections(id,account_id,session_id,generation,expires_at,
 		start_date,end_date,selection_kind,focused_workout_id)
-		VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes','2026-09-13','2026-09-14','explicit_subset',$5)`,
+		VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes','2026-09-13','2026-09-14','explicit-subset',$5)`,
 		selectionID, account, sessionID, generation, workout); err != nil {
 		t.Fatal(err)
 	}
@@ -4577,7 +4577,7 @@ func TestRegionalParkCoveragePathContext(t *testing.T) {
 		route_input_sha256,readiness_state,map_data_ready_at,processing_state,applied_route_input_revision,
 		applied_route_input_sha256,applied_rules_version,applied_sampling_version,applied_path_policy_version,
 		applied_generations,processing_finished_at)
-		VALUES($1,$2,1,$3,'map_data_ready',transaction_timestamp(),'current',1,$3,'coverage-experimental-v1',
+		VALUES($1,$2,1,$3,'map-data-ready',transaction_timestamp(),'current',1,$3,'coverage-experimental-v1',
 		'coverage-sampling-experimental-v1','coverage-path-policy-experimental-v82','[{"regionId":"geofabrik:test","generation":1}]',transaction_timestamp())`,
 		account, workout, digest); err != nil {
 		t.Fatal(err)
@@ -4590,8 +4590,8 @@ func TestRegionalParkCoveragePathContext(t *testing.T) {
 		($1,$5,202,1,'Marin County','North San Pedro Road','north san pedro road','road')`, account, outsidePath, unnamedPath, cityPath, statePath); err != nil {
 		t.Fatal(err)
 	}
-	parkTags := fmt.Sprintf(`{"workouts:park_id":"%s","workouts:park_kind":"national_park","workouts:park_name":"Yosemite National Park","workouts:park_normalized_name":"yosemite national park","workouts:park_source_type":"relation","workouts:park_source_id":1643367,"workouts:park_source_version":42}`, parkID)
-	stateParkTags := fmt.Sprintf(`{"workouts:park_id":"%s","workouts:park_kind":"state_park","workouts:park_name":"China Camp State Park","workouts:park_normalized_name":"china camp state park","workouts:park_source_type":"relation","workouts:park_source_id":181735,"workouts:park_source_version":36}`, stateParkID)
+	parkTags := fmt.Sprintf(`{"workouts:park_id":"%s","workouts:park_kind":"national-park","workouts:park_name":"Yosemite National Park","workouts:park_normalized_name":"yosemite national park","workouts:park_source_type":"relation","workouts:park_source_id":1643367,"workouts:park_source_version":42}`, parkID)
+	stateParkTags := fmt.Sprintf(`{"workouts:park_id":"%s","workouts:park_kind":"state-park","workouts:park_name":"China Camp State Park","workouts:park_normalized_name":"china camp state park","workouts:park_source_type":"relation","workouts:park_source_id":181735,"workouts:park_source_version":36}`, stateParkID)
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.path_segments(account_id,region_id,generation_id,physical_segment_id,
 		logical_path_id,derivation_version,locality_relation_id,source_way_id,source_way_version,name,normalized_name,
 		highway,broad_class,tags,segment_meters,geom) VALUES
@@ -4629,7 +4629,7 @@ func TestRegionalParkCoveragePathContext(t *testing.T) {
 		&parkKind, &localityID, &localityVersion, &localityName); err != nil {
 		t.Fatal(err)
 	}
-	if parkKind != "national_park" || localityID != nil || localityVersion != nil || localityName != nil {
+	if parkKind != "national-park" || localityID != nil || localityVersion != nil || localityName != nil {
 		t.Fatalf("national park persistence kind/locality=%q/%v/%v/%v", parkKind, localityID, localityVersion, localityName)
 	}
 	if err := db.migration.QueryRow(db.ctx, `SELECT park_kind,locality_relation_id,locality_relation_version,locality_name
@@ -4637,7 +4637,7 @@ func TestRegionalParkCoveragePathContext(t *testing.T) {
 		&parkKind, &localityID, &localityVersion, &localityName); err != nil {
 		t.Fatal(err)
 	}
-	if parkKind != "state_park" || localityID != nil || localityVersion != nil || localityName != nil {
+	if parkKind != "state-park" || localityID != nil || localityVersion != nil || localityName != nil {
 		t.Fatalf("state park persistence kind/locality=%q/%v/%v/%v", parkKind, localityID, localityVersion, localityName)
 	}
 
@@ -4653,7 +4653,7 @@ func TestRegionalParkCoveragePathContext(t *testing.T) {
 	}
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.map_selections(id,account_id,session_id,generation,expires_at,
 		start_date,end_date,selection_kind,focused_workout_id)
-		VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes','2026-09-15','2026-09-15','explicit_subset',$5)`,
+		VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes','2026-09-15','2026-09-15','explicit-subset',$5)`,
 		selectionID, account, sessionID, generation, workout); err != nil {
 		t.Fatal(err)
 	}
@@ -4769,7 +4769,7 @@ func TestEducationCoverageIdentityReads(t *testing.T) {
 			route_input_sha256,readiness_state,map_data_ready_at,processing_state,applied_route_input_revision,
 			applied_route_input_sha256,applied_rules_version,applied_sampling_version,applied_path_policy_version,
 			applied_generations,processing_finished_at)
-			VALUES($1,$2,1,$3,'map_data_ready',transaction_timestamp(),'current',1,$3,'coverage-experimental-v1',
+			VALUES($1,$2,1,$3,'map-data-ready',transaction_timestamp(),'current',1,$3,'coverage-experimental-v1',
 			'coverage-sampling-experimental-v1','coverage-path-policy-experimental-v82','[{"regionId":"geofabrik:test","generation":1}]',transaction_timestamp())`,
 			account, workout, digest); err != nil {
 			t.Fatal(err)
@@ -4797,7 +4797,7 @@ func TestEducationCoverageIdentityReads(t *testing.T) {
 		{uuid.New(), pathA, "service", strings.TrimSuffix(educationTags, "}") + `,"service":"parking_aisle"}`, "LINESTRING(-122.0013 37,-122.0015 37.0002)"},
 		{uuid.New(), pathA, "footway", strings.TrimSuffix(educationTags, "}") + `,"amenity":"parking"}`, "LINESTRING(-122.0016 37,-122.0018 37.0002)"},
 		{uuid.New(), excludedPath, "footway", strings.TrimSuffix(educationTags, "}") + fmt.Sprintf(
-			`,"workouts:park_id":"%s","workouts:park_kind":"local_park","workouts:park_name":"Excluded Park","workouts:park_normalized_name":"excluded park"}`, uuid.New()),
+			`,"workouts:park_id":"%s","workouts:park_kind":"local-park","workouts:park_name":"Excluded Park","workouts:park_normalized_name":"excluded park"}`, uuid.New()),
 			"LINESTRING(-122.0019 37,-122.0021 37.0002)"},
 	}
 	for i, segment := range segments {
@@ -4844,7 +4844,7 @@ func TestEducationCoverageIdentityReads(t *testing.T) {
 			defer setup.Rollback(db.ctx)
 			if _, err := setup.Exec(db.ctx, `INSERT INTO app.map_selections(id,account_id,session_id,generation,expires_at,
 				start_date,end_date,selection_kind,focused_workout_id)
-				VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes','2026-09-15','2026-09-15','explicit_subset',$5)`,
+				VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes','2026-09-15','2026-09-15','explicit-subset',$5)`,
 				selectionID, account, sessionID, generation, workouts[focusedIndex]); err != nil {
 				t.Fatal(err)
 			}
@@ -4983,11 +4983,11 @@ func TestCoverageFacilityKindsReads(t *testing.T) {
 	// Education kinds come from osm/batches/validate.sql; park kinds also have a CHECK
 	// constraint in migration 018. Named roads and regional park paths stay paths.
 	for _, kind := range []string{"school", "college", "university", "education",
-		"local_park", "nature_reserve", "protected_area", "state_park", "national_park"} {
+		"local-park", "nature-reserve", "protected-area", "state-park", "national-park"} {
 		t.Run(kind, func(t *testing.T) {
 			db := openTestDatabases(t)
 			education := slices.Contains([]string{"school", "college", "university", "education"}, kind)
-			regional := kind == "state_park" || kind == "national_park"
+			regional := kind == "state-park" || kind == "national-park"
 			account, facility := uuid.Must(uuid.NewV7()), uuid.New()
 			requester := accountRequester(t, db, account)
 			facilityName := "Fixture " + strings.ReplaceAll(kind, "_", " ")
@@ -5034,7 +5034,7 @@ func TestCoverageFacilityKindsReads(t *testing.T) {
 					route_input_sha256,readiness_state,map_data_ready_at,processing_state,applied_route_input_revision,
 					applied_route_input_sha256,applied_rules_version,applied_sampling_version,applied_path_policy_version,
 					applied_generations,processing_finished_at)
-					VALUES($1,$2,1,$3,'map_data_ready',transaction_timestamp(),'current',1,$3,'coverage-experimental-v1',
+					VALUES($1,$2,1,$3,'map-data-ready',transaction_timestamp(),'current',1,$3,'coverage-experimental-v1',
 					'coverage-sampling-experimental-v1','coverage-path-policy-experimental-v82','[{"regionId":"geofabrik:test","generation":1}]',transaction_timestamp())`,
 					account, workout, digest); err != nil {
 					t.Fatal(err)
@@ -5136,7 +5136,7 @@ func TestCoverageFacilityKindsReads(t *testing.T) {
 			}
 			if _, err := selection.Exec(db.ctx, `INSERT INTO app.map_selections(id,account_id,session_id,generation,expires_at,
 				start_date,end_date,selection_kind,focused_workout_id)
-				VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes','2026-09-15','2026-09-15','explicit_subset',$5)`,
+				VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes','2026-09-15','2026-09-15','explicit-subset',$5)`,
 				selectionID, account, sessionID, generation, workouts[0]); err != nil {
 				t.Fatal(err)
 			}
@@ -5461,7 +5461,7 @@ func TestCoverageReconciliationBackfillsReadyRoutes(t *testing.T) {
 	}
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.workout_coverage_states
 		(account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,map_data_ready_at)
-		VALUES($1,$2,1,$3,'map_data_ready',transaction_timestamp())`, account, workout, digest); err != nil {
+		VALUES($1,$2,1,$3,'map-data-ready',transaction_timestamp())`, account, workout, digest); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.workout_routes(account_id,workout_id,point_count,
@@ -5530,7 +5530,7 @@ func TestCoverageReconciliationBackfillsReadyRoutes(t *testing.T) {
 	tx = beginAccount(t, db.ctx, db.coverage, account)
 	var applied bool
 	if err := tx.QueryRow(db.ctx, `SELECT app.apply_coverage_reconciliation($1,$2,'coverage-reconciler',$3,$4,1,$5,
-		'map_data_ready',NULL,$6::jsonb,$7,$8,'coverage-experimental-v1','coverage-sampling-experimental-v1',
+		'map-data-ready',NULL,$6::jsonb,$7,$8,'coverage-experimental-v1','coverage-sampling-experimental-v1',
 		'coverage-path-policy-experimental-v82',5)`, account, claimedRevision, lease, workout, digest,
 		`[{"regionId":"geofabrik:test","generation":1}]`, uuid.New(), uuid.New()).Scan(&applied); err != nil {
 		t.Fatal(err)
@@ -5620,7 +5620,7 @@ func insertQueued(t *testing.T, ctx context.Context, pool *pgxpool.Pool, account
 	id := uuid.Must(uuid.NewV7())
 	tx := beginAccount(t, ctx, pool, account)
 	var sourceID uuid.UUID
-	if kind == "source_connection_check" || kind == "manual_ingest_source" || kind == "scheduled_ingest_source" {
+	if kind == "source-connection-check" || kind == "manual-ingest-source" || kind == "scheduled-ingest-source" {
 		sourceID = uuid.Must(uuid.NewV7())
 		if _, err := tx.Exec(ctx, `INSERT INTO app.accounts(id) VALUES($1) ON CONFLICT (id) DO NOTHING`, account); err != nil {
 			_ = tx.Rollback(ctx)
@@ -5638,7 +5638,7 @@ func insertQueued(t *testing.T, ctx context.Context, pool *pgxpool.Pool, account
 		parentValue = parent
 	}
 	parameters := `{}`
-	if kind == "manual_ingest_source" || kind == "scheduled_ingest_source" {
+	if kind == "manual-ingest-source" || kind == "scheduled-ingest-source" {
 		parameters = fmt.Sprintf(`{"sourceId":"%s","generation":1,"mode":"incremental"}`,
 			strings.ToUpper(strings.ReplaceAll(sourceID.String(), "-", "")))
 	}
@@ -5697,8 +5697,8 @@ func requestCancellation(t *testing.T, db testDatabases, account, jobID uuid.UUI
 func insertDurableRunningChild(t *testing.T, db testDatabases, workerID string) (uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID) {
 	t.Helper()
 	account := uuid.Must(uuid.NewV7())
-	parent := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "manual_ingest")
-	child := insertQueued(t, db.ctx, db.api, account, parent, "manual_ingest_source")
+	parent := insertQueued(t, db.ctx, db.api, account, uuid.Nil, "manual-ingest")
+	child := insertQueued(t, db.ctx, db.api, account, parent, "manual-ingest-source")
 	sourceID := snapshotSourceID(t, db, account, child)
 	tx := beginAccount(t, db.ctx, db.api, account)
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.job_progress(job_id,account_id) VALUES($1,$3),($2,$3)`, parent, child, account); err != nil {

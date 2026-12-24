@@ -30,7 +30,7 @@ const workouts = [
     coverageReadiness: {
       mapDataStatus: "ready",
       processingStatus: "completed",
-      resultStatus: "no_matches",
+      resultStatus: "no-matches",
     },
   },
   {

@@ -198,7 +198,7 @@ func TestIngestReprocessingPostgreSQL(t *testing.T) {
 		} {
 			api := beginAccount(t, db.ctx, db.api, f.account)
 			_, err := api.Exec(db.ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters)
-			 VALUES($1,$2,$3,'manual_ingest_source',80,$4)`, uuid.New(), f.parent, f.account, tc.parameters)
+			 VALUES($1,$2,$3,'manual-ingest-source',80,$4)`, uuid.New(), f.parent, f.account, tc.parameters)
 			_ = api.Rollback(db.ctx)
 			if tc.valid {
 				if err != nil {
@@ -289,8 +289,8 @@ func TestIngestReprocessingPostgreSQL(t *testing.T) {
 		reprocessingFile(t, db, root, one, 0, "succeeded", uuid.Nil, false)
 		tx := beginAccount(t, db.ctx, db.migration, root.account)
 		var live bool
-		if err := tx.QueryRow(db.ctx, `SELECT child.kind='manual_ingest_source' AND child.status='running'
-		 AND parent.kind='manual_ingest' AND parent.status='running'
+		if err := tx.QueryRow(db.ctx, `SELECT child.kind='manual-ingest-source' AND child.status='running'
+		 AND parent.kind='manual-ingest' AND parent.status='running'
 		 AND EXISTS(SELECT 1 FROM app.job_config_snapshots WHERE job_id=child.id)
 		 AND EXISTS(SELECT 1 FROM app.job_source_contexts WHERE job_id=child.id)
 		 FROM app.jobs child JOIN app.jobs parent ON parent.id=child.parent_job_id WHERE child.id=$1`, root.job).Scan(&live); err != nil || !live {
@@ -591,8 +591,8 @@ func TestIngestReprocessingPostgreSQL(t *testing.T) {
 			{"account", `UPDATE app.jobs SET retry_of_job_id=$2 WHERE id=$1`, []any{retry.job, foreign.job}},
 			{"source", `UPDATE app.jobs SET retry_of_job_id=$2 WHERE id=$1`, []any{retry.job, otherSource.job}},
 			{"parent-edge", `UPDATE app.jobs SET retry_of_job_id=NULL WHERE id=$1`, []any{retry.parent}},
-			{"parent-kind", `UPDATE app.jobs SET kind='scheduled_ingest' WHERE id=$1`, []any{root.parent}},
-			{"child-kind", `UPDATE app.jobs SET kind='scheduled_ingest_source' WHERE id=$1`, []any{root.job}},
+			{"parent-kind", `UPDATE app.jobs SET kind='scheduled-ingest' WHERE id=$1`, []any{root.parent}},
+			{"child-kind", `UPDATE app.jobs SET kind='scheduled-ingest-source' WHERE id=$1`, []any{root.job}},
 			{"root-parent-retry", `UPDATE app.jobs SET retry_of_job_id=$2 WHERE id=$1`, []any{root.parent, otherSource.parent}},
 			{"date-policy", `UPDATE app.jobs SET parameters=jsonb_set(parameters,'{endDate}','"2026-01-04"') WHERE id=$1`, []any{root.job}},
 			{"force-policy", `UPDATE app.jobs SET parameters=jsonb_set(parameters,'{reprocessAllFiles}','false') WHERE id=$1`, []any{root.job}},
@@ -634,7 +634,7 @@ func TestIngestReprocessingPostgreSQL(t *testing.T) {
 		parent, child := root.parent, root.job
 		for depth := 2; depth <= 101; depth++ {
 			newParent, newChild := uuid.New(), uuid.New()
-			reprocessingExec(t, db, tx, `INSERT INTO app.jobs(id,account_id,kind,priority,retry_of_job_id) VALUES($1,$2,'manual_ingest',80,$3)`, newParent, root.account, parent)
+			reprocessingExec(t, db, tx, `INSERT INTO app.jobs(id,account_id,kind,priority,retry_of_job_id) VALUES($1,$2,'manual-ingest',80,$3)`, newParent, root.account, parent)
 			reprocessingExec(t, db, tx, `INSERT INTO app.jobs(id,account_id,parent_job_id,kind,priority,retry_of_job_id,parameters)
 			 SELECT $1,account_id,$2,kind,priority,$3,parameters FROM app.jobs WHERE id=$3`, newChild, newParent, child)
 			reprocessingExec(t, db, tx, `INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope)
@@ -701,9 +701,9 @@ func reprocessingJob(t *testing.T, db testDatabases, prior *reprocessingFixture,
 		parentRetry, childRetry = prior.parent, prior.job
 	}
 	reprocessingExec(t, db, tx, `INSERT INTO app.jobs(id,account_id,kind,priority,parameters,retry_of_job_id)
-	 VALUES($1,$2,'manual_ingest',80,$3,$4)`, f.parent, account, parentParameters, parentRetry)
+	 VALUES($1,$2,'manual-ingest',80,$3,$4)`, f.parent, account, parentParameters, parentRetry)
 	reprocessingExec(t, db, tx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters,retry_of_job_id)
-	 VALUES($1,$2,$3,'manual_ingest_source',80,$4,$5)`, f.job, f.parent, account, childParameters, childRetry)
+	 VALUES($1,$2,$3,'manual-ingest-source',80,$4,$5)`, f.job, f.parent, account, childParameters, childRetry)
 	reprocessingExec(t, db, tx, `INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope)
 	 VALUES($1,$2,$3,$4,$5)`, f.job, account, f.source, generation, []byte(`{"synthetic":true}`))
 	reprocessingExec(t, db, tx, `INSERT INTO app.job_source_contexts(job_id,account_id,source_id,source_generation,display_name,source_type)
@@ -789,7 +789,7 @@ func reprocessingFile(t *testing.T, db testDatabases, f reprocessingFixture, man
 	 VALUES($1,$2,$3,$4,$5,$6,$7,'processing',transaction_timestamp())`, file, f.account, f.source, f.job, candidate.Name, candidate.Size, modified)
 	if blockedWorkout != uuid.Nil {
 		reprocessingExec(t, db, tx, `INSERT INTO app.workout_import_events(id,account_id,source_id,source_file_id,job_id,workout_id,kind,content_sha256)
-		 VALUES($1,$2,$3,$4,$5,$6,'skipped_live_owner',$7)`, uuid.New(), f.account, f.source, file, f.job, blockedWorkout, bytes.Repeat([]byte{7}, 32))
+		 VALUES($1,$2,$3,$4,$5,$6,'skipped-live-owner',$7)`, uuid.New(), f.account, f.source, file, f.job, blockedWorkout, bytes.Repeat([]byte{7}, 32))
 	}
 	if state == "succeeded" {
 		reprocessingExec(t, db, tx, `UPDATE app.source_files SET state='succeeded',checksum_sha256=$2,processed_at=transaction_timestamp() WHERE id=$1`, file, bytes.Repeat([]byte{7}, 32))

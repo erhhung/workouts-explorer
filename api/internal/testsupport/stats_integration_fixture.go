@@ -48,7 +48,7 @@ func SeedStatsVisits(t *testing.T, ctx context.Context, db *pgxpool.Pool, accoun
 				name = nil
 			}
 			if history.kind == "park" {
-				tags = fmt.Sprintf(`{"workouts:park_id":%q,"workouts:park_name":%q,"workouts:park_normalized_name":"new park","workouts:park_kind":"local_park"}`, entity.String(), history.name)
+				tags = fmt.Sprintf(`{"workouts:park_id":%q,"workouts:park_name":%q,"workouts:park_normalized_name":"new park","workouts:park_kind":"local-park"}`, entity.String(), history.name)
 			} else if history.kind == "education" {
 				tags = fmt.Sprintf(`{"workouts:education_id":%q,"workouts:education_name":%q}`, entity.String(), history.name)
 			}
@@ -61,7 +61,7 @@ func SeedStatsVisits(t *testing.T, ctx context.Context, db *pgxpool.Pool, accoun
 		}
 		if history.kind == "park" {
 			exec(`INSERT INTO app.coverage_parks(account_id,park_id,name,normalized_name,park_kind,locality_relation_id,locality_relation_version,locality_name)
-				VALUES($1,$2,'New Park','new park','local_park',101,1,'Fixture Town')`, account, entity)
+				VALUES($1,$2,'New Park','new park','local-park',101,1,'Fixture Town')`, account, entity)
 		}
 		for _, date := range history.dates {
 			workout := uuid.Must(uuid.NewV7())
@@ -79,7 +79,7 @@ func SeedStatsVisits(t *testing.T, ctx context.Context, db *pgxpool.Pool, accoun
 			exec(`INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,route_input_sha256,
 				readiness_state,map_data_ready_at,processing_state,applied_route_input_revision,applied_route_input_sha256,
 				applied_rules_version,applied_sampling_version,applied_path_policy_version,applied_generations,processing_finished_at)
-				VALUES($1,$2,1,$3,'map_data_ready',transaction_timestamp(),'current',1,$3,'coverage-experimental-v1',
+				VALUES($1,$2,1,$3,'map-data-ready',transaction_timestamp(),'current',1,$3,'coverage-experimental-v1',
 				'coverage-sampling-experimental-v1','coverage-path-policy-experimental-v82',
 				'[{"regionId":"geofabrik:stats","generation":1}]',transaction_timestamp())`, account, workout, f.Hash[:])
 			for order, segment := range segments {

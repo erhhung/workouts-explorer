@@ -18,7 +18,7 @@ import (
 
 func claimCancellationFixture(t *testing.T, setup *pgxpool.Pool, runner *Runner, source ingestSourceFixture, fixture ingestJobFixture) claimedJob {
 	t.Helper()
-	job := claimedJob{id: fixture.childID, accountID: source.accountID, kind: "manual_ingest_source", lease: uuid.New()}
+	job := claimedJob{id: fixture.childID, accountID: source.accountID, kind: "manual-ingest-source", lease: uuid.New()}
 	tx := beginWorkerTestAccount(t, setup, source.accountID)
 	defer tx.Rollback(context.Background())
 	var claimed bool

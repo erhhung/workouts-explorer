@@ -291,7 +291,7 @@ func TestCoverageDisplayReadinessPostgreSQL(t *testing.T) {
 		switch {
 		case strings.Contains(signature, "rebuild_"):
 			changes = [][2]string{{"WITH evidence AS MATERIALIZED (", "WITH evidence AS NOT MATERIALIZED ("}, {"ST_XMin(ST_Extent(geom)::box2d)", "0::double precision"}}
-			collisions["literal whitespace collision"] = [2]string{"'state_park'", "'state_ park'"}
+			collisions["literal whitespace collision"] = [2]string{"'state-park'", "'state- park'"}
 		case strings.Contains(signature, "flush_coverage_display_precomputations"):
 			changes = [][2]string{{"SET generation = generation", "SET generation = generation + 1"},
 				{"UPDATE app.account_data_generations SET generation = generation WHERE account_id = target_account_id;", "PERFORM 1 FROM app.account_data_generations WHERE account_id = target_account_id;"},

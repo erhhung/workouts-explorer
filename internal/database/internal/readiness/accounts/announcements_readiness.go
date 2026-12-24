@@ -21,8 +21,8 @@ const RuntimeAnnouncementsReadinessSQL = `current_user<>'workouts_api' OR (
       ('command_announcement','d7d8f4e625e1d8c069622f5361d795ec'),
       ('finish_announcement_email','f68678ceb65d16764feb7c6854b1fd74'),
       ('read_admin_announcements','0ad2897c40fca0916e34d7ebfda29057'),
-      ('read_announcement_banners','e7363f7b357bc26d09bb818509ff8113'),
-      ('save_announcement','a3e091aaf2955f1f433a3ff816e70807')
+      ('read_announcement_banners','82b94aee716b1b1ef8f8e2ae3fe8b4cf'),
+      ('save_announcement','593a37d4639371ba5797d5ab59da78f4')
     )expected(name,body) LEFT JOIN pg_proc p ON p.pronamespace='app'::regnamespace AND p.proname=expected.name
       WHERE p.oid IS NULL OR NOT p.prosecdef OR p.proowner<>(SELECT oid FROM pg_roles WHERE rolname='workouts_security_owner')
       OR md5(p.prosrc)<>expected.body OR (p.proconfig@>ARRAY['search_path=pg_catalog, app']) IS DISTINCT FROM true

@@ -112,7 +112,7 @@ func TestAdoptionCoverageBacklogRenewalAndDeferredEligibilityIntegration(t *test
 	}
 	tx = f.accountTx(f.ctx, f.adminDB)
 	var children, requests int
-	f.scan(tx, `SELECT (SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'),
+	f.scan(tx, `SELECT (SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'),
 		(SELECT count(*) FROM app.adopted_workout_coverage_refreshes WHERE account_id=$1)`, []any{f.accountID}, &children, &requests)
 	f.commit(tx)
 	if children != readyCount+1 || requests != deferredCount || !normalQueuedBeforeReplay || deferredLookups != 0 {
@@ -139,7 +139,7 @@ func TestAdoptionCoverageBacklogRenewalAndDeferredEligibilityIntegration(t *test
 	}
 	tx = f.accountTx(f.ctx, f.adminDB)
 	var valid bool
-	f.scan(tx, `SELECT (SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route')=$2
+	f.scan(tx, `SELECT (SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route')=$2
 		AND (SELECT count(*) FROM app.adopted_workout_coverage_refreshes WHERE account_id=$1)=$3
 		AND NOT EXISTS(SELECT 1 FROM app.adopted_workout_coverage_refreshes WHERE account_id=$1 AND next_attempt_at<=clock_timestamp())`,
 		[]any{f.accountID, readyCount + 2, deferredCount - 1}, &valid)
@@ -218,7 +218,7 @@ func TestAdoptionCoverageReplayStopsOnLossCancellationAndTimeoutIntegration(t *t
 			var stopped bool
 			f.scan(tx, `SELECT heartbeat_at=$2 AND lease_expires_at<clock_timestamp()
 				AND EXISTS(SELECT 1 FROM app.adopted_workout_coverage_refreshes WHERE account_id=$1)
-				AND NOT EXISTS(SELECT 1 FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route')
+				AND NOT EXISTS(SELECT 1 FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route')
 				FROM app.coverage_reconciliation_accounts WHERE account_id=$1`, []any{f.accountID, heartbeat}, &stopped)
 			f.commit(tx)
 			if !stopped || f.workerDB.Stat().AcquiredConns() != 0 || f.coverageDB.Stat().AcquiredConns() != 0 || f.osmDB.Stat().AcquiredConns() != 0 {
@@ -245,13 +245,13 @@ func adoptionCoverageBacklogWorkout(t *testing.T, f *coverageIntegrationFixture,
 	f.exec(tx, `INSERT INTO app.workout_routes(account_id,workout_id,point_count,minimum_longitude,minimum_latitude,maximum_longitude,maximum_latitude,has_complete_altitude,route)
 		VALUES($1,$2,2,$3::double precision-0.0001,37,$3,37.0001,false,
 		ST_Multi(ST_SetSRID(ST_MakeLine(ST_MakePoint($3,37),ST_MakePoint($3::double precision-0.0001,37.0001)),4326)))`, f.accountID, workout, longitude)
-	readiness := "map_data_ready"
+	readiness := "map-data-ready"
 	var reason any
 	if deferred {
-		readiness, reason = "unavailable", "no_provider_region"
+		readiness, reason = "unavailable", "no-provider-region"
 	}
 	f.exec(tx, `INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,reason,map_data_ready_at)
-		VALUES($1,$2,7,$3,$4,$5,CASE WHEN $4='map_data_ready' THEN clock_timestamp() END)`, f.accountID, workout, digest[:], readiness, reason)
+		VALUES($1,$2,7,$3,$4,$5,CASE WHEN $4='map-data-ready' THEN clock_timestamp() END)`, f.accountID, workout, digest[:], readiness, reason)
 	if !deferred {
 		f.exec(tx, `INSERT INTO app.workout_coverage_regions(account_id,workout_id,region_id,desired_osm_generation) VALUES($1,$2,$3,$4)`, f.accountID, workout, f.regionID, f.generation)
 		f.exec(tx, `UPDATE app.workout_coverage_states SET processing_state='current',applied_route_input_revision=route_input_revision,

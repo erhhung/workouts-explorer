@@ -20,7 +20,7 @@ import (
 
 func TestJobLifecycleJSONLogging(t *testing.T) {
 	job := claimedJob{
-		id: uuid.New(), kind: "manual_ingest_source", owner: "ada-owner",
+		id: uuid.New(), kind: "manual-ingest-source", owner: "ada-owner",
 		sourceName: "Morning Export", sourceType: "health-auto-export-local",
 	}
 	executionFailure := errors.New("database unavailable")
@@ -36,7 +36,7 @@ func TestJobLifecycleJSONLogging(t *testing.T) {
 		wantError   string
 	}{
 		{name: "completed", outcome: jobOutcome{status: "succeeded"}, terminalMsg: "job processing completed", terminalLvl: "INFO", wantStatus: true},
-		{name: "partially completed", outcome: jobOutcome{status: "partially_succeeded"}, terminalMsg: "job processing completed", terminalLvl: "INFO", wantStatus: true},
+		{name: "partially completed", outcome: jobOutcome{status: "partially-succeeded"}, terminalMsg: "job processing completed", terminalLvl: "INFO", wantStatus: true},
 		{name: "connection failure persisted as success", outcome: jobOutcome{status: "succeeded"}, terminalMsg: "job processing completed", terminalLvl: "INFO", wantStatus: true},
 		{name: "failed", outcome: jobOutcome{status: "failed", failureCode: stringPointer("source-unavailable")}, terminalMsg: "job processing failed", terminalLvl: "ERROR", wantStatus: true, wantError: "job failed: source-unavailable"},
 		{name: "canceled", outcome: jobOutcome{status: "canceled"}, terminalMsg: "job processing canceled", terminalLvl: "INFO", wantStatus: true},
@@ -94,7 +94,7 @@ func TestJobLifecycleJSONLogging(t *testing.T) {
 			}
 			_, startedHasResults := started["results"]
 			terminalResults, terminalHasResults := terminal["results"]
-			wantResults := test.outcome.status == "succeeded" || test.outcome.status == "partially_succeeded" ||
+			wantResults := test.outcome.status == "succeeded" || test.outcome.status == "partially-succeeded" ||
 				test.outcome.status == "failed" || test.outcome.status == "canceled"
 			if startedHasResults || terminalHasResults != wantResults {
 				t.Fatalf("results presence started=%t terminal=%t, want terminal=%t", startedHasResults, terminalHasResults, wantResults)
@@ -130,7 +130,7 @@ func TestJobLifecycleJSONLogging(t *testing.T) {
 func stringPointer(value string) *string { return &value }
 
 func TestJobLogAttributesOmitSourceForNonSourceJob(t *testing.T) {
-	attributes := jobLogAttributes(claimedJob{id: uuid.New(), kind: "workout_deletion", owner: "owner"})
+	attributes := jobLogAttributes(claimedJob{id: uuid.New(), kind: "workout-deletion", owner: "owner"})
 	for index := 0; index < len(attributes); index += 2 {
 		if attributes[index] == "source" || attributes[index] == "source_name" || attributes[index] == "source_type" {
 			t.Fatalf("non-source attributes contain %q", attributes[index])
@@ -146,7 +146,7 @@ func TestConnectionCheckTerminalLogOmitsResults(t *testing.T) {
 			return jobOutcome{status: "succeeded"}, nil
 		},
 	}
-	job := claimedJob{id: uuid.New(), kind: "source_connection_check", owner: "owner", sourceName: "source", sourceType: "local"}
+	job := claimedJob{id: uuid.New(), kind: "source-connection-check", owner: "owner", sourceName: "source", sourceType: "local"}
 	if err := runner.executeLogged(context.Background(), job, func(context.Context, claimedJob) (executionResult, error) {
 		return executionResult{}, nil
 	}); err != nil {

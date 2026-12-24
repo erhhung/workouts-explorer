@@ -131,33 +131,33 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 			t.Fatal("complete ingest job")
 		}
 		adoptionClaim(t, db, &f)
-		if !adoptionApply(t, db, f, event, "map_data_ready", bootstrapDigest()) {
+		if !adoptionApply(t, db, f, event, "map-data-ready", bootstrapDigest()) {
 			t.Fatal("crash recovery rejected")
 		}
 		bootstrapAssertState(t, db, f, 1, bootstrapDigest())
 		adoptionAssertCounts(t, db, f, 0, 1)
-		if !adoptionApply(t, db, f, event, "map_data_ready", bootstrapDigest()) {
+		if !adoptionApply(t, db, f, event, "map-data-ready", bootstrapDigest()) {
 			t.Fatal("idempotent replay rejected")
 		}
 		adoptionAssertCounts(t, db, f, 0, 1)
 		// A second unchanged adoption is a distinct obligation, not a new raw revision.
 		second := adoptionSeed(t, db, f)
-		if !adoptionApply(t, db, f, second, "map_data_ready", bootstrapDigest()) {
+		if !adoptionApply(t, db, f, second, "map-data-ready", bootstrapDigest()) {
 			t.Fatal("second adoption rejected")
 		}
 		bootstrapAssertState(t, db, f, 1, bootstrapDigest())
 		adoptionAssertCounts(t, db, f, 0, 2)
 		var parentsHealthy bool
 		if err := db.migration.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM app.jobs parent WHERE parent.account_id=$1
-			AND parent.kind='coverage_update' AND parent.status IN ('queued','running') AND NOT EXISTS(
+			AND parent.kind='coverage-update' AND parent.status IN ('queued','running') AND NOT EXISTS(
 			SELECT 1 FROM app.jobs child WHERE child.parent_job_id=parent.id AND child.status IN ('queued','running')))`, f.account).Scan(&parentsHealthy); err != nil || !parentsHealthy {
 			t.Fatalf("superseding a queued target stranded its old parent: healthy=%v err=%v", parentsHealthy, err)
 		}
 	})
 	t.Run("FencedAdoptionCommitsAfterLeaseClockExpiry", func(t *testing.T) {
 		f := newBootstrapFixture(t, db, 1)
-		parent := insertQueued(t, ctx, db.api, f.account, uuid.Nil, "manual_ingest")
-		job := insertQueued(t, ctx, db.api, f.account, parent, "manual_ingest_source")
+		parent := insertQueued(t, ctx, db.api, f.account, uuid.Nil, "manual-ingest")
+		job := insertQueued(t, ctx, db.api, f.account, parent, "manual-ingest-source")
 		bootstrapExec(t, db, f, `UPDATE app.sources SET deleted_at=clock_timestamp(),config_envelope=NULL,auto_sync_enabled=false
 			WHERE account_id=$1 AND id=(SELECT source_id FROM app.workouts WHERE account_id=$1 AND id=$2)`, f.account, f.workouts[0])
 		lease := uuid.New()
@@ -238,7 +238,7 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 		}
 		var applied bool
 		if err := tx.QueryRow(ctx, `SELECT app.apply_adopted_workout_coverage_refresh($1,$2,'adoption-expiry',$3,NULL,$4,$5,$6,
-			'map_data_ready',NULL,'[{"regionId":"geofabrik:test","generation":1}]',$7,$8,
+			'map-data-ready',NULL,'[{"regionId":"geofabrik:test","generation":1}]',$7,$8,
 			'coverage-experimental-v1','coverage-sampling-experimental-v1','coverage-path-policy-experimental-v82',5)`,
 			f.account, job, lease, workout, event, bootstrapDigest(), uuid.New(), uuid.New()).Scan(&applied); err != nil || applied {
 			t.Fatalf("expired post-commit apply=%v err=%v", applied, err)
@@ -246,15 +246,15 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 		_ = tx.Rollback(ctx)
 		adoptionAssertCounts(t, db, f, 1, 0)
 		adoptionClaim(t, db, &f)
-		if !adoptionApply(t, db, f, event, "map_data_ready", bootstrapDigest()) {
+		if !adoptionApply(t, db, f, event, "map-data-ready", bootstrapDigest()) {
 			t.Fatal("fresh reconciliation lease could not recover the committed obligation")
 		}
 		adoptionAssertCounts(t, db, f, 0, 1)
 	})
 	t.Run("ExpiredLeaseCannotObtainFreshIngestFence", func(t *testing.T) {
 		f := newBootstrapFixture(t, db, 1)
-		parent := insertQueued(t, ctx, db.api, f.account, uuid.Nil, "manual_ingest")
-		job := insertQueued(t, ctx, db.api, f.account, parent, "manual_ingest_source")
+		parent := insertQueued(t, ctx, db.api, f.account, uuid.Nil, "manual-ingest")
+		job := insertQueued(t, ctx, db.api, f.account, parent, "manual-ingest-source")
 		lease := uuid.New()
 		if !callBool(t, ctx, db.worker, f.account, `SELECT app.claim_job($1,'adoption-expired-unfenced',$2,interval '1 second')`, job, lease) {
 			t.Fatal("claim bounded unfenced lease")
@@ -322,7 +322,7 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 		}
 		bootstrapExec(t, db, f, `UPDATE app.adopted_workout_coverage_refreshes SET next_attempt_at='-infinity' WHERE account_id=$1`, f.account)
 		adoptionClaim(t, db, &f)
-		if !adoptionApply(t, db, f, event, "map_data_ready", bootstrapDigest()) {
+		if !adoptionApply(t, db, f, event, "map-data-ready", bootstrapDigest()) {
 			t.Fatal("map activation did not resume replay")
 		}
 		adoptionAssertCounts(t, db, f, 0, 1)
@@ -331,7 +331,7 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 		f := newBootstrapFixture(t, db, 1)
 		event := adoptionSeed(t, db, f)
 		adoptionClaim(t, db, &f)
-		if !adoptionApply(t, db, f, event, "map_data_ready", bootstrapDigest()) {
+		if !adoptionApply(t, db, f, event, "map-data-ready", bootstrapDigest()) {
 			t.Fatal("initial enqueue rejected")
 		}
 		persisterLease := uuid.New()
@@ -346,7 +346,7 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 		// reconciliation must keep the already running target, not replace it.
 		tx := beginAccount(t, ctx, db.coverage, f.account)
 		var applied bool
-		if err := tx.QueryRow(ctx, `SELECT app.apply_coverage_reconciliation($1,$2,$3,$4,$5,1,$6,'map_data_ready',NULL,
+		if err := tx.QueryRow(ctx, `SELECT app.apply_coverage_reconciliation($1,$2,$3,$4,$5,1,$6,'map-data-ready',NULL,
 			'[{"regionId":"geofabrik:test","generation":1}]',$7,$8,
 			'coverage-experimental-v1','coverage-sampling-experimental-v1','coverage-path-policy-experimental-v82',5)`,
 			f.account, f.revision, bootstrapWorker, f.lease, f.workouts[0], bootstrapDigest(), uuid.New(), uuid.New()).Scan(&applied); err != nil || !applied {
@@ -357,7 +357,7 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 		}
 		adoptionAssertCounts(t, db, f, 0, 1)
 		event = adoptionSeed(t, db, f)
-		if !adoptionApply(t, db, f, event, "map_data_ready", bootstrapDigest()) {
+		if !adoptionApply(t, db, f, event, "map-data-ready", bootstrapDigest()) {
 			t.Fatal("new adoption enqueue rejected")
 		}
 		tx = beginAccount(t, ctx, db.coverage, f.account)
@@ -377,13 +377,13 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 		old := adoptionSeed(t, db, f)
 		adoptionClaim(t, db, &f)
 		current := adoptionSeed(t, db, f)
-		if !adoptionApply(t, db, f, old, "map_data_ready", bootstrapDigest()) {
+		if !adoptionApply(t, db, f, old, "map-data-ready", bootstrapDigest()) {
 			t.Fatal("obsolete event must be a harmless no-op")
 		}
 		adoptionAssertCounts(t, db, f, 1, 0)
 		stale := f
 		stale.lease = uuid.New()
-		if adoptionApply(t, db, stale, current, "map_data_ready", bootstrapDigest()) {
+		if adoptionApply(t, db, stale, current, "map-data-ready", bootstrapDigest()) {
 			t.Fatal("stale lease accepted")
 		}
 		adoptionAssertCounts(t, db, f, 1, 0)
@@ -400,7 +400,7 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 			go func(tx pgx.Tx) {
 				<-start
 				var applied bool
-				err := tx.QueryRow(ctx, adoptionApplySQL, adoptionApplyArgs(f, event, "map_data_ready", bootstrapDigest())...).Scan(&applied)
+				err := tx.QueryRow(ctx, adoptionApplySQL, adoptionApplyArgs(f, event, "map-data-ready", bootstrapDigest())...).Scan(&applied)
 				if err == nil {
 					err = tx.Commit(ctx)
 				} else {
@@ -418,7 +418,7 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 				}
 			}
 		}
-		if !adoptionApply(t, db, f, event, "map_data_ready", bootstrapDigest()) {
+		if !adoptionApply(t, db, f, event, "map-data-ready", bootstrapDigest()) {
 			t.Fatal("at-least-once retry rejected")
 		}
 		adoptionAssertCounts(t, db, f, 0, 1)
@@ -429,12 +429,12 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 		adoptionClaim(t, db, &f)
 		tx := beginAccount(t, ctx, db.coverage, f.account)
 		_, err := tx.Exec(ctx, strings.Replace(adoptionApplySQL, "coverage-path-policy-experimental-v82", "invalid-policy", 1),
-			adoptionApplyArgs(f, event, "map_data_ready", bootstrapDigest())...)
+			adoptionApplyArgs(f, event, "map-data-ready", bootstrapDigest())...)
 		_ = tx.Rollback(ctx)
 		bootstrapSQLState(t, err, "22023")
 		adoptionAssertCounts(t, db, f, 1, 0)
 		bootstrapAssertState(t, db, f, 0, nil)
-		if !adoptionApply(t, db, f, event, "map_data_ready", bootstrapDigest()) {
+		if !adoptionApply(t, db, f, event, "map-data-ready", bootstrapDigest()) {
 			t.Fatal("valid retry rejected")
 		}
 		adoptionAssertCounts(t, db, f, 0, 1)
@@ -445,11 +445,11 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 		adoptionClaim(t, db, &f)
 		bootstrapMutatePoints(t, db, f, `UPDATE app.workout_route_points SET altitude=12 WHERE account_id=$1 AND workout_id=$2`, f.account, f.workouts[0])
 		tx := beginAccount(t, ctx, db.coverage, f.account)
-		_, err := tx.Exec(ctx, adoptionApplySQL, adoptionApplyArgs(f, event, "map_data_ready", bootstrapDigest())...)
+		_, err := tx.Exec(ctx, adoptionApplySQL, adoptionApplyArgs(f, event, "map-data-ready", bootstrapDigest())...)
 		_ = tx.Rollback(ctx)
 		bootstrapSQLState(t, err, "40001")
 		adoptionAssertCounts(t, db, f, 1, 0)
-		if !adoptionApply(t, db, f, event, "map_data_ready", bootstrapCurrentDigest(t, db, f)) {
+		if !adoptionApply(t, db, f, event, "map-data-ready", bootstrapCurrentDigest(t, db, f)) {
 			t.Fatal("current input retry rejected")
 		}
 	})
@@ -460,7 +460,7 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 		bootstrapDelayTrigger(t, db, f, "AFTER", "0.8", false)
 		bootstrapExec(t, db, f, `UPDATE app.coverage_reconciliation_accounts SET lease_expires_at=clock_timestamp()+interval '0.5 seconds' WHERE account_id=$1`, f.account)
 		tx := beginAccount(t, ctx, db.coverage, f.account)
-		_, err := tx.Exec(ctx, adoptionApplySQL, adoptionApplyArgs(f, event, "map_data_ready", bootstrapDigest())...)
+		_, err := tx.Exec(ctx, adoptionApplySQL, adoptionApplyArgs(f, event, "map-data-ready", bootstrapDigest())...)
 		_ = tx.Rollback(ctx)
 		bootstrapSQLState(t, err, "40001")
 		adoptionAssertCounts(t, db, f, 1, 0)
@@ -476,7 +476,7 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 		tx := beginAccount(t, ctx, db.worker, f.account)
 		var applied bool
 		if err := tx.QueryRow(ctx, `SELECT app.apply_adopted_workout_coverage_refresh($1,$2,'adoption-ingest',$3,NULL,$4,$5,$6,
-			'map_data_ready',NULL,'[{"regionId":"geofabrik:test","generation":1}]',$7,$8,
+			'map-data-ready',NULL,'[{"regionId":"geofabrik:test","generation":1}]',$7,$8,
 			'coverage-experimental-v1','coverage-sampling-experimental-v1','coverage-path-policy-experimental-v82',5)`,
 			f.account, job, lease, f.workouts[0], event, bootstrapDigest(), uuid.New(), uuid.New()).Scan(&applied); err != nil || applied {
 			t.Fatalf("canceled ingest applied=%v err=%v", applied, err)
@@ -484,7 +484,7 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 		_ = tx.Rollback(ctx)
 		adoptionAssertCounts(t, db, f, 1, 0)
 		adoptionClaim(t, db, &f)
-		if !adoptionApply(t, db, f, event, "map_data_ready", bootstrapDigest()) {
+		if !adoptionApply(t, db, f, event, "map-data-ready", bootstrapDigest()) {
 			t.Fatal("reconciler did not recover committed adoption after ingest cancellation")
 		}
 	})
@@ -498,7 +498,7 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		tx := beginAccount(t, ctx, db.coverage, f.account)
-		_, err := tx.Exec(ctx, adoptionApplySQL, adoptionApplyArgs(f, event, "map_data_ready", bootstrapDigest())...)
+		_, err := tx.Exec(ctx, adoptionApplySQL, adoptionApplyArgs(f, event, "map-data-ready", bootstrapDigest())...)
 		_ = tx.Rollback(ctx)
 		bootstrapSQLState(t, err, "55P03")
 		if err := blocker.Commit(ctx); err != nil {
@@ -506,12 +506,12 @@ func TestAdoptionCoverageIntegration(t *testing.T) {
 		}
 		canceled, cancel := context.WithCancel(ctx)
 		cancel()
-		_, err = db.coverage.Exec(canceled, adoptionApplySQL, adoptionApplyArgs(f, event, "map_data_ready", bootstrapDigest())...)
+		_, err = db.coverage.Exec(canceled, adoptionApplySQL, adoptionApplyArgs(f, event, "map-data-ready", bootstrapDigest())...)
 		if err == nil {
 			t.Fatal("canceled replay succeeded")
 		}
 		adoptionAssertCounts(t, db, f, 1, 0)
-		if !adoptionApply(t, db, f, event, "map_data_ready", bootstrapDigest()) {
+		if !adoptionApply(t, db, f, event, "map-data-ready", bootstrapDigest()) {
 			t.Fatal("retry after contention rejected")
 		}
 	})
@@ -572,12 +572,12 @@ const adoptionApplySQL = `SELECT app.apply_adopted_workout_coverage_refresh($1,N
 func adoptionApplyArgs(f bootstrapFixture, event uuid.UUID, readiness string, digest []byte) []any {
 	var reason any
 	regions := `[]`
-	if readiness == "map_data_ready" {
+	if readiness == "map-data-ready" {
 		regions = `[{"regionId":"geofabrik:test","generation":1}]`
 	} else if readiness == "pending" {
-		reason = "region_not_active"
+		reason = "region-not-active"
 	} else {
-		reason = "no_provider_region"
+		reason = "no-provider-region"
 	}
 	return []any{f.account, bootstrapWorker, f.lease, f.revision, f.workouts[0], event, digest, readiness, reason, regions, uuid.New(), uuid.New()}
 }
@@ -621,7 +621,7 @@ func adoptionAssertCounts(t *testing.T, db testDatabases, f bootstrapFixture, re
 	t.Helper()
 	var gotRequests, gotChildren int
 	if err := db.migration.QueryRow(db.ctx, `SELECT (SELECT count(*) FROM app.adopted_workout_coverage_refreshes WHERE account_id=$1),
-		(SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route')`, f.account).Scan(&gotRequests, &gotChildren); err != nil || gotRequests != requests || gotChildren != children {
+		(SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route')`, f.account).Scan(&gotRequests, &gotChildren); err != nil || gotRequests != requests || gotChildren != children {
 		t.Fatalf("requests/children=%d/%d want=%d/%d err=%v", gotRequests, gotChildren, requests, children, err)
 	}
 }
@@ -629,9 +629,9 @@ func adoptionAssertCounts(t *testing.T, db testDatabases, f bootstrapFixture, re
 func adoptionCommitFile(t *testing.T, db testDatabases, f bootstrapFixture) (uuid.UUID, uuid.UUID, uuid.UUID) {
 	t.Helper()
 	bootstrapExec(t, db, f, `INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,map_data_ready_at)
-		VALUES($1,$2,1,$3,'map_data_ready',clock_timestamp())`, f.account, f.workouts[0], bootstrapDigest())
-	parent := insertQueued(t, db.ctx, db.api, f.account, uuid.Nil, "manual_ingest")
-	job := insertQueued(t, db.ctx, db.api, f.account, parent, "manual_ingest_source")
+		VALUES($1,$2,1,$3,'map-data-ready',clock_timestamp())`, f.account, f.workouts[0], bootstrapDigest())
+	parent := insertQueued(t, db.ctx, db.api, f.account, uuid.Nil, "manual-ingest")
+	job := insertQueued(t, db.ctx, db.api, f.account, parent, "manual-ingest-source")
 	lease := uuid.New()
 	if !callBool(t, db.ctx, db.worker, f.account, `SELECT app.claim_job($1,'adoption-ingest',$2,interval '2 minutes')`, job, lease) {
 		t.Fatal("claim adoption ingest")

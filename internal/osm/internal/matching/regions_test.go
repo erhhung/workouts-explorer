@@ -78,13 +78,13 @@ func TestResolveRouteRegionsSharedQuery(t *testing.T) {
 				t.Fatalf("readiness=%+v error=%v", got, err)
 			}
 			if test.count == 0 {
-				if query.calls != 0 || got.State != "unavailable" || got.Reason != "no_provider_region" {
+				if query.calls != 0 || got.State != "unavailable" || got.Reason != "no-provider-region" {
 					t.Fatalf("empty readiness=%+v query calls=%d", got, query.calls)
 				}
 			} else if query.calls != 1 || test.queryErr == nil && !rows.closed {
 				t.Fatal("lookup did not use one query or close its rows")
 			}
-			if test.name == "ready" && (got.State != "map_data_ready" || len(got.Regions) != 1 || got.Regions[0].Generation != generation) {
+			if test.name == "ready" && (got.State != "map-data-ready" || len(got.Regions) != 1 || got.Regions[0].Generation != generation) {
 				t.Fatalf("readiness=%+v", got)
 			}
 			if test.queryErr != nil || test.scanErr != nil || test.rowsErr != nil {
@@ -167,11 +167,11 @@ func TestReadinessFromRegionObservations(t *testing.T) {
 		state, reason string
 		regions       []RegionGeneration
 	}{
-		{"one region", []pointRegionObservation{{&regionA, &gen1, true}, {&regionA, &gen1, true}}, "map_data_ready", "", []RegionGeneration{{regionA, gen1}}},
-		{"two regions", []pointRegionObservation{{&regionB, &gen2, true}, {&regionA, &gen1, true}}, "map_data_ready", "", []RegionGeneration{{regionA, gen1}, {regionB, gen2}}},
-		{"catalog but inactive", []pointRegionObservation{{nil, nil, true}}, "pending", "region_not_active", nil},
-		{"no region", []pointRegionObservation{{nil, nil, false}}, "unavailable", "no_provider_region", nil},
-		{"generation replacement", []pointRegionObservation{{&regionB, &replacement, true}}, "map_data_ready", "", []RegionGeneration{{regionB, replacement}}},
+		{"one region", []pointRegionObservation{{&regionA, &gen1, true}, {&regionA, &gen1, true}}, "map-data-ready", "", []RegionGeneration{{regionA, gen1}}},
+		{"two regions", []pointRegionObservation{{&regionB, &gen2, true}, {&regionA, &gen1, true}}, "map-data-ready", "", []RegionGeneration{{regionA, gen1}, {regionB, gen2}}},
+		{"catalog but inactive", []pointRegionObservation{{nil, nil, true}}, "pending", "region-not-active", nil},
+		{"no region", []pointRegionObservation{{nil, nil, false}}, "unavailable", "no-provider-region", nil},
+		{"generation replacement", []pointRegionObservation{{&regionB, &replacement, true}}, "map-data-ready", "", []RegionGeneration{{regionB, replacement}}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

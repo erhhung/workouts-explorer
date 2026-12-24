@@ -344,7 +344,7 @@ try {
                 ...app.preferences,
                 theme,
                 timezone: "UTC",
-                dateRange: "allTime",
+                dateRange: "all-time",
               });
             if (p === "/api/admin/me")
               return json(route, { ...admin.admin.identity, email: "admin@example.test" });

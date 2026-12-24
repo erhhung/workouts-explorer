@@ -146,8 +146,8 @@ func testBootstrapHardening(t *testing.T, db testDatabases, admin *pgx.Conn) {
 	t.Run("ConcurrentUniqueReservationCannotDeadlock", func(t *testing.T) {
 		f := newBootstrapFixture(t, db, 1)
 		claimBootstrap(t, db, &f)
-		parent := insertQueued(t, db.ctx, db.api, f.account, uuid.Nil, "manual_ingest")
-		child := insertQueued(t, db.ctx, db.api, f.account, parent, "manual_ingest_source")
+		parent := insertQueued(t, db.ctx, db.api, f.account, uuid.Nil, "manual-ingest")
+		child := insertQueued(t, db.ctx, db.api, f.account, parent, "manual-ingest-source")
 		lease := uuid.New()
 		if !callBool(t, db.ctx, db.worker, f.account, `SELECT app.claim_job($1,'unique-initializer',$2,interval '2 minutes')`, child, lease) {
 			t.Fatal("initializer claim failed")

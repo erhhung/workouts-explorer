@@ -49,7 +49,7 @@ func TestIngestReprocessingMigrationContract(t *testing.T) {
 		"stored.action = 'process' AND stored.observed_size = NEW.size_bytes",
 		"extract(epoch FROM NEW.modified_at)", "stored.modified_ns / 1000",
 		"NEW.ownership_blocked_epoch := captured_epoch", "NEW.observed_identity := COALESCE(candidate.observed_identity",
-		"event.source_file_id = NEW.id AND event.kind = 'skipped_live_owner'",
+		"event.source_file_id = NEW.id AND event.kind = 'skipped-live-owner'",
 		"file.observed_identity IS NULL AND inventory.successful_job_id = file.job_id",
 		"inventory.successful_checksum = file.checksum_sha256",
 		"GRANT EXECUTE ON FUNCTION app.read_ingest_candidate_actions(uuid,text,uuid,jsonb) TO workouts_worker",

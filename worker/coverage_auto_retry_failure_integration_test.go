@@ -79,7 +79,7 @@ func testCoverageAutoRetryFailurePolicy(t *testing.T, newFixture func(*testing.T
 			f.age()
 			retry := f.automatic(1, true)
 			assertCountQuery(t, f.admin, 1, `SELECT count(*) FROM app.coverage_retry_roots WHERE root_job_id=$1 AND automatic_attempts_used=1`, f.parent)
-			assertCountQuery(t, f.admin, 1, `SELECT count(*) FROM app.jobs WHERE retry_of_job_id=$1 AND kind='coverage_update'`, f.parent)
+			assertCountQuery(t, f.admin, 1, `SELECT count(*) FROM app.jobs WHERE retry_of_job_id=$1 AND kind='coverage-update'`, f.parent)
 			f.checkRetry(retry, f.parent, 2, 0)
 		})
 	}

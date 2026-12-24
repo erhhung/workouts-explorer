@@ -799,7 +799,7 @@ func UpdateCustomDateRangeHistory(value *generated.Preferences, patch generated.
 
 func ValidDateRangePreference(value string) bool {
 	switch value {
-	case "thisWeek", "lastWeek", "last7Days", "last30Days", "thisMonth", "lastMonth", "thisYear", "lastYear", "allTime":
+	case "this-week", "last-week", "last-7-days", "last-30-days", "this-month", "last-month", "this-year", "last-year", "all-time":
 		return true
 	}
 	parts := strings.Split(value, "/")

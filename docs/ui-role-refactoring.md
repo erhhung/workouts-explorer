@@ -1,5 +1,9 @@
 # UI Role Refactoring
 
+This engineering record documents the completed refactoring, its source boundaries and scoped
+verification. Use the [architecture](architecture.md) for the current component overview and the
+[contributor guide](../CONTRIBUTING.md) for development procedures.
+
 ## Motivation And Initial Profiling
 
 At the pre-refactor checkpoint, the application shared one eagerly loaded JavaScript entry and one

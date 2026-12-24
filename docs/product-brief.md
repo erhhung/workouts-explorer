@@ -54,6 +54,8 @@ gigabytes of source archives.
   is deleted.
 - Automatic synchronization and manual imports, including selected sources and historical date
   ranges.
+- Browser-selected workout-file uploads with per-file transfer/import progress, retry and
+  cancellation.
 - Incremental imports that avoid duplicate workouts, with explicit reprocessing when needed.
 - Visible progress, source freshness, cancellation, retry and actionable failure information.
 - Import provenance that helps users understand where a workout came from and how it was updated.
@@ -106,8 +108,8 @@ those requirements before connecting an iCloud source.
   counts, and latest workout date.
 - Regional map-data download, preparation, refresh and recovery, with visible progress and
   understandable intervention requirements.
-- Service health, background-task monitoring, operational incidents and recovery guidance.
-- In-app service announcements and an administrative audit trail.
+- Per-region task progress, interruption recovery and storage inspection.
+- In-app and e-mail service announcements, with retained administrative audit records.
 - Administrator preferences and visibility into effective installation settings, while
   deployment-managed configuration remains under the operator's control.
 
@@ -119,10 +121,15 @@ management without becoming a way to browse personal fitness history.
 
 - Kubernetes installation with versioned packages and documented configuration, upgrades, backups
   and recovery.
-- A supported installation path with a supplied database or an existing compatible database.
-- Public release artifacts and administrator/user guides that do not depend on the product owner's
-  private infrastructure.
+- A Helm installation using operator-supplied PostgreSQL/PostGIS, SMTP and credentials.
 - A documented API for automation and integration alongside the browser workflows.
+
+## Product Direction
+
+Contextual tab help, a dedicated OSM Update history view and broader operational/audit consoles are
+separate additions to the available workflows. Public image/chart distribution, published guides and
+an optional bundled database are also intended capabilities rather than current installation
+prerequisites. The [implementation plan](implementation-plan.md) owns their delivery sequence.
 
 ## Out Of Scope
 

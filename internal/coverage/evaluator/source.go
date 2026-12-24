@@ -35,7 +35,7 @@ func (s PostgreSQLSource) ResolveAccount(ctx context.Context, identity string) (
 		return uuid.Nil, fmt.Errorf("read account")
 	}
 	if len(ids) == 0 {
-		return uuid.Nil, &AccountResolutionError{Kind: "not_found"}
+		return uuid.Nil, &AccountResolutionError{Kind: "not-found"}
 	}
 	if len(ids) != 1 {
 		return uuid.Nil, &AccountResolutionError{Kind: "ambiguous"}
@@ -49,7 +49,7 @@ func (s PostgreSQLSource) Workouts(ctx context.Context, accountID uuid.UUID, lim
 			CASE
 				WHEN lower(workout_type.type_key||' '||workout_type.provider_label) ~ '(cycl|bicycl|bike|biking)' THEN 'bicycle'
 				WHEN lower(workout_type.type_key||' '||workout_type.provider_label) ~ '(walk|run|hik|foot|climb|trek)' THEN 'foot'
-				ELSE 'shared_public'
+				ELSE 'shared-public'
 			END AS movement_mode
 		FROM app.workouts workout
 		JOIN app.workout_routes route ON route.account_id=workout.account_id AND route.workout_id=workout.id

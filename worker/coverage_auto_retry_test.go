@@ -47,7 +47,7 @@ func TestCoverageAutoRetryMigrationContract(t *testing.T) {
 		"ALTER TABLE app.coverage_job_contexts ADD COLUMN matcher_contract_version",
 		"coverage reconciliation retry-policy anchor must occur exactly once",
 		"coverage reconciliation matcher anchor must occur exactly once",
-		"IF current_state.readiness_state = ''map_data_ready'' AND EXISTS",
+		"IF current_state.readiness_state = ''map-data-ready'' AND EXISTS",
 		"child.status IN (''failed'',''canceled'')", "parent.cancel_requested_at IS NOT NULL",
 		"parent_context.matcher_contract_version = app.current_coverage_matcher_contract()",
 		"CREATE FUNCTION app.coverage_auto_retry_parent_eligible(prior_job_id uuid, target_account_id uuid)",

@@ -63,10 +63,10 @@ func TestAdoptionCoverageWorkerIntegration(t *testing.T) {
 			}
 			tx = f.accountTx(f.ctx, f.adminDB)
 			var valid bool
-			f.scan(tx, `SELECT route_input_revision=7 AND route_input_sha256=$3 AND readiness_state='map_data_ready'
+			f.scan(tx, `SELECT route_input_revision=7 AND route_input_sha256=$3 AND readiness_state='map-data-ready'
 				AND target_job_id IS NOT NULL
 				AND NOT EXISTS(SELECT 1 FROM app.adopted_workout_coverage_refreshes WHERE account_id=$1)
-				AND (SELECT count(*)=1 FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route')
+				AND (SELECT count(*)=1 FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route')
 				FROM app.workout_coverage_states WHERE account_id=$1 AND workout_id=$2`, []any{f.accountID, workout, digest}, &valid)
 			f.commit(tx)
 			if !valid {
@@ -140,7 +140,7 @@ func TestAdoptionCoverageTransientReconciliationIntegration(t *testing.T) {
 	var retained bool
 	f.scan(tx, `SELECT worker_id IS NULL AND lease_token IS NULL AND last_failure_code='coverage-reconciliation-failed'
 		AND next_scan_at>clock_timestamp() AND EXISTS(SELECT 1 FROM app.adopted_workout_coverage_refreshes WHERE account_id=$1)
-		AND NOT EXISTS(SELECT 1 FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route')
+		AND NOT EXISTS(SELECT 1 FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route')
 		FROM app.coverage_reconciliation_accounts WHERE account_id=$1`, []any{f.accountID}, &retained)
 	f.commit(tx)
 	if !retained {
@@ -164,7 +164,7 @@ func TestAdoptionCoverageTransientReconciliationIntegration(t *testing.T) {
 	var valid bool
 	f.scan(tx, `SELECT route_input_revision=7 AND route_input_sha256=$3 AND target_job_id IS NOT NULL
 		AND NOT EXISTS(SELECT 1 FROM app.adopted_workout_coverage_refreshes WHERE account_id=$1)
-		AND (SELECT count(*)=1 FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route')
+		AND (SELECT count(*)=1 FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route')
 		FROM app.workout_coverage_states WHERE account_id=$1 AND workout_id=$2`, []any{f.accountID, workout, digest}, &valid)
 	f.commit(tx)
 	if !valid {
@@ -225,9 +225,9 @@ func newAdoptionCoverageFixture(t *testing.T) (*coverageIntegrationFixture, uuid
 	f.exec(tx, `INSERT INTO app.accounts(id) VALUES($1)`, f.accountID)
 	f.exec(tx, `INSERT INTO app.sources(id,account_id,display_name,canonical_display_name,type,config_envelope)
 		VALUES($1,$2,$3,$3,'health-auto-export-local',$4)`, f.sourceID, f.accountID, f.sourceID.String(), []byte("synthetic"))
-	f.exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, parent, f.accountID)
+	f.exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, parent, f.accountID)
 	f.exec(tx, `INSERT INTO app.jobs(id,account_id,parent_job_id,kind,priority,parameters)
-		VALUES($1,$2,$3,'manual_ingest_source',80,$4)`, f.ingestID, f.accountID, parent,
+		VALUES($1,$2,$3,'manual-ingest-source',80,$4)`, f.ingestID, f.accountID, parent,
 		fmt.Sprintf(`{"sourceId":"%s","generation":1,"mode":"incremental"}`, strings.ToUpper(strings.ReplaceAll(f.sourceID.String(), "-", ""))))
 	f.exec(tx, `INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope)
 		VALUES($1,$2,$3,1,$4)`, f.ingestID, f.accountID, f.sourceID, []byte("synthetic"))
@@ -242,7 +242,7 @@ func newAdoptionCoverageFixture(t *testing.T) (*coverageIntegrationFixture, uuid
 	f.exec(tx, `INSERT INTO app.workout_routes(account_id,workout_id,point_count,minimum_longitude,minimum_latitude,maximum_longitude,maximum_latitude,has_complete_altitude,route)
 		VALUES($1,$2,2,-122.0001,37,-122,37.0001,false,ST_GeomFromText('MULTILINESTRING((-122 37,-122.0001 37.0001))',4326))`, f.accountID, workout)
 	f.exec(tx, `INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,map_data_ready_at)
-		VALUES($1,$2,7,$3,'map_data_ready',clock_timestamp())`, f.accountID, workout, digest[:])
+		VALUES($1,$2,7,$3,'map-data-ready',clock_timestamp())`, f.accountID, workout, digest[:])
 	f.exec(tx, `INSERT INTO app.workout_coverage_regions(account_id,workout_id,region_id,desired_osm_generation) VALUES($1,$2,$3,$4)`, f.accountID, workout, f.regionID, f.generation)
 	f.exec(tx, `UPDATE app.workout_coverage_states SET processing_state='current',applied_route_input_revision=route_input_revision,
 		applied_route_input_sha256=route_input_sha256,applied_rules_version='coverage-experimental-v1',

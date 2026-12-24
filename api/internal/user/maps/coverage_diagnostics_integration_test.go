@@ -94,7 +94,7 @@ func TestCoverageDiagnosticLimitParityPostgreSQL(t *testing.T) {
 	exec(`SET LOCAL session_replication_role='replica'`)
 	exec(`INSERT INTO app.sources(id,account_id,display_name,canonical_display_name,type,status,config_envelope)
 		VALUES($1,$2,'Synthetic parity','synthetic parity','health-auto-export-local','connected',$3)`, source, account, []byte(`{"synthetic":true}`))
-	exec(`INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, job, account)
+	exec(`INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, job, account)
 	exec(`INSERT INTO app.source_files(id,account_id,source_id,job_id,relative_name,size_bytes,state,checksum_sha256,processing_started_at,processed_at)
 		VALUES($1,$2,$3,$4,'HealthAutoExport-2026-01-01.json',1,'succeeded',decode(repeat('01',32),'hex'),now(),now())`, file, account, source, job)
 	exec(`INSERT INTO app.workout_types(id,account_id,type_key,provider_label) VALUES($1,$2,'walking','Walking')`, activity, account)
@@ -291,7 +291,7 @@ func TestCoverageDiagnosticLimitParityPostgreSQL(t *testing.T) {
 			t.Fatal("worker fixture roles are not ready on the current coverage baseline")
 		}
 		var active int
-		if err := admin.QueryRow(ctx, `SELECT (SELECT count(*) FROM app.jobs WHERE kind='coverage_update_route' AND status IN ('queued','running'))
+		if err := admin.QueryRow(ctx, `SELECT (SELECT count(*) FROM app.jobs WHERE kind='coverage-update-route' AND status IN ('queued','running'))
 			+(SELECT count(*) FROM app.matcher_slots)`).Scan(&active); err != nil || active != 0 {
 			t.Fatalf("refusing to consume unrelated scratch coverage work or admission: active=%d err=%v", active, err)
 		}
@@ -343,7 +343,7 @@ func TestCoverageDiagnosticLimitParityPostgreSQL(t *testing.T) {
 		id := workouts[25001]
 		tx = apitestutil.IntegrationAccountTransaction(t, admin, account)
 		exec(`INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters)
-			VALUES($1,$2,$3,'manual_ingest_source',80,jsonb_build_object('sourceId',$4::text,'generation',1,'mode','incremental'))`, ingest, job, account, apicore.CompactUUID(source))
+			VALUES($1,$2,$3,'manual-ingest-source',80,jsonb_build_object('sourceId',$4::text,'generation',1,'mode','incremental'))`, ingest, job, account, apicore.CompactUUID(source))
 		exec(`INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope)
 			VALUES($1,$2,$3,1,$4)`, ingest, account, source, []byte(`{"synthetic":true}`))
 		commit()
@@ -384,7 +384,7 @@ func TestCoverageDiagnosticLimitParityPostgreSQL(t *testing.T) {
 		var revision int64
 		scan(`SELECT route_input_revision,digest_changed FROM app.initialize_workout_coverage($1,$2,$3,$4,'parity-ingest',$5)`, []any{account, id, digest, ingest, lease}, &revision, &ok)
 		generations := fmt.Sprintf(`[{"regionId":%q,"generation":%d}]`, region, generation)
-		scan(`SELECT app.set_workout_coverage_readiness($1,$2,$3,'map_data_ready',NULL,$4,$5,'parity-ingest',$6)`, []any{account, id, revision, generations, ingest, lease}, &ok)
+		scan(`SELECT app.set_workout_coverage_readiness($1,$2,$3,'map-data-ready',NULL,$4,$5,'parity-ingest',$6)`, []any{account, id, revision, generations, ingest, lease}, &ok)
 		if !ok {
 			t.Fatal("fenced coverage readiness rejected")
 		}

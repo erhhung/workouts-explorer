@@ -40,7 +40,7 @@ func TestIngestWorkoutOutcomesMigrationContract(t *testing.T) {
 		"GRANT EXECUTE ON FUNCTION app.ingest_outcome_status(text, text, bigint, bigint) TO workouts_api;",
 		"COALESCE(sum(progress.workouts_created), 0) > 0 OR COALESCE(sum(progress.workouts_updated), 0) > 0",
 		"WHEN canceled_count = child_count THEN 'canceled'",
-		"WHEN failed_count + canceled_count > 0 AND ingest_has_workouts THEN 'partially_succeeded'",
+		"WHEN failed_count + canceled_count > 0 AND ingest_has_workouts THEN 'partially-succeeded'",
 	} {
 		if !strings.Contains(source, required) {
 			t.Errorf("missing outcome migration contract: %s", required)
@@ -73,7 +73,7 @@ func TestIngestWorkoutOutcomesMigrationContract(t *testing.T) {
 		return body
 	}
 	old := read("015_coverage_route_jobs.sql")
-	start := "    IF parent_kind = 'coverage_update' THEN\n"
+	start := "    IF parent_kind = 'coverage-update' THEN\n"
 	if between(old, start, "    END IF;") != between(source, start, "    ELSIF failed_count") {
 		t.Fatal("coverage progress/superseded accounting changed")
 	}
@@ -87,14 +87,14 @@ func TestIngestWorkoutOutcomesMigrationContract(t *testing.T) {
 		t.Fatal("child status counts/account scope changed")
 	}
 	for _, required := range []string{"WHERE id = parent_id AND account_id = app.current_account_id() FOR UPDATE;",
-		"parent_status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') THEN RETURN;",
+		"parent_status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') THEN RETURN;",
 		"FROM app.jobs WHERE parent_job_id = parent_id AND account_id = app.current_account_id();",
 		"IF child_count = 0 THEN RETURN; END IF;"} {
 		if !strings.Contains(parent, required) {
 			t.Errorf("missing parent scope/terminal contract: %s", required)
 		}
 	}
-	coverageCase := "WHEN succeeded_count > 0 AND failed_count + canceled_count > 0 THEN 'partially_succeeded'\n" +
+	coverageCase := "WHEN succeeded_count > 0 AND failed_count + canceled_count > 0 THEN 'partially-succeeded'\n" +
 		"            WHEN succeeded_count = 0 AND canceled_count = child_count THEN 'canceled'\n" +
 		"            ELSE 'failed' END"
 	if !strings.Contains(source, coverageCase) {
@@ -111,8 +111,8 @@ func TestIngestWorkoutOutcomesMigrationContract(t *testing.T) {
 	newReader = strings.Replace(newReader,
 		"        LEFT JOIN app.job_progress progress ON progress.job_id = job.id AND progress.account_id = job.account_id\n", "", 1)
 	newReader = strings.Replace(newReader,
-		"              OR (job.kind IN ('manual_ingest','scheduled_ingest') AND job.status IN ('failed','partially_succeeded')\n"+
-			"                  AND status_filter IN ('failed','partially_succeeded'))\n", "", 1)
+		"              OR (job.kind IN ('manual-ingest','scheduled-ingest') AND job.status IN ('failed','partially-succeeded')\n"+
+			"                  AND status_filter IN ('failed','partially-succeeded'))\n", "", 1)
 	if oldReader != newReader {
 		t.Fatal("history reader changes more than ingest projection and its early-filter admission")
 	}
@@ -179,9 +179,9 @@ func TestIngestWorkoutOutcomesPostgreSQL(t *testing.T) {
 	})
 	t.Run("HelperTruthTable", func(t *testing.T) {
 		rows, err := db.api.Query(db.ctx, `SELECT kind,status,created,updated,app.ingest_outcome_status(kind,status,created,updated)
-			FROM unnest(ARRAY['manual_ingest','scheduled_ingest','manual_ingest_source','scheduled_ingest_source',
-			 'coverage_update','coverage_update_route','workout_deletion','source_connection_check','unknown']) kind
-			CROSS JOIN unnest(ARRAY['failed','partially_succeeded','succeeded','canceled','queued','running','superseded']) status
+			FROM unnest(ARRAY['manual-ingest','scheduled-ingest','manual-ingest-source','scheduled-ingest-source',
+			 'coverage-update','coverage-update-route','workout-deletion','source-connection-check','unknown']) kind
+			CROSS JOIN unnest(ARRAY['failed','partially-succeeded','succeeded','canceled','queued','running','superseded']) status
 			CROSS JOIN (VALUES (NULL::bigint,NULL::bigint),(0,0),(1,0),(0,1),(1,1),
 			 (NULL,1),(1,NULL),(-1,0),(0,-1)) counts(created,updated)`)
 		if err != nil {
@@ -195,11 +195,11 @@ func TestIngestWorkoutOutcomesPostgreSQL(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := status
-			if (kind == "manual_ingest" || kind == "scheduled_ingest" || kind == "manual_ingest_source" || kind == "scheduled_ingest_source") &&
-				(status == "failed" || status == "partially_succeeded") {
+			if (kind == "manual-ingest" || kind == "scheduled-ingest" || kind == "manual-ingest-source" || kind == "scheduled-ingest-source") &&
+				(status == "failed" || status == "partially-succeeded") {
 				want = "failed"
 				if (created != nil && *created > 0) || (updated != nil && *updated > 0) {
-					want = "partially_succeeded"
+					want = "partially-succeeded"
 				}
 			}
 			if got != want {
@@ -212,7 +212,7 @@ func TestIngestWorkoutOutcomesPostgreSQL(t *testing.T) {
 		rows.Close()
 		var nulls bool
 		if err := db.api.QueryRow(db.ctx, `SELECT app.ingest_outcome_status(NULL,'failed',1,0)='failed'
-			AND app.ingest_outcome_status('manual_ingest',NULL,1,0) IS NULL`).Scan(&nulls); err != nil || !nulls {
+			AND app.ingest_outcome_status('manual-ingest',NULL,1,0) IS NULL`).Scan(&nulls); err != nil || !nulls {
 			t.Fatalf("helper null kind/status semantics: %t %v", nulls, err)
 		}
 	})
@@ -353,32 +353,32 @@ func TestIngestWorkoutOutcomesPostgreSQL(t *testing.T) {
 		if err := tx.QueryRow(db.ctx, `SELECT (SELECT severity FROM app.notifications WHERE job_id=$1 AND type='ingest-terminal')`, f.parent).Scan(&severity); err != nil {
 			t.Fatal(err)
 		}
-		if kind == "scheduled_ingest" && (status == "succeeded" || status == "canceled") {
+		if kind == "scheduled-ingest" && (status == "succeeded" || status == "canceled") {
 			if severity != nil {
 				t.Fatal("scheduled success/cancellation unexpectedly notified")
 			}
-		} else if want := map[string]string{"succeeded": "info", "canceled": "info", "failed": "error", "partially_succeeded": "warning"}[status]; severity == nil || *severity != want {
+		} else if want := map[string]string{"succeeded": "info", "canceled": "info", "failed": "error", "partially-succeeded": "warning"}[status]; severity == nil || *severity != want {
 			t.Fatalf("notification severity=%v want=%s", severity, want)
 		}
 	}
-	for _, kind := range []string{"manual_ingest", "scheduled_ingest"} {
+	for _, kind := range []string{"manual-ingest", "scheduled-ingest"} {
 		for _, tc := range []struct {
 			name, first, second, want string
 			counts                    counts
 			durableFile               bool
 		}{
-			{"created_only", "failed", "failed", "partially_succeeded", counts{created: 1}, false},
-			{"updated_only", "failed", "failed", "partially_succeeded", counts{updated: 1}, false},
+			{"created_only", "failed", "failed", "partially-succeeded", counts{created: 1}, false},
+			{"updated_only", "failed", "failed", "partially-succeeded", counts{updated: 1}, false},
 			{"zero", "failed", "failed", "failed", counts{}, false},
 			{"unchanged_only", "failed", "failed", "failed", counts{unchanged: 3}, false},
 			{"skipped_only", "failed", "failed", "failed", counts{skipped: 3}, false},
 			{"successful_files_empty", "failed", "failed", "failed", counts{succeeded: 3}, true},
 			{"durable_file_without_progress", "failed", "failed", "failed", counts{}, true},
 			{"empty_success_and_failure", "succeeded", "failed", "failed", counts{}, false},
-			{"successful_source_imported", "succeeded", "failed", "partially_succeeded", counts{created: 1}, false},
+			{"successful_source_imported", "succeeded", "failed", "partially-succeeded", counts{created: 1}, false},
 			{"all_success_empty", "succeeded", "succeeded", "succeeded", counts{}, false},
 			{"all_canceled_with_workouts", "canceled", "canceled", "canceled", counts{created: 1, updated: 1}, false},
-			{"failed_and_canceled_with_workouts", "failed", "canceled", "partially_succeeded", counts{created: 1}, false},
+			{"failed_and_canceled_with_workouts", "failed", "canceled", "partially-succeeded", counts{created: 1}, false},
 			{"success_and_canceled_empty", "succeeded", "canceled", "failed", counts{}, false},
 		} {
 			t.Run(kind+"/"+tc.name, func(t *testing.T) {
@@ -412,10 +412,10 @@ func TestIngestWorkoutOutcomesPostgreSQL(t *testing.T) {
 	}
 
 	t.Run("HistoricalProjectionFiltersTotalsAndIsolation", func(t *testing.T) {
-		f := create(t, "manual_ingest", 1, uuid.Nil)
-		oldPartial := create(t, "manual_ingest", 2, f.account)
-		success := create(t, "scheduled_ingest", 1, f.account)
-		foreign := create(t, "manual_ingest", 1, uuid.Nil)
+		f := create(t, "manual-ingest", 1, uuid.Nil)
+		oldPartial := create(t, "manual-ingest", 2, f.account)
+		success := create(t, "scheduled-ingest", 1, f.account)
+		foreign := create(t, "manual-ingest", 1, uuid.Nil)
 		process(t, success, 0, "succeeded", counts{}, false)
 		process(t, foreign, 0, "failed", counts{created: 50}, false)
 		// Use the retained schema-28 state machine to create genuine historical
@@ -453,7 +453,7 @@ func TestIngestWorkoutOutcomesPostgreSQL(t *testing.T) {
 		}
 		var historical bool
 		if err := tx.QueryRow(db.ctx, `SELECT (SELECT status='failed' FROM app.jobs WHERE id=$1)
-			AND (SELECT status='partially_succeeded' FROM app.jobs WHERE id=$2)
+			AND (SELECT status='partially-succeeded' FROM app.jobs WHERE id=$2)
 			AND (SELECT workouts_created=1 FROM app.job_progress WHERE job_id=$1)`, f.parent, oldPartial.parent).Scan(&historical); err != nil || !historical {
 			t.Fatalf("schema28 failed-with-imports/partial-without-imports baseline: %t %v", historical, err)
 		}
@@ -475,17 +475,17 @@ func TestIngestWorkoutOutcomesPostgreSQL(t *testing.T) {
 			total             int64
 			want              map[uuid.UUID]string
 		}{
-			{"", "", 100, 0, 3, map[uuid.UUID]string{f.parent: "partially_succeeded", oldPartial.parent: "failed", success.parent: "succeeded"}},
-			{"partially_succeeded", "", 100, 0, 1, map[uuid.UUID]string{f.parent: "partially_succeeded"}},
+			{"", "", 100, 0, 3, map[uuid.UUID]string{f.parent: "partially-succeeded", oldPartial.parent: "failed", success.parent: "succeeded"}},
+			{"partially-succeeded", "", 100, 0, 1, map[uuid.UUID]string{f.parent: "partially-succeeded"}},
 			{"failed", "", 100, 0, 1, map[uuid.UUID]string{oldPartial.parent: "failed"}},
 			{"failed", "", 1, 1, 1, nil},
-			{"partially_succeeded", "manual_sync", 1, 1, 1, nil},
-			{"succeeded", "automated_sync", 1, 0, 1, map[uuid.UUID]string{success.parent: "succeeded"}},
-			{"", "manual_sync", 1, 2, 2, nil},
-			{"", "manual_sync", 1, 0, 2, map[uuid.UUID]string{oldPartial.parent: "failed"}},
-			{"", "manual_sync", 1, 1, 2, map[uuid.UUID]string{f.parent: "partially_succeeded"}},
+			{"partially-succeeded", "manual-sync", 1, 1, 1, nil},
+			{"succeeded", "automated-sync", 1, 0, 1, map[uuid.UUID]string{success.parent: "succeeded"}},
+			{"", "manual-sync", 1, 2, 2, nil},
+			{"", "manual-sync", 1, 0, 2, map[uuid.UUID]string{oldPartial.parent: "failed"}},
+			{"", "manual-sync", 1, 1, 2, map[uuid.UUID]string{f.parent: "partially-succeeded"}},
 			{"superseded", "", 100, 0, 0, nil},
-			{"failed", "automated_sync", 100, 0, 0, nil},
+			{"failed", "automated-sync", 100, 0, 0, nil},
 		} {
 			rows, err := tx.Query(db.ctx, `SELECT job_id,display_status,total_items FROM app.read_job_history($1,$2,$3,$4,3)`, item.filter, item.operation, item.limit, item.offset)
 			if err != nil {

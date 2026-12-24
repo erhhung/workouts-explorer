@@ -11,7 +11,7 @@ export function shortcutDates(
   preferences: Pick<Preferences, "timezone" | "firstWeekday">,
   now = new Date(),
 ): { startDate: string; endDate: string } | undefined {
-  if (shortcut === "allTime") return undefined;
+  if (shortcut === "all-time") return undefined;
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: preferences.timezone,
     year: "numeric",
@@ -24,34 +24,34 @@ export function shortcutDates(
   const start = new Date(`${today}T00:00:00Z`);
   const end = new Date(start);
   switch (shortcut) {
-    case "thisWeek":
-    case "lastWeek": {
+    case "this-week":
+    case "last-week": {
       const first = preferences.firstWeekday === "sunday" ? 0 : 1;
       const delta = (7 + start.getUTCDay() - first) % 7;
-      start.setUTCDate(start.getUTCDate() - delta - (shortcut === "lastWeek" ? 7 : 0));
+      start.setUTCDate(start.getUTCDate() - delta - (shortcut === "last-week" ? 7 : 0));
       end.setTime(start.getTime());
       end.setUTCDate(end.getUTCDate() + 6);
       break;
     }
-    case "last7Days":
+    case "last-7-days":
       start.setUTCDate(start.getUTCDate() - 6);
       break;
-    case "last30Days":
+    case "last-30-days":
       start.setUTCDate(start.getUTCDate() - 29);
       break;
-    case "thisMonth":
+    case "this-month":
       start.setUTCDate(1);
       end.setUTCMonth(end.getUTCMonth() + 1, 0);
       break;
-    case "lastMonth":
+    case "last-month":
       start.setUTCMonth(start.getUTCMonth() - 1, 1);
       end.setUTCDate(0);
       break;
-    case "thisYear":
+    case "this-year":
       start.setUTCMonth(0, 1);
       end.setUTCMonth(11, 31);
       break;
-    case "lastYear":
+    case "last-year":
       start.setUTCFullYear(start.getUTCFullYear() - 1, 0, 1);
       end.setUTCFullYear(end.getUTCFullYear() - 1, 11, 31);
       break;
@@ -65,8 +65,8 @@ export function rangeForWorkoutNavigation(
   preferences: Pick<Preferences, "timezone" | "firstWeekday">,
   now = new Date(),
 ): DateRangePreference {
-  if (current === "allTime") return current;
-  if (!localStartDate || !/^\d{4}-\d{2}-\d{2}$/.test(localStartDate)) return "allTime";
+  if (current === "all-time") return current;
+  if (!localStartDate || !/^\d{4}-\d{2}-\d{2}$/.test(localStartDate)) return "all-time";
   const explicit = /^(\d{4}-\d{2}-\d{2})\/(\d{4}-\d{2}-\d{2})$/.exec(current);
   const contains = (range: { startDate: string; endDate: string } | undefined) =>
     !range || (localStartDate >= range.startDate && localStartDate <= range.endDate);

@@ -139,7 +139,7 @@ func TestIngestCanonicalActivityLabelsPostgreSQL(t *testing.T) {
 				return
 			}
 			if err == nil {
-				deletion := claimedJob{id: deletionID, accountID: fixture.accountID, kind: "workout_deletion", lease: uuid.New()}
+				deletion := claimedJob{id: deletionID, accountID: fixture.accountID, kind: "workout-deletion", lease: uuid.New()}
 				tx, err = beginAccount(cleanup, workerDB, fixture.accountID)
 				if err != nil {
 					t.Error("cleanup deletion claim transaction:", err)
@@ -232,7 +232,7 @@ func TestIngestCanonicalActivityLabelsPostgreSQL(t *testing.T) {
 	})
 	claim := func(f ingestJobFixture) claimedJob {
 		t.Helper()
-		job := claimedJob{id: f.childID, accountID: fixture.accountID, kind: "manual_ingest_source", lease: uuid.New()}
+		job := claimedJob{id: f.childID, accountID: fixture.accountID, kind: "manual-ingest-source", lease: uuid.New()}
 		tx, err := beginAccount(ctx, workerDB, fixture.accountID)
 		if err != nil {
 			t.Fatal(err)
@@ -328,7 +328,7 @@ func TestIngestCanonicalActivityLabelsPostgreSQL(t *testing.T) {
 			t.Run(phase, func(t *testing.T) {
 				for _, workout := range document.Workouts {
 					kind, err := runner.persistWorkout(ctx, tx, job, fixture.sourceID, repairFile, workout, workouttimezone.Resolution{})
-					if err != nil || kind != "matched_unchanged" {
+					if err != nil || kind != "matched-unchanged" {
 						t.Fatalf("repair=%s err=%v", kind, err)
 					}
 				}
@@ -343,8 +343,8 @@ func TestIngestCanonicalActivityLabelsPostgreSQL(t *testing.T) {
 				}
 			})
 		}
-		assertCountQuery(t, tx, 2*len(rawWorkouts), `SELECT count(*) FROM app.workout_import_events WHERE source_file_id=$1 AND kind='matched_unchanged'`, repairFile)
-		assertCountQuery(t, tx, 0, `SELECT count(*) FROM app.workout_import_events WHERE source_file_id=$1 AND kind<>'matched_unchanged'`, repairFile)
+		assertCountQuery(t, tx, 2*len(rawWorkouts), `SELECT count(*) FROM app.workout_import_events WHERE source_file_id=$1 AND kind='matched-unchanged'`, repairFile)
+		assertCountQuery(t, tx, 0, `SELECT count(*) FROM app.workout_import_events WHERE source_file_id=$1 AND kind<>'matched-unchanged'`, repairFile)
 		assertCountQuery(t, tx, len(labels), `SELECT count(*) FROM app.workouts WHERE source_id=$1 AND provider_id IS NULL
 			AND fallback_fingerprint_version='health-auto-export-fallback-v2'`, fixture.sourceID)
 		// Validate deferred capabilities while the exact claiming job is live,
@@ -386,7 +386,7 @@ func TestIngestCanonicalActivityLabelsPostgreSQL(t *testing.T) {
 				t.Fatal(err)
 			}
 			kind, err = runner.persistWorkout(ctx, tx, job, fixture.sourceID, fileID, workout, workouttimezone.Resolution{})
-			if err != nil || kind != "matched_unchanged" {
+			if err != nil || kind != "matched-unchanged" {
 				t.Fatalf("summary-state repair=%s err=%v", kind, err)
 			}
 			if err := tx.QueryRow(ctx, `SELECT to_jsonb(r) FROM app.workout_routes r WHERE workout_id=$1`, workoutID).Scan(&after); err != nil || !bytes.Equal(before, after) {
@@ -403,8 +403,8 @@ func TestIngestCanonicalActivityLabelsPostgreSQL(t *testing.T) {
 		}
 		assertCountQuery(t, tx, len(rawWorkouts), `SELECT count(*) FROM app.workouts WHERE source_id=$1`, fixture.sourceID)
 		assertCountQuery(t, tx, len(rawWorkouts), `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind='created'`, job.id)
-		assertCountQuery(t, tx, len(rawWorkouts), `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind='matched_unchanged'`, job.id)
-		assertCountQuery(t, tx, 0, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind NOT IN ('created','matched_unchanged')`, job.id)
+		assertCountQuery(t, tx, len(rawWorkouts), `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind='matched-unchanged'`, job.id)
+		assertCountQuery(t, tx, 0, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind NOT IN ('created','matched-unchanged')`, job.id)
 		if _, err := tx.Exec(ctx, `SET CONSTRAINTS ALL IMMEDIATE`); err != nil {
 			t.Fatal(err)
 		}
@@ -497,8 +497,8 @@ func TestIngestCanonicalActivityLabelsPostgreSQL(t *testing.T) {
 		}
 		tx := beginWorkerTestAccount(t, workerDB, fixture.accountID)
 		defer tx.Rollback(ctx)
-		assertCountQuery(t, tx, len(rawWorkouts), `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind='matched_unchanged'`, secondJob.id)
-		assertCountQuery(t, tx, 0, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind<>'matched_unchanged'`, secondJob.id)
+		assertCountQuery(t, tx, len(rawWorkouts), `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind='matched-unchanged'`, secondJob.id)
+		assertCountQuery(t, tx, 0, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind<>'matched-unchanged'`, secondJob.id)
 	}) {
 		return
 	}
@@ -528,11 +528,11 @@ func TestIngestCanonicalActivityLabelsPostgreSQL(t *testing.T) {
 		// The real reconciliation function requires a live lease. Its persisted
 		// result plus cleared terminal lease proves it ran before finishJob.
 		assertCountQuery(t, tx, len(rawWorkouts)-1, `SELECT count(*) FROM app.workouts WHERE source_id=$1
-			AND timezone_name='America/Los_Angeles' AND timezone_source='nearest_route_boundary'
+			AND timezone_name='America/Los_Angeles' AND timezone_source='nearest-route-boundary'
 			AND timezone_reference_workout_id=$2 AND timezone_dataset_release='naming-fixture'`, fixture.sourceID, seed)
 		assertCountQuery(t, tx, 0, `SELECT count(*) FROM app.source_files WHERE job_id=$1`, skipJob.id)
 		assertCountQuery(t, tx, 0, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1`, skipJob.id)
-		assertCountQuery(t, tx, len(rawWorkouts), `SELECT count(*) FROM app.workout_import_events WHERE source_id=$1 AND kind='matched_unchanged'`, fixture.sourceID)
+		assertCountQuery(t, tx, len(rawWorkouts), `SELECT count(*) FROM app.workout_import_events WHERE source_id=$1 AND kind='matched-unchanged'`, fixture.sourceID)
 		assertCountQuery(t, tx, 0, `SELECT count(*) FROM app.workout_import_events WHERE source_id=$1 AND kind='updated'`, fixture.sourceID)
 	})
 }

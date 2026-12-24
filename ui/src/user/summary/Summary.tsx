@@ -358,7 +358,7 @@ function workoutMetricValue(
       "Calories",
     );
   }
-  if (column === "heartRate") {
+  if (column === "heart-rate") {
     if (!workout.heartRate) return <Unavailable />;
     const display = `${decimal(workout.heartRate.value, 0)} bpm`;
     const maximum = workout.maximumHeartRate
@@ -460,9 +460,9 @@ function workoutColumnExtent(column: WorkoutColumn, data: WorkoutList, preferenc
       : undefined;
   if (column === "pace") return extent.pace ? paceDisplay(extent.pace, preferences) : undefined;
   if (column === "calories") return extent.calories ? decimal(extent.calories.value, 0) : undefined;
-  if (column === "heartRate")
+  if (column === "heart-rate")
     return extent.heartRate ? `${decimal(extent.heartRate.value, 0)} bpm` : undefined;
-  if (column === "elevationGain" && extent.elevationGain) {
+  if (column === "elevation-gain" && extent.elevationGain) {
     const converted = convertedElevation(extent.elevationGain, preferences.units);
     return `${numberFormatter(undefined, { maximumFractionDigits: 0 }).format(converted.value)} ${converted.unit}`;
   }
@@ -474,8 +474,8 @@ function workoutHasColumnValue(column: WorkoutColumn, workout: Workout) {
   if (column === "distance") return workout.distance != null;
   if (column === "pace") return workout.pace != null;
   if (column === "calories") return workout.calories != null;
-  if (column === "heartRate") return workout.heartRate != null;
-  if (column === "elevationGain") return workout.elevationGain != null;
+  if (column === "heart-rate") return workout.heartRate != null;
+  if (column === "elevation-gain") return workout.elevationGain != null;
   return false;
 }
 
@@ -564,9 +564,9 @@ function provenanceKindLabel(kind: WorkoutProvenance["items"][number]["kind"]) {
   return {
     created: "Imported",
     updated: "Updated",
-    matched_unchanged: "Matched unchanged",
+    "matched-unchanged": "Matched unchanged",
     adopted: "Adopted",
-    skipped_live_owner: "Skipped: owned by another source",
+    "skipped-live-owner": "Skipped: owned by another source",
   }[kind];
 }
 
@@ -586,8 +586,8 @@ function provenanceTime(value: string, preferences: Preferences) {
 }
 
 function warningLabel(warning: WorkoutProvenanceWarning) {
-  const code = warning.code.replaceAll("_", " ");
-  const field = warning.field.replaceAll("_", " ");
+  const code = warning.code.replaceAll("-", " ");
+  const field = warning.field.replaceAll("-", " ");
   return warning.routePoint == null
     ? `${code}: ${field}`
     : `${code}: ${field}, point ${warning.routePoint + 1}`;
@@ -1539,7 +1539,7 @@ function WorkoutTable({
                           </dd>
                         </div>
                         {(
-                          ["distance", "pace", "calories", "heartRate", "elevationGain"] as const
+                          ["distance", "pace", "calories", "heart-rate", "elevation-gain"] as const
                         ).map((column) => (
                           <div key={column}>
                             <dt>{COLUMN_LABELS[column]}</dt>
@@ -1569,8 +1569,8 @@ const INITIAL_WORKOUT_SORT_DIRECTIONS: Record<WorkoutColumn, WorkoutSortDirectio
   distance: "desc",
   pace: "asc",
   calories: "desc",
-  heartRate: "desc",
-  elevationGain: "desc",
+  "heart-rate": "desc",
+  "elevation-gain": "desc",
 };
 
 export type AcceptedWorkoutDeletion = {
@@ -2264,7 +2264,8 @@ export function Summary({
               <br />
               Workout data, including routes, workout-specific import and processing records, and
               coverage attributions, will be purged by a background task, and stats will be
-              recalculated. This cannot be undone!
+              recalculated. Coverage job history will retain workout type and date. Cancel the task
+              to keep workouts not yet deleted. Purged data cannot be restored.
             </p>
             {rangeDeletionError && (
               <p ref={rangeDeletionErrorRef} className="error-summary" role="alert" tabIndex={-1}>
@@ -2350,7 +2351,8 @@ export function Summary({
               <br />
               Workout data, including routes, workout-specific import and processing records, and
               coverage attributions, will be purged by a background task, and stats will be
-              recalculated. This cannot be undone!
+              recalculated. Coverage job history will retain workout type and date. Cancel the task
+              to keep workouts not yet deleted. Purged data cannot be restored.
             </p>
             {deletionError && (
               <p ref={deletionErrorRef} className="error-summary" role="alert" tabIndex={-1}>

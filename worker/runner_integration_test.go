@@ -44,8 +44,8 @@ func TestRunnerPostgreSQL(t *testing.T) {
 			args  []any
 		}{
 			{`UPDATE app.sources SET status='connected' WHERE id=$1`, []any{fixture.sourceID}},
-			{`INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, []any{parent, fixture.accountID}},
-			{`INSERT INTO app.jobs(id,account_id,parent_job_id,kind,priority,parameters) VALUES($1,$2,$3,'manual_ingest_source',80,jsonb_build_object('sourceId',upper(replace($4::uuid::text,'-','')),'generation',1,'mode','incremental'))`, []any{child, fixture.accountID, parent, fixture.sourceID}},
+			{`INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, []any{parent, fixture.accountID}},
+			{`INSERT INTO app.jobs(id,account_id,parent_job_id,kind,priority,parameters) VALUES($1,$2,$3,'manual-ingest-source',80,jsonb_build_object('sourceId',upper(replace($4::uuid::text,'-','')),'generation',1,'mode','incremental'))`, []any{child, fixture.accountID, parent, fixture.sourceID}},
 			{`INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope) VALUES($1,$2,$3,1,$4)`, []any{child, fixture.accountID, fixture.sourceID, fixture.envelope}},
 		} {
 			if _, err := tx.Exec(ctx, statement.query, statement.args...); err != nil {
@@ -350,7 +350,7 @@ func insertConnectionFixture(t *testing.T, db *pgxpool.Pool, keys *sourcecrypto.
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(context.Background(), `INSERT INTO app.jobs
-		(id,account_id,kind,priority) VALUES($1,$2,'source_connection_check',32767)`, fixture.jobID, fixture.accountID); err != nil {
+		(id,account_id,kind,priority) VALUES($1,$2,'source-connection-check',32767)`, fixture.jobID, fixture.accountID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(context.Background(), `INSERT INTO app.job_config_snapshots

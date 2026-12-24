@@ -50,7 +50,7 @@ export function AnnouncementDialog({
   const [delivery, setDelivery] = useState(initial?.delivery ?? "banner"),
     [audience, setAudience] = useState(initial?.audience ?? "all");
   const [importance, setImportance] = useState(initial?.importance ?? "informational"),
-    [frequency, setFrequency] = useState(initial?.frequency ?? "every_signin");
+    [frequency, setFrequency] = useState(initial?.frequency ?? "every-signin");
   const [selected, setSelected] = useState(initial?.audienceIds ?? []),
     [day, setDay] = useState(expiration.date),
     [time, setTime] = useState(expiration.time);
@@ -309,7 +309,7 @@ export function AnnouncementDialog({
                   id={`${prefix}-frequency`}
                   label="Frequency"
                   name="frequency"
-                  defaultValue="every_signin"
+                  defaultValue="every-signin"
                   value={frequency}
                   options={FREQUENCIES}
                   disabled={busy || frozen}

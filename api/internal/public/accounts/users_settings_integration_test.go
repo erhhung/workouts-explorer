@@ -42,7 +42,7 @@ func TestConfiguredUserDefaultsAndInvitationExpirationPostgreSQL(t *testing.T) {
 	server := apitestutil.IntegrationServer(t, db, sender)
 	settings := config.DefaultUsers()
 	settings.Invitations.ExpirationDays = 1
-	settings.DefaultPreferences = config.UserDefaultPreferences{Theme: "light", Units: "metric", ClockFormat: "24h", DateFormat: "dd/mm/yyyy", FirstWeekday: "sunday", CustomDateRanges: 2, TableRowsPerPage: 75, WorkoutColumns: []string{"date", "pace", "heartRate", "elevationGain"}}
+	settings.DefaultPreferences = config.UserDefaultPreferences{Theme: "light", Units: "metric", ClockFormat: "24h", DateFormat: "dd/mm/yyyy", FirstWeekday: "sunday", CustomDateRanges: 2, TableRowsPerPage: 75, WorkoutColumns: []string{"date", "pace", "heart-rate", "elevation-gain"}}
 	settings.DefaultPreferences.PreferEnglishMapLabels = true
 	server.Config.Users = &settings
 	admin := apitestutil.InsertIngestTestAdministrator(t, owner)

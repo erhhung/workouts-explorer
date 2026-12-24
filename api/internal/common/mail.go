@@ -176,7 +176,7 @@ func (s *DeliveryService) Enqueue(work DeliveryWork) bool {
 		return true
 	default:
 		if work.Done != nil {
-			_ = work.Done("queue_full")
+			_ = work.Done("queue-full")
 		}
 		return false
 	}

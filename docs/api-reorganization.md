@@ -1,5 +1,9 @@
 # API Source Reorganization
 
+This engineering record documents the completed refactoring, its source boundaries and scoped
+verification. Use the [architecture](architecture.md) for the current component overview and the
+[contributor guide](../CONTRIBUTING.md) for development procedures.
+
 This document also covers the later Database and OSM package reorganization in
 [Database And OSM Internal Packages](#database-and-osm-internal-packages).
 

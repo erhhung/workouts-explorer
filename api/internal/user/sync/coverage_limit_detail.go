@@ -11,8 +11,8 @@ import (
 )
 
 type coverageLimitDetail struct {
-	Type       string `json:"limit_type"`
-	Field      string `json:"limit_field"`
+	Type       string `json:"limitType"`
+	Field      string `json:"limitField"`
 	Limit      int    `json:"limit"`
 	Stage      string `json:"stage"`
 	Provenance string `json:"provenance"`
@@ -32,7 +32,7 @@ func readCoverageLimitDetails(ctx context.Context, tx pgx.Tx, root *generated.Jo
 	rows, err := tx.Query(ctx, `SELECT DISTINCT ON(event.job_id) event.job_id,event.fields
  FROM app.job_events event JOIN app.jobs job ON job.id=event.job_id AND job.account_id=event.account_id
  WHERE event.job_id=ANY($1::uuid[]) AND event.code='coverage-route-limit'
- AND job.kind='coverage_update_route' AND job.status='failed' AND job.failure_code='coverage-route-too-large'
+ AND job.kind='coverage-update-route' AND job.status='failed' AND job.failure_code='coverage-route-too-large'
  AND app.valid_coverage_limit_fields(event.fields) IS TRUE
  ORDER BY event.job_id,event.created_at DESC,event.id DESC`, ids)
 	if err != nil {

@@ -233,8 +233,26 @@ limits; new limits apply to new Jobs and checkpointed resumes.
 `identity-propagate/compress` and `identity-propagate/hook` form a convergence loop, so their order
 can repeat as:
 
-```text
-compress pass -> hook pass -> compress pass -> hook pass -> ... -> assign
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    primaryColor: "#ffffff"
+    primaryTextColor: "#111111"
+    primaryBorderColor: "#888888"
+    lineColor: "#888888"
+    defaultLinkColor: "#888888"
+    edgeLabelBackground: "#ffffff"
+---
+flowchart LR
+    accTitle: Identity propagation convergence loop
+    accDescr: Compression and hook passes repeat while more groups need joining. Assignment follows convergence.
+    Compress["compress pass"] --> Hook["hook pass"]
+    Hook --> More{"More groups to join?"}
+    More -->|Yes| Compress
+    More -->|No| Assign["assign"]
+    linkStyle default stroke:#888888,stroke-width:2px;
 ```
 
 The cursor's `iteration`, `changed`, and `last_segment_id` fields show progress within that loop.

@@ -1,4 +1,6 @@
 -- +goose Up
+
+
 CREATE TABLE app.job_source_contexts (
     job_id uuid PRIMARY KEY,
     account_id uuid NOT NULL,
@@ -30,7 +32,7 @@ FROM
     JOIN app.sources source ON source.id = snapshot.source_id
     AND source.account_id = snapshot.account_id
 WHERE
-    job.kind IN ('manual_ingest_source', 'scheduled_ingest_source');
+    job.kind IN ('manual-ingest-source', 'scheduled-ingest-source');
 
 -- Runtime-6 workers consume schema-5 children as an all-files bounded ingest.
 ALTER TABLE app.jobs DISABLE TRIGGER jobs_state_before_write;
@@ -39,7 +41,7 @@ UPDATE app.jobs
 SET
     parameters = parameters || jsonb_build_object('mode', 'bounded', 'startDate', '0001-01-01', 'endDate', '9999-12-31', 'legacySchema6', TRUE)
 WHERE
-    kind IN ('manual_ingest_source', 'scheduled_ingest_source')
+    kind IN ('manual-ingest-source', 'scheduled-ingest-source')
     AND jsonb_typeof(parameters) = 'object'
     AND NOT parameters ? 'mode'
     AND (
@@ -586,7 +588,7 @@ BEGIN
         SELECT 1 FROM app.jobs job
         JOIN app.job_config_snapshots snapshot ON snapshot.job_id = job.id AND snapshot.account_id = job.account_id
         LEFT JOIN app.job_source_contexts source_context ON source_context.job_id = job.id AND source_context.account_id = job.account_id
-        WHERE job.account_id = target_account_id AND job.kind IN ('manual_ingest_source', 'scheduled_ingest_source')
+        WHERE job.account_id = target_account_id AND job.kind IN ('manual-ingest-source', 'scheduled-ingest-source')
           AND job.status IN ('queued', 'running')
           AND (job.coalescing_key IS NOT NULL OR source_context.job_id IS NULL)
           AND EXISTS (SELECT 1 FROM jsonb_array_elements(children) item WHERE (item->> 'sourceId')::uuid = snapshot.source_id)
@@ -595,7 +597,7 @@ BEGIN
         RETURN;
     END IF;
     INSERT INTO app.jobs(id, account_id, kind, priority, parameters, coalescing_version, coalescing_scope, coalescing_key)
-    SELECT parent_id, target_account_id, 'scheduled_ingest', 60,
+    SELECT parent_id, target_account_id, 'scheduled-ingest', 60,
         jsonb_build_object('mode', 'incremental', 'sourceIds', jsonb_agg(upper(replace(item->> 'sourceId', '-', '')) ORDER BY item->> 'sourceId')), 1,
         'scheduled-ingest/v1', input_coalescing_key FROM jsonb_array_elements(children) item
     ON CONFLICT ((CASE WHEN account_id IS NOT NULL THEN 'account' ELSE 'administrator' END),
@@ -615,7 +617,7 @@ BEGIN
     END IF;
     FOR child IN SELECT value FROM jsonb_array_elements(children) value ORDER BY value->> 'sourceId' LOOP
         INSERT INTO app.jobs(id, parent_job_id, account_id, kind, priority, parameters)
-        VALUES((child->> 'childId')::uuid, parent_id, target_account_id, 'scheduled_ingest_source', 60,
+        VALUES((child->> 'childId')::uuid, parent_id, target_account_id, 'scheduled-ingest-source', 60,
             jsonb_build_object('sourceId', upper(replace(child->> 'sourceId', '-', '')), 'generation', (child->> 'generation')::bigint, 'mode', 'incremental'));
         IF child->> 'failureCode' IS NULL THEN
             INSERT INTO app.job_config_snapshots(job_id, account_id, source_id, source_generation, config_envelope)
@@ -750,7 +752,7 @@ SET
 DECLARE
     target_source uuid;
 BEGIN
-    IF NEW.kind NOT IN ('manual_ingest_source', 'scheduled_ingest_source') OR NEW.status = OLD.status THEN
+    IF NEW.kind NOT IN ('manual-ingest-source', 'scheduled-ingest-source') OR NEW.status = OLD.status THEN
         RETURN NEW;
     END IF;
     SELECT source_id INTO target_source FROM app.job_source_contexts WHERE job_id = NEW.id AND account_id = NEW.account_id;
@@ -799,15 +801,15 @@ DECLARE
     notification_title text;
     notification_message text;
 BEGIN
-    IF NEW.parent_job_id IS NOT NULL OR NEW.kind NOT IN ('manual_ingest', 'scheduled_ingest') OR
-       NEW.status NOT IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') OR
-       OLD.status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') OR
-       (NEW.kind = 'scheduled_ingest' AND NEW.status IN ('succeeded', 'canceled')) THEN
+    IF NEW.parent_job_id IS NOT NULL OR NEW.kind NOT IN ('manual-ingest', 'scheduled-ingest') OR
+       NEW.status NOT IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') OR
+       OLD.status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') OR
+       (NEW.kind = 'scheduled-ingest' AND NEW.status IN ('succeeded', 'canceled')) THEN
         RETURN NEW;
     END IF;
     SELECT severity, title, message INTO notification_severity, notification_title, notification_message FROM (VALUES
         ('succeeded', 'info', 'Data sync completed', 'Your requested data sync completed successfully.'),
-        ('partially_succeeded', 'warning', 'Data sync partially completed', 'Data sync completed, but one or more sources did not finish.'),
+        ('partially-succeeded', 'warning', 'Data sync partially completed', 'Data sync completed, but one or more sources did not finish.'),
         ('failed', 'error', 'Data sync failed', 'Data sync could not be completed. You can retry the unsuccessful sources.'),
         ('canceled', 'info', 'Data sync canceled', 'Your requested data sync was canceled.')
     ) policy(status, severity, title, message) WHERE status = NEW.status;
@@ -944,7 +946,7 @@ BEGIN
     END IF;
     IF NOT EXISTS (SELECT 1 FROM app.jobs owned_job WHERE owned_job.id = target_job_id
         AND owned_job.account_id = app.current_account_id()
-        AND owned_job.kind IN ('manual_ingest', 'scheduled_ingest', 'manual_ingest_source', 'scheduled_ingest_source')) THEN RETURN; END IF;
+        AND owned_job.kind IN ('manual-ingest', 'scheduled-ingest', 'manual-ingest-source', 'scheduled-ingest-source')) THEN RETURN; END IF;
     RETURN QUERY SELECT count( * ) OVER(), file.id, file.job_id, context.source_id, context.source_generation, context.display_name,
         context.source_type, regexp_replace(file.relative_name, '^.*/', ''), file.state, file.size_bytes, file.processing_started_at,
         file.processed_at,
@@ -983,7 +985,7 @@ BEGIN
     END IF;
     IF NOT EXISTS (SELECT 1 FROM app.jobs owned_job WHERE owned_job.id = target_job_id
         AND owned_job.account_id = app.current_account_id()
-        AND owned_job.kind IN ('manual_ingest', 'scheduled_ingest', 'manual_ingest_source', 'scheduled_ingest_source')) THEN RETURN; END IF;
+        AND owned_job.kind IN ('manual-ingest', 'scheduled-ingest', 'manual-ingest-source', 'scheduled-ingest-source')) THEN RETURN; END IF;
     RETURN QUERY SELECT count( * ) OVER(), log.id, log.job_id, log.severity, log.code, log.redacted_message, log.fields, log.created_at
       FROM app.job_logs log JOIN app.jobs job ON job.id = log.job_id AND job.account_id = log.account_id
      WHERE log.account_id = app.current_account_id() AND (job.id = target_job_id OR job.parent_job_id = target_job_id)
@@ -1055,7 +1057,7 @@ CREATE FUNCTION app.reject_ingest_child_coalescing () RETURNS trigger LANGUAGE p
 SET
     search_path = pg_catalog AS $function$
 BEGIN
-    IF NEW.kind IN ('manual_ingest_source', 'scheduled_ingest_source') AND
+    IF NEW.kind IN ('manual-ingest-source', 'scheduled-ingest-source') AND
        (NEW.coalescing_key IS NOT NULL OR NEW.coalescing_scope IS NOT NULL OR NEW.coalescing_version IS NOT NULL) AND NOT (
            jsonb_typeof(NEW.parameters) = 'object' AND NOT NEW.parameters ? 'mode' AND
            (SELECT count( * ) FROM jsonb_object_keys(NEW.parameters)) = 2 AND
@@ -1116,7 +1118,7 @@ SET
     search_path = pg_catalog,
     app AS $function$
 BEGIN
-    IF NEW.kind IN ('manual_ingest_source', 'scheduled_ingest_source') THEN
+    IF NEW.kind IN ('manual-ingest-source', 'scheduled-ingest-source') THEN
         IF jsonb_typeof(NEW.parameters) = 'object' AND NOT NEW.parameters ? 'mode' AND
            (SELECT count( * ) FROM jsonb_object_keys(NEW.parameters)) = 2 AND
            NEW.parameters ? 'sourceId' AND NEW.parameters ? 'generation' THEN
@@ -1149,7 +1151,7 @@ DECLARE
 BEGIN
     SELECT job.account_id, job.parent_job_id, job.kind, job.parameters INTO child_row
       FROM app.jobs job WHERE job.id = NEW.job_id AND job.account_id = NEW.account_id;
-    IF NOT FOUND OR child_row.kind NOT IN ('manual_ingest_source', 'scheduled_ingest_source') OR
+    IF NOT FOUND OR child_row.kind NOT IN ('manual-ingest-source', 'scheduled-ingest-source') OR
        child_row.parameters->'legacySchema6' IS DISTINCT FROM 'true'::jsonb THEN
         RETURN NEW;
     END IF;
@@ -1194,9 +1196,9 @@ BEGIN
     IF NEW.retry_of_job_id IS NULL THEN RETURN NEW; END IF;
     SELECT kind, account_id INTO prior_kind, prior_account FROM app.jobs WHERE id = NEW.retry_of_job_id;
     IF NOT FOUND OR prior_account IS DISTINCT FROM NEW.account_id OR
-       (NEW.kind IN ('manual_ingest', 'scheduled_ingest') AND prior_kind NOT IN ('manual_ingest', 'scheduled_ingest')) OR
-       (NEW.kind IN ('manual_ingest_source', 'scheduled_ingest_source') AND prior_kind NOT IN ('manual_ingest_source', 'scheduled_ingest_source')) OR
-       (NEW.kind NOT IN ('manual_ingest', 'scheduled_ingest', 'manual_ingest_source', 'scheduled_ingest_source') AND prior_kind <> NEW.kind) THEN
+       (NEW.kind IN ('manual-ingest', 'scheduled-ingest') AND prior_kind NOT IN ('manual-ingest', 'scheduled-ingest')) OR
+       (NEW.kind IN ('manual-ingest-source', 'scheduled-ingest-source') AND prior_kind NOT IN ('manual-ingest-source', 'scheduled-ingest-source')) OR
+       (NEW.kind NOT IN ('manual-ingest', 'scheduled-ingest', 'manual-ingest-source', 'scheduled-ingest-source') AND prior_kind <> NEW.kind) THEN
         RAISE EXCEPTION 'invalid ingest retry lineage' USING ERRCODE = '23514';
     END IF;
     RETURN NEW;
@@ -1287,7 +1289,7 @@ BEGIN
     SELECT job.account_id, job.parent_job_id, context.source_id INTO target_account, target_parent, target_source
       FROM app.jobs job JOIN app.job_source_contexts context ON context.job_id = job.id AND context.account_id = job.account_id
      WHERE job.id = target_job_id AND job.account_id = app.current_account_id()
-       AND job.kind IN ('manual_ingest_source', 'scheduled_ingest_source');
+       AND job.kind IN ('manual-ingest-source', 'scheduled-ingest-source');
     IF NOT FOUND THEN RETURN NULL; END IF;
     PERFORM 1 FROM app.sources source WHERE source.id = target_source AND source.account_id = target_account
        AND source.deleted_at IS NULL FOR UPDATE;
@@ -1370,7 +1372,7 @@ BEGIN
     SELECT job.account_id, job.parent_job_id, context.source_id INTO target_account, target_parent, target_source
       FROM app.jobs job JOIN app.job_source_contexts context ON context.job_id = job.id AND context.account_id = job.account_id
      WHERE job.id = target_job_id AND job.account_id = app.current_account_id()
-       AND job.kind IN ('manual_ingest_source', 'scheduled_ingest_source');
+       AND job.kind IN ('manual-ingest-source', 'scheduled-ingest-source');
     IF NOT FOUND THEN RETURN NULL; END IF;
     PERFORM 1 FROM app.sources source WHERE source.id = target_source AND source.account_id = target_account FOR UPDATE;
     IF NOT FOUND THEN RETURN NULL; END IF;
@@ -1488,18 +1490,18 @@ $function$;
 CREATE FUNCTION app.valid_coverage_limit_fields(value jsonb) RETURNS boolean LANGUAGE sql IMMUTABLE
 SET search_path=pg_catalog AS $function$
  SELECT COALESCE(CASE WHEN jsonb_typeof(value)<>'object' THEN false ELSE
-   value ?& ARRAY['limit_type','limit_field','limit','stage']
-   AND NOT EXISTS(SELECT 1 FROM jsonb_object_keys(value) key WHERE key NOT IN('limit_type','limit_field','limit','stage','provenance'))
+   value ?& ARRAY['limitType','limitField','limit','stage']
+   AND NOT EXISTS(SELECT 1 FROM jsonb_object_keys(value) key WHERE key NOT IN('limitType','limitField','limit','stage','provenance'))
    AND octet_length(value::text)<=1024
    AND jsonb_typeof(value->'limit')='number' AND (value->>'limit')~'^[0-9]{1,8}$'
    AND CASE WHEN (value->>'limit')~'^[0-9]{1,8}$' THEN (value->>'limit')::numeric<=8388608 ELSE false END
-   AND value->>'stage' IN('route_read','snapshot_begin','evaluate','verify_generations','prepare','persist')
+   AND value->>'stage' IN('route-read','snapshot-begin','evaluate','verify-generations','prepare','persist')
    AND (NOT value?'provenance' OR value->>'provenance' IN('worker','worker-log-recovery'))
-   AND CASE value->>'limit_type'
-     WHEN 'route_pipeline' THEN value->>'limit_field' IN('route_original_points','route_sampled_points','route_portions','route_dissolved_portions','route_segments','route_generations','route_unavailable_regions')
-     WHEN 'osm_evaluation' THEN value->>'limit_field' IN('graph_node','graph_edge','graph_layer','service_support','service_support_samples','parking_repair_accepted_replacements','parking_repair_states','parking_repair_state_bytes','parking_repair_interned_portions','parking_repair_intern_bytes','parking_repair_suffix_nodes')
-     WHEN 'matcher_bounds' THEN value->>'limit_field' IN('request_target_generations','request_target_generation_provenance','request_unique_target_regions','request_observation_count','request_candidate_limit','request_coordinates','request_radius_meters','request_observation_array_lengths','request_incident_node_count','request_incident_edge_limit','request_incident_node_ids','request_clip_portion_reference_count','request_clip_portion_provenance','request_clip_portion_fractions','request_clip_portion_direction','request_unique_clip_portion_references','request_segment_copy_reference_count','request_segment_copy_provenance','request_unique_segment_copy_references')
-     WHEN 'matcher_overflow' THEN value->>'limit_field' IN('query_candidates','query_incident_edges','query_clipped_portions','query_segment_copy')
+   AND CASE value->>'limitType'
+     WHEN 'route-pipeline' THEN value->>'limitField' IN('route-original-points','route-sampled-points','route-portions','route-dissolved-portions','route-segments','route-generations','route-unavailable-regions')
+     WHEN 'osm-evaluation' THEN value->>'limitField' IN('graph-node','graph-edge','graph-layer','service-support','service-support-samples','parking-repair-accepted-replacements','parking-repair-states','parking-repair-state-bytes','parking-repair-interned-portions','parking-repair-intern-bytes','parking-repair-suffix-nodes')
+     WHEN 'matcher-bounds' THEN value->>'limitField' IN('request-target-generations','request-target-generation-provenance','request-unique-target-regions','request-observation-count','request-candidate-limit','request-coordinates','request-radius-meters','request-observation-array-lengths','request-incident-node-count','request-incident-edge-limit','request-incident-node-ids','request-clip-portion-reference-count','request-clip-portion-provenance','request-clip-portion-fractions','request-clip-portion-direction','request-unique-clip-portion-references','request-segment-copy-reference-count','request-segment-copy-provenance','request-unique-segment-copy-references')
+     WHEN 'matcher-overflow' THEN value->>'limitField' IN('query-candidates','query-incident-edges','query-clipped-portions','query-segment-copy')
      ELSE false END
  END,false)
 $function$;
@@ -1510,15 +1512,15 @@ GRANT EXECUTE ON FUNCTION app.valid_coverage_limit_fields(jsonb) TO PUBLIC;
 CREATE FUNCTION app.valid_coverage_statistics_fields(value jsonb) RETURNS boolean LANGUAGE sql IMMUTABLE
 SET search_path=pg_catalog AS $function$
  SELECT COALESCE(CASE WHEN jsonb_typeof(value)<>'object' THEN false
- WHEN NOT value ?& ARRAY['original_points','sampled_points','segments','unique_attributions','limit_excluded_points'] THEN false
+ WHEN NOT value ?& ARRAY['originalPoints','sampledPoints','segments','uniqueAttributions','limitExcludedPoints'] THEN false
  WHEN EXISTS(SELECT 1 FROM jsonb_each(value) field WHERE
-   field.key NOT IN('original_points','sampled_points','segments','unique_attributions','limit_excluded_points')
+   field.key NOT IN('originalPoints','sampledPoints','segments','uniqueAttributions','limitExcludedPoints')
    OR jsonb_typeof(field.value)<>'number' OR field.value::text !~ '^[0-9]{1,5}$') THEN false
- ELSE (value->>'original_points')::integer BETWEEN 0 AND 50000
-  AND (value->>'sampled_points')::integer BETWEEN 0 AND LEAST(12000,(value->>'original_points')::integer)
-  AND (value->>'limit_excluded_points')::integer BETWEEN 0 AND (value->>'sampled_points')::integer
+ ELSE (value->>'originalPoints')::integer BETWEEN 0 AND 50000
+  AND (value->>'sampledPoints')::integer BETWEEN 0 AND LEAST(12000,(value->>'originalPoints')::integer)
+  AND (value->>'limitExcludedPoints')::integer BETWEEN 0 AND (value->>'sampledPoints')::integer
   AND (value->>'segments')::integer BETWEEN 0 AND 4096
-  AND (value->>'unique_attributions')::integer BETWEEN 0 AND (value->>'segments')::integer
+  AND (value->>'uniqueAttributions')::integer BETWEEN 0 AND (value->>'segments')::integer
  END,false)
 $function$;
 -- +goose StatementEnd
@@ -1586,15 +1588,15 @@ BEGIN
       FROM app.jobs job JOIN app.job_source_contexts context
         ON context.job_id = job.id AND context.account_id = job.account_id
      WHERE job.id = target_job_id AND job.account_id = app.current_account_id()
-       AND job.kind IN ('manual_ingest_source', 'scheduled_ingest_source');
+       AND job.kind IN ('manual-ingest-source', 'scheduled-ingest-source');
     IF NOT FOUND THEN RETURN false; END IF;
     PERFORM 1 FROM app.sources source WHERE source.id = target_source AND source.account_id = target_account FOR UPDATE;
     IF NOT FOUND THEN RETURN false; END IF;
     PERFORM 1 FROM app.jobs parent WHERE parent.id = target_parent AND parent.account_id = target_account
-       AND parent.kind IN ('manual_ingest', 'scheduled_ingest') FOR UPDATE;
+       AND parent.kind IN ('manual-ingest', 'scheduled-ingest') FOR UPDATE;
     IF NOT FOUND THEN RETURN false; END IF;
     PERFORM 1 FROM app.jobs job WHERE job.id = target_job_id AND job.account_id = target_account
-       AND job.parent_job_id = target_parent AND job.kind IN ('manual_ingest_source', 'scheduled_ingest_source')
+       AND job.parent_job_id = target_parent AND job.kind IN ('manual-ingest-source', 'scheduled-ingest-source')
        AND job.status = 'running' AND job.cancel_requested_at IS NULL AND job.worker_id = claiming_worker
        AND job.lease_token = current_lease_token AND job.lease_expires_at >= clock_timestamp() FOR UPDATE;
     IF NOT FOUND THEN RETURN false; END IF;
@@ -1666,12 +1668,12 @@ BEGIN
     SELECT job.account_id, job.parent_job_id, context.source_id INTO target_account, target_parent, target_source
       FROM app.jobs job JOIN app.job_source_contexts context ON context.job_id = job.id AND context.account_id = job.account_id
      WHERE job.id = target_job_id AND job.account_id = app.current_account_id()
-       AND job.kind IN ('manual_ingest_source', 'scheduled_ingest_source');
+       AND job.kind IN ('manual-ingest-source', 'scheduled-ingest-source');
     IF NOT FOUND THEN RETURN false; END IF;
     PERFORM 1 FROM app.sources source WHERE source.id = target_source AND source.account_id = target_account FOR UPDATE;
     IF NOT FOUND THEN RETURN false; END IF;
     PERFORM 1 FROM app.jobs parent WHERE parent.id = target_parent AND parent.account_id = target_account
-       AND parent.kind IN ('manual_ingest', 'scheduled_ingest') FOR UPDATE;
+       AND parent.kind IN ('manual-ingest', 'scheduled-ingest') FOR UPDATE;
     IF NOT FOUND THEN RETURN false; END IF;
     PERFORM 1 FROM app.jobs job WHERE job.id = target_job_id AND job.account_id = target_account
        AND job.parent_job_id = target_parent AND job.status = 'running' AND job.cancel_requested_at IS NULL
@@ -1711,12 +1713,12 @@ BEGIN
     SELECT job.account_id, job.parent_job_id, context.source_id INTO target_account, target_parent, target_source
       FROM app.jobs job JOIN app.job_source_contexts context ON context.job_id = job.id AND context.account_id = job.account_id
      WHERE job.id = target_job_id AND job.account_id = app.current_account_id()
-       AND job.kind IN ('manual_ingest_source', 'scheduled_ingest_source');
+       AND job.kind IN ('manual-ingest-source', 'scheduled-ingest-source');
     IF NOT FOUND THEN RETURN false; END IF;
     PERFORM 1 FROM app.sources source WHERE source.id = target_source AND source.account_id = target_account FOR UPDATE;
     IF NOT FOUND THEN RETURN false; END IF;
     PERFORM 1 FROM app.jobs parent WHERE parent.id = target_parent AND parent.account_id = target_account
-       AND parent.kind IN ('manual_ingest', 'scheduled_ingest') FOR UPDATE;
+       AND parent.kind IN ('manual-ingest', 'scheduled-ingest') FOR UPDATE;
     IF NOT FOUND THEN RETURN false; END IF;
     PERFORM 1 FROM app.jobs job WHERE job.id = target_job_id AND job.account_id = target_account
        AND job.parent_job_id = target_parent AND job.status = 'running' AND job.cancel_requested_at IS NULL

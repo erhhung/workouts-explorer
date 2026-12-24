@@ -107,7 +107,7 @@ func TestCoordinatedCoverageReadersContract(t *testing.T) {
 		"'app.persist_coverage_route(uuid,text,uuid,integer,jsonb,jsonb)'",
 		"'app.finish_coverage_route(uuid,text,uuid,text,integer,text,text)'",
 		"pg_get_functiondef(signature::regprocedure)", "parent.cancel_requested_at IS NULL FOR UPDATE OF parent",
-		"child.kind = ''coverage_update_route'' AND child.cancel_requested_at IS NULL",
+		"child.kind = ''coverage-update-route'' AND child.cancel_requested_at IS NULL",
 		"job.cancel_requested_at IS NULL AND parent.cancel_requested_at IS NULL",
 		"job.lease_token = current_lease_token AND job.lease_expires_at >= clock_timestamp()",
 		"unexpected coverage completion definition",
@@ -122,9 +122,9 @@ func TestCoordinatedCoverageReadersContract(t *testing.T) {
 		"child.cancel_requested_at IS NOT NULL OR parent.cancel_requested_at IS NOT NULL",
 		"parent.account_id = child.account_id", "account.state = 'active'",
 		"child.id = job AND child.account_id = app.current_account_id()",
-		"child.kind = 'coverage_update_route' AND child.status = 'running'",
+		"child.kind = 'coverage-update-route' AND child.status = 'running'",
 		"child.worker_id = owner AND child.lease_token = lease AND child.lease_expires_at >= clock_timestamp()",
-		"parent.kind = 'coverage_update' AND parent.status IN ('queued', 'running')",
+		"parent.kind = 'coverage-update' AND parent.status IN ('queued', 'running')",
 	} {
 		if !sqlStrings.Contains(cancellation, required) {
 			t.Errorf("cancellation helper lacks %q", required)

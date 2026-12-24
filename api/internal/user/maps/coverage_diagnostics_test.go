@@ -122,7 +122,7 @@ func TestDisabledCoverageDiagnosticsReturnsNotFoundWithoutOSM(t *testing.T) {
 }
 
 func TestDiagnosticMovementMode(t *testing.T) {
-	for input, want := range map[string]string{"Outdoor Cycling": "bicycle", "Trail Running": "foot", "Other": "shared_public"} {
+	for input, want := range map[string]string{"Outdoor Cycling": "bicycle", "Trail Running": "foot", "Other": "shared-public"} {
 		if got := string(mapsapi.DiagnosticMovementMode("", input)); got != want {
 			t.Errorf("mode(%q)=%q want %q", input, got, want)
 		}

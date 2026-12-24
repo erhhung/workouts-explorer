@@ -580,7 +580,7 @@ func acceptanceWriteRoute(f *coverageIntegrationFixture, tx pgx.Tx, id uuid.UUID
 	var revision int64
 	var changed bool
 	f.scan(tx, `SELECT route_input_revision,digest_changed FROM app.initialize_workout_coverage($1,$2,$3,$4,'coverage-fixture-ingest',$5)`, []any{f.accountID, id, digest[:], f.ingestID, f.ingestLease}, &revision, &changed)
-	f.scan(tx, `SELECT app.set_workout_coverage_readiness($1,$2,$3,'map_data_ready',NULL,$4,$5,'coverage-fixture-ingest',$6)`, []any{f.accountID, id, revision, `[{"regionId":"fixture:dense","generation":1}]`, f.ingestID, f.ingestLease}, &changed)
+	f.scan(tx, `SELECT app.set_workout_coverage_readiness($1,$2,$3,'map-data-ready',NULL,$4,$5,'coverage-fixture-ingest',$6)`, []any{f.accountID, id, revision, `[{"regionId":"fixture:dense","generation":1}]`, f.ingestID, f.ingestLease}, &changed)
 }
 
 func acceptanceEligibleWorkout(f *coverageIntegrationFixture, profile acceptanceProfileInput, account uuid.UUID, start, end string) uuid.UUID {
@@ -591,7 +591,7 @@ func acceptanceEligibleWorkout(f *coverageIntegrationFixture, profile acceptance
 		JOIN app.workout_types t ON t.account_id=w.account_id AND t.id=w.workout_type_id
 		JOIN app.workout_coverage_states s ON s.account_id=w.account_id AND s.workout_id=w.id
 		WHERE w.account_id=$1 AND w.local_start_date BETWEEN $2::date AND $3::date AND w.deletion_requested_at IS NULL
-		AND t.type_key=ANY($4::text[]) AND r.route IS NOT NULL AND s.readiness_state='map_data_ready' AND s.applied_route_input_revision IS NOT NULL
+		AND t.type_key=ANY($4::text[]) AND r.route IS NOT NULL AND s.readiness_state='map-data-ready' AND s.applied_route_input_revision IS NOT NULL
 		ORDER BY w.started_at,w.id LIMIT 1`, []any{account, start, end, profile.typeKeys(true)}, &id)
 	return id
 }

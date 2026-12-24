@@ -943,7 +943,7 @@ func newReaderProductionJob(t *testing.T, db testDatabases, owner string) reader
 	t.Helper()
 	f := newBootstrapFixture(t, db, 1)
 	bootstrapExec(t, db, f, `INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,map_data_ready_at)
-		VALUES($1,$2,1,$3,'map_data_ready',clock_timestamp())`, f.account, f.workouts[0], bootstrapDigest())
+		VALUES($1,$2,1,$3,'map-data-ready',clock_timestamp())`, f.account, f.workouts[0], bootstrapDigest())
 	r := readerReservation{account: f.account, job: uuid.New(), parent: uuid.New(), slot: uuid.New(), lease: uuid.New(), owner: owner, pool: db.coverage}
 	tx := beginAccount(t, db.ctx, db.worker, r.account)
 	routes := fmt.Sprintf(`[{"jobId":"%s","workoutId":"%s","routeRevision":1,"generations":[{"regionId":"geofabrik:test","generation":1}]}]`, r.job, f.workouts[0])

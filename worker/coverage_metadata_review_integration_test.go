@@ -246,8 +246,8 @@ func TestCoverageMetadataRouteFailureIsolationIntegration(t *testing.T) {
 				t.Fatalf("route-local failure starved healthy routes: %t %v", worked, err)
 			}
 			assertCountQuery(t, f.adminDB, 2, `SELECT count(*) FROM app.coverage_route_selection_proofs WHERE account_id=$1 AND workout_id<>$2`, f.accountID, low)
-			assertCountQuery(t, f.adminDB, 3, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route' AND status='failed'`, f.accountID)
-			assertCountQuery(t, f.adminDB, 3, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route'`, f.accountID)
+			assertCountQuery(t, f.adminDB, 3, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route' AND status='failed'`, f.accountID)
+			assertCountQuery(t, f.adminDB, 3, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route'`, f.accountID)
 			if mode == "concurrent mutation" {
 				assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.coverage_route_changes WHERE account_id=$1 AND workout_id=$2
 					AND mutation_version>resolved_version AND next_attempt_at<=clock_timestamp()`, f.accountID, low)
@@ -282,7 +282,7 @@ func TestCoverageMetadataRouteFailureIsolationIntegration(t *testing.T) {
 					t.Fatalf("healthy idle repeated ROI: %t %v", again, err)
 				}
 			}
-			assertCountQuery(t, f.adminDB, 3, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update_route' AND status='failed'`, f.accountID)
+			assertCountQuery(t, f.adminDB, 3, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update-route' AND status='failed'`, f.accountID)
 		})
 	}
 }

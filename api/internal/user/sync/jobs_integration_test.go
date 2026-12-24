@@ -247,7 +247,7 @@ func TestJobFailedFilePaginationIntegration(t *testing.T) {
 	}
 	partial := apitestutil.RouteJobRequest(handler, http.MethodGet, "/api/jobs/"+accepted.JobId, "", bearer, "", false)
 	var partialDetail generated.JobDetail
-	if partial.Recorder.Code != http.StatusOK || json.Unmarshal(partial.Recorder.Body.Bytes(), &partialDetail) != nil || string(partialDetail.Status) != "partially_succeeded" {
+	if partial.Recorder.Code != http.StatusOK || json.Unmarshal(partial.Recorder.Body.Bytes(), &partialDetail) != nil || string(partialDetail.Status) != "partially-succeeded" {
 		t.Fatalf("file partial parent status=%d body=%s", partial.Recorder.Code, partial.Recorder.Body.String())
 	}
 	retried := apitestutil.RouteJobRequest(handler, http.MethodPost, "/api/jobs/"+accepted.JobId+"/retry", `{}`, bearer, "", false)
@@ -848,7 +848,7 @@ func TestJobOwnerAPIsIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := coverageFixture.Exec(ctx, `INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,
-		route_input_sha256,readiness_state,map_data_ready_at) VALUES($1,$2,1,$3,'map_data_ready',transaction_timestamp())`,
+		route_input_sha256,readiness_state,map_data_ready_at) VALUES($1,$2,1,$3,'map-data-ready',transaction_timestamp())`,
 		accountID, workoutID, make([]byte, 32)); err != nil {
 		t.Fatal(err)
 	}
@@ -857,7 +857,7 @@ func TestJobOwnerAPIsIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := coverageFixture.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,progress_total)
-		VALUES($1,$2,'coverage_update',20,1)`, coverageParent, accountID); err != nil {
+		VALUES($1,$2,'coverage-update',20,1)`, coverageParent, accountID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := coverageFixture.Exec(ctx, `INSERT INTO app.coverage_job_contexts(job_id,account_id,region_id,
@@ -867,7 +867,7 @@ func TestJobOwnerAPIsIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := coverageFixture.Exec(ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority)
-		VALUES($1,$2,$3,'coverage_update_route',20)`, coverageChild, coverageParent, accountID); err != nil {
+		VALUES($1,$2,$3,'coverage-update-route',20)`, coverageChild, coverageParent, accountID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := coverageFixture.Exec(ctx, `INSERT INTO app.coverage_route_job_contexts(job_id,account_id,workout_id,
@@ -889,7 +889,7 @@ func TestJobOwnerAPIsIntegration(t *testing.T) {
 	if err := coverageFixture.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	coverageList := apitestutil.RouteJobRequest(handler, http.MethodGet, "/api/jobs?operation=coverage_update", "", bearer, "", false)
+	coverageList := apitestutil.RouteJobRequest(handler, http.MethodGet, "/api/jobs?operation=coverage-update", "", bearer, "", false)
 	var coverageJobs generated.JobList
 	if coverageList.Recorder.Code != http.StatusOK || json.Unmarshal(coverageList.Recorder.Body.Bytes(), &coverageJobs) != nil ||
 		len(coverageJobs.Items) != 1 || coverageJobs.Items[0].Id != apicore.CompactUUID(coverageParent) ||
@@ -979,20 +979,20 @@ func TestJobRetryLimitAndSourceLineageIntegration(t *testing.T) {
 	for index := range parentIDs {
 		parentIDs[index], childIDs[index] = uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 		if index == 0 {
-			_, err = seed.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, parentIDs[index], accountID)
+			_, err = seed.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, parentIDs[index], accountID)
 		} else {
 			_, err = seed.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,retry_of_job_id)
-				VALUES($1,$2,'manual_ingest',80,$3)`, parentIDs[index], accountID, parentIDs[index-1])
+				VALUES($1,$2,'manual-ingest',80,$3)`, parentIDs[index], accountID, parentIDs[index-1])
 		}
 		if err != nil {
 			t.Fatalf("seed retry parent %d: %v", index, err)
 		}
 		if index == 0 {
 			_, err = seed.Exec(ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters)
-				VALUES($1,$2,$3,'manual_ingest_source',80,$4)`, childIDs[index], parentIDs[index], accountID, parameters)
+				VALUES($1,$2,$3,'manual-ingest-source',80,$4)`, childIDs[index], parentIDs[index], accountID, parameters)
 		} else {
 			_, err = seed.Exec(ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters,retry_of_job_id)
-				VALUES($1,$2,$3,'manual_ingest_source',80,$4,$5)`, childIDs[index], parentIDs[index], accountID, parameters, childIDs[index-1])
+				VALUES($1,$2,$3,'manual-ingest-source',80,$4,$5)`, childIDs[index], parentIDs[index], accountID, parameters, childIDs[index-1])
 		}
 		if err != nil {
 			t.Fatalf("seed retry child %d: %v", index, err)
@@ -1036,11 +1036,11 @@ func TestJobRetryLimitAndSourceLineageIntegration(t *testing.T) {
 		sourceID uuid.UUID
 	}{{goodParent, goodChild, sourceAID}, {badParent, badChild, sourceBID}} {
 		if _, err = adversarial.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,retry_of_job_id)
-			VALUES($1,$2,'manual_ingest',80,$3)`, fixture.parentID, accountID, parentIDs[0]); err != nil {
+			VALUES($1,$2,'manual-ingest',80,$3)`, fixture.parentID, accountID, parentIDs[0]); err != nil {
 			t.Fatal(err)
 		}
 		if _, err = adversarial.Exec(ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters,retry_of_job_id)
-			VALUES($1,$2,$3,'manual_ingest_source',80,$4,$5)`, fixture.childID, fixture.parentID, accountID, parameters, childIDs[0]); err != nil {
+			VALUES($1,$2,$3,'manual-ingest-source',80,$4,$5)`, fixture.childID, fixture.parentID, accountID, parameters, childIDs[0]); err != nil {
 			t.Fatal(err)
 		}
 		if _, err = adversarial.Exec(ctx, `INSERT INTO app.job_source_contexts(job_id,account_id,source_id,source_generation,display_name,source_type)
@@ -1112,7 +1112,7 @@ func TestJobRetryCycleFailsSafelyIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,retry_of_job_id) VALUES
-		($1,$3,'manual_ingest',80,$2),($2,$3,'manual_ingest',80,$1)`, firstID, secondID, accountID); err != nil {
+		($1,$3,'manual-ingest',80,$2),($2,$3,'manual-ingest',80,$1)`, firstID, secondID, accountID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `SET CONSTRAINTS ALL IMMEDIATE`); err != nil {

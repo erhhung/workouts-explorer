@@ -13,7 +13,7 @@ import (
 )
 
 func TestJobRouteCounterSerialization(t *testing.T) {
-	for _, kind := range []string{"manual_ingest", "scheduled_ingest", "manual_ingest_source", "scheduled_ingest_source"} {
+	for _, kind := range []string{"manual-ingest", "scheduled-ingest", "manual-ingest-source", "scheduled-ingest-source"} {
 		for _, known := range []bool{true, false} {
 			t.Run(kind+"/known="+map[bool]string{true: "true", false: "false"}[known], func(t *testing.T) {
 				row := make(apitestutil.ActivityDisplayRow, 60)
@@ -49,7 +49,7 @@ func TestDataSyncRouteCounterScan(t *testing.T) {
 	for _, active := range []bool{true, false} {
 		for _, known := range []bool{true, false} {
 			row := make(apitestutil.ActivityDisplayRow, 19)
-			row[0], row[1], row[2] = uuid.New(), "scheduled_ingest", generated.JobStatus("running")
+			row[0], row[1], row[2] = uuid.New(), "scheduled-ingest", generated.JobStatus("running")
 			row[13], row[14] = int64(516), int64(33)
 			if known {
 				created, updated := int64(491), int64(0)
@@ -68,7 +68,7 @@ func TestDataSyncRouteCounterScan(t *testing.T) {
 
 func TestAbandonedUploadKeepsCanceledExecutionEvidence(t *testing.T) {
 	row := make(apitestutil.ActivityDisplayRow, 60)
-	row[0], row[2], row[3] = uuid.New(), "manual_upload", "canceled"
+	row[0], row[2], row[3] = uuid.New(), "manual-upload", "canceled"
 	abandoned := generated.JobDisplayStatusAbandoned
 	row[50] = &abandoned
 	detail, _, err := syncapi.ScanJobDetail(row)

@@ -56,8 +56,8 @@ func TestRunnerManualIngestPostgreSQL(t *testing.T) {
 		assertCountQuery(t, tx, 788, `SELECT count(*) FROM app.workout_route_points point
 			JOIN app.workouts workout ON workout.id=point.workout_id AND workout.account_id=point.account_id
 			WHERE workout.source_id=$1`, fixture.sourceID)
-		assertCountQuery(t, tx, 5, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind='matched_unchanged'`, second.childID)
-		assertCountQuery(t, tx, 0, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind<>'matched_unchanged'`, second.childID)
+		assertCountQuery(t, tx, 5, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind='matched-unchanged'`, second.childID)
+		assertCountQuery(t, tx, 0, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind<>'matched-unchanged'`, second.childID)
 		assertCountQuery(t, tx, 3, `SELECT count(*) FROM app.source_files WHERE job_id=$1 AND state='succeeded'`, second.childID)
 		assertTerminalIngest(t, tx, second, "succeeded", "succeeded")
 	})
@@ -274,7 +274,7 @@ func TestRunnerManualIngestPostgreSQL(t *testing.T) {
 		}{
 			{name: "initial", succeeded: 2, eventKind: "created", ingested: 2},
 			{name: "incremental retries only failed file", incremental: true, skipped: 2},
-			{name: "bounded reprocesses without duplicates", succeeded: 2, eventKind: "matched_unchanged"},
+			{name: "bounded reprocesses without duplicates", succeeded: 2, eventKind: "matched-unchanged"},
 			{name: "bounded false retries only failed file", metadataSkip: true, skipped: 2},
 		} {
 			t.Run(run.name, func(t *testing.T) {
@@ -304,7 +304,7 @@ func TestRunnerManualIngestPostgreSQL(t *testing.T) {
 				parentStatus, severity, title := "failed", "error", "Data sync failed"
 				message := "Data sync could not be completed because source files could not be processed. You can retry this sync."
 				if run.ingested > 0 {
-					parentStatus, severity, title = "partially_succeeded", "warning", "Data sync partially completed"
+					parentStatus, severity, title = "partially-succeeded", "warning", "Data sync partially completed"
 					message = "Data sync partially completed. Some source files could not be processed. Successfully imported data has been kept. You can retry this sync."
 				}
 				assertTerminalIngest(t, tx, job, "failed", parentStatus)
@@ -368,12 +368,12 @@ func TestRunnerManualIngestPostgreSQL(t *testing.T) {
 		root := t.TempDir()
 		writeSyntheticExport(t, filepath.Join(root, "HealthAutoExport-2026-11-01.json"), "60", 1)
 		fixture := insertIngestSource(t, setupDB, root)
-		job := enqueueIngestJobKind(t, setupDB, keys, fixture, "scheduled_ingest", "scheduled_ingest_source")
+		job := enqueueIngestJobKind(t, setupDB, keys, fixture, "scheduled-ingest", "scheduled-ingest-source")
 		var logs bytes.Buffer
 		runner := testRunner(workerDB, keys, root, &logs)
 		assertRanIngest(t, runner, ctx)
 		assertIngestLogResults(t, logs.String(), 1, 1, 1, nil)
-		if !strings.Contains(logs.String(), `"job_type":"scheduled_ingest_source"`) {
+		if !strings.Contains(logs.String(), `"job_type":"scheduled-ingest-source"`) {
 			t.Fatalf("scheduled ingest job type missing from lifecycle logs: %s", logs.String())
 		}
 		tx := beginWorkerTestAccount(t, setupDB, fixture.accountID)
@@ -553,20 +553,20 @@ func insertIngestSource(t *testing.T, db *pgxpool.Pool, root string) ingestSourc
 }
 
 func enqueueIngestJob(t *testing.T, db *pgxpool.Pool, keys *sourcecrypto.Keyring, fixture ingestSourceFixture) ingestJobFixture {
-	return enqueueIngestJobKind(t, db, keys, fixture, "manual_ingest", "manual_ingest_source")
+	return enqueueIngestJobKind(t, db, keys, fixture, "manual-ingest", "manual-ingest-source")
 }
 
 func enqueueIncrementalIngestJob(t *testing.T, db *pgxpool.Pool, keys *sourcecrypto.Keyring, fixture ingestSourceFixture) ingestJobFixture {
 	parameters := fmt.Sprintf(`{"sourceId":"%s","generation":1,"mode":"incremental"}`,
 		strings.ToUpper(strings.ReplaceAll(fixture.sourceID.String(), "-", "")))
-	return enqueueIngestJobWithParameters(t, db, keys, fixture, "manual_ingest", "manual_ingest_source", parameters)
+	return enqueueIngestJobWithParameters(t, db, keys, fixture, "manual-ingest", "manual-ingest-source", parameters)
 }
 
 func enqueueBoundedIngestPolicyJob(t *testing.T, db *pgxpool.Pool, keys *sourcecrypto.Keyring, fixture ingestSourceFixture, reprocessAllFiles bool) ingestJobFixture {
 	t.Helper()
 	parameters := fmt.Sprintf(`{"sourceId":"%s","generation":1,"mode":"bounded","startDate":"0001-01-01","endDate":"9999-12-31","reprocessAllFiles":%t}`,
 		strings.ToUpper(strings.ReplaceAll(fixture.sourceID.String(), "-", "")), reprocessAllFiles)
-	return enqueueIngestJobWithParameters(t, db, keys, fixture, "manual_ingest", "manual_ingest_source", parameters)
+	return enqueueIngestJobWithParameters(t, db, keys, fixture, "manual-ingest", "manual-ingest-source", parameters)
 }
 
 func enqueueIngestJobKind(t *testing.T, db *pgxpool.Pool, keys *sourcecrypto.Keyring, fixture ingestSourceFixture, parentKind, childKind string) ingestJobFixture {
@@ -691,7 +691,7 @@ func assertGoldenIngest(t *testing.T, db *pgxpool.Pool, fixture ingestSourceFixt
 	var duration, distance, energy string
 	if err := tx.QueryRow(context.Background(), `SELECT workout.provider_duration::text,
 		(SELECT value::text FROM app.workout_aggregates WHERE workout_id=workout.id AND metric='distance'),
-		(SELECT value::text FROM app.workout_aggregates WHERE workout_id=workout.id AND metric='active_energy_burned')
+		(SELECT value::text FROM app.workout_aggregates WHERE workout_id=workout.id AND metric='active-energy-burned')
 		FROM app.workouts workout WHERE source_id=$1 AND provider_id='0ACE8792-3C73-4554-83A4-724434A75279'`, fixture.sourceID).
 		Scan(&duration, &distance, &energy); err != nil {
 		t.Fatal(err)
@@ -720,10 +720,10 @@ func assertGoldenIngest(t *testing.T, db *pgxpool.Pool, fixture ingestSourceFixt
 		t.Fatal(err)
 	}
 	for _, warning := range warningValues {
-		if warning["code"] == "unexpected_unit" && (warning["field"] == "speed_average" || warning["field"] == "speed_maximum") {
+		if warning["code"] == "unexpected-unit" && (warning["field"] == "speed-average" || warning["field"] == "speed-maximum") {
 			t.Fatalf("valid provider speed unit produced warning: %s", warnings)
 		}
-		if warning["code"] == "invalid_optional_route_value" && warning["field"] == "route_course_accuracy" {
+		if warning["code"] == "invalid-optional-route-value" && warning["field"] == "route-course-accuracy" {
 			t.Fatalf("course accuracy produced warning: %s", warnings)
 		}
 	}

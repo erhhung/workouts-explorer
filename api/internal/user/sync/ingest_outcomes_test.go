@@ -15,16 +15,16 @@ import (
 )
 
 func TestIngestPresentationStatus(t *testing.T) {
-	for _, kind := range []string{"manual_ingest", "scheduled_ingest", "manual_ingest_source", "scheduled_ingest_source", "coverage_update", "coverage_update_route", "workout_deletion", "source_check", "unknown"} {
-		for _, status := range []string{"queued", "running", "succeeded", "partially_succeeded", "failed", "canceled"} {
+	for _, kind := range []string{"manual-ingest", "scheduled-ingest", "manual-ingest-source", "scheduled-ingest-source", "coverage-update", "coverage-update-route", "workout-deletion", "source_check", "unknown"} {
+		for _, status := range []string{"queued", "running", "succeeded", "partially-succeeded", "failed", "canceled"} {
 			for _, test := range apitestutil.IngestOutcomeProgressCases {
 				t.Run(kind+"/"+status+"/"+test.Name, func(t *testing.T) {
 					want := status
-					ingest := kind == "manual_ingest" || kind == "scheduled_ingest" || kind == "manual_ingest_source" || kind == "scheduled_ingest_source"
-					if ingest && (status == "failed" || status == "partially_succeeded") {
+					ingest := kind == "manual-ingest" || kind == "scheduled-ingest" || kind == "manual-ingest-source" || kind == "scheduled-ingest-source"
+					if ingest && (status == "failed" || status == "partially-succeeded") {
 						want = "failed"
 						if test.Imported {
-							want = "partially_succeeded"
+							want = "partially-succeeded"
 						}
 					}
 					if got := syncapi.IngestPresentationStatus(kind, status, test.Progress); got != want {
@@ -56,7 +56,7 @@ func TestIngestPresentationStatus(t *testing.T) {
 						}
 					}
 					assertDisplay(detail.DisplayStatus)
-					if kind == "manual_ingest_source" || kind == "scheduled_ingest_source" {
+					if kind == "manual-ingest-source" || kind == "scheduled-ingest-source" {
 						return
 					}
 					syncRow := make(apitestutil.ActivityDisplayRow, 19)
@@ -84,16 +84,16 @@ func TestIngestNotificationProjectionPreservesEvidence(t *testing.T) {
 		fileOnly                             bool
 		severity, title, message             string
 	}{
-		{"historical file failure", "ingest-terminal", "manual_ingest", "failed", 516, 0, true, "warning", "Data sync partially completed", filePartial},
-		{"historical source failure", "ingest-terminal", "scheduled_ingest", "failed", 0, 33, false, "warning", "Data sync partially completed", genericPartial},
-		{"historical empty partial", "ingest-terminal", "manual_ingest", "partially_succeeded", 0, 0, true, "error", "Data sync failed", failed},
-		{"current partial", "ingest-terminal", "manual_ingest", "partially_succeeded", 1, 0, true, "info", "Stored title", "Stored message"},
-		{"current failed", "ingest-terminal", "manual_ingest", "failed", 0, 0, true, "info", "Stored title", "Stored message"},
-		{"successful empty", "ingest-terminal", "manual_ingest", "succeeded", 0, 0, false, "info", "Stored title", "Stored message"},
-		{"canceled with imports", "ingest-terminal", "manual_ingest", "canceled", 1, 0, true, "info", "Stored title", "Stored message"},
-		{"source connection failure", "source-connection-failed", "manual_ingest", "failed", 1, 0, true, "info", "Stored title", "Stored message"},
-		{"deletion", "workout-deletion-terminal", "workout_deletion", "partially_succeeded", 0, 0, true, "info", "Stored title", "Stored message"},
-		{"coverage", "ingest-terminal", "coverage_update", "failed", 1, 0, true, "info", "Stored title", "Stored message"},
+		{"historical file failure", "ingest-terminal", "manual-ingest", "failed", 516, 0, true, "warning", "Data sync partially completed", filePartial},
+		{"historical source failure", "ingest-terminal", "scheduled-ingest", "failed", 0, 33, false, "warning", "Data sync partially completed", genericPartial},
+		{"historical empty partial", "ingest-terminal", "manual-ingest", "partially-succeeded", 0, 0, true, "error", "Data sync failed", failed},
+		{"current partial", "ingest-terminal", "manual-ingest", "partially-succeeded", 1, 0, true, "info", "Stored title", "Stored message"},
+		{"current failed", "ingest-terminal", "manual-ingest", "failed", 0, 0, true, "info", "Stored title", "Stored message"},
+		{"successful empty", "ingest-terminal", "manual-ingest", "succeeded", 0, 0, false, "info", "Stored title", "Stored message"},
+		{"canceled with imports", "ingest-terminal", "manual-ingest", "canceled", 1, 0, true, "info", "Stored title", "Stored message"},
+		{"source connection failure", "source-connection-failed", "manual-ingest", "failed", 1, 0, true, "info", "Stored title", "Stored message"},
+		{"deletion", "workout-deletion-terminal", "workout-deletion", "partially-succeeded", 0, 0, true, "info", "Stored title", "Stored message"},
+		{"coverage", "ingest-terminal", "coverage-update", "failed", 1, 0, true, "info", "Stored title", "Stored message"},
 		{"missing job", "ingest-terminal", "", "", 0, 0, false, "info", "Stored title", "Stored message"},
 	} {
 		for _, state := range []generated.NotificationState{generated.Unresolved, generated.Remind, generated.Dismissed, generated.Resolved} {

@@ -96,9 +96,9 @@ func TestRuntimeCapabilityPostgreSQL(t *testing.T) {
 		exec(tx, `INSERT INTO app.accounts(id) VALUES($1)`, f.account)
 		exec(tx, `INSERT INTO app.sources(id,account_id,display_name,canonical_display_name,type,status,config_envelope)
 			VALUES($1,$2,'Synthetic runtime-capability','synthetic runtime-capability','health-auto-export-local','connected',$3)`, f.source, f.account, []byte(`{"synthetic":true}`))
-		exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, f.parent, f.account)
+		exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, f.parent, f.account)
 		exec(tx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters)
-			VALUES($1,$2,$3,'manual_ingest_source',80,$4)`, f.job, f.parent, f.account,
+			VALUES($1,$2,$3,'manual-ingest-source',80,$4)`, f.job, f.parent, f.account,
 			fmt.Sprintf(`{"sourceId":"%s","generation":1,"mode":"incremental"}`, strings.ToUpper(strings.ReplaceAll(f.source.String(), "-", ""))))
 		exec(tx, `INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope)
 			VALUES($1,$2,$3,1,$4)`, f.job, f.account, f.source, []byte(`{"synthetic":true}`))

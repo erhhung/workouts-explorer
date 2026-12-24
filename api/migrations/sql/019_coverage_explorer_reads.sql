@@ -113,7 +113,7 @@ SET
         JOIN app.coverage_paths path ON path.account_id = match.account_id AND path.logical_path_id = match.logical_path_id
         WHERE NOT (segment.highway = 'service' AND COALESCE(segment.tags->> 'service', '') IN ('driveway', 'parking_aisle'))
           AND segment.tags->> 'amenity' IS DISTINCT FROM 'parking'
-          AND (path.name IS NOT NULL OR segment.tags->> 'workouts:park_kind' IN ('state_park', 'national_park')
+          AND (path.name IS NOT NULL OR segment.tags->> 'workouts:park_kind' IN ('state-park', 'national-park')
             OR NOT (segment.tags ? 'workouts:park_id'))
     ), park_visits AS MATERIALIZED (
         SELECT eligible.id workout_id, eligible.local_start_date, eligible.started_at,
@@ -149,7 +149,7 @@ SET
         JOIN app.coverage_paths path ON path.account_id = match.account_id AND path.logical_path_id = match.logical_path_id
         WHERE NOT (segment.highway = 'service' AND COALESCE(segment.tags->> 'service', '') IN ('driveway', 'parking_aisle'))
           AND segment.tags->> 'amenity' IS DISTINCT FROM 'parking'
-          AND (path.name IS NOT NULL OR segment.tags->> 'workouts:park_kind' IN ('state_park', 'national_park')
+          AND (path.name IS NOT NULL OR segment.tags->> 'workouts:park_kind' IN ('state-park', 'national-park')
             OR NOT (segment.tags ? 'workouts:park_id'))
         GROUP BY COALESCE(NULLIF(segment.tags->> 'workouts:education_id', '')::uuid, match.logical_path_id)
     ), park_range AS (
@@ -180,7 +180,7 @@ SET
         JOIN app.workout_segment_matches match ON match.account_id = target_account_id AND match.workout_id = eligible.id
         JOIN app.path_segments segment ON segment.account_id = match.account_id AND segment.region_id = match.region_id
           AND segment.generation_id = match.generation_id AND segment.physical_segment_id = match.physical_segment_id
-        WHERE segment.tags->> 'workouts:park_kind' IN ('state_park', 'national_park')
+        WHERE segment.tags->> 'workouts:park_kind' IN ('state-park', 'national-park')
           AND NULLIF(segment.tags->> 'workouts:park_name', '') IS NOT NULL
         GROUP BY COALESCE(NULLIF(segment.tags->> 'workouts:education_id', '')::uuid, match.logical_path_id)
     ), path_identity AS MATERIALIZED (
@@ -193,7 +193,7 @@ SET
         JOIN app.coverage_paths path ON path.account_id = match.account_id AND path.logical_path_id = match.logical_path_id
         WHERE NOT (segment.highway = 'service' AND COALESCE(segment.tags->> 'service', '') IN ('driveway', 'parking_aisle'))
           AND segment.tags->> 'amenity' IS DISTINCT FROM 'parking'
-          AND (path.name IS NOT NULL OR segment.tags->> 'workouts:park_kind' IN ('state_park', 'national_park') OR NOT (segment.tags ? 'workouts:park_id'))
+          AND (path.name IS NOT NULL OR segment.tags->> 'workouts:park_kind' IN ('state-park', 'national-park') OR NOT (segment.tags ? 'workouts:park_id'))
         GROUP BY COALESCE(NULLIF(segment.tags->> 'workouts:education_id', '')::uuid, match.logical_path_id)
     ), entities AS (
         SELECT identity.entity_id, 'path'::text entity_kind, identity.broad_class, identity.name,
@@ -289,7 +289,7 @@ SET
           OR segment.tags->> 'workouts:education_id' = metadata.entity_id::text)
           AND NOT (segment.highway = 'service' AND COALESCE(segment.tags->> 'service', '') IN ('driveway', 'parking_aisle'))
           AND segment.tags->> 'amenity' IS DISTINCT FROM 'parking'
-          AND (metadata.name IS NOT NULL OR segment.tags->> 'workouts:park_kind' IN ('state_park', 'national_park')
+          AND (metadata.name IS NOT NULL OR segment.tags->> 'workouts:park_kind' IN ('state-park', 'national-park')
             OR NOT (segment.tags ? 'workouts:park_id'))
         UNION ALL
         SELECT match.geom FROM metadata JOIN eligible ON true
@@ -389,7 +389,7 @@ BEGIN
         JOIN app.coverage_paths path ON path.account_id = match.account_id AND path.logical_path_id = match.logical_path_id
         WHERE NOT (segment.highway = 'service' AND COALESCE(segment.tags->> 'service', '') IN ('driveway', 'parking_aisle'))
           AND segment.tags->> 'amenity' IS DISTINCT FROM 'parking'
-          AND (path.name IS NOT NULL OR segment.tags->> 'workouts:park_kind' IN ('state_park', 'national_park')
+          AND (path.name IS NOT NULL OR segment.tags->> 'workouts:park_kind' IN ('state-park', 'national-park')
             OR NOT (segment.tags ? 'workouts:park_id')) GROUP BY match.logical_path_id
     ), park_counts AS MATERIALIZED (
         SELECT attribution.park_id entity_id, count(DISTINCT eligible.id)::bigint workout_count
@@ -409,7 +409,7 @@ BEGIN
         JOIN app.coverage_paths path ON path.account_id = checked.account_id AND path.logical_path_id = checked.logical_path_id
         WHERE NOT (checked.highway = 'service' AND COALESCE(checked.tags->> 'service', '') IN ('driveway', 'parking_aisle'))
           AND checked.tags->> 'amenity' IS DISTINCT FROM 'parking'
-          AND (path.name IS NOT NULL OR checked.tags->> 'workouts:park_kind' IN ('state_park', 'national_park')
+          AND (path.name IS NOT NULL OR checked.tags->> 'workouts:park_kind' IN ('state-park', 'national-park')
             OR NOT (checked.tags ? 'workouts:park_id')) GROUP BY checked.logical_path_id
     ), park_geometry AS MATERIALIZED (
         SELECT (tags->> 'workouts:park_id')::uuid entity_id, ST_UnaryUnion(ST_Collect(geom)) geom FROM checked
@@ -417,14 +417,14 @@ BEGIN
     ), path_identity AS MATERIALIZED (
         SELECT path.logical_path_id entity_id, path.broad_class, path.name,
             COALESCE(min(checked.tags->> 'workouts:park_name')
-                FILTER (WHERE checked.tags->> 'workouts:park_kind' IN ('state_park', 'national_park')), path.locality_name) locality_name,
+                FILTER (WHERE checked.tags->> 'workouts:park_kind' IN ('state-park', 'national-park')), path.locality_name) locality_name,
             min(checked.region_id) region_id
         FROM app.coverage_paths path JOIN checked
           ON checked.account_id = path.account_id AND checked.logical_path_id = path.logical_path_id
         WHERE path.account_id = target_account_id
           AND NOT (checked.highway = 'service' AND COALESCE(checked.tags->> 'service', '') IN ('driveway', 'parking_aisle'))
           AND checked.tags->> 'amenity' IS DISTINCT FROM 'parking'
-          AND (path.name IS NOT NULL OR checked.tags->> 'workouts:park_kind' IN ('state_park', 'national_park')
+          AND (path.name IS NOT NULL OR checked.tags->> 'workouts:park_kind' IN ('state-park', 'national-park')
             OR NOT (checked.tags ? 'workouts:park_id'))
         GROUP BY path.logical_path_id, path.broad_class, path.name, path.locality_name
     ), park_identity AS MATERIALIZED (
@@ -441,7 +441,7 @@ BEGIN
         WHERE selected.focused_workout_id IS NOT NULL AND match.geom && ST_Transform(bounds, 4326)
           AND NOT (segment.highway = 'service' AND COALESCE(segment.tags->> 'service', '') IN ('driveway', 'parking_aisle'))
           AND segment.tags->> 'amenity' IS DISTINCT FROM 'parking'
-          AND (path.name IS NOT NULL OR segment.tags->> 'workouts:park_kind' IN ('state_park', 'national_park')
+          AND (path.name IS NOT NULL OR segment.tags->> 'workouts:park_kind' IN ('state-park', 'national-park')
             OR NOT (segment.tags ? 'workouts:park_id')) GROUP BY match.logical_path_id
     ), focus_park_geometry AS MATERIALIZED (
         SELECT (segment.tags->> 'workouts:park_id')::uuid entity_id, ST_UnaryUnion(ST_Collect(match.geom)) geom FROM selected
@@ -549,7 +549,7 @@ BEGIN
         JOIN path_counts counts ON counts.entity_id = checked.logical_path_id
         WHERE NOT (checked.highway = 'service' AND COALESCE(checked.tags->> 'service', '') IN ('driveway', 'parking_aisle'))
           AND checked.tags->> 'amenity' IS DISTINCT FROM 'parking'
-          AND (path.name IS NOT NULL OR checked.tags->> 'workouts:park_kind' IN ('state_park', 'national_park') OR NOT (checked.tags ? 'workouts:park_id'))
+          AND (path.name IS NOT NULL OR checked.tags->> 'workouts:park_kind' IN ('state-park', 'national-park') OR NOT (checked.tags ? 'workouts:park_id'))
         GROUP BY checked.logical_path_id, counts.workout_count
         UNION ALL
         SELECT 'park'::text, app.coverage_count_bucket(counts.workout_count), ST_UnaryUnion(ST_Collect(checked.geom))

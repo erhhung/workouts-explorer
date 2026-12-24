@@ -44,14 +44,14 @@ func TestCanonicalRouteInputDigestPreservesOrderAndNulls(t *testing.T) {
 }
 
 func TestRouteReadinessForAutoAddPolicy(t *testing.T) {
-	pending := osm.RouteRegionReadiness{State: "pending", Reason: "region_not_active", Regions: []osm.RegionGeneration{}}
-	if got := routeReadinessForAutoAddPolicy(pending, false); got.State != "unavailable" || got.Reason != "no_provider_region" || len(got.Regions) != 0 {
+	pending := osm.RouteRegionReadiness{State: "pending", Reason: "region-not-active", Regions: []osm.RegionGeneration{}}
+	if got := routeReadinessForAutoAddPolicy(pending, false); got.State != "unavailable" || got.Reason != "no-provider-region" || len(got.Regions) != 0 {
 		t.Fatalf("disabled auto-add readiness=%+v", got)
 	}
 	if got := routeReadinessForAutoAddPolicy(pending, true); got.State != pending.State || got.Reason != pending.Reason {
 		t.Fatalf("enabled auto-add readiness=%+v", got)
 	}
-	ready := osm.RouteRegionReadiness{State: "map_data_ready", Regions: []osm.RegionGeneration{{RegionID: "geofabrik:norcal", Generation: 51}}}
+	ready := osm.RouteRegionReadiness{State: "map-data-ready", Regions: []osm.RegionGeneration{{RegionID: "geofabrik:norcal", Generation: 51}}}
 	if got := routeReadinessForAutoAddPolicy(ready, false); got.State != ready.State || len(got.Regions) != 1 {
 		t.Fatalf("ready route changed=%+v", got)
 	}
@@ -68,7 +68,7 @@ func TestNullableReadinessReason(t *testing.T) {
 	if nullableReadinessReason("") != nil {
 		t.Fatal("empty readiness reason must be persisted as SQL NULL")
 	}
-	if got := nullableReadinessReason("region_not_active"); got != "region_not_active" {
+	if got := nullableReadinessReason("region-not-active"); got != "region-not-active" {
 		t.Fatalf("readiness reason = %#v", got)
 	}
 }

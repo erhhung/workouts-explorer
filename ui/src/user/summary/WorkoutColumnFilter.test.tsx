@@ -236,8 +236,8 @@ describe("Workout column filters", () => {
     ["distance", "0", "20", "0.5", "0 mi", [">", "≥", "<", "≤"]],
     ["pace", "60", "990", "30", "16m 30s", ["<", "≤", ">", "≥"]],
     ["calories", "0", "4100", "100", "0 kcal", [">", "≥", "<", "≤"]],
-    ["heartRate", "0", "170", "10", "0 bpm", [">", "≥", "<", "≤"]],
-    ["elevationGain", "0", "10900", "100", "0 ft", [">", "≥", "<", "≤"]],
+    ["heart-rate", "0", "170", "10", "0 bpm", [">", "≥", "<", "≤"]],
+    ["elevation-gain", "0", "10900", "100", "0 ft", [">", "≥", "<", "≤"]],
   ] as const)(
     "%s uses its required range, step, default and operator order",
     async (column, min, max, step, defaultValue, operators) => {
@@ -290,9 +290,11 @@ describe("Workout column filters", () => {
     expect(numericFilterScale("distance", extents, "imperial").toCanonical(0.5)).toBe("0.804672");
     expect(numericFilterScale("distance", extents, "metric").max).toBe(32);
     expect(numericFilterScale("distance", extents, "metric").step).toBe(0.5);
-    expect(numericFilterScale("elevationGain", extents, "imperial").toCanonical(100)).toBe("30.48");
-    expect(numericFilterScale("elevationGain", extents, "metric").step).toBe(25);
-    expect(numericFilterScale("elevationGain", extents, "metric").max).toBe(3300);
+    expect(numericFilterScale("elevation-gain", extents, "imperial").toCanonical(100)).toBe(
+      "30.48",
+    );
+    expect(numericFilterScale("elevation-gain", extents, "metric").step).toBe(25);
+    expect(numericFilterScale("elevation-gain", extents, "metric").max).toBe(3300);
     expect(checkboxColumns(Array.from({ length: 12 })).map((items) => items.length)).toEqual([
       6, 6,
     ]);

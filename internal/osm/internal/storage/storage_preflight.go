@@ -28,17 +28,17 @@ const (
 type StoragePreflightCode string
 
 const (
-	StoragePrimaryUnavailable StoragePreflightCode = "primary_unavailable"
-	StorageNotPrimary         StoragePreflightCode = "not_primary"
-	StoragePrimaryChanged     StoragePreflightCode = "primary_changed"
-	StorageMetricsUnavailable StoragePreflightCode = "metrics_unavailable"
-	StorageMetricMissing      StoragePreflightCode = "metric_missing"
-	StorageMetricAmbiguous    StoragePreflightCode = "metric_ambiguous"
-	StorageMetricStale        StoragePreflightCode = "metric_stale"
-	StorageMetricInvalid      StoragePreflightCode = "metric_invalid"
-	StorageMappingMissing     StoragePreflightCode = "mapping_missing"
-	StorageMappingAmbiguous   StoragePreflightCode = "mapping_ambiguous"
-	StorageInsufficientSpace  StoragePreflightCode = "insufficient_space"
+	StoragePrimaryUnavailable StoragePreflightCode = "primary-unavailable"
+	StorageNotPrimary         StoragePreflightCode = "not-primary"
+	StoragePrimaryChanged     StoragePreflightCode = "primary-changed"
+	StorageMetricsUnavailable StoragePreflightCode = "metrics-unavailable"
+	StorageMetricMissing      StoragePreflightCode = "metric-missing"
+	StorageMetricAmbiguous    StoragePreflightCode = "metric-ambiguous"
+	StorageMetricStale        StoragePreflightCode = "metric-stale"
+	StorageMetricInvalid      StoragePreflightCode = "metric-invalid"
+	StorageMappingMissing     StoragePreflightCode = "mapping-missing"
+	StorageMappingAmbiguous   StoragePreflightCode = "mapping-ambiguous"
+	StorageInsufficientSpace  StoragePreflightCode = "insufficient-space"
 )
 
 type StoragePreflightError struct {

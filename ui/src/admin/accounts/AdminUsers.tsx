@@ -1,3 +1,4 @@
+import { toCamelCase } from "../../common/casing";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -29,12 +30,12 @@ export type DirectoryEntry = {
   state: "active" | "invited" | "disabled" | "deleting" | "deleted" | "expired" | "revoked";
 };
 type Directory = { items: DirectoryEntry[] };
-type Column = "username" | "fullName" | "email" | "registeredAt" | "state";
+type Column = "username" | "full-name" | "email" | "registered-at" | "state";
 const COLUMNS: Array<[Column, string]> = [
   ["username", "Username"],
-  ["fullName", "Name"],
+  ["full-name", "Name"],
   ["email", "Email"],
-  ["registeredAt", "Registered"],
+  ["registered-at", "Registered"],
   ["state", "Status"],
 ];
 const STATES: Record<DirectoryEntry["state"], string> = {
@@ -502,12 +503,12 @@ export function AdminUsers({
     }
   }, [active]);
   const items = [...(directory.data?.items ?? [])].sort((left, right) => {
-    const a = left[sort.field],
-      b = right[sort.field];
+    const a = left[toCamelCase(sort.field)],
+      b = right[toCamelCase(sort.field)];
     if (a == null || b == null)
       return a === b ? left.email.localeCompare(right.email) : a === null ? 1 : -1;
     return (
-      (sort.field === "registeredAt"
+      (sort.field === "registered-at"
         ? Date.parse(a) - Date.parse(b)
         : a.localeCompare(b, undefined, { sensitivity: "base" })) *
         (sort.direction === "asc" ? 1 : -1) ||
@@ -598,7 +599,7 @@ export function AdminUsers({
                             ? old.direction === "asc"
                               ? "desc"
                               : "asc"
-                            : field === "registeredAt"
+                            : field === "registered-at"
                               ? "desc"
                               : "asc",
                       }))

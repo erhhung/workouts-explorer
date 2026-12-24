@@ -10,7 +10,7 @@ type MovementMode string
 const (
 	MovementFoot         MovementMode = "foot"
 	MovementBicycle      MovementMode = "bicycle"
-	MovementSharedPublic MovementMode = "shared_public"
+	MovementSharedPublic MovementMode = "shared-public"
 )
 
 type PathPolicyVersion string

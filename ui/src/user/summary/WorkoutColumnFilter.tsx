@@ -149,7 +149,7 @@ export function WorkoutColumnFilter({
       ? "Show days of week"
       : column === "type"
         ? "Show workout types"
-        : `Show ${column === "calories" ? "calorie" : column === "heartRate" ? "heart rate" : column === "elevationGain" ? "elevation gain" : column} range`;
+        : `Show ${column === "calories" ? "calorie" : column === "heart-rate" ? "heart rate" : column === "elevation-gain" ? "elevation gain" : column} range`;
   function cancelPress() {
     window.clearTimeout(pressTimer.current);
     pressTimer.current = undefined;

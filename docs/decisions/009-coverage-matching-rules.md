@@ -2,14 +2,13 @@
 
 ## Status
 
-Accepted on 9/11/2026. The accepted baseline uses matcher rules `coverage-experimental-v1`, adaptive
-sampling, and path policy `coverage-path-policy-experimental-v84`. Durable production Coverage
-persistence, aggregation and rendering are implemented, with a dedicated Coverage runner, fenced
-route-child checkpoints and OSM-promotion reconciliation. The retained diagnostic workflow remains
-the review and future policy-evaluation surface. Implementation does not establish complete
-multi-user capacity acceptance; see
-[architecture](../architecture.md#coverage-processing-concurrency) and the
-[acceptance evidence](../coverage-acceptance-results.md) for scope and limits.
+Accepted on 9/11/2026. The original accepted baseline uses matcher rules `coverage-experimental-v1`,
+adaptive sampling, and path policy `coverage-path-policy-experimental-v84`. Durable production
+Coverage persistence, aggregation and rendering are implemented, with a dedicated Coverage runner,
+fenced route-child checkpoints and OSM-promotion reconciliation. The retained diagnostic workflow
+remains the review and future policy-evaluation surface. Implementation does not establish complete
+multi-user capacity acceptance; see [architecture](../architecture.md#jobs-consistency-and-recovery)
+and the [acceptance evidence](../coverage-acceptance-results.md) for scope and limits.
 
 ### Matching And Display Changes Must Be Cross-Tested
 
@@ -32,12 +31,12 @@ ordinary-road exception and must remain visible after the matcher accepts its tr
 
 ### Shared Residential Access And Parking Aisles
 
-The required next policy distinguishes shared neighborhood circulation streets from individual-house
-driveways. A shared residential access road serving many homes is attributable whether named or
-unnamed and regardless of whether OSM calls it a driveway. An individual-house driveway remains
-non-attributable. Neither a missing name nor a missing `access=private` tag is sufficient to reject
-a shared neighborhood street. Conversely, length, private access or a name alone does not prove that
-an otherwise ambiguous driveway serves multiple homes.
+The shared-residential-access policy distinguishes neighborhood circulation streets from
+individual-house driveways. A shared residential access road serving many homes is attributable
+whether named or unnamed and regardless of whether OSM calls it a driveway. An individual-house
+driveway remains non-attributable. Neither a missing name nor a missing `access=private` tag is
+sufficient to reject a shared neighborhood street. Conversely, length, private access or a name
+alone does not prove that an otherwise ambiguous driveway serves multiple homes.
 
 Genuinely traversed parking-lot aisles may contribute covered geometry and retain their unnamed
 identity when no formal name exists. They follow the existing Road Coverage table's default

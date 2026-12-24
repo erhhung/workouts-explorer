@@ -56,7 +56,7 @@ func TestContinuousPipelineGolden(t *testing.T) {
 		{"tangent", 256, 32, coverage.MovementSharedPublic, false, "b3f11d9756841532752f8ade87499bb1858d694a9b3b190acd7a2d600dd1ab0e"},
 		{"tangent", 256, 32, coverage.MovementSharedPublic, true, "b54d1157c2390c671e6ddda012ab700a9c7d965fb85b70ea7a4ac1ea59a69f7c"},
 		{"return", 300, 128, coverage.MovementFoot, false, "2869147ebdd1fdeb8ce705a58f270ff838b3c60a7c1b3d4cb86d31e079192328"},
-		{"missing", 300, 128, coverage.MovementFoot, false, "e45d3534ca0a7ce22abfbb414ed55e6d8b9441aa29bff28ec0d78177a6f579f9"},
+		{"missing", 300, 128, coverage.MovementFoot, false, "f4f1b18047afa14e03bbc0d5cc469096d0f2ad392676926e45ac11f72abfadd0"},
 	} {
 		t.Run(fmt.Sprintf("%s/%d/cap=%d/%s/reverse=%v", tc.kind, tc.count, tc.cap, tc.mode, tc.reverse), func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

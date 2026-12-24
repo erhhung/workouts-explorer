@@ -98,9 +98,9 @@ func prepareDeletionAnnouncements(t *testing.T, owner, db *pgxpool.Pool, handler
 		input := map[string]any{"revision": 0, "action": action, "delivery": delivery, "audience": audience, "audienceIds": ids,
 			"importance": "informational", "subject": "Deletion fixture", "message": "Retained announcement", "frequency": nil, "expiresAt": nil}
 		if delivery == "banner" {
-			input["frequency"], input["expiresAt"] = "now_every_signin", time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+			input["frequency"], input["expiresAt"] = "now-every-signin", time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
 			if status == "posted" && audience == "specific" && !shared {
-				input["frequency"] = "next_signin"
+				input["frequency"] = "next-signin"
 			}
 		}
 		path := "/api/admin/announcements/" + apicore.CompactUUID(id)
@@ -183,7 +183,7 @@ func prepareDeletionAnnouncements(t *testing.T, owner, db *pgxpool.Pool, handler
 				t.Fatalf("deleted identity remained or audience broadened: %s", w.Body.String())
 			}
 		}
-		for _, sort := range []string{"audience", "status", "createdAt", "expiresAt"} {
+		for _, sort := range []string{"audience", "status", "created-at", "expires-at"} {
 			path := fmt.Sprintf("/api/admin/announcements?page=1&pageSize=25&sort=%s&direction=asc", sort)
 			w := request("GET", path, nil)
 			if w.Code != 200 {
@@ -216,7 +216,7 @@ func prepareDeletionAnnouncements(t *testing.T, owner, db *pgxpool.Pool, handler
 			if !checkedEmptyActions {
 				path := "/api/admin/announcements/" + apicore.CompactUUID(records[0].id)
 				input := map[string]any{"revision": 1, "action": "publish", "delivery": "banner", "audience": "specific",
-					"audienceIds": []string{apicore.CompactUUID(deleted)}, "importance": "informational", "frequency": "next_signin",
+					"audienceIds": []string{apicore.CompactUUID(deleted)}, "importance": "informational", "frequency": "next-signin",
 					"expiresAt": time.Now().Add(time.Hour).UTC().Format(time.RFC3339), "subject": "Deletion fixture", "message": "Retained announcement"}
 				w := request("PUT", path, input)
 				if w.Code != 400 {

@@ -30,7 +30,7 @@ func TestIngestPartialSuccessMigrationContract(t *testing.T) {
 		"CREATE OR REPLACE FUNCTION app.derive_parent_status (parent_id uuid)",
 		"CREATE OR REPLACE FUNCTION app.notify_terminal_ingest_parent ()",
 		"COALESCE(sum(progress.workouts_created), 0) > 0 OR COALESCE(sum(progress.workouts_updated), 0) > 0",
-		"WHEN failed_count + canceled_count > 0 AND ingest_has_workouts THEN 'partially_succeeded'",
+		"WHEN failed_count + canceled_count > 0 AND ingest_has_workouts THEN 'partially-succeeded'",
 		"child.failure_code IS NOT DISTINCT FROM 'source-file-invalid' AND EXISTS",
 		"file.account_id = child.account_id AND file.state = 'failed'",
 		"child.status IN ('failed', 'canceled')",
@@ -86,9 +86,9 @@ func TestIngestPartialSuccessMigrationContract(t *testing.T) {
 	if oldLogs == "" || oldLogs != newLogs {
 		t.Fatal("coverage log count behavior changed")
 	}
-	_, oldCoverage, _ := strings.Cut(old, "    IF parent_kind = 'coverage_update' THEN\n")
+	_, oldCoverage, _ := strings.Cut(old, "    IF parent_kind = 'coverage-update' THEN\n")
 	oldCoverage, _, _ = strings.Cut(oldCoverage, "    END IF;")
-	_, newCoverage, _ := strings.Cut(source, "    IF parent_kind = 'coverage_update' THEN\n")
+	_, newCoverage, _ := strings.Cut(source, "    IF parent_kind = 'coverage-update' THEN\n")
 	newCoverage, _, _ = strings.Cut(newCoverage, "    ELSIF failed_count")
 	if oldCoverage == "" || oldCoverage != newCoverage {
 		t.Fatal("Coverage rollup changed")
@@ -254,8 +254,8 @@ func TestIngestPartialSuccessPostgreSQL(t *testing.T) {
 			return
 		}
 		var correct bool
-		severity := map[string]string{"succeeded": "info", "partially_succeeded": "warning", "failed": "error", "canceled": "info"}[status]
-		title := map[string]string{"succeeded": "Data sync completed", "partially_succeeded": "Data sync partially completed", "failed": "Data sync failed", "canceled": "Data sync canceled"}[status]
+		severity := map[string]string{"succeeded": "info", "partially-succeeded": "warning", "failed": "error", "canceled": "info"}[status]
+		title := map[string]string{"succeeded": "Data sync completed", "partially-succeeded": "Data sync partially completed", "failed": "Data sync failed", "canceled": "Data sync canceled"}[status]
 		if err := tx.QueryRow(db.ctx, `SELECT message=$2 AND severity=$3 AND title=$4 AND condition_key='job:'||$1::uuid::text
 			AND subject_type='job' AND subject_id=$1 AND account_id=$5 FROM app.notifications WHERE job_id=$1 AND type='ingest-terminal'`,
 			f.parent, message, severity, title, f.account).Scan(&correct); err != nil || !correct {
@@ -315,16 +315,16 @@ func TestIngestPartialSuccessPostgreSQL(t *testing.T) {
 		}
 	})
 	t.Run("FailedFileScopeAndPagination", func(t *testing.T) {
-		f := create(t, "manual_ingest", 3, uuid.Nil)
+		f := create(t, "manual-ingest", 3, uuid.Nil)
 		for index, states := range [][]string{{"succeeded", "failed", "failed"}, {"failed"}} {
 			claim(t, f, f.children[index])
 			files(t, f, f.children[index], states...)
 			finish(t, f, f.children[index], "failed", "source-file-invalid")
 		}
-		unrelated := create(t, "manual_ingest", 1, f.account)
+		unrelated := create(t, "manual-ingest", 1, f.account)
 		claim(t, unrelated, unrelated.children[0])
 		files(t, unrelated, unrelated.children[0], "failed")
-		other := create(t, "manual_ingest", 1, uuid.Nil)
+		other := create(t, "manual-ingest", 1, uuid.Nil)
 		claim(t, other, other.children[0])
 		files(t, other, other.children[0], "failed")
 		for _, tc := range []struct {
@@ -355,7 +355,7 @@ func TestIngestPartialSuccessPostgreSQL(t *testing.T) {
 			}
 		}
 	})
-	for _, kind := range []string{"manual_ingest", "scheduled_ingest"} {
+	for _, kind := range []string{"manual-ingest", "scheduled-ingest"} {
 		t.Run(kind, func(t *testing.T) {
 			for _, tc := range []struct {
 				name, code, status, message string
@@ -447,7 +447,7 @@ func TestIngestPartialSuccessPostgreSQL(t *testing.T) {
 						}
 					}
 					status, message := "canceled", "Your requested data sync was canceled."
-					if kind == "scheduled_ingest" {
+					if kind == "scheduled-ingest" {
 						message = ""
 					}
 					if mixed {
@@ -471,7 +471,7 @@ func TestIngestPartialSuccessPostgreSQL(t *testing.T) {
 					if code == "source-file-invalid" {
 						message = filePartial
 					}
-					check(t, f, "partially_succeeded", message)
+					check(t, f, "partially-succeeded", message)
 					stable(t, f)
 				})
 			}
@@ -480,7 +480,7 @@ func TestIngestPartialSuccessPostgreSQL(t *testing.T) {
 				claim(t, f, f.children[0])
 				finish(t, f, f.children[0], "succeeded", "")
 				message := "Your requested data sync completed successfully."
-				if kind == "scheduled_ingest" {
+				if kind == "scheduled-ingest" {
 					message = ""
 				}
 				check(t, f, "succeeded", message)
@@ -488,14 +488,14 @@ func TestIngestPartialSuccessPostgreSQL(t *testing.T) {
 		})
 	}
 	t.Run("AccountAndJobIsolation", func(t *testing.T) {
-		other := create(t, "manual_ingest", 1, uuid.Nil)
+		other := create(t, "manual-ingest", 1, uuid.Nil)
 		claim(t, other, other.children[0])
 		files(t, other, other.children[0], "succeeded", "failed")
 		progress(t, other, other.children[0], 1, 1, 1)
 		finish(t, other, other.children[0], "failed", "source-file-invalid")
 		check(t, other, "failed", fileFailed)
 		for _, account := range []uuid.UUID{uuid.Nil, other.account} {
-			f := create(t, "manual_ingest", 1, account)
+			f := create(t, "manual-ingest", 1, account)
 			claim(t, f, f.children[0])
 			finish(t, f, f.children[0], "failed", "source-file-invalid")
 			check(t, f, "failed", genericFailed)

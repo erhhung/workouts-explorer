@@ -82,11 +82,11 @@ func DisplayClass(version PathPolicyVersion, mode MovementMode, highway string, 
 	}
 	decoded := decodeTags(tags)
 	if policy.parkingCandidate(highway, decoded) {
-		return "parking_aisle"
+		return "parking-aisle"
 	}
 	if highway == "service" && (decoded["service"] == "driveway" || decoded["service"] == "shared_driveway") {
 		if decoded["service"] == "shared_driveway" || decoded["workouts:residential_context_version"] == "1" {
-			return "shared_road"
+			return "shared-road"
 		}
 		return "ordinary"
 	}

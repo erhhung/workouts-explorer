@@ -165,7 +165,7 @@ func TestCoverageMatchingStatisticsPostgreSQL(t *testing.T) {
 					t.Fatal(message)
 				}
 			}
-			if counts["segments"] != segments || counts["unique_attributions"] != attributions || counts["limit_excluded_points"] != statistics.LimitExcludedPoints {
+			if len(counts) != 5 || counts["originalPoints"] != 10 || counts["sampledPoints"] != 4 || counts["segments"] != segments || counts["uniqueAttributions"] != attributions || counts["limitExcludedPoints"] != statistics.LimitExcludedPoints {
 				t.Fatal("wrong persisted statistics", counts)
 			}
 			if name == "matched" && !strings.Contains(message, "(2 sampled GPS points were excluded due to processing limits)") {
@@ -227,7 +227,7 @@ func TestCoverageMatchingStatisticsPostgreSQL(t *testing.T) {
 			}
 			assertCountQuery(t, admin, 1, `SELECT count(*) FROM app.job_events WHERE job_id=$1 AND code='coverage-route-statistics'`, claim.jobID)
 			if name == "matched" {
-				assertCountQuery(t, admin, 1, `SELECT count(*) FROM app.job_logs WHERE job_id=$1 AND code='coverage-route-result-context' AND position('Sampled' IN redacted_message)>0 AND fields ? 'sampled_points'`, claim.jobID)
+				assertCountQuery(t, admin, 1, `SELECT count(*) FROM app.job_logs WHERE job_id=$1 AND code='coverage-route-result-context' AND position('Sampled' IN redacted_message)>0 AND fields ? 'sampledPoints'`, claim.jobID)
 			}
 		})
 	}
@@ -295,7 +295,7 @@ func TestCoverageMatchingStatisticsPostgreSQL(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	for _, bad := range []string{`null`, `[]`, `1`, `{}`, `{"original_points":10,"sampled_points":11,"segments":1,"unique_attributions":1,"limit_excluded_points":0}`, `{"original_points":10,"sampled_points":4,"segments":1,"unique_attributions":2,"limit_excluded_points":0}`, `{"original_points":10,"sampled_points":4,"segments":1,"unique_attributions":1,"limit_excluded_points":5}`, `{"original_points":10,"sampled_points":4,"segments":1,"unique_attributions":1,"limit_excluded_points":0,"sql":"private-canary"}`} {
+	for _, bad := range []string{`null`, `[]`, `1`, `{}`, `{"originalPoints":10,"sampledPoints":11,"segments":1,"uniqueAttributions":1,"limitExcludedPoints":0}`, `{"originalPoints":10,"sampledPoints":4,"segments":1,"uniqueAttributions":2,"limitExcludedPoints":0}`, `{"originalPoints":10,"sampledPoints":4,"segments":1,"uniqueAttributions":1,"limitExcludedPoints":5}`, `{"originalPoints":10,"sampledPoints":4,"segments":1,"uniqueAttributions":1,"limitExcludedPoints":0,"sql":"private-canary"}`} {
 		var valid bool
 		if err := admin.QueryRow(ctx, `SELECT app.valid_coverage_statistics_fields($1::jsonb)`, bad).Scan(&valid); err != nil || valid {
 			t.Fatal("unsafe statistics accepted", bad, err)

@@ -517,7 +517,7 @@ describe("administrator OSM Regions", () => {
       const view = setup({
         ...initial,
         updatesEnabled: true,
-        regions: [{ ...available, status: "Failed", update }],
+        regions: [{ ...available, status: "failed", update }],
       });
       view.setUpdate(update);
       await user.click(
@@ -548,7 +548,7 @@ describe("administrator OSM Regions", () => {
       const view = setup({
         ...initial,
         updatesEnabled: true,
-        regions: [{ ...available, status: "Failed", update }],
+        regions: [{ ...available, status: "failed", update }],
       });
       view.setUpdate(update);
       await user.click(
@@ -594,7 +594,7 @@ describe("administrator OSM Regions", () => {
       const view = setup({
         ...initial,
         updatesEnabled: true,
-        regions: [{ ...available, status: "Processing", update }],
+        regions: [{ ...available, status: "processing", update }],
       });
       view.setUpdate(update);
       await user.click(
@@ -622,7 +622,7 @@ describe("administrator OSM Regions", () => {
     id: "E".repeat(32),
     regionId: available.id,
     state,
-    phase: "Processing",
+    phase: "processing",
     operation: "download",
     buildId: 77,
     resumable: true,
@@ -649,7 +649,7 @@ describe("administrator OSM Regions", () => {
       update = { ...updateFixture(), regionId: row.id, monitorDatabaseStorage: false };
     const running: OSMRegion = {
       ...row,
-      status: "Processing",
+      status: "processing",
       buildId: 62,
       update,
       buildDatabaseId: 77,
@@ -743,7 +743,7 @@ describe("administrator OSM Regions", () => {
         update = { ...updateFixture(), monitorDatabaseStorage: false };
       const region: OSMRegion = {
         ...available,
-        status: "Processing",
+        status: "processing",
         update,
         buildDatabaseId: 77,
         buildDatabaseBytes: Math.round(245.6 * 1024 ** 2),
@@ -779,7 +779,7 @@ describe("administrator OSM Regions", () => {
             ...row,
             generation: active ? 18 : null,
             databaseBytes: active ? 5 * 1024 ** 3 : null,
-            status: "Processing",
+            status: "processing",
             update: { ...updateFixture(), regionId: row.id },
             buildDatabaseId: 77,
             buildDatabaseBytes: bytes,
@@ -814,7 +814,7 @@ describe("administrator OSM Regions", () => {
     async (reason) => {
       const region: OSMRegion = {
         ...row,
-        status: "Processing",
+        status: "processing",
         update: { ...updateFixture(), regionId: row.id },
         buildDatabaseId: 77,
         buildDatabaseBytes: Math.round(245.6 * 1024 ** 2),
@@ -823,7 +823,7 @@ describe("administrator OSM Regions", () => {
       if (reason === "promoted") region.update!.promoted = true;
       if (reason === "different build") region.buildDatabaseId = 76;
       if (reason === "no measurement") region.buildDatabaseMeasuredAt = null;
-      if (reason === "canceled") region.status = "Canceled";
+      if (reason === "canceled") region.status = "canceled";
       setup({ ...initial, regions: [region] });
       await screen.findByText(region.name);
       expect(screen.queryByText("245.6 MiB")).not.toBeInTheDocument();
@@ -834,7 +834,7 @@ describe("administrator OSM Regions", () => {
     const user = userEvent.setup(),
       waiting = {
         ...updateFixture("waiting"),
-        phase: "Downloading" as const,
+        phase: "downloading" as const,
         currentOrder: 0,
         startedAt: null,
         resumable: false,
@@ -842,7 +842,7 @@ describe("administrator OSM Regions", () => {
       };
     const snapshot = { ...initial, updatesEnabled: true, regions: [available] };
     const view = setup(snapshot, () => {
-      view.set({ ...snapshot, regions: [{ ...available, status: "Waiting", update: waiting }] });
+      view.set({ ...snapshot, regions: [{ ...available, status: "waiting", update: waiting }] });
       return json(waiting, 202);
     });
     const row = (await screen.findByText(available.name)).closest("tr");
@@ -868,7 +868,7 @@ describe("administrator OSM Regions", () => {
       view = setup({
         ...initial,
         updatesEnabled: true,
-        regions: [{ ...available, status: "Processing", update }],
+        regions: [{ ...available, status: "processing", update }],
       });
     view.setUpdate(update);
     await user.click(await screen.findByRole("button", { name: `Actions for ${available.name}` }));
@@ -1013,7 +1013,7 @@ describe("administrator OSM Regions", () => {
     const view = setup({
       ...initial,
       updatesEnabled: true,
-      regions: [{ ...available, generation: 1, status: "Ready", update }],
+      regions: [{ ...available, generation: 1, status: "ready", update }],
     });
     view.setUpdate(update);
     await user.click(
@@ -1040,7 +1040,7 @@ describe("administrator OSM Regions", () => {
       const view = setup({
         ...initial,
         updatesEnabled: true,
-        regions: [{ ...available, status: "Processing", update }],
+        regions: [{ ...available, status: "processing", update }],
       });
       view.setUpdate(update);
       await user.click(
@@ -1073,7 +1073,7 @@ describe("administrator OSM Regions", () => {
       const view = setup({
         ...initial,
         updatesEnabled: true,
-        regions: [{ ...available, status: "Processing", update }],
+        regions: [{ ...available, status: "processing", update }],
       });
       view.setUpdate(update);
       await user.click(
@@ -1143,7 +1143,7 @@ describe("administrator OSM Regions", () => {
     const view = setup({
       ...initial,
       updatesEnabled: true,
-      regions: [{ ...available, status: "Processing", update }],
+      regions: [{ ...available, status: "processing", update }],
     });
     view.setUpdate(update);
     await user.click(
@@ -1180,7 +1180,7 @@ describe("administrator OSM Regions", () => {
     const view = setup({
       ...initial,
       updatesEnabled: true,
-      regions: [{ ...available, status: "Processing", update: job }],
+      regions: [{ ...available, status: "processing", update: job }],
     });
     view.setUpdate(job);
     await user.click(
@@ -1205,16 +1205,16 @@ describe("administrator OSM Regions", () => {
     ).toBeNull();
   });
   test.each([
-    ["Downloading", "downloading"],
-    ["Processing", "processing"],
-    ["Canceled", "canceled"],
-    ["Paused", "paused"],
-    ["Failed", "failed"],
-    ["Ready", "succeeded"],
-    ["Stale", "succeeded"],
-    ["Waiting", "waiting"],
-    ["Pausing", "pausing"],
-    ["Canceling", "canceling"],
+    ["downloading", "downloading"],
+    ["processing", "processing"],
+    ["canceled", "canceled"],
+    ["paused", "paused"],
+    ["failed", "failed"],
+    ["ready", "succeeded"],
+    ["stale", "succeeded"],
+    ["waiting", "waiting"],
+    ["pausing", "pausing"],
+    ["canceling", "canceling"],
   ] as const)(
     "%s status opens the retained progress dialog and restores focus",
     async (status, state) => {
@@ -1227,7 +1227,7 @@ describe("administrator OSM Regions", () => {
       });
       view.setUpdate(update);
       const trigger = await screen.findByRole("button", {
-        name: `View job progress for ${available.name}: ${status}`,
+        name: `View job progress for ${available.name}: ${status[0].toUpperCase() + status.slice(1)}`,
       });
       expect(trigger.closest("td")).toHaveClass("table-action-cell");
       await user.click(trigger);
@@ -1239,14 +1239,14 @@ describe("administrator OSM Regions", () => {
       await waitFor(() => expect(trigger).toHaveFocus());
     },
   );
-  test.each(["Ready", "Stale", "Waiting", "Pausing", "Canceling", "Available"] as const)(
+  test.each(["ready", "stale", "waiting", "pausing", "canceling", "available"] as const)(
     "%s has no status action without an eligible history",
     async (status) => {
       setup({ ...initial, updatesEnabled: true, regions: [{ ...available, status }] });
       await screen.findByText(available.name);
       expect(
         screen.queryByRole("button", {
-          name: `View job progress for ${available.name}: ${status}`,
+          name: `View job progress for ${available.name}: ${status[0].toUpperCase() + status.slice(1)}`,
         }),
       ).not.toBeInTheDocument();
     },
@@ -1261,7 +1261,7 @@ describe("administrator OSM Regions", () => {
           {
             ...available,
             generation: 1,
-            status: "Stale",
+            status: "stale",
             update: history ? updateFixture("succeeded") : undefined,
           },
         ],
@@ -1290,7 +1290,7 @@ describe("administrator OSM Regions", () => {
       {
         ...initial,
         updatesEnabled: true,
-        regions: [{ ...row, status: "Failed", reprocessingRequired: true, update: failed }],
+        regions: [{ ...row, status: "failed", reprocessingRequired: true, update: failed }],
       },
       () => {
         afterClear = true;
@@ -1310,7 +1310,7 @@ describe("administrator OSM Regions", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Clear job status" }));
     await waitFor(() =>
       expect(view.client.getQueryData<OSMCatalogs>(["admin-osm-regions"])?.regions[0].status).toBe(
-        "Stale",
+        "stale",
       ),
     );
     expect(
@@ -1322,7 +1322,7 @@ describe("administrator OSM Regions", () => {
         json({
           ...initial,
           updatesEnabled: true,
-          regions: [{ ...row, status: "Stale", reprocessingRequired: true }],
+          regions: [{ ...row, status: "stale", reprocessingRequired: true }],
         }),
       ),
     );
@@ -1338,7 +1338,7 @@ describe("administrator OSM Regions", () => {
     const view = setup({
       ...initial,
       updatesEnabled: true,
-      regions: [{ ...available, status: "Waiting", update: job }],
+      regions: [{ ...available, status: "waiting", update: job }],
     });
     view.setUpdate(job);
     await user.click(
@@ -1367,7 +1367,7 @@ describe("administrator OSM Regions", () => {
     const catalog: OSMCatalogs = {
       ...initial,
       updatesEnabled: true,
-      regions: [{ ...available, status: "Canceling", update: job }],
+      regions: [{ ...available, status: "canceling", update: job }],
     };
     const view = setup(catalog);
     view.setUpdate(job);
@@ -1388,7 +1388,7 @@ describe("administrator OSM Regions", () => {
       view.client.setQueryData(["admin-osm-region-update", job.id], admitted);
       view.client.setQueryData(["admin-osm-regions"], {
         ...catalog,
-        regions: [{ ...available, status: "Canceling", update: admitted }],
+        regions: [{ ...available, status: "canceling", update: admitted }],
       });
     });
     await waitFor(() =>
@@ -1408,7 +1408,7 @@ describe("administrator OSM Regions", () => {
         operation,
         startedAt: null,
         currentOrder: 0,
-        phase: "Downloading",
+        phase: "downloading",
         steps: deletion
           ? ["detach-region", "reclaim-storage", "verify-cleanup"].map((name, i) => ({
               order: i + 1,
@@ -1444,7 +1444,7 @@ describe("administrator OSM Regions", () => {
       const view = setup({
         ...initial,
         updatesEnabled: true,
-        regions: [{ ...available, update: job, status: "Waiting" }],
+        regions: [{ ...available, update: job, status: "waiting" }],
       });
       view.setUpdate(job);
       const status = await screen.findByRole("button", {
@@ -1500,7 +1500,7 @@ describe("administrator OSM Regions", () => {
     const view = setup({
       ...initial,
       updatesEnabled: true,
-      regions: [{ ...available, status: "Processing", update: job }],
+      regions: [{ ...available, status: "processing", update: job }],
     });
     view.setUpdate(job);
     await user.click(
@@ -1517,17 +1517,17 @@ describe("administrator OSM Regions", () => {
     );
   });
   test.each([
-    ["Ready", "succeeded", ["Reprocess region"]],
-    ["Paused", "paused", ["Resume processing", "Cancel processing"]],
-    ["Failed", "failed", ["Resume processing", "Clear job status"]],
-    ["Canceled", "canceled", ["Download region", "Clear job status"]],
+    ["ready", "succeeded", ["Reprocess region"]],
+    ["paused", "paused", ["Resume processing", "Cancel processing"]],
+    ["failed", "failed", ["Resume processing", "Clear job status"]],
+    ["canceled", "canceled", ["Download region", "Clear job status"]],
   ] as const)("%s exposes its requested status actions", async (status, state, actions) => {
     const user = userEvent.setup(),
       update = { ...updateFixture(state), resumable: false };
     setup({
       ...initial,
       updatesEnabled: true,
-      regions: [{ ...available, status, generation: status === "Ready" ? 62 : null, update }],
+      regions: [{ ...available, status, generation: status === "ready" ? 62 : null, update }],
     });
     await user.click(await screen.findByRole("button", { name: `Actions for ${available.name}` }));
     const operations = screen
@@ -1545,10 +1545,10 @@ describe("administrator OSM Regions", () => {
     expect(items[1].nextElementSibling).toHaveAttribute("role", "separator");
   });
   test.each([
-    ["Failed", "failed", null],
-    ["Canceled", "canceled", null],
-    ["Failed", "failed", 62],
-    ["Canceled", "canceled", 62],
+    ["failed", "failed", null],
+    ["canceled", "canceled", null],
+    ["failed", "failed", 62],
+    ["canceled", "canceled", 62],
   ] as const)(
     "clears %s with prior generation %s back to its baseline",
     async (status, state, generation) => {
@@ -1559,7 +1559,7 @@ describe("administrator OSM Regions", () => {
           updatesEnabled: true,
           regions: [{ ...available, status, generation, update }],
         };
-      const baseline = generation === null ? ("Available" as const) : ("Ready" as const);
+      const baseline = generation === null ? ("available" as const) : ("ready" as const);
       const view = setup(snapshot, () => {
         view.set({ ...snapshot, regions: [{ ...available, generation, status: baseline }] });
         return json({ ...update, cleared: true }, 202);
@@ -1568,7 +1568,9 @@ describe("administrator OSM Regions", () => {
         await screen.findByRole("button", { name: `Actions for ${available.name}` }),
       );
       await user.click(screen.getByRole("menuitem", { name: "Clear job status" }));
-      await screen.findByText(baseline, { selector: ".osm-regions-status" });
+      await screen.findByText(baseline[0].toUpperCase() + baseline.slice(1), {
+        selector: ".osm-regions-status",
+      });
       const call = view.fetch.mock.calls.find(([path]) => path.endsWith("/commands"));
       expect(call?.[1]?.body).toBe('{"action":"clear"}');
       expect(new Headers(call?.[1]?.headers).get("X-CSRF-Token")).toBe(session.csrfToken);
@@ -1585,11 +1587,11 @@ describe("administrator OSM Regions", () => {
       snapshot = {
         ...initial,
         updatesEnabled: true,
-        regions: [{ ...available, status: "Failed" as const, update: failed }],
+        regions: [{ ...available, status: "failed" as const, update: failed }],
       };
     const waiting = { ...failed, state: "waiting" as const };
     const view = setup(snapshot, () => {
-      view.set({ ...snapshot, regions: [{ ...available, status: "Waiting", update: waiting }] });
+      view.set({ ...snapshot, regions: [{ ...available, status: "waiting", update: waiting }] });
       return json(waiting, 202);
     });
     await user.click(await screen.findByRole("button", { name: `Actions for ${available.name}` }));
@@ -1606,13 +1608,13 @@ describe("administrator OSM Regions", () => {
     const snapshot = {
       ...initial,
       updatesEnabled: true,
-      regions: [{ ...available, status: "Failed" as const, update }],
+      regions: [{ ...available, status: "failed" as const, update }],
     };
     const view = setup(snapshot, () => {
       view.setUpdate(canceling);
       view.set({
         ...snapshot,
-        regions: [{ ...available, status: "Canceling", update: canceling }],
+        regions: [{ ...available, status: "canceling", update: canceling }],
       });
       return json(canceling, 202);
     });
@@ -1630,7 +1632,7 @@ describe("administrator OSM Regions", () => {
     setup({
       ...initial,
       updatesEnabled: true,
-      regions: [{ ...available, status: "Failed", update }],
+      regions: [{ ...available, status: "failed", update }],
     });
     await user.click(await screen.findByRole("button", { name: `Actions for ${available.name}` }));
     expect(screen.queryByRole("menuitem", { name: "Cancel processing" })).not.toBeInTheDocument();
@@ -1650,10 +1652,10 @@ describe("administrator OSM Regions", () => {
     const snapshot = {
       ...initial,
       updatesEnabled: true,
-      regions: [{ ...available, status: "Paused" as const, update: paused }],
+      regions: [{ ...available, status: "paused" as const, update: paused }],
     };
     const view = setup(snapshot, () => {
-      view.set({ ...snapshot, regions: [{ ...available, status: "Waiting", update: waiting }] });
+      view.set({ ...snapshot, regions: [{ ...available, status: "waiting", update: waiting }] });
       return json(waiting, 202);
     });
     await user.click(await screen.findByRole("button", { name: `Actions for ${available.name}` }));
@@ -1703,7 +1705,7 @@ describe("administrator OSM Regions", () => {
     expect(document.getElementById(help)).toHaveTextContent("123 of 554 regions cataloged");
     view.set({
       ...initial,
-      refresh: { ...job, state: "partially_succeeded", progress: { ...job.progress, failed: 4 } },
+      refresh: { ...job, state: "partially-succeeded", progress: { ...job.progress, failed: 4 } },
     });
     await act(async () => {
       await view.client.refetchQueries({ queryKey: ["admin-osm-regions"] });
@@ -1928,19 +1930,19 @@ describe("administrator OSM Regions", () => {
   test("Show all regions hides only Available and preserves status meanings", async () => {
     const user = userEvent.setup();
     const statuses = [
-      "Ready",
-      "Downloading",
-      "Processing",
-      "Failed",
-      "Deleting",
-      "Available",
+      "ready",
+      "downloading",
+      "processing",
+      "failed",
+      "deleting",
+      "available",
     ] as const;
     setup({
       ...initial,
       regions: statuses.map((status) => ({
         ...available,
         id: `geo:${status}`,
-        name: `Region ${status}`,
+        name: `Region ${status[0].toUpperCase() + status.slice(1)}`,
         status,
       })),
     });
@@ -1949,20 +1951,22 @@ describe("administrator OSM Regions", () => {
     expect(tableRows()).toHaveLength(5);
     expect(screen.queryByText("Region Available")).not.toBeInTheDocument();
     for (const status of statuses.slice(0, 5))
-      expect(within(screen.getByRole("cell", { name: status })).getByText(status)).toHaveClass(
-        `osm-regions-status--${status.toLowerCase()}`,
-      );
+      expect(
+        within(
+          screen.getByRole("cell", { name: status[0].toUpperCase() + status.slice(1) }),
+        ).getByText(status[0].toUpperCase() + status.slice(1)),
+      ).toHaveClass(`osm-regions-status--${status.toLowerCase()}`);
   });
 
-  test.each(["Ready", "Available", "Processing", "Paused", "Failed", "Canceled"] as const)(
+  test.each(["ready", "available", "processing", "paused", "failed", "canceled"] as const)(
     "disabled updates preserve read-only actions for %s",
     async (status) => {
       const update =
-        status === "Available"
+        status === "available"
           ? undefined
           : {
               ...updateFixture(
-                status === "Ready" ? "succeeded" : (status.toLowerCase() as RegionUpdate["state"]),
+                status === "ready" ? "succeeded" : (status.toLowerCase() as RegionUpdate["state"]),
               ),
               regionId: row.id,
             };
@@ -2060,7 +2064,7 @@ describe("administrator OSM Regions", () => {
         view.set({
           ...initial,
           updatesEnabled: true,
-          regions: [{ ...row, update: deletion, status: "Deleting" }],
+          regions: [{ ...row, update: deletion, status: "deleting" }],
         });
         return json(deletion, 202);
       },
@@ -2116,7 +2120,7 @@ describe("administrator OSM Regions", () => {
       downloadedAt: null,
       downloadedBytes: null,
       databaseBytes: null,
-      status: "Available" as const,
+      status: "available" as const,
       update: { ...deletion, state: "succeeded" as const },
     };
     view.setUpdate(complete.update);
@@ -2153,7 +2157,7 @@ describe("administrator OSM Regions", () => {
       const view = setup({
         ...initial,
         updatesEnabled: true,
-        regions: [{ ...available, update, status: "Processing" }],
+        regions: [{ ...available, update, status: "processing" }],
       });
       view.setUpdate(update);
       await user.click(
@@ -2172,7 +2176,7 @@ describe("administrator OSM Regions", () => {
     },
   );
 
-  test.each(["Downloading", "Processing"] as const)(
+  test.each(["downloading", "processing"] as const)(
     "offers View job progress for %s without enabling an unimplemented workflow",
     async (status) => {
       const user = userEvent.setup();

@@ -55,9 +55,9 @@ func TestServiceAccessFullPipelineAndLegacySemantics(t *testing.T) {
 		name, tags, class string
 		want              bool
 	}{
-		{"unnamed neighborhood", `{"service":"driveway","workouts:residential_context_version":"1","workouts:residential_access":"shared"}`, "shared_road", true},
+		{"unnamed neighborhood", `{"service":"driveway","workouts:residential_context_version":"1","workouts:residential_access":"shared"}`, "shared-road", true},
 		{"single house", `{"service":"driveway","name":"Named Private Drive","access":"private","workouts:residential_context_version":"1","workouts:residential_access":"single_house"}`, "", false},
-		{"parking aisle", `{"service":"parking_aisle"}`, "parking_aisle", true},
+		{"parking aisle", `{"service":"parking_aisle"}`, "parking-aisle", true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			roads := fixtureRoads(fixturePoint{0, 0}, fixturePoint{100, 0})

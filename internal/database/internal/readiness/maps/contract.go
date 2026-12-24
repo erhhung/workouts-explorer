@@ -88,7 +88,7 @@ const RuntimeCoverageDisplayReadinessSQL = `
 		AND NOT EXISTS (
 			SELECT 1 FROM (VALUES
 				('app.rebuild_coverage_display_precomputations(uuid)','plpgsql','v',false,0,'void',
-					ARRAY['search_path=pg_catalog, app, public'],'7c939954e08abcc184fde5ef4a42dd1c'),
+					ARRAY['search_path=pg_catalog, app, public'],'204fdae739494201d0dedc12cce6210a'),
 				('app.flush_coverage_display_precomputations(uuid)','plpgsql','v',false,0,'void',
 					ARRAY['search_path=pg_catalog, app'],'1a724480f69901dc05a310b9603e489f'),
 				('app.mark_coverage_display_dirty()','plpgsql','v',false,0,'trigger',
@@ -192,7 +192,7 @@ const RuntimeCanonicalCoverageDisplayReadinessSQL = `
 				'FOREIGN KEY (account_id, coverage_display_context_id) REFERENCES app.coverage_display_contexts(account_id, id) ON DELETE SET NULL (coverage_display_context_id)',
 				'CHECK ((generation > 0))','CHECK ((start_date <= end_date))'])
 		), functions(signature,language,volatility,definer,strict,parallel,returns_set,defaults,result,config,api,tiles,body_hash) AS (VALUES
-			('app.coverage_match_visible(text,text,jsonb)','sql','i',false,false,'u',false,0,'boolean',ARRAY['search_path=pg_catalog'],false,false,'af0d044c031a420080f71ba58723211a'),
+			('app.coverage_match_visible(text,text,jsonb)','sql','i',false,false,'u',false,0,'boolean',ARRAY['search_path=pg_catalog'],false,false,'3e0f9c7f57983872c97387c75312f7c6'),
 			('app.coverage_display_target_current(uuid,uuid,text,text,text)','sql','s',true,false,'u',false,0,'boolean',ARRAY['search_path=pg_catalog, app'],true,false,'93567675a3514a4af09d03ce060e2127'),
 			('app.coverage_display_normalize(text)','sql','i',false,true,'s',false,0,'text',ARRAY['search_path=pg_catalog'],false,false,'f9b737c67fbf910ef932ddd4f8af727b'),
 			('app.coverage_display_identity(text,text,text,text)','plpgsql','i',false,true,'s',false,0,'uuid',ARRAY['search_path=pg_catalog'],false,false,'528503a039e38e7c00894fdf42755fb6'),
@@ -239,11 +239,11 @@ const RuntimeCanonicalCoverageDisplayReadinessSQL = `
 				'TABLE(source_kind text, source_id uuid)',ARRAY['search_path=pg_catalog, app'],true,false,'04862cedaf0cbdcd472a57f867081996'),
 			('app.map_selection_coverage_entity_detail(uuid,uuid,uuid,bigint,text,uuid)','sql','s',true,false,'u',true,0,
 				'TABLE(entity_id uuid, entity_kind text, broad_class text, name text, locality_name text, region_id text, region_name text, range_workout_count bigint, range_first_date date, range_first_workout_id uuid, range_latest_date date, range_latest_workout_id uuid, all_time_workout_count bigint, all_time_first_date date, all_time_first_workout_id uuid, all_time_latest_date date, all_time_latest_workout_id uuid, minimum_longitude double precision, minimum_latitude double precision, maximum_longitude double precision, maximum_latitude double precision, geometry jsonb, fit_minimum_longitude double precision, fit_minimum_latitude double precision, fit_maximum_longitude double precision, fit_maximum_latitude double precision)',
-				ARRAY['search_path=pg_catalog, app, public','jit=off'],true,false,'0df0cb10c06a897aadd34854cac7f171'),
+				ARRAY['search_path=pg_catalog, app, public','jit=off'],true,false,'9cdadc18e2706ea6da98c72b7f22bd15'),
 			('app.coverage_mvt(integer,integer,integer,json)','plpgsql','s',true,false,'u',false,1,'bytea',
-				ARRAY['search_path=pg_catalog, app, public','jit=off','work_mem=32MB'],false,true,'49c6ed56bd977c96a6b798b541f8d8a4'),
+				ARRAY['search_path=pg_catalog, app, public','jit=off','work_mem=32MB'],false,true,'4cc6fd1ed6116ee36900efa9a55d4f26'),
 			('app.map_selection_coverage_focus(uuid,uuid,uuid,bigint,uuid)','plpgsql','s',true,false,'u',false,0,'jsonb',
-				ARRAY['search_path=pg_catalog, app, public','jit=off'],true,false,'9e20e4be433022f836be78e8978d3b8f')
+				ARRAY['search_path=pg_catalog, app, public','jit=off'],true,false,'c69d4aa7957ab1c80a03ea0e42adcd04')
 		)
 		SELECT (SELECT schema_version>=30 AND minimum_runtime_version>=30 AND migration_baseline=27
 			FROM app.schema_metadata WHERE singleton)
@@ -261,7 +261,7 @@ const RuntimeCanonicalCoverageDisplayReadinessSQL = `
 			AND NOT attnotnull AND NOT atthasdef AND attgenerated='' AND attidentity='')
 		AND EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid=to_regclass('app.workout_coverage_states')
 			AND conname='workout_coverage_states_result_status_check' AND contype='c' AND convalidated AND conenforced
-			AND md5(pg_get_constraintdef(oid))='5418fe0286f9047bdb6fdf4328921f98')
+			AND md5(pg_get_constraintdef(oid))='89afd478b69082c4a80dc9409c99cd55')
 		AND current_setting('server_version_num')::integer BETWEEN 180000 AND 189999
 		AND current_setting('server_encoding')='UTF8'
 		AND EXISTS (SELECT 1 FROM pg_collation WHERE oid=to_regcollation('pg_catalog.pg_c_utf8')

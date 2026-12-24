@@ -126,9 +126,9 @@ func TestCoverageOriginCleanupPostgreSQL(t *testing.T) {
 		defer pipelineConfigure(t, db, 25)
 		f, job, lease := pipelineSource(t, db, 1)
 		pipelineRecord(t, db, f, job, lease, f.workouts, "created")
-		pipelineApply(t, db, f, job, lease, pipelineRead(t, db, f, job, lease, false), "map_data_ready")
+		pipelineApply(t, db, f, job, lease, pipelineRead(t, db, f, job, lease, false), "map-data-ready")
 		var parent, child uuid.UUID
-		if err := admin.QueryRow(ctx, `SELECT child.parent_job_id,child.id FROM app.jobs child WHERE child.account_id=$1 AND kind='coverage_update_route'`, f.account).Scan(&parent, &child); err != nil {
+		if err := admin.QueryRow(ctx, `SELECT child.parent_job_id,child.id FROM app.jobs child WHERE child.account_id=$1 AND kind='coverage-update-route'`, f.account).Scan(&parent, &child); err != nil {
 			t.Fatal(err)
 		}
 		if !callBool(t, ctx, db.migration, f.account, `SELECT app.request_coverage_job_cancellation($1,$2)`, parent, uuid.New()) {
@@ -168,11 +168,11 @@ func TestCoverageOriginCleanupPostgreSQL(t *testing.T) {
 		}
 		header := sha256.Sum256([]byte("synthetic changed header, identical raw points"))
 		event := record(f, job, lease, "updated", header[:])
-		pipelineApply(t, db, f, job, lease, pipelineRead(t, db, f, job, lease, false), "map_data_ready")
+		pipelineApply(t, db, f, job, lease, pipelineRead(t, db, f, job, lease, false), "map-data-ready")
 		if got := pipelineEnqueue(t, db, f, f.workouts, "geofabrik:test", 1); got != parent {
 			t.Fatal("ordinary core reversed cleared cancellation")
 		}
-		if count(`SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update'`, f.account) != 1 {
+		if count(`SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update'`, f.account) != 1 {
 			t.Fatal("metadata-only update allocated a root")
 		}
 		if count(`SELECT count(*) FROM app.ingest_coverage_handoffs WHERE event_id=$1 AND outcome='existing' AND coverage_parent_job_id=$2 AND coverage_child_job_id=$3`, event, parent, child) != 1 {
@@ -193,7 +193,7 @@ func TestCoverageOriginCleanupPostgreSQL(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f, job, lease := pipelineSource(t, db, 1)
 			pipelineRecord(t, db, f, job, lease, f.workouts, "created")
-			pipelineApply(t, db, f, job, lease, pipelineRead(t, db, f, job, lease, false), "map_data_ready")
+			pipelineApply(t, db, f, job, lease, pipelineRead(t, db, f, job, lease, false), "map-data-ready")
 			var oldSource, oldEvent uuid.UUID
 			if err := admin.QueryRow(ctx, `SELECT source_id,event_id FROM app.ingest_coverage_handoffs WHERE account_id=$1`, f.account).Scan(&oldSource, &oldEvent); err != nil {
 				t.Fatal(err)
@@ -209,8 +209,8 @@ func TestCoverageOriginCleanupPostgreSQL(t *testing.T) {
 			}
 			var newEvent, newJob uuid.UUID
 			if transfer {
-				parent := insertQueued(t, ctx, db.api, f.account, uuid.Nil, "manual_ingest")
-				newJob = insertQueued(t, ctx, db.api, f.account, parent, "manual_ingest_source")
+				parent := insertQueued(t, ctx, db.api, f.account, uuid.Nil, "manual-ingest")
+				newJob = insertQueued(t, ctx, db.api, f.account, parent, "manual-ingest-source")
 				newLease := uuid.New()
 				if !callBool(t, ctx, db.worker, f.account, `SELECT app.claim_job($1,'pipeline-test',$2,interval '15 minutes')`, newJob, newLease) {
 					t.Fatal("claim replacement owner")
@@ -246,7 +246,7 @@ func TestCoverageOriginCleanupPostgreSQL(t *testing.T) {
 			if transfer && (count(`SELECT count(*) FROM app.ingest_coverage_handoffs WHERE event_id=$1 AND ingest_job_id=$2 AND acknowledged_at IS NULL`, newEvent, newJob) != 1 || count(`SELECT count(*) FROM app.adopted_workout_coverage_refreshes WHERE account_id=$1`, f.account) != 1) {
 				t.Fatal("cleanup consumed new owner's force obligation")
 			}
-			if count(`SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update'`, f.account) != 0 {
+			if count(`SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update'`, f.account) != 0 {
 				t.Fatal("orphan cleanup created physical coverage work")
 			}
 			if !callBool(t, ctx, db.coverage, f.account, `SELECT app.advance_coverage_reconciliation($1,$2,'origin-cleanup',$3,NULL,true,interval '1 day')`, f.account, revision, recoveryLease) {
@@ -258,7 +258,7 @@ func TestCoverageOriginCleanupPostgreSQL(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			f, job, lease := pipelineSource(t, db, 1)
 			pipelineRecord(t, db, f, job, lease, f.workouts, "created")
-			pipelineApply(t, db, f, job, lease, pipelineRead(t, db, f, job, lease, false), "map_data_ready")
+			pipelineApply(t, db, f, job, lease, pipelineRead(t, db, f, job, lease, false), "map-data-ready")
 			var oldEvent, source uuid.UUID
 			if err := admin.QueryRow(ctx, `SELECT event_id,source_id FROM app.ingest_coverage_handoffs WHERE account_id=$1`, f.account).Scan(&oldEvent, &source); err != nil {
 				t.Fatal(err)
@@ -319,7 +319,7 @@ func TestCoverageOriginCleanupPostgreSQL(t *testing.T) {
 			if change == "newer input" && count(`SELECT count(*) FROM app.ingest_coverage_handoffs WHERE event_id=$1 AND outcome='superseded' AND coverage_child_job_id IS NULL`, oldEvent) != 1 {
 				t.Fatal("older input origin poisoned future scan")
 			}
-			if count(`SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update'`, f.account) != 0 {
+			if count(`SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update'`, f.account) != 0 {
 				t.Fatal("invalidated preparation created a root")
 			}
 			// Now perform a fresh authorized snapshot/prepare before the terminal
@@ -328,7 +328,7 @@ func TestCoverageOriginCleanupPostgreSQL(t *testing.T) {
 			var payload []byte
 			if err := fresh.QueryRow(ctx, `SELECT jsonb_build_array(jsonb_build_object('workoutId',$4::uuid,'eventId',$5::uuid,
 			 'origin','normal','contentSha256',encode(snapshot.content_sha256,'hex'),'routeDigest',encode(snapshot.route_input_sha256,'hex'),
-			 'ownershipEpoch',snapshot.ownership_epoch,'readiness','map_data_ready','reason',NULL,
+			 'ownershipEpoch',snapshot.ownership_epoch,'readiness','map-data-ready','reason',NULL,
 			 'generations','[{"regionId":"geofabrik:test","generation":1}]'::jsonb,'catalogFingerprint',$6::text))
 			 FROM app.read_ingest_coverage_route_snapshot($1,NULL,'origin-cleanup',$2,$3,$4,$5,'normal') snapshot`,
 				f.account, recoveryLease, revision, f.workouts[0], currentEvent, pipelineCatalogProof).Scan(&payload); err != nil {
@@ -341,7 +341,7 @@ func TestCoverageOriginCleanupPostgreSQL(t *testing.T) {
 			if err := fresh.Commit(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if count(`SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update'`, f.account) != 1 {
+			if count(`SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update'`, f.account) != 1 {
 				t.Fatal("fresh terminal obligation did not recover exactly once")
 			}
 			if !callBool(t, ctx, db.coverage, f.account, `SELECT app.advance_coverage_reconciliation($1,$2,'origin-cleanup',$3,NULL,true,interval '1 day')`, f.account, revision, recoveryLease) {
@@ -352,7 +352,7 @@ func TestCoverageOriginCleanupPostgreSQL(t *testing.T) {
 	t.Run("RetiredAdoptedOriginCannotClearNewForceEvent", func(t *testing.T) {
 		f, job, lease := pipelineSource(t, db, 1)
 		pipelineRecord(t, db, f, job, lease, f.workouts, "created")
-		pipelineApply(t, db, f, job, lease, pipelineRead(t, db, f, job, lease, false), "map_data_ready")
+		pipelineApply(t, db, f, job, lease, pipelineRead(t, db, f, job, lease, false), "map-data-ready")
 		var source uuid.UUID
 		if err := admin.QueryRow(ctx, `SELECT source_id FROM app.workouts WHERE id=$1`, f.workouts[0]).Scan(&source); err != nil {
 			t.Fatal(err)
@@ -365,8 +365,8 @@ func TestCoverageOriginCleanupPostgreSQL(t *testing.T) {
 		}
 		var oldOrigin, newOrigin, oldForce, newForce uuid.UUID
 		for stage := 0; stage < 2; stage++ {
-			root := insertQueued(t, ctx, db.api, f.account, uuid.Nil, "manual_ingest")
-			adopting := insertQueued(t, ctx, db.api, f.account, root, "manual_ingest_source")
+			root := insertQueued(t, ctx, db.api, f.account, uuid.Nil, "manual-ingest")
+			adopting := insertQueued(t, ctx, db.api, f.account, root, "manual-ingest-source")
 			token := uuid.New()
 			if !callBool(t, ctx, db.worker, f.account, `SELECT app.claim_job($1,'pipeline-test',$2,interval '15 minutes')`, adopting, token) {
 				t.Fatal("claim real adopting owner")
@@ -381,7 +381,7 @@ func TestCoverageOriginCleanupPostgreSQL(t *testing.T) {
 				break
 			}
 			oldOrigin, oldForce = event, force
-			pipelineApply(t, db, f, adopting, token, pipelineRead(t, db, f, adopting, token, false), "map_data_ready")
+			pipelineApply(t, db, f, adopting, token, pipelineRead(t, db, f, adopting, token, false), "map-data-ready")
 			if !callBool(t, ctx, db.worker, f.account, `SELECT app.finish_job($1,'pipeline-test',$2,'succeeded',NULL,NULL)`, adopting, token) {
 				t.Fatal("finish held force origin")
 			}
@@ -416,7 +416,7 @@ func TestCoverageOriginCleanupPostgreSQL(t *testing.T) {
 		if count(`SELECT count(*) FROM app.ingest_coverage_handoffs WHERE event_id=$1 AND acknowledged_at IS NULL`, newOrigin) != 1 || count(`SELECT count(*) FROM app.adopted_workout_coverage_refreshes WHERE event_id=$1`, newForce) != 1 || count(`SELECT count(*) FROM app.adopted_coverage_handoff_receipts WHERE event_id=$1 AND acknowledged_at IS NULL`, newForce) != 1 {
 			t.Fatal("cleanup consumed a different force event")
 		}
-		if count(`SELECT count(*) FROM app.ingest_coverage_prepared WHERE account_id=$1`, f.account) != 0 || count(`SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update'`, f.account) != 0 {
+		if count(`SELECT count(*) FROM app.ingest_coverage_prepared WHERE account_id=$1`, f.account) != 0 || count(`SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update'`, f.account) != 0 {
 			t.Fatal("invalid force prepared/matching work survived cleanup")
 		}
 	})

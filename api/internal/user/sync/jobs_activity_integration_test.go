@@ -92,7 +92,7 @@ func TestIngestActivityPostgreSQL(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	exec(`INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, parent, account)
+	exec(`INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, parent, account)
 	exec(`INSERT INTO app.job_progress(job_id,account_id) VALUES($1,$2)`, parent, account)
 	for index, child := range children {
 		source := uuid.New()
@@ -100,7 +100,7 @@ func TestIngestActivityPostgreSQL(t *testing.T) {
 		exec(`INSERT INTO app.sources(id,account_id,display_name,canonical_display_name,type,status,config_envelope)
 			VALUES($1,$2,$3,lower($3),'health-auto-export-local','connected',$4)`, source, account, name, []byte("synthetic-envelope"))
 		exec(`INSERT INTO app.jobs(id,account_id,parent_job_id,kind,priority,parameters)
-			VALUES($1,$2,$3,'manual_ingest_source',80,jsonb_build_object('sourceId',$4::text,'generation',1,'mode','incremental'))`, child, account, parent, apicore.CompactUUID(source))
+			VALUES($1,$2,$3,'manual-ingest-source',80,jsonb_build_object('sourceId',$4::text,'generation',1,'mode','incremental'))`, child, account, parent, apicore.CompactUUID(source))
 		exec(`INSERT INTO app.job_source_contexts(job_id,account_id,source_id,source_generation,display_name,source_type)
 			VALUES($1,$2,$3,1,$4,'health-auto-export-local')`, child, account, source, name)
 		exec(`INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope)

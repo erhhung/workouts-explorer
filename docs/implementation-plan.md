@@ -64,9 +64,9 @@ behavior, including the click-highlight follow-up. Current source combines compa
 in **030** and ingest status/reprocessing/phases in **029**, with **001-028 unchanged**. Final
 source/runtime support and schema/minimum runtime are **30**, baseline **27**, ledger **0-30**. See
 the [history mapping](database-migrations.md#current-source-layout) and
-[pre-cutover actual status](database-migrations.md#historical-deployment-checkpoints). The
-authorized live reconciliation is pending here. M8 is complete with explicit user approval and the
-final qualified live browser gate **PASS**; see
+[pre-cutover actual status](development-progress.md#current-status). The authorized live
+reconciliation is pending here. M8 is complete with explicit user approval and the final qualified
+live browser gate **PASS**; see
 [authoritative closeout](development-progress.md#milestone-8-closeout).
 
 The following are enduring release requirements, not a new deployment receipt. Protected
@@ -101,10 +101,10 @@ original scope, not a new full-suite pass or a substitute for database/browser p
   adopt the display policy.
 
 See [deployed progress](development-progress.md#canonical-display-identity-030),
-[architecture](architecture.md#canonical-display-identity-requires-30),
-[functional contract](functional-spec.md#canonical-display-identity-030),
+[architecture](functional-spec.md#canonical-display-identity),
+[functional contract](functional-spec.md#canonical-display-identity),
 [click-highlight contract](functional-spec.md#click-highlight-follow-up) and
-[migration requirements](database-migrations.md#canonical-coverage-display-030).
+[migration requirements](database-migrations.md#changing-matching-or-display-contracts).
 
 ## Coverage Display Optimization (030)
 
@@ -955,13 +955,12 @@ claim.
 close all three M8 closeout items; no further owner decision is pending. iCloud ingest and
 independent available-map Coverage recovery are verified. Current source targets **001-030**,
 schema/minimum runtime **30**, baseline **27**, ledger **0-30**; the
-[authorized live reconciliation](database-migrations.md#historical-deployment-checkpoints) is
-pending here, without reopening M8. The authoritative
-[Milestone 8 closeout](development-progress.md#milestone-8-closeout) records the deployed behavior,
-image lineage, browser/cleanup boundaries and private evidence retention. Historical results below
-remain scoped receipts, not new full-suite, capacity, load or failover passes. M10 administration,
-OSM administration and full monitoring/runbooks remain future work; M7/M13 benchmark exclusions are
-unchanged.
+[authorized live reconciliation](development-progress.md#current-status) is pending here, without
+reopening M8. The authoritative [Milestone 8 closeout](development-progress.md#milestone-8-closeout)
+records the deployed behavior, image lineage, browser/cleanup boundaries and private evidence
+retention. Historical results below remain scoped receipts, not new full-suite, capacity, load or
+failover passes. M10 administration, OSM administration and full monitoring/runbooks remain future
+work; M7/M13 benchmark exclusions are unchanged.
 
 ### Approved Source Adoption (Requires 26)
 
@@ -1364,8 +1363,8 @@ and future tables/charts.
 
 Detailed behavior and counting examples are in the
 [functional specification](functional-spec.md#feature-explore-stats-and-new-coverage); the
-[technical design](architecture.md#stats-reports-and-new-coverage-m9) defines history ordering,
-context scope, query boundaries and client state.
+[technical design](architecture.md#coverage-and-reporting) defines history ordering, context scope,
+query boundaries and client state.
 
 ### Acceptance
 
@@ -1614,7 +1613,7 @@ Milestone 13.
 implemented and deployed through Helm 575. The tab-specific help button and its content/interaction
 review remain planned. Follow the [upload contract](workout-file-uploads.md) and the
 [functional specification](functional-spec.md#feature-monitor-jobs-and-diagnostics), with
-[contextual help](functional-spec.md#feature-use-tab-specific-help-planned-m12) still planned. M11
+[contextual help](functional-spec.md#feature-use-tab-specific-help-planned) still planned. M11
 remains accepted; this is new feature work before M13 qualification, not a reopened tablet
 acceptance gate.
 
@@ -1787,7 +1786,7 @@ Milestone 15.
 
 See the
 [public installation contract](functional-spec.md#feature-install-and-use-the-public-release) and
-[publication architecture](architecture.md#github-publication-and-public-installation-planned-m14).
+[publication plan](implementation-plan.md#milestone-14-github-project-publication).
 
 ### Acceptance
 

@@ -23,9 +23,9 @@ import (
 
 func TestDecodeIngestActivity(t *testing.T) {
 	updated := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
-	for _, phase := range []string{"resuming", "preparing", "discovering", "importing", "analyzing_imported_routes", "analyzing_existing_routes", "updating_time_zones", "cleanup"} {
+	for _, phase := range []string{"resuming", "preparing", "discovering", "importing", "analyzing-imported-routes", "analyzing-existing-routes", "updating-time-zones", "cleanup"} {
 		t.Run(phase, func(t *testing.T) {
-			activity, err := syncapi.DecodeIngestActivity("ingest-phase-"+strings.ReplaceAll(phase, "_", "-"), []byte(`{"attempt":2,"current":0,"total":9223372036854775807}`), updated)
+			activity, err := syncapi.DecodeIngestActivity("ingest-phase-"+phase, []byte(`{"attempt":2,"current":0,"total":9223372036854775807}`), updated)
 			if err != nil || string(activity.Phase) != phase || activity.Current == nil || *activity.Current != 0 ||
 				activity.Total == nil || *activity.Total != 9223372036854775807 || activity.UpdatedAt != updated {
 				t.Fatalf("activity=%+v err=%v", activity, err)
@@ -76,7 +76,7 @@ func TestReadIngestActivitiesBatchedSourceDetails(t *testing.T) {
 		}
 		for _, fragment := range []string{"unnest($1::uuid[])", "CROSS JOIN LATERAL", "e.job_id=j.id", "e.account_id=j.account_id",
 			"j.account_id=app.current_account_id()", "e.code LIKE 'ingest-phase-%'", "e.fields->>'attempt'=j.attempt::text",
-			"ORDER BY e.id DESC LIMIT 1", "j.kind IN ('manual_ingest_source','scheduled_ingest_source')"} {
+			"ORDER BY e.id DESC LIMIT 1", "j.kind IN ('manual-ingest-source','scheduled-ingest-source')"} {
 			if !strings.Contains(query, fragment) {
 				t.Errorf("activity query missing %q", fragment)
 			}
@@ -153,7 +153,7 @@ func TestIngestActivityContractSerialization(t *testing.T) {
 		t.Fatal("activity must be closed with only phase and updatedAt required")
 	}
 	if len(schema.Properties) != 4 || !slices.Equal(schema.Properties["phase"].Value.Enum, []any{
-		"resuming", "preparing", "discovering", "importing", "analyzing_imported_routes", "analyzing_existing_routes", "updating_time_zones", "cleanup",
+		"resuming", "preparing", "discovering", "importing", "analyzing-imported-routes", "analyzing-existing-routes", "updating-time-zones", "cleanup",
 	}) {
 		t.Fatal("activity must expose exactly the approved phase enum and four fields")
 	}
@@ -178,7 +178,7 @@ func TestIngestActivityContractSerialization(t *testing.T) {
 			t.Fatal(err)
 		}
 		row := make(apitestutil.ActivityDisplayRow, 60)
-		row[0], row[2], row[3] = uuid.New(), "manual_ingest_source", "succeeded"
+		row[0], row[2], row[3] = uuid.New(), "manual-ingest-source", "succeeded"
 		detail, _, err := syncapi.ScanJobDetail(row)
 		if err != nil {
 			t.Fatal(err)

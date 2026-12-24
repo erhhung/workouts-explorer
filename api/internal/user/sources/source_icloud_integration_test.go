@@ -89,7 +89,7 @@ func TestICloudSourceLifecycleIntegration(t *testing.T) {
 	tx := apitestutil.IntegrationAccountTransaction(t, adminDB, accountID)
 	var checkID uuid.UUID
 	var checkSnapshot []byte
-	if err := tx.QueryRow(ctx, `SELECT j.id,s.config_envelope FROM app.jobs j JOIN app.job_config_snapshots s ON s.job_id=j.id WHERE s.source_id=$1 AND j.kind='source_connection_check'`, sourceID).Scan(&checkID, &checkSnapshot); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT j.id,s.config_envelope FROM app.jobs j JOIN app.job_config_snapshots s ON s.job_id=j.id WHERE s.source_id=$1 AND j.kind='source-connection-check'`, sourceID).Scan(&checkID, &checkSnapshot); err != nil {
 		t.Fatal(err)
 	}
 	_ = tx.Rollback(ctx)
@@ -219,7 +219,7 @@ func TestICloudRootAndRequiredSourceInputsIntegration(t *testing.T) {
 		tx := apitestutil.IntegrationAccountTransaction(t, owner, account)
 		defer tx.Rollback(ctx)
 		var sources, jobs int
-		if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM app.sources WHERE account_id=$1),(SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='source_connection_check')`, account).Scan(&sources, &jobs); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM app.sources WHERE account_id=$1),(SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='source-connection-check')`, account).Scan(&sources, &jobs); err != nil {
 			t.Fatal(err)
 		}
 		return sources, jobs

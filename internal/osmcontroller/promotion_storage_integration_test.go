@@ -119,7 +119,7 @@ func TestPromotionStorageHandoffPostgreSQL(t *testing.T) {
 	if err := c.syncBuildSize(ctx, e); err != nil {
 		t.Fatal(err)
 	}
-	if pending := read(); pending.Generation != nil || pending.Status != "Processing" || pending.PromotionNumbers[fmt.Sprint(build)] != 0 {
+	if pending := read(); pending.Generation != nil || pending.Status != "processing" || pending.PromotionNumbers[fmt.Sprint(build)] != 0 {
 		t.Fatal("activation published Ready before finalization", pending)
 	}
 	var administrator uuid.UUID
@@ -146,7 +146,7 @@ func TestPromotionStorageHandoffPostgreSQL(t *testing.T) {
 		t.Fatal("executor success bypassed unfinished finalization", err)
 	}
 	exec(catalog, `INSERT INTO osm_catalog.storage_gc(region_id,generation_id,object_kind,schema_name)
-        VALUES($1,$2,'build_schema',$3)`, region, build, fmt.Sprintf("osm_build_%d", build))
+        VALUES($1,$2,'build-schema',$3)`, region, build, fmt.Sprintf("osm_build_%d", build))
 	exec(catalog, `UPDATE osm_catalog.statistics_maintenance SET analyzed_generations=COALESCE(analyzed_generations,'{}'::jsonb)||jsonb_build_object($1::text,$2::bigint),policy_version=1,analyzed_at=clock_timestamp() WHERE singleton`, region, build)
 	if err := c.syncBuildSize(ctx, e); err != nil || read().Generation != nil {
 		t.Fatal("statistics receipt bypassed pending required cleanup", err)
@@ -160,7 +160,7 @@ func TestPromotionStorageHandoffPostgreSQL(t *testing.T) {
 	if err := catalog.QueryRow(ctx, `SELECT osm_catalog.region_database_bytes($1)`, region).Scan(&expected); err != nil {
 		t.Fatal(err)
 	}
-	if after.BuildID == nil || *after.BuildID != build || after.Generation == nil || after.Status != "Ready" || after.DatabaseBytes == nil || *after.DatabaseBytes != expected || expected <= 0 || after.DatabaseMeasuredAt == nil || after.BuildDatabaseID != nil {
+	if after.BuildID == nil || *after.BuildID != build || after.Generation == nil || after.Status != "ready" || after.DatabaseBytes == nil || *after.DatabaseBytes != expected || expected <= 0 || after.DatabaseMeasuredAt == nil || after.BuildDatabaseID != nil {
 		t.Fatalf("promoted identity/size not published together: %+v", after)
 	}
 	measured := *after.DatabaseMeasuredAt

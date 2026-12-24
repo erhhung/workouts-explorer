@@ -340,7 +340,7 @@ func TestEquivalentDecimalFormsHaveStableContentHash(t *testing.T) {
 	second := `{"distance":{"units":"km","qty":123e-2},"duration":6e1,"end":"2026-01-02 03:05:05 -0700","start":"2026-01-02 03:04:05 -0700","name":"Walk"}`
 	a, b := parseOne(t, first), parseOne(t, second)
 	metric := findMetric(a, MetricDistance)
-	if ContentHashVersion != "health-auto-export-content-v3" || metric == nil || a.ProviderDuration.String() != "60" || metric.Qty.String() != "1.23" || a.ContentSHA256 != b.ContentSHA256 {
+	if ContentHashVersion != "health-auto-export-content-v4" || metric == nil || a.ProviderDuration.String() != "60" || metric.Qty.String() != "1.23" || a.ContentSHA256 != b.ContentSHA256 {
 		t.Fatalf("equivalent decimals differ: %s/%#v/%x/%x", a.ProviderDuration, metric, a.ContentSHA256, b.ContentSHA256)
 	}
 }

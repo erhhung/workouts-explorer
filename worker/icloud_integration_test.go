@@ -76,7 +76,7 @@ func TestICloudWorkerPostgreSQL(t *testing.T) {
 		assertRanIngest(t, runner, ctx)
 		tx = beginWorkerTestAccount(t, setupDB, fixture.accountID)
 		defer rollbackICloudTestTx(tx)
-		assertCountQuery(t, tx, 1, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind='matched_unchanged'`, third.childID)
+		assertCountQuery(t, tx, 1, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind='matched-unchanged'`, third.childID)
 		assertTerminalIngest(t, tx, third, "succeeded", "succeeded")
 		_ = tx.Rollback(ctx)
 		assertEmptyStaging(t, staging)
@@ -156,7 +156,7 @@ func TestICloudWorkerPostgreSQL(t *testing.T) {
 			assertCountQuery(t, tx, 1, `SELECT count(*) FROM app.job_progress WHERE job_id=$1 AND files_discovered=2 AND files_failed=1 AND files_succeeded=1 AND workouts_created>0`, job.childID)
 			assertCountQuery(t, tx, 1, `SELECT count(*) FROM app.sources WHERE id=$1 AND status='connected' AND generation=1`, fixture.sourceID)
 			assertCountQuery(t, tx, 0, `SELECT count(*) FROM app.ingest_file_slots WHERE job_id=$1`, job.childID)
-			assertTerminalIngest(t, tx, job, "failed", "partially_succeeded")
+			assertTerminalIngest(t, tx, job, "failed", "partially-succeeded")
 		})
 	}
 
@@ -613,10 +613,10 @@ func enqueueICloudWorkerPolicyJob(t *testing.T, db *pgxpool.Pool, keys *sourcecr
 	}
 	tx := beginWorkerTestAccount(t, db, fixture.accountID)
 	defer rollbackICloudTestTx(tx)
-	kind := "source_connection_check"
+	kind := "source-connection-check"
 	parameters := map[string]any{"sourceId": strings.ToUpper(strings.ReplaceAll(fixture.sourceID.String(), "-", "")), "generation": generation}
 	if mode != "" {
-		kind = "manual_ingest_source"
+		kind = "manual-ingest-source"
 		parameters["mode"] = mode
 		if mode == ingestBounded {
 			parameters["startDate"], parameters["endDate"] = "0001-01-01", "9999-12-31"
@@ -628,7 +628,7 @@ func enqueueICloudWorkerPolicyJob(t *testing.T, db *pgxpool.Pool, keys *sourcecr
 		if retryOf != nil {
 			priorParent = retryOf.parentID
 		}
-		if _, err := tx.Exec(context.Background(), `INSERT INTO app.jobs(id,account_id,kind,priority,retry_of_job_id) VALUES($1,$2,'manual_ingest',80,$3)`, job.parentID, fixture.accountID, priorParent); err != nil {
+		if _, err := tx.Exec(context.Background(), `INSERT INTO app.jobs(id,account_id,kind,priority,retry_of_job_id) VALUES($1,$2,'manual-ingest',80,$3)`, job.parentID, fixture.accountID, priorParent); err != nil {
 			t.Fatal(err)
 		}
 	}

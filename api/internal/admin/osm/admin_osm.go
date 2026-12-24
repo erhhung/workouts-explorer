@@ -144,16 +144,16 @@ func (s *Handlers) GetAdminOSMRegions(w http.ResponseWriter, r *http.Request) {
 			// Physical activation can precede required finalization and its terminal acknowledgement.
 			region.Generation, region.PromotedAt, region.GenerationElapsedSeconds = nil, nil, nil
 			delete(region.PromotionNumbers, strconv.FormatInt(*region.BuildID, 10))
-			if region.Status == "Ready" || region.Status == "Stale" {
-				region.Status = "Processing"
+			if region.Status == "ready" || region.Status == "stale" {
+				region.Status = "processing"
 			}
 		}
 		if region.Update != nil {
-			if overlay := map[string]string{"waiting": "Waiting", "downloading": "Downloading", "processing": "Processing", "pausing": "Pausing", "canceling": "Canceling", "paused": "Paused", "canceled": "Canceled", "failed": "Failed", "deleting": "Deleting"}[region.Update.State]; overlay != "" {
+			if overlay := map[string]string{"waiting": "waiting", "downloading": "downloading", "processing": "processing", "pausing": "pausing", "canceling": "canceling", "paused": "paused", "canceled": "canceled", "failed": "failed", "deleting": "deleting"}[region.Update.State]; overlay != "" {
 				region.Status = overlay
 			}
 			if region.Update.Queued {
-				region.Status = "Waiting"
+				region.Status = "waiting"
 			}
 		}
 	}

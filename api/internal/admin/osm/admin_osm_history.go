@@ -17,7 +17,7 @@ func (s *Handlers) restoredRegionProgress(ctx context.Context, regions []osm.Cat
 		}
 		if region.Generation != nil && region.BuildID != nil {
 			ids, builds = append(ids, region.ID), append(builds, *region.BuildID)
-		} else if region.Generation == nil && region.Status == "Available" {
+		} else if region.Generation == nil && region.Status == "available" {
 			ids, builds = append(ids, region.ID), append(builds, 0)
 		}
 	}

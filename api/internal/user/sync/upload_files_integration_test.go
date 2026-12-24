@@ -62,7 +62,7 @@ func TestUploadJobInventoryFilesIntegration(t *testing.T) {
 				}
 			}
 			exec(`INSERT INTO app.workout_upload_sessions(id,account_id,created_by,username_snapshot,file_count,max_concurrent_uploads,created_at,last_activity_at,expires_at)VALUES($1,$2,$3,'inventory-fixture',7,2,clock_timestamp()-interval '10 minutes',clock_timestamp()-interval '6 minutes',clock_timestamp()+CASE WHEN $4='abandoned' THEN interval '-1 second' ELSE interval '1 hour' END)`, session, account, principal, reason)
-			exec(`INSERT INTO app.jobs(id,account_id,kind,priority,parameters,progress_total)VALUES($1,$2,'manual_ingest',80,jsonb_build_object('uploadBatchId',upper(replace($3::uuid::text,'-',''))),7)`, parent, account, batch)
+			exec(`INSERT INTO app.jobs(id,account_id,kind,priority,parameters,progress_total)VALUES($1,$2,'manual-ingest',80,jsonb_build_object('uploadBatchId',upper(replace($3::uuid::text,'-',''))),7)`, parent, account, batch)
 			exec(`INSERT INTO app.job_progress(job_id,account_id)VALUES($1,$2)`, parent, account)
 			exec(`INSERT INTO app.workout_upload_batches(id,account_id,session_id,ordinal,provider_format,file_count,input_state,job_id)VALUES($1,$2,$3,1,'health-auto-export-json',7,'receiving',$4)`, batch, account, session, parent)
 			exec(`INSERT INTO app.workout_upload_files(id,account_id,session_id,batch_id,ordinal,filename,expected_bytes,received_bytes,transfer_state,accepted_at,checksum_sha256,processing_state,receive_token,receive_lease_expires_at)
@@ -89,12 +89,12 @@ func TestUploadJobInventoryFilesIntegration(t *testing.T) {
 			if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &list) != nil || len(list.Items) != 7 || list.Pagination.TotalItems != 7 {
 				t.Fatal(response.Code, response.Body.String())
 			}
-			want := []string{"succeeded", "upload_failed", "processing_failed", "processing", "uploading", "upload_pending", "processing_pending"}
+			want := []string{"succeeded", "upload-failed", "processing-failed", "processing", "uploading", "upload-pending", "processing-pending"}
 			if reason == "canceled" {
-				want = []string{"succeeded", "upload_failed", "processing_failed", "processing_canceled", "upload_canceled", "upload_canceled", "processing_canceled"}
+				want = []string{"succeeded", "upload-failed", "processing-failed", "processing-canceled", "upload-canceled", "upload-canceled", "processing-canceled"}
 			}
 			if reason == "abandoned" {
-				want = []string{"succeeded", "upload_failed", "processing_failed", "processing_canceled", "upload_failed", "upload_failed", "processing_canceled"}
+				want = []string{"succeeded", "upload-failed", "processing-failed", "processing-canceled", "upload-failed", "upload-failed", "processing-canceled"}
 			}
 			failures := int64(2)
 			if reason == "abandoned" {

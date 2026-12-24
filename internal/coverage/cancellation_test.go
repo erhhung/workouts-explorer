@@ -102,7 +102,7 @@ func TestMatchContextUncanceledGolden(t *testing.T) {
 		}
 	}
 	// Captured from the original matcher, graph and OSM sources before this change.
-	const golden = "0af466ae40c8b8f8cf7cd7c52daea94342e323ef8302f00a212122164afeb7d4"
+	const golden = "296c3e5c6e46c9b935819a7a51d5612fd2252df0d65f5d712482bb8d45159c1a"
 	if got := fmt.Sprintf("%x", hash.Sum(nil)); cases != 204 || got != golden {
 		t.Fatalf("uncanceled regression: cases=%d digest=%s", cases, got)
 	}

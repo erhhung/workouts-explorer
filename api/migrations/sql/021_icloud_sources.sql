@@ -234,7 +234,7 @@ BEGIN
       FROM app.job_config_snapshots snapshot
       JOIN app.jobs job ON job.id = snapshot.job_id AND job.account_id = snapshot.account_id
      WHERE snapshot.job_id = target_job_id AND snapshot.account_id = app.current_account_id()
-       AND job.kind IN ('source_connection_check','manual_ingest_source','scheduled_ingest_source');
+       AND job.kind IN ('source-connection-check','manual-ingest-source','scheduled-ingest-source');
     IF NOT FOUND THEN RETURN; END IF;
     SELECT source.generation, source.status, source.deleted_at
       INTO current_generation, source_status, source_deleted_at
@@ -244,7 +244,7 @@ BEGIN
     IF target_parent IS NOT NULL THEN
         SELECT parent.cancel_requested_at IS NOT NULL INTO cancellation_pending
           FROM app.jobs parent WHERE parent.id = target_parent AND parent.account_id = app.current_account_id()
-            AND parent.kind IN ('manual_ingest','scheduled_ingest') AND parent.status = 'running' FOR UPDATE;
+            AND parent.kind IN ('manual-ingest','scheduled-ingest') AND parent.status = 'running' FOR UPDATE;
         IF NOT FOUND THEN RETURN; END IF;
     END IF;
     SELECT job.kind, cancellation_pending OR job.cancel_requested_at IS NOT NULL
@@ -253,7 +253,7 @@ BEGIN
       JOIN app.job_config_snapshots snapshot ON snapshot.job_id = job.id AND snapshot.account_id = job.account_id
      WHERE job.id = target_job_id AND job.account_id = app.current_account_id()
        AND snapshot.source_id = target_source AND snapshot.source_generation = captured_generation
-       AND job.kind IN ('source_connection_check','manual_ingest_source','scheduled_ingest_source')
+       AND job.kind IN ('source-connection-check','manual-ingest-source','scheduled-ingest-source')
        AND job.status = 'running' AND job.worker_id = claiming_worker AND job.lease_token = current_lease_token
        AND job.lease_expires_at >= clock_timestamp() FOR UPDATE OF job;
     IF NOT FOUND THEN RETURN; END IF;
@@ -274,7 +274,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, app AS $function
 DECLARE fence record;
 BEGIN
     SELECT * INTO fence FROM app.lock_source_job_for_credentials(target_job_id, claiming_worker, current_lease_token);
-    IF NOT FOUND OR fence.job_kind NOT IN ('manual_ingest_source','scheduled_ingest_source') OR
+    IF NOT FOUND OR fence.job_kind NOT IN ('manual-ingest-source','scheduled-ingest-source') OR
        fence.cancellation_pending OR fence.source_deleted_at IS NOT NULL OR
        fence.source_status NOT IN ('checking-connection','connected') OR
        expected_generation IS DISTINCT FROM fence.snapshot_generation OR
@@ -305,7 +305,7 @@ BEGIN
         RAISE EXCEPTION 'invalid source connection result' USING ERRCODE = '22023';
     END IF;
     SELECT * INTO fence FROM app.lock_source_job_for_credentials(target_job_id, claiming_worker, current_lease_token);
-    IF NOT FOUND OR fence.job_kind <> 'source_connection_check' THEN RETURN false; END IF;
+    IF NOT FOUND OR fence.job_kind <> 'source-connection-check' THEN RETURN false; END IF;
     -- The exception block rolls back all writes if the terminal lease fence
     -- expires during completion; the caller still receives false.
     IF NOT fence.cancellation_pending AND fence.source_deleted_at IS NULL AND
@@ -359,7 +359,7 @@ BEGIN
         WHEN 'source-adp-approval-required' THEN 'Approve iCloud access on a trusted Apple device, then reconnect the source.' END;
     IF safe_summary IS NULL THEN RAISE EXCEPTION 'invalid source authentication failure code' USING ERRCODE = '22023'; END IF;
     SELECT * INTO fence FROM app.lock_source_job_for_credentials(target_job_id, claiming_worker, current_lease_token);
-    IF NOT FOUND OR fence.job_kind NOT IN ('manual_ingest_source','scheduled_ingest_source') OR
+    IF NOT FOUND OR fence.job_kind NOT IN ('manual-ingest-source','scheduled-ingest-source') OR
        fence.cancellation_pending OR fence.source_deleted_at IS NOT NULL OR fence.source_status <> 'connected' OR
        expected_generation IS DISTINCT FROM fence.snapshot_generation OR
        expected_generation IS DISTINCT FROM fence.current_generation THEN RETURN false; END IF;
@@ -424,7 +424,7 @@ BEGIN
     SELECT job.account_id, job.parent_job_id, context.source_id INTO target_account, target_parent, target_source
       FROM app.jobs job JOIN app.job_source_contexts context ON context.job_id = job.id AND context.account_id = job.account_id
      WHERE job.id = target_job_id AND job.account_id = app.current_account_id()
-       AND job.kind IN ('manual_ingest_source','scheduled_ingest_source');
+       AND job.kind IN ('manual-ingest-source','scheduled-ingest-source');
     IF NOT FOUND THEN RETURN NULL; END IF;
     PERFORM 1 FROM app.sources source WHERE source.id = target_source AND source.account_id = target_account
         AND source.deleted_at IS NULL FOR UPDATE;

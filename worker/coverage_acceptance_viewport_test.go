@@ -848,9 +848,9 @@ func viewportSnapshot(f *coverageIntegrationFixture) (viewportState, error) {
 	}
 	var s viewportState
 	err = tx.QueryRow(f.ctx, `SELECT (SELECT generation FROM app.account_data_generations WHERE account_id=$1),
-		(SELECT count(*) FROM app.jobs WHERE kind='coverage_update_route' AND status IN ('queued','running')),
+		(SELECT count(*) FROM app.jobs WHERE kind='coverage-update-route' AND status IN ('queued','running')),
 		(SELECT count(*) FROM app.matcher_slots),
-		(SELECT count(*) FROM app.jobs WHERE kind<>'coverage_update_route' AND status IN ('queued','running'))`, f.accountID).Scan(&s.Generation, &s.Children, &s.Slots, &s.OtherJobs)
+		(SELECT count(*) FROM app.jobs WHERE kind<>'coverage-update-route' AND status IN ('queued','running'))`, f.accountID).Scan(&s.Generation, &s.Children, &s.Slots, &s.OtherJobs)
 	return s, err
 }
 

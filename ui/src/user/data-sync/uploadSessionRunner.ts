@@ -620,7 +620,7 @@ export function startUploadSession(options: {
           `/api/uploads/${session.id}/cancellation`,
           true,
         );
-        if (!["cancel_requested", "canceled", "abandoned"].includes(canceled.state))
+        if (!["cancel-requested", "canceled", "abandoned"].includes(canceled.state))
           throw new Error("Cancellation was not acknowledged.");
         if (!disposed) options.canceled();
       } catch {

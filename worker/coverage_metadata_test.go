@@ -10,12 +10,12 @@ import (
 )
 
 func TestCoverageSelectionRebindUsesSelectionNotFullFingerprint(t *testing.T) {
-	for _, state := range []string{"map_data_ready", "pending", "unavailable"} {
+	for _, state := range []string{"map-data-ready", "pending", "unavailable"} {
 		t.Run(state, func(t *testing.T) {
 			item := coverageHandoff{Readiness: state, CatalogRevision: 10, CatalogFingerprint: strings.Repeat("a", 64),
 				SelectionFingerprint: strings.Repeat("b", 64), SelectionPolicy: coverageSelectionPolicy(false), MutationVersion: 7,
 				RouteDigest: strings.Repeat("c", 64)}
-			if state == "map_data_ready" {
+			if state == "map-data-ready" {
 				item.Generations = []osm.RegionGeneration{{RegionID: "geofabrik:chosen", Generation: 1}}
 			}
 			catalog := osm.RouteRegionCatalog{Revision: 11, Fingerprint: strings.Repeat("d", 64), SelectionFingerprint: item.SelectionFingerprint,
@@ -27,7 +27,7 @@ func TestCoverageSelectionRebindUsesSelectionNotFullFingerprint(t *testing.T) {
 				item.RouteDigest != strings.Repeat("c", 64) || item.Readiness != state {
 				t.Fatalf("rebind lost immutable input or negative proof: %+v", item)
 			}
-			if state == "map_data_ready" && (len(item.Generations) != 1 || item.Generations[0].Generation != 2) {
+			if state == "map-data-ready" && (len(item.Generations) != 1 || item.Generations[0].Generation != 2) {
 				t.Fatalf("rebind selected new/competing IDs instead of updating only chosen heads: %+v", item.Generations)
 			}
 		})
@@ -37,7 +37,7 @@ func TestCoverageSelectionRebindUsesSelectionNotFullFingerprint(t *testing.T) {
 func TestCoverageSelectionRebindFailsClosedWithoutMutation(t *testing.T) {
 	for _, change := range []string{"selection", "policy", "missing selected head", "unknown proof"} {
 		t.Run(change, func(t *testing.T) {
-			item := coverageHandoff{Readiness: "map_data_ready", CatalogFingerprint: strings.Repeat("a", 64),
+			item := coverageHandoff{Readiness: "map-data-ready", CatalogFingerprint: strings.Repeat("a", 64),
 				SelectionFingerprint: strings.Repeat("b", 64), SelectionPolicy: coverageSelectionPolicy(false),
 				Generations: []osm.RegionGeneration{{RegionID: "geofabrik:a", Generation: 1}, {RegionID: "geofabrik:b", Generation: 2}}}
 			catalog := osm.RouteRegionCatalog{Revision: 2, Fingerprint: strings.Repeat("c", 64), SelectionFingerprint: item.SelectionFingerprint,
@@ -91,11 +91,11 @@ func TestCoverageMatchingDescriptorIncludesEveryProductionParameter(t *testing.T
 }
 
 func TestProcessingPendingProofRechecksAfterPromotionWithoutRelabelingLegacy(t *testing.T) {
-	item := coverageHandoff{Readiness: "map_data_ready", Generations: []osm.RegionGeneration{{RegionID: "norcal", Generation: 62}},
+	item := coverageHandoff{Readiness: "map-data-ready", Generations: []osm.RegionGeneration{{RegionID: "norcal", Generation: 62}},
 		CatalogFingerprint: "old", SelectionFingerprint: "selection", SelectionPolicy: coverageSelectionPolicy(true)}
 	catalog := osm.RouteRegionCatalog{Fingerprint: "old", SelectionFingerprint: "selection", Revision: 1, ActiveGenerations: map[string]int64{"norcal": 62},
 		ProcessingVersions: map[string]osm.MapProcessingVersion{"norcal": {Generation: 62, ImporterVersion: 3, DerivationVersion: 21}}}
-	if !rebindCoverageSelection(&item, catalog, true, productionMapProcessingRequirements()) || item.Readiness != "pending" || item.Reason != "region_reprocessing_required" {
+	if !rebindCoverageSelection(&item, catalog, true, productionMapProcessingRequirements()) || item.Readiness != "pending" || item.Reason != "region-reprocessing-required" {
 		t.Fatal("cached ready metadata bypassed processing prerequisites")
 	}
 	if !rebindCoverageSelection(&item, catalog, true, productionMapProcessingRequirements()) {
@@ -110,7 +110,7 @@ func TestProcessingPendingProofRechecksAfterPromotionWithoutRelabelingLegacy(t *
 }
 
 func TestCoverageAutoAddPolicyPreservesAllSelectionProofFields(t *testing.T) {
-	pending := osm.RouteRegionReadiness{State: "pending", Reason: "region_not_active", Regions: []osm.RegionGeneration{},
+	pending := osm.RouteRegionReadiness{State: "pending", Reason: "region-not-active", Regions: []osm.RegionGeneration{},
 		CatalogRevision: 19, CatalogFingerprint: strings.Repeat("a", 64), SelectionFingerprint: strings.Repeat("b", 64)}
 	readiness := routeReadinessForAutoAddPolicy(pending, false)
 	if readiness.State != "unavailable" || readiness.CatalogRevision != pending.CatalogRevision ||

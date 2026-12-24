@@ -27,11 +27,11 @@ import {
 } from "./announcements";
 
 const columns = [
-  { field: "createdAt", label: "Created", direction: "desc" },
+  { field: "created-at", label: "Created", direction: "desc" },
   { field: "audience", label: "Audience", direction: "asc" },
   { field: "delivery", label: "Delivery", direction: "asc" },
   { field: "frequency", label: "Frequency", direction: "asc" },
-  { field: "expiresAt", label: "Expires", direction: "desc" },
+  { field: "expires-at", label: "Expires", direction: "desc" },
   { field: "status", label: "Status", direction: "asc" },
 ] as const;
 const freshId = () => crypto.randomUUID().replaceAll("-", "").toUpperCase();
@@ -50,7 +50,7 @@ export function AdminAnnouncements({
   const [search, setSearch] = useState(""),
     [page, setPage] = useState(1),
     [sort, setSort] = useState<{ field: string; direction: "asc" | "desc" }>({
-      field: "createdAt",
+      field: "created-at",
       direction: "desc",
     });
   const [editor, setEditor] = useState<{ id: string; initial?: Announcement; editing: boolean }>(),

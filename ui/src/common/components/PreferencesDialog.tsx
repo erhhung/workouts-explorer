@@ -14,8 +14,8 @@ const WORKOUT_COLUMN_CHOICES = [
   ["distance", "Distance"],
   ["pace", "Pace"],
   ["calories", "Calories"],
-  ["heartRate", "Heart rate"],
-  ["elevationGain", "Elevation gain"],
+  ["heart-rate", "Heart rate"],
+  ["elevation-gain", "Elevation gain"],
 ] as const;
 const FALLBACK_TIME_ZONES = [
   "Pacific/Honolulu",

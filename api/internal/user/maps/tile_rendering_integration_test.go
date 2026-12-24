@@ -206,7 +206,7 @@ func TestTileSelectionExpiryIntegration(t *testing.T) {
 	var generation int64
 	var expires time.Time
 	err = tx.QueryRow(r.Context(), `INSERT INTO app.map_selections(id,account_id,session_id,generation,expires_at,start_date,end_date,selection_kind)
-		SELECT $1,$2,$3,generation,clock_timestamp()+interval '200 milliseconds','2026-03-07','2026-03-09','explicit_subset'
+		SELECT $1,$2,$3,generation,clock_timestamp()+interval '200 milliseconds','2026-03-07','2026-03-09','explicit-subset'
 		FROM app.account_data_generations WHERE account_id=$2 RETURNING generation,expires_at`, id, account, session.SessionID).Scan(&generation, &expires)
 	if err != nil || tx.Commit(r.Context()) != nil {
 		t.Fatal("cannot capture expiring selection")

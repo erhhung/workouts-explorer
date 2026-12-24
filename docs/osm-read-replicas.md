@@ -1,43 +1,15 @@
 # OSM Read Replicas
 
-## Scope And Status
+## Scope
 
-**Current status:** strict replica-only enforcement is deployed; the chart default remains
-**false**. Current source ends at **030**, schema/minimum runtime **30**, baseline **27**, ledger
-**0-30**, with ingest status/reprocessing/phases in **029** and compact/canonical display in
-**030**. See the [history mapping](database-migrations.md#current-source-layout) and
-[pre-cutover actual status](database-migrations.md#historical-deployment-checkpoints). The approved
-live reconciliation is pending here. Context warming changes no job, generation or matcher policy
-and needs no provider check, OSM regeneration/download or route rematch.
+This guide describes OSM reader credentials, TLS, reader selection and the optional strict
+standby-only policy. Matching reads and public-map writer operations use separate connection paths.
+When standby-only mode is enabled, unavailable replicas do not silently authorize primary reads.
 
-[Milestone 8 Closeout](development-progress.md#milestone-8-closeout) alone governs M8 acceptance,
-including the browser gate; existing authorization requires no renewed owner request after that
-gate. This guide does not certify acceptance, capacity or failover. The dated 10/13 checkpoint and
-old rollout procedure below are retained as history, **not current rollout instructions or pending
-gates**. Configuration/selector contracts remain useful; select current schema-compatible images and
-follow [database migrations](database-migrations.md) for new operations.
-
-### Historical Checkpoint (10/13/2026)
-
-Status: 10/13/2026 (`America/Los_Angeles`). Strict replica-only OSM reads are implemented in the
-current code and Helm chart, but are **off by default**. Recorded configuration,
-protocol/TLS/privacy fixtures and disposable PostGIS lag/wait integration checks pass within the
-boundaries below. Live headless DNS and in-pod TCP checks pass for all three nodes; a separate
-client verified direct authentication, hostname-validated TLS and strict standby selection. Reader
-Secret-entry verification, activation and rollout remain pending. These probes do not certify in-pod
-TLS/authentication. The backends did not request client certificates: no direct-backend mTLS claim
-is made. Final operational proof belongs in
-[Telemetry and monitoring](telemetry-and-monitoring.md#private-dns-and-reachability), not an assumed
-deployment pass here.
-
-The separately authorized [legacy-route repair](coverage-legacy-route-repair.md) and normal
-selective retries are verified: all affected routes have current durable matches, with no remaining
-failed or queued repair work. That result does not prove replica routing or concurrent matcher
-capacity. M8 image builds, publication and deployment have not started in this phase; owner
-acceptance and an explicitly authorized image/rollout remain separate gates. Private values, source
-keyrings, external profiles and host `rclone.conf` must not be read for documentation or selector
-verification. Shared PostgreSQL HA provisioning belongs to the owner's Ansible automation and is not
-modified by this application feature.
+The chart default is `osm.useReadReplicasOnly: false`; an installation can enable the stricter
+policy explicitly. Shared PostgreSQL HA provisioning remains infrastructure-owned. Validate the
+configured endpoints from the actual application pods, and follow the
+[migration guide](database-migrations.md) when changing database/runtime compatibility.
 
 ## Configuration And Secret Selection
 
@@ -308,14 +280,11 @@ readiness can also lag public-data promotion because their reads use replicas. A
 prove that its OSM snapshot has the target generations. API diagnostics retain their bounded
 synchronous timeout/admission contract; they do not gain the durable runner's catch-up wait policy.
 
-## Metadata Fences (OSM 010)
+## Catalog Metadata Fences
 
-**Implementation BUILT; genuine PostgreSQL and live deployment verification PENDING.**
-[ADR 0014](decisions/014-metadata-driven-coverage-reconciliation.md) adds catalog revision fencing
-to the existing promotion-event fence. Separate OSM **010**, schema/minimum runtime **10/10**, is
-coordinated with APP feature **029** in complete source/runtime **30**. Last reported live OSM
-remains **9**, the then-current application contract, Helm **60**; existing replica-policy
-deployment receipts do not establish this metadata contract as deployed.
+[ADR 0014](decisions/014-metadata-driven-coverage-reconciliation.md) defines catalog revision
+fencing alongside promotion-event fencing. Both prevent a lagged reader from publishing outdated
+selection or matching authority.
 
 `osm_catalog.route_region_catalog_state` provides a singleton transactional revision,
 legacy-compatible full fingerprint, selection fingerprint, active heads and configured-region
@@ -341,73 +310,33 @@ do not provide cross-database latest-state atomicity. Default 30-second idle cat
 requires no provider geometry or GPS scans when unchanged; executor preflight, health and role-check
 queries remain. UI Running-job polling is unrelated.
 
-OSM 009-to-010 migration/readiness, streaming lag/concurrent-head behavior and restricted-role APP
-029-to-030 checks remain pending. Follow the
-[migration contract](database-migrations.md#metadata-driven-coverage-reconciliation-029-and-osm-010),
-not the historical rollout instructions below; operator cutover evidence is separate from built code
-or documentation validation.
+Use the [migration guide](database-migrations.md) for compatible contract changes. Schema readiness,
+replica routing and measured workload capacity are separate verification concerns.
 
-## Capacity And Authorized Rollout
+## Operational Verification
 
-The capacity limits remain unchanged. The numbered rollout procedure records the historical 10/13
-schema-22/minimum-21 gate, not the current deployed schema or a new authorization request for M8
-closeout. Current status is linked above.
+Verify DNS, TCP, certificate trust, database authentication and reader eligibility separately from
+the runtime's actual network context. A workstation probe or a healthy replication process does not
+prove that a worker can open an authorized matching snapshot.
 
-This flag does not increase worker threads, Deployment replicas or matcher-slot limits. Shuffling
-distributes **new connections**, not individual jobs, and does not guarantee equal backend use or
-two concurrent jobs on different replicas. Existing pools can reuse one backend. UI responsiveness,
-yearly source history, or roughly thousand-workout imports do not establish reader-backend capacity;
-replicas can still overload while source ingestion and reconciliation add reads.
+Exercise replica loss, replay lag, primary changes, cancellation and snapshot cleanup using a
+disposable dataset or controlled operator test. Preserve reader policy and existing workload limits
+during validation. Reopening a snapshot or renewing a lease must not permit stale writes.
 
-The repair operation leaves its existing global/account/region limits at `2/2/2`, resources and
-three-minute base timeout physically unchanged. Chart defaults remain conservative; do not infer a
-new capacity recommendation from that receipt. For a newly evaluated reader rollout, monitor at
-capacity one before an explicitly approved increase to two, and never raise an existing maximum of
-two implicitly. Measure backend/pool load, lag, waiting slots and interactive latency together;
-there is no executed concurrent-capacity benchmark pass for this feature.
-
-1. Review the current [README status](../README.md) and obtain explicit permission for image
-   publication and rollout. The completed repair gate alone does not authorize either. M8 acceptance
-   was still pending at this historical checkpoint; its current
-   [closeout](development-progress.md#milestone-8-closeout) does not authorize another rollout.
-2. Select appropriate coordinated API and worker images containing the reader implementation and
-   schema-22 runtime support. Both components must support minimum runtime 21 before normal Goose
-   runs migrations 021 and 022. The old schema-20 binary is not a valid rollback target afterward.
-   The reader flag itself adds **no database migration**, and schema/minimum 22/21 stays unchanged.
-3. Privately verify each selected reader Secret entry is present (provision it only if absent),
-   convert local key-only overrides to explicit name/key references and remove obsolete properties
-   as described above. Preserve application and writer members, TLS mounts, deliberately selected
-   reader Secret names, resources and current concurrency settings. Confirm the exact-zone DNS merge
-   and direct role/authentication/TLS probes from the application network before enabling
-   `osm.useReadReplicasOnly`.
-4. Only after the explicit rollout authorization, enable the global flag with auto-add false. Verify
-   all reader selectors and writer-hook separation, queued behavior without a standby,
-   target-generation catch-up and ordinary owner-visible outcomes. Keep credentials, accounts,
-   workout/job IDs, health counts, source titles, GPS, payloads and raw operational output out of
-   Git-eligible evidence.
-5. Monitor conservatively before separately authorizing capacity changes. To disable strict
-   enforcement, restore the flag to false under the normal rollout procedure. Reader Secret
-   selection stays unchanged; primary routing still depends on the selected URL. This is not a
-   schema downgrade or HA change.
+Reader routing and matching capacity are separate checks. Use the
+[matcher evaluation guide](coverage-matcher-evaluation.md) for workload evidence and
+[telemetry guide](telemetry-and-monitoring.md#private-dns-and-reachability) for
+collection/reachability diagnostics. Keep dated observations in development progress or focused
+results.
 
 ## Verification Boundaries
 
-Recorded focused checks cover strict flag/default/conflict parsing; full candidate DNS discovery;
-verified TLS and unchanged fallback order; primary rejection and promoted checkout; held-transaction
-affinity; safe role/connection telemetry; and invalid role results. Disposable PostGIS fixtures
-cover lower/missing heads, catch-up beyond the match budget and initial lease, renewed claim/slot
-heartbeats, newer-head supersession, preclaim unavailability, acquisition races, bounded snapshot
-initialization and interrupted waits.
+Verify flag/default parsing, complete Secret references, DNS candidate discovery, TLS, primary
+rejection under standby-only policy, held-transaction affinity and cancellation/cleanup. Use
+disposable PostGIS fixtures for stale/missing heads, catch-up waits, lease renewal, admission races
+and superseded targets.
 
-The complete-reference contract requires Helm/schema checks for all three default reader name/key
-pairs, independently customized reader and application references under both boolean values,
-diagnostics enabled/disabled, unchanged independent writer name/key/TLS overrides and rejection of
-removed properties without aliases. Earlier chart receipts for key-only designs do not verify this
-replacement contract; documentation-only checks do not rerun chart or runtime tests.
-
-Those integration fixtures simulate replica heads in isolated databases; they do not prove physical
-streaming replication, live promotion/DNS/authentication, balanced jobs, two-reader throughput or
-production capacity. Skipped integration tests are not passes. The historical schema-21 M8 results
-remain distinct from schema-22 repair checks and these reader-policy checks. See
-[contributor verification](../CONTRIBUTING.md#osm-reader-verification) for focused commands; no app
-build, live account tool or infrastructure mutation is needed for documentation verification.
+Physical replication, promotion, authenticated in-pod routing and representative throughput require
+their own environment checks. Simulated heads are not evidence of those properties, and skipped
+database tests are not passes. The [contributor guide](../CONTRIBUTING.md#osm-reader-verification)
+defines focused verification ownership; dated observations belong in development progress.

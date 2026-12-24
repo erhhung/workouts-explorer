@@ -36,7 +36,7 @@ func deferredBeginSelection(t *testing.T, db testDatabases, account, session uui
 }
 
 const deferredInsertSelection = `INSERT INTO app.map_selections(id,account_id,session_id,generation,expires_at,start_date,end_date,selection_kind,focused_workout_id)
- VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes','2026-01-01','2026-01-01','explicit_subset',$5)`
+ VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes','2026-01-01','2026-01-01','explicit-subset',$5)`
 
 func deferredSelectionDeadlock(t *testing.T, db testDatabases) {
 	for _, resource := range []string{"workout", "account"} {
@@ -155,7 +155,7 @@ func deferredSelections(t *testing.T, db testDatabases) {
 			const pairSQL = `SELECT generation.generation,state.processing_state FROM app.account_data_generations generation
 			 JOIN app.workout_coverage_states state ON state.account_id=generation.account_id WHERE generation.account_id=$1`
 			var readGeneration int64
-			if err := selection.QueryRow(db.ctx, pairSQL, f.account).Scan(&readGeneration, &oldLabel); err != nil || readGeneration != generation || oldLabel != "not_started" {
+			if err := selection.QueryRow(db.ctx, pairSQL, f.account).Scan(&readGeneration, &oldLabel); err != nil || readGeneration != generation || oldLabel != "not-started" {
 				t.Fatal("initial snapshot pair", err)
 			}
 			providerIdentityExec(t, db, selection, `SET LOCAL lock_timeout='5s'`)

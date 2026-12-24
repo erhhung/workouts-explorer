@@ -24,11 +24,11 @@ import (
 
 func limitCause(family, field string, bound int) error {
 	switch family {
-	case "osm_evaluation":
+	case "osm-evaluation":
 		return &coverage.OSMEvaluationLimitError{Field: field, Limit: bound}
-	case "route_pipeline":
+	case "route-pipeline":
 		return &routepipeline.LimitError{Field: field, Limit: bound}
-	case "matcher_bounds":
+	case "matcher-bounds":
 		return &osm.MatcherBoundsError{Field: field, Limit: bound}
 	default:
 		return &osm.MatcherOverflowError{Operation: field, Limit: bound}
@@ -70,14 +70,14 @@ func TestCoverageLimitInventoryHasSafeLogMetadata(t *testing.T) {
 				family := ""
 				switch name {
 				case "OSMEvaluationLimitError":
-					family = "osm_evaluation"
+					family = "osm-evaluation"
 				case "MatcherBoundsError":
-					family = "matcher_bounds"
+					family = "matcher-bounds"
 				case "MatcherOverflowError":
-					family = "matcher_overflow"
+					family = "matcher-overflow"
 				case "LimitError":
 					if strings.Contains(path, "routepipeline") || filepath.Base(path) == "coverage_runner.go" {
-						family = "route_pipeline"
+						family = "route-pipeline"
 					}
 				}
 				if family == "" {
@@ -146,7 +146,7 @@ func TestCoverageLimitInventoryHasSafeLogMetadata(t *testing.T) {
 		}
 		t.Logf("%s: %d named production guards", family, len(fields))
 	}
-	for family, minimum := range map[string]int{"route_pipeline": 7, "osm_evaluation": 10, "matcher_bounds": 19, "matcher_overflow": 4} {
+	for family, minimum := range map[string]int{"route-pipeline": 7, "osm-evaluation": 10, "matcher-bounds": 19, "matcher-overflow": 4} {
 		if len(guards[family]) < minimum {
 			t.Fatalf("incomplete guard discovery for %s: %d", family, len(guards[family]))
 		}
@@ -154,7 +154,7 @@ func TestCoverageLimitInventoryHasSafeLogMetadata(t *testing.T) {
 }
 
 func TestCoverageLimitUnknownFieldsOnlyLogSafeFamily(t *testing.T) {
-	for _, family := range []string{"route_pipeline", "osm_evaluation", "matcher_bounds", "matcher_overflow"} {
+	for _, family := range []string{"route-pipeline", "osm-evaluation", "matcher-bounds", "matcher-overflow"} {
 		failure := classifyCoverageFailure(context.Background(), coverageStageEvaluate, limitCause(family, "private-query GPS secret canary", 16))
 		var output bytes.Buffer
 		r := NewCoverageRunner(nil, nil, slog.New(slog.NewJSONHandler(&output, nil)))

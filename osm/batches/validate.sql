@@ -110,11 +110,11 @@ BEGIN
                 )
             ))),
             ('qualifyingParkAreas', to_jsonb((SELECT count(*) FROM park_areas))),
-            ('qualifyingNationalParkAreas', to_jsonb((SELECT count(*) FROM park_areas WHERE park_kind = 'national_park'))),
-            ('qualifyingStateParkAreas', to_jsonb((SELECT count(*) FROM park_areas WHERE park_kind = 'state_park'))),
+            ('qualifyingNationalParkAreas', to_jsonb((SELECT count(*) FROM park_areas WHERE park_kind = 'national-park'))),
+            ('qualifyingStateParkAreas', to_jsonb((SELECT count(*) FROM park_areas WHERE park_kind = 'state-park'))),
             ('parkAttributedSegments', to_jsonb((SELECT count(*) FROM validation_segments WHERE tags ? 'workouts:park_id'))),
-            ('nationalParkAttributedSegments', to_jsonb((SELECT count(*) FROM validation_segments WHERE tags->>'workouts:park_kind' = 'national_park'))),
-            ('stateParkAttributedSegments', to_jsonb((SELECT count(*) FROM validation_segments WHERE tags->>'workouts:park_kind' = 'state_park'))),
+            ('nationalParkAttributedSegments', to_jsonb((SELECT count(*) FROM validation_segments WHERE tags->>'workouts:park_kind' = 'national-park'))),
+            ('stateParkAttributedSegments', to_jsonb((SELECT count(*) FROM validation_segments WHERE tags->>'workouts:park_kind' = 'state-park'))),
             ('qualifyingEducationAreas', to_jsonb((SELECT count(*) FROM education_areas))),
             ('educationAttributedSegments', to_jsonb((SELECT count(*) FROM validation_segments WHERE tags ? 'workouts:education_id'))),
             ('attributionIdentityLogicalIdEdges', (SELECT to_jsonb(logical_id_edges) FROM attribution_identity_stats)),
@@ -275,9 +275,9 @@ BEGIN
 
     IF phase = 'parks' THEN
         INSERT INTO validation_metrics VALUES
-            ('invalidNationalParkAreas', to_jsonb((SELECT count(*) FROM park_areas WHERE park_kind='national_park' AND (name IS NULL OR area_m2 NOT BETWEEN 1000000 AND 100000000000 OR geom IS NULL OR ST_IsEmpty(geom) OR NOT ST_IsValid(geom))))),
-            ('invalidStateParkAreas', to_jsonb((SELECT count(*) FROM park_areas WHERE park_kind='state_park' AND (name IS NULL OR area_m2 NOT BETWEEN 1000 AND 100000000000 OR geom IS NULL OR ST_IsEmpty(geom) OR NOT ST_IsValid(geom))))),
-            ('invalidParkAttributions', to_jsonb((SELECT count(*) FROM validation_segments WHERE tags ? 'workouts:park_id' AND (coalesce(tags->>'workouts:park_kind','') NOT IN ('local_park','nature_reserve','protected_area','state_park','national_park') OR (locality_relation_id IS NULL AND tags->>'workouts:park_kind' NOT IN ('state_park','national_park')) OR NULLIF(tags->>'workouts:park_name','') IS NULL OR NULLIF(tags->>'workouts:park_source_type','') IS NULL OR NULLIF(tags->>'workouts:park_source_id','') IS NULL)))),
+            ('invalidNationalParkAreas', to_jsonb((SELECT count(*) FROM park_areas WHERE park_kind='national-park' AND (name IS NULL OR area_m2 NOT BETWEEN 1000000 AND 100000000000 OR geom IS NULL OR ST_IsEmpty(geom) OR NOT ST_IsValid(geom))))),
+            ('invalidStateParkAreas', to_jsonb((SELECT count(*) FROM park_areas WHERE park_kind='state-park' AND (name IS NULL OR area_m2 NOT BETWEEN 1000 AND 100000000000 OR geom IS NULL OR ST_IsEmpty(geom) OR NOT ST_IsValid(geom))))),
+            ('invalidParkAttributions', to_jsonb((SELECT count(*) FROM validation_segments WHERE tags ? 'workouts:park_id' AND (coalesce(tags->>'workouts:park_kind','') NOT IN ('local-park','nature-reserve','protected-area','state-park','national-park') OR (locality_relation_id IS NULL AND tags->>'workouts:park_kind' NOT IN ('state-park','national-park')) OR NULLIF(tags->>'workouts:park_name','') IS NULL OR NULLIF(tags->>'workouts:park_source_type','') IS NULL OR NULLIF(tags->>'workouts:park_source_id','') IS NULL)))),
             ('materialParkResiduals', to_jsonb((SELECT count(*) FROM validation_segments AS segment JOIN park_areas AS park ON park.source_type=segment.tags->>'workouts:park_source_type' AND park.source_id=(segment.tags->>'workouts:park_source_id')::bigint WHERE ST_Length(ST_CollectionExtract(ST_Difference(segment.geom,park.geom),2)::geography)>0.01)));
         PERFORM osm_catalog.checkpoint_generation_stage(target_generation, 'validate', expected_batch,
             jsonb_build_object('version', 1, 'phase', 'education'), processed);

@@ -86,8 +86,8 @@ func TestCoverageConcurrentRunOnceDifferentAccountsIntegration(t *testing.T) {
 	release()
 	f.await(first)
 	f.await(second)
-	f.assertTerminal(j1, "succeeded", "no_evidence")
-	g.assertTerminal(j2, "succeeded", "no_evidence")
+	f.assertTerminal(j1, "succeeded", "no-evidence")
+	g.assertTerminal(j2, "succeeded", "no-evidence")
 	f.assertCurrent(w1, j1, -1, 1)
 	g.assertCurrent(w2, j2, -1, 1)
 	assertCoverageIntegrationCounter(t, collectCoverageMetrics(t, metrics), "coverage.route.inflight", nil, 0)
@@ -266,7 +266,7 @@ func TestCoverageRunOncePhysicalCleanupIntegration(t *testing.T) {
 				t.Fatal("cleanup logging leaked private socket/rollback fields")
 			}
 			if phase == "rollback_error_closed" {
-				f.assertTerminal(job, "succeeded", "no_evidence")
+				f.assertTerminal(job, "succeeded", "no-evidence")
 				if active[0].Load()+active[1].Load() != 0 || !strings.Contains(logs.String(), "after physical close") {
 					t.Fatal("rollback error did not close the socket and produce a safe warning")
 				}
@@ -282,7 +282,7 @@ func TestCoverageRunOncePhysicalCleanupIntegration(t *testing.T) {
 			}
 			if phase == "persisted_close_failure" {
 				var terminal bool
-				if err := f.adminDB.QueryRow(f.ctx, `SELECT j.status='succeeded' AND c.result_outcome='no_evidence'
+				if err := f.adminDB.QueryRow(f.ctx, `SELECT j.status='succeeded' AND c.result_outcome='no-evidence'
 					FROM app.jobs j JOIN app.coverage_route_job_contexts c ON c.job_id=j.id WHERE j.id=$1`, job.childID).Scan(&terminal); err != nil || !terminal {
 					t.Fatalf("durable outcome was not preserved: terminal=%v error=%v", terminal, err)
 				}
@@ -325,9 +325,9 @@ func coverageConcurrentAccount(f *coverageIntegrationFixture) *coverageIntegrati
 	g.exec(tx, `INSERT INTO app.sources(id,account_id,display_name,canonical_display_name,type,config_envelope,status)
 		VALUES($1,$2,$3,$3,'health-auto-export-local',$4,'connected')`, g.sourceID, g.accountID, "coverage-"+g.sourceID.String(), []byte("fixture"))
 	parent := uuid.New()
-	g.exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, parent, g.accountID)
+	g.exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, parent, g.accountID)
 	parameters := fmt.Sprintf(`{"sourceId":"%s","generation":1,"mode":"incremental"}`, strings.ToUpper(strings.ReplaceAll(g.sourceID.String(), "-", "")))
-	g.exec(tx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters) VALUES($1,$2,$3,'manual_ingest_source',80,$4)`, g.ingestID, parent, g.accountID, parameters)
+	g.exec(tx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters) VALUES($1,$2,$3,'manual-ingest-source',80,$4)`, g.ingestID, parent, g.accountID, parameters)
 	g.exec(tx, `INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope) VALUES($1,$2,$3,1,$4)`, g.ingestID, g.accountID, g.sourceID, []byte("fixture"))
 	g.exec(tx, `INSERT INTO app.job_source_contexts(job_id,account_id,source_id,source_generation,display_name,source_type) VALUES($1,$2,$3,1,'Coverage fixture','health-auto-export-local')`, g.ingestID, g.accountID, g.sourceID)
 	g.commit(tx)

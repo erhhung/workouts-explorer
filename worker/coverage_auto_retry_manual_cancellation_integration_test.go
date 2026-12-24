@@ -24,7 +24,7 @@ func testCoverageRetryManualCancellation(t *testing.T, newFixture func(*testing.
 				switch partial {
 				case "successful sibling":
 					f.finish(0, "")
-					status = "partially_succeeded"
+					status = "partially-succeeded"
 				case "failed sibling":
 					f.finish(0, "coverage-route-timeout")
 					routes, status = 2, "failed"
@@ -73,7 +73,7 @@ func testCoverageRetryManualCancellation(t *testing.T, newFixture func(*testing.
 			if child := f.reconcile("", "", 0, true); child != uuid.Nil {
 				t.Fatal("normal apply revived a provably canceled NULL target")
 			}
-			assertCountQuery(t, f.admin, 1, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update'`, f.account)
+			assertCountQuery(t, f.admin, 1, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update'`, f.account)
 			retry, err := f.manual(f.parent, f.principal)
 			if err != nil || retry == uuid.Nil {
 				t.Fatalf("safe explicit recovery of cleared cancellation refused: %v", err)
@@ -104,7 +104,7 @@ func testCoverageRetryManualCancellation(t *testing.T, newFixture func(*testing.
 			if retry, err := f.manual(f.parent, f.principal); err != nil || retry != uuid.Nil {
 				t.Fatalf("unsafe cancellation recovery accepted: id=%s err=%v", retry, err)
 			}
-			assertCountQuery(t, f.admin, 0, `SELECT count(*) FROM app.jobs WHERE retry_of_job_id=$1 AND kind='coverage_update'`, f.parent)
+			assertCountQuery(t, f.admin, 0, `SELECT count(*) FROM app.jobs WHERE retry_of_job_id=$1 AND kind='coverage-update'`, f.parent)
 		})
 	}
 
@@ -137,7 +137,7 @@ func testCoverageRetryManualCancellation(t *testing.T, newFixture func(*testing.
 				if retry, err := f.manual(f.parent, f.principal); err != nil || retry != uuid.Nil {
 					t.Fatalf("older canceled root stole newer work: %s %v", retry, err)
 				}
-				assertCountQuery(t, f.admin, 0, `SELECT count(*) FROM app.jobs WHERE retry_of_job_id=$1 AND kind='coverage_update'`, f.parent)
+				assertCountQuery(t, f.admin, 0, `SELECT count(*) FROM app.jobs WHERE retry_of_job_id=$1 AND kind='coverage-update'`, f.parent)
 				// Do not leave a due synthetic timeout for global discovery in
 				// later cases; the tested old root stays canceled either way.
 				if state == "failed" && !cleared {

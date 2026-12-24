@@ -80,7 +80,7 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 	db := testDatabases{ctx: ctx, migration: pool("workouts_migration"), api: pool("workouts_api"), worker: pool("workouts_worker"), coverage: pool("workouts_coverage_worker")}
 	legacy := newBootstrapFixture(t, db, 1001)
 	bootstrapExec(t, db, legacy, `INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,map_data_ready_at)
-		SELECT account_id,id,1,$2,'map_data_ready',clock_timestamp() FROM app.workouts WHERE account_id=$1`, legacy.account, bootstrapDigest())
+		SELECT account_id,id,1,$2,'map-data-ready',clock_timestamp() FROM app.workouts WHERE account_id=$1`, legacy.account, bootstrapDigest())
 	legacyParent := pipelineEnqueue(t, db, legacy, legacy.workouts[:1000], "geofabrik:test", 1)
 	if got := pipelineEnqueue(t, db, legacy, legacy.workouts[1000:], "geofabrik:test", 1); got != legacyParent {
 		t.Fatal("legacy fixture did not create a 1001-child parent")
@@ -203,7 +203,7 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 		var payload []byte
 		if err := admin.QueryRow(ctx, `SELECT jsonb_build_array(jsonb_build_object('workoutId',request.workout_id,'eventId',request.event_id,'origin','adopted',
 			'contentSha256',encode(workout.content_sha256,'hex'),'routeDigest',encode(app.adopted_coverage_route_digest(request.account_id,request.workout_id),'hex'),
-			'ownershipEpoch',account.workout_ownership_epoch,'readiness','map_data_ready','reason',NULL,'catalogFingerprint',repeat('a',64),'generations','[{"regionId":"geofabrik:test","generation":1}]'::jsonb))
+			'ownershipEpoch',account.workout_ownership_epoch,'readiness','map-data-ready','reason',NULL,'catalogFingerprint',repeat('a',64),'generations','[{"regionId":"geofabrik:test","generation":1}]'::jsonb))
 			FROM app.adopted_workout_coverage_refreshes request JOIN app.workouts workout ON workout.id=request.workout_id
 			JOIN app.accounts account ON account.id=request.account_id WHERE request.account_id=$1`, account).Scan(&payload); err != nil {
 			t.Fatal(err)
@@ -227,7 +227,7 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 				pipelineConfigure(t, db, size)
 				f := newBootstrapFixture(t, db, size+2)
 				bootstrapExec(t, db, f, `INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,map_data_ready_at)
-					SELECT account_id,id,1,$2,'map_data_ready',clock_timestamp() FROM app.workouts WHERE account_id=$1`, f.account, bootstrapDigest())
+					SELECT account_id,id,1,$2,'map-data-ready',clock_timestamp() FROM app.workouts WHERE account_id=$1`, f.account, bootstrapDigest())
 				initial := f.workouts[:size]
 				if size == 1 {
 					initial = []uuid.UUID{f.workouts[0], f.workouts[0]}
@@ -263,9 +263,9 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 		if len(items) != 24 {
 			t.Fatalf("metadata intake must not impose cohort capacity: %d", len(items))
 		}
-		pipelineApply(t, db, f, job, lease, items, "map_data_ready")
+		pipelineApply(t, db, f, job, lease, items, "map-data-ready")
 		var parents int
-		if err := admin.QueryRow(ctx, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update'`, f.account).Scan(&parents); err != nil || parents != 0 {
+		if err := admin.QueryRow(ctx, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update'`, f.account).Scan(&parents); err != nil || parents != 0 {
 			t.Fatalf("24 prepared targets created work: parents=%d %v", parents, err)
 		}
 		pipelineRecord(t, db, f, job, lease, f.workouts[24:], "updated")
@@ -273,11 +273,11 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 		if len(items) != 2 {
 			t.Fatalf("prepared targets must not be reread: metadata=%d", len(items))
 		}
-		pipelineApply(t, db, f, job, lease, items, "map_data_ready")
+		pipelineApply(t, db, f, job, lease, items, "map-data-ready")
 		if got := pipelineRead(t, db, f, job, lease, false); len(got) != 0 {
 			t.Fatal("remaining one-row batch escaped before flush")
 		}
-		pipelineApply(t, db, f, job, lease, pipelineRead(t, db, f, job, lease, true), "map_data_ready")
+		pipelineApply(t, db, f, job, lease, pipelineRead(t, db, f, job, lease, true), "map-data-ready")
 		if err := admin.QueryRow(ctx, `SELECT count(*) FROM app.ingest_coverage_prepared WHERE account_id=$1`, f.account).Scan(&parents); err != nil || parents != 1 {
 			t.Fatalf("active EOF must retain one prepared tail: %d %v", parents, err)
 		}
@@ -292,7 +292,7 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 		pipelineConfigure(t, db, 25)
 		f := newBootstrapFixture(t, db, 27)
 		bootstrapExec(t, db, f, `INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,map_data_ready_at)
-			SELECT account_id,id,1,$2,'map_data_ready',clock_timestamp() FROM app.workouts WHERE account_id=$1`, f.account, bootstrapDigest())
+			SELECT account_id,id,1,$2,'map-data-ready',clock_timestamp() FROM app.workouts WHERE account_id=$1`, f.account, bootstrapDigest())
 		tx := beginAccount(t, ctx, db.worker, f.account)
 		_, err := tx.Exec(ctx, pipelineEnqueueSQL, f.account, uuid.New(), "geofabrik:test", 1, pipelineTargets(f.workouts[:26], 1))
 		bootstrapSQLState(t, err, "22023")
@@ -369,7 +369,7 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 			tx = beginAccount(t, ctx, db.migration, f.account)
 			if current {
 				var finished bool
-				if err := tx.QueryRow(ctx, `SELECT app.finish_coverage_route($1,'pipeline-matcher',$2,'no_evidence',1,NULL,NULL)`, child, coverageLease).Scan(&finished); err != nil || !finished {
+				if err := tx.QueryRow(ctx, `SELECT app.finish_coverage_route($1,'pipeline-matcher',$2,'no-evidence',1,NULL,NULL)`, child, coverageLease).Scan(&finished); err != nil || !finished {
 					t.Fatalf("finish current fixture: %t %v", finished, err)
 				}
 			}
@@ -397,7 +397,7 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 			_ = tx.Rollback(ctx)
 		}
 		for _, mutation := range []string{"eventId", "routeDigest", "contentSha256", "ownershipEpoch"} {
-			bad := pipelineReady(items, "map_data_ready")
+			bad := pipelineReady(items, "map-data-ready")
 			if mutation == "ownershipEpoch" {
 				bad[1][mutation] = int64(99)
 			} else if mutation == "eventId" {
@@ -414,7 +414,7 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 		if _, err := db.worker.Exec(ctx, `SELECT app.configure_coverage_batch_size($1,0)`, database.SupportedSchemaVersion); err == nil {
 			t.Fatal("invalid configuration accepted")
 		}
-		encoded, _ := json.Marshal(pipelineReady(items, "map_data_ready"))
+		encoded, _ := json.Marshal(pipelineReady(items, "map-data-ready"))
 		tx := beginAccount(t, ctx, db.worker, f.account)
 		if _, err := tx.Exec(ctx, `SELECT app.defer_ingest_coverage_batch($1,$2,'pipeline-test',$3,NULL,$4,$5)`, f.account, job, lease, encoded, database.SupportedSchemaVersion); err != nil {
 			t.Fatal(err)
@@ -434,14 +434,14 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 		bootstrapExec(t, db, f, `UPDATE app.ingest_coverage_handoffs SET next_attempt_at='-infinity' WHERE account_id=$1`, f.account)
 		pipelineApply(t, db, f, job, lease, items, "unavailable")
 		var noJobs bool
-		if err := admin.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM app.jobs WHERE account_id=$1 AND kind='coverage_update')
+		if err := admin.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM app.jobs WHERE account_id=$1 AND kind='coverage-update')
 			AND (SELECT count(*)=2 AND bool_and(acknowledged_at IS NOT NULL AND outcome='unavailable') FROM app.ingest_coverage_handoffs WHERE account_id=$1)`, f.account).Scan(&noJobs); err != nil || !noJobs {
 			t.Fatalf("unavailable readiness created jobs or lost acknowledgement: %t %v", noJobs, err)
 		}
 		pipelineRecord(t, db, f, job, lease, f.workouts, "updated")
 		items = pipelineRead(t, db, f, job, lease, true)
 		tx = beginAccount(t, ctx, db.worker, f.account)
-		encoded, _ = json.Marshal(pipelineReady(items, "map_data_ready"))
+		encoded, _ = json.Marshal(pipelineReady(items, "map-data-ready"))
 		_, err := tx.Exec(ctx, pipelineApplySQL, f.account, job, "pipeline-test", uuid.New(), nil, encoded)
 		bootstrapSQLState(t, err, "42501")
 		_ = tx.Rollback(ctx)
@@ -501,7 +501,7 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 		if err := admin.QueryRow(ctx, `SELECT (SELECT count(*)=1 FROM app.adopted_workout_coverage_refreshes WHERE account_id=$1)
 			AND (SELECT count(*)=1 FROM app.ingest_coverage_handoffs WHERE account_id=$1 AND acknowledged_at IS NOT NULL)
 			AND NOT EXISTS(SELECT 1 FROM app.adopted_coverage_handoff_receipts WHERE account_id=$1 AND acknowledged_at IS NOT NULL)
-			AND NOT EXISTS(SELECT 1 FROM app.jobs WHERE account_id=$1 AND kind='coverage_update')`, f.account).Scan(&deferred); err != nil || !deferred {
+			AND NOT EXISTS(SELECT 1 FROM app.jobs WHERE account_id=$1 AND kind='coverage-update')`, f.account).Scan(&deferred); err != nil || !deferred {
 			t.Fatalf("deferred force obligation or normal unavailable ACK lost: %t %v", deferred, err)
 		}
 		bootstrapExec(t, db, f, `UPDATE app.adopted_workout_coverage_refreshes SET next_attempt_at='-infinity' WHERE account_id=$1`, f.account)
@@ -509,7 +509,7 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 		if len(items) != 1 || items[0].origin != "adopted" {
 			t.Fatalf("deferred force replay: %+v", items)
 		}
-		pipelineApply(t, db, f, job, lease, items, "map_data_ready")
+		pipelineApply(t, db, f, job, lease, items, "map-data-ready")
 		var receipts bool
 		if err := admin.QueryRow(ctx, `SELECT count(*)=2 AND bool_and(acknowledged_at IS NOT NULL AND coverage_child_job_id IS NOT NULL
 			AND ingest_job_id=$2 AND import_event_id IS NOT NULL) FROM app.adopted_coverage_handoff_receipts WHERE account_id=$1`, f.account, job).Scan(&receipts); err != nil || !receipts {
@@ -537,7 +537,7 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 			t.Fatal(err)
 		}
 		pipelineRecord(t, db, f, job, lease, f.workouts[:1], "updated")
-		pipelineApply(t, db, f, job, lease, pipelineRead(t, db, f, job, lease, true), "map_data_ready")
+		pipelineApply(t, db, f, job, lease, pipelineRead(t, db, f, job, lease, true), "map-data-ready")
 		var preserved bool
 		if err := admin.QueryRow(ctx, `SELECT target_job_id=$3 AND processing_state='failed' FROM app.workout_coverage_states
 			WHERE account_id=$1 AND workout_id=$2`, f.account, f.workouts[0], failedChild).Scan(&preserved); err != nil || !preserved {
@@ -551,7 +551,7 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 		bootstrapSQLState(t, err, "42501")
 		_ = tx.Rollback(ctx)
 		adopt()
-		pipelineApply(t, db, f, job, lease, pipelineRead(t, db, f, job, lease, true), "map_data_ready")
+		pipelineApply(t, db, f, job, lease, pipelineRead(t, db, f, job, lease, true), "map-data-ready")
 		if err := admin.QueryRow(ctx, `SELECT target_job_id<>$3 AND processing_state='queued' FROM app.workout_coverage_states
 			WHERE account_id=$1 AND workout_id=$2`, f.account, f.workouts[0], failedChild).Scan(&preserved); err != nil || !preserved {
 			t.Fatalf("force adoption lost its separate semantics: %t %v", preserved, err)
@@ -595,7 +595,7 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 		if err := admin.QueryRow(ctx, `SELECT jsonb_agg(jsonb_build_object('workoutId',handoff.workout_id,'eventId',handoff.event_id,
 			'origin','normal','ownershipEpoch',account.workout_ownership_epoch,'contentSha256',encode(workout.content_sha256,'hex'),
 			'routeDigest',encode(app.adopted_coverage_route_digest(handoff.account_id,handoff.workout_id),'hex'),
-			'readiness','map_data_ready','reason',NULL,'catalogFingerprint',repeat('a',64),'generations','[{"regionId":"geofabrik:test","generation":1}]'::jsonb))
+			'readiness','map-data-ready','reason',NULL,'catalogFingerprint',repeat('a',64),'generations','[{"regionId":"geofabrik:test","generation":1}]'::jsonb))
 			FROM app.ingest_coverage_handoffs handoff JOIN app.workouts workout ON workout.id=handoff.workout_id
 			JOIN app.accounts account ON account.id=handoff.account_id WHERE handoff.account_id=$1`, f.account).Scan(&payload); err != nil {
 			t.Fatal(err)
@@ -612,7 +612,7 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 		pipelineConfigure(t, db, 25)
 		f := newBootstrapFixture(t, db, 64)
 		bootstrapExec(t, db, f, `INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,map_data_ready_at)
-			SELECT account_id,id,1,$2,'map_data_ready',clock_timestamp() FROM app.workouts WHERE account_id=$1`, f.account, bootstrapDigest())
+			SELECT account_id,id,1,$2,'map-data-ready',clock_timestamp() FROM app.workouts WHERE account_id=$1`, f.account, bootstrapDigest())
 		var group sync.WaitGroup
 		errors := make(chan error, 4)
 		for part := range 4 {
@@ -654,7 +654,7 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 		pipelineConfigure(t, db, 1)
 		tx := beginAccount(t, ctx, db.migration, legacy.account)
 		if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role='replica'; UPDATE app.jobs SET status='failed',terminal_at=clock_timestamp(),failure_code='coverage-transient-failed',failure_summary='Synthetic failure'
-			WHERE kind IN ('coverage_update','coverage_update_route') AND account_id=app.current_account_id();
+			WHERE kind IN ('coverage-update','coverage-update-route') AND account_id=app.current_account_id();
 			UPDATE app.workout_coverage_states SET processing_state='failed' WHERE account_id=app.current_account_id();
 			UPDATE app.coverage_route_job_contexts SET result_outcome=NULL WHERE account_id=app.current_account_id()`); err != nil {
 			t.Fatal(err)
@@ -737,13 +737,13 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 					}
 					want = "42501"
 				}
-				encoded, _ := json.Marshal(pipelineReady(items, "map_data_ready"))
+				encoded, _ := json.Marshal(pipelineReady(items, "map-data-ready"))
 				tx := beginAccount(t, ctx, db.worker, f.account)
 				_, err := tx.Exec(ctx, pipelineApplySQL, f.account, job, "pipeline-test", lease, nil, encoded)
 				bootstrapSQLState(t, err, want)
 				_ = tx.Rollback(ctx)
 				var unchanged bool
-				if err := admin.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM app.jobs WHERE account_id=$1 AND kind='coverage_update')
+				if err := admin.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM app.jobs WHERE account_id=$1 AND kind='coverage-update')
 					AND NOT EXISTS(SELECT 1 FROM app.ingest_coverage_handoffs WHERE account_id=$1 AND acknowledged_at IS NOT NULL)`, f.account).Scan(&unchanged); err != nil || !unchanged {
 					t.Fatalf("stale payload changed durable state: %t %v", unchanged, err)
 				}
@@ -755,7 +755,7 @@ func TestIngestCoveragePipelinePostgreSQL(t *testing.T) {
 		f, job, lease := pipelineSource(t, db, 1)
 		pipelineRecord(t, db, f, job, lease, f.workouts, "created")
 		items := pipelineRead(t, db, f, job, lease, true)
-		encoded, _ := json.Marshal(pipelineReady(items, "map_data_ready"))
+		encoded, _ := json.Marshal(pipelineReady(items, "map-data-ready"))
 		tx := beginAccount(t, ctx, db.worker, f.account)
 		defer tx.Rollback(ctx)
 		if _, err := tx.Exec(ctx, `SELECT * FROM app.fence_ingest_job($1,'pipeline-test',$2,$3)`, job, lease, database.SupportedSchemaVersion+1); err != nil {
@@ -815,8 +815,8 @@ func pipelineConfigure(t *testing.T, db testDatabases, size int) {
 func pipelineSource(t *testing.T, db testDatabases, count int) (bootstrapFixture, uuid.UUID, uuid.UUID) {
 	t.Helper()
 	f := newBootstrapFixture(t, db, count)
-	parent := insertQueued(t, db.ctx, db.api, f.account, uuid.Nil, "manual_ingest")
-	job := insertQueued(t, db.ctx, db.api, f.account, parent, "manual_ingest_source")
+	parent := insertQueued(t, db.ctx, db.api, f.account, uuid.Nil, "manual-ingest")
+	job := insertQueued(t, db.ctx, db.api, f.account, parent, "manual-ingest-source")
 	tx := beginAccount(t, db.ctx, db.migration, f.account)
 	defer tx.Rollback(db.ctx)
 	if _, err := tx.Exec(db.ctx, `SET LOCAL session_replication_role='replica'`); err != nil {
@@ -920,12 +920,12 @@ func pipelineReady(items []pipelineSnapshot, readiness string) []map[string]any 
 	for i, item := range items {
 		var reason any
 		generations := []map[string]any{}
-		if readiness == "map_data_ready" {
+		if readiness == "map-data-ready" {
 			generations = append(generations, map[string]any{"regionId": "geofabrik:test", "generation": 1})
 		} else if readiness == "pending" {
-			reason = "region_not_active"
+			reason = "region-not-active"
 		} else {
-			reason = "no_provider_region"
+			reason = "no-provider-region"
 		}
 		result[i] = map[string]any{"workoutId": item.workout, "eventId": item.event, "origin": item.origin, "contentSha256": hex.EncodeToString(item.content), "routeDigest": hex.EncodeToString(item.digest), "ownershipEpoch": item.epoch, "readiness": readiness, "reason": reason, "generations": generations, "catalogFingerprint": pipelineCatalogProof}
 	}
@@ -1002,7 +1002,7 @@ func pipelineTerminalRecovery(t *testing.T, db testDatabases, f bootstrapFixture
 		var payload []byte
 		if err := tx.QueryRow(db.ctx, `SELECT jsonb_agg(jsonb_build_object('workoutId',batch.workout_id,'eventId',batch.event_id,'origin',batch.origin,
 		 'contentSha256',encode(snapshot.content_sha256,'hex'),'routeDigest',encode(snapshot.route_input_sha256,'hex'),
-		 'ownershipEpoch',snapshot.ownership_epoch,'readiness','map_data_ready','reason',NULL,'catalogFingerprint',repeat('a',64),
+		 'ownershipEpoch',snapshot.ownership_epoch,'readiness','map-data-ready','reason',NULL,'catalogFingerprint',repeat('a',64),
 		 'generations','[{"regionId":"geofabrik:test","generation":1}]'::jsonb))
 		 FROM app.read_ingest_coverage_batch($1,NULL,'pipeline-recovery',$2,14,NULL,1,true) batch
 		 CROSS JOIN LATERAL app.read_ingest_coverage_route_snapshot($1,NULL,'pipeline-recovery',$2,14,batch.workout_id,batch.event_id,batch.origin) snapshot`, f.account, recoveryLease).Scan(&payload); err != nil {

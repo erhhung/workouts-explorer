@@ -136,7 +136,7 @@ func TestCoverageDisplayReadinessBodyFingerprints(t *testing.T) {
 			var collision string
 			switch name {
 			case "rebuild_coverage_display_precomputations":
-				collision = strings.ReplaceAll(body, "'state_park'", "'state_ park'")
+				collision = strings.ReplaceAll(body, "'state-park'", "'state- park'")
 			case "flush_coverage_display_precomputations":
 				collision = strings.Replace(body, "-- public generation unchanged and take this barrier only at flush time.\n    UPDATE", "-- public generation unchanged and take this barrier only at flush time. UPDATE", 1)
 			default:

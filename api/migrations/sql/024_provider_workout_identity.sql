@@ -46,7 +46,7 @@ ALTER TABLE app.workout_import_events ADD CONSTRAINT workout_import_events_worko
     FOREIGN KEY(workout_id, account_id) REFERENCES app.workouts(id, account_id) ON DELETE RESTRICT;
 ALTER TABLE app.workout_import_events DROP CONSTRAINT workout_import_events_kind_check;
 ALTER TABLE app.workout_import_events ADD CONSTRAINT workout_import_events_kind_check
-    CHECK (kind IN ('created', 'updated', 'matched_unchanged', 'adopted', 'skipped_live_owner'));
+    CHECK (kind IN ('created', 'updated', 'matched-unchanged', 'adopted', 'skipped-live-owner'));
 
 -- +goose StatementBegin
 CREATE FUNCTION app.workout_provider_namespace(source_type text) RETURNS text
@@ -171,10 +171,10 @@ BEGIN
           JOIN app.jobs child ON child.id = snapshot.job_id AND child.account_id = account.id
           JOIN app.jobs parent ON parent.id = child.parent_job_id AND parent.account_id = account.id
          WHERE account.id = existing_capability.account_id AND account.state = 'active' AND source.deleted_at IS NULL
-           AND child.id = existing_capability.job_id AND child.kind IN ('manual_ingest_source', 'scheduled_ingest_source')
+           AND child.id = existing_capability.job_id AND child.kind IN ('manual-ingest-source', 'scheduled-ingest-source')
            AND child.status = 'running' AND child.cancel_requested_at IS NULL
            AND child.worker_id = claiming_worker AND child.lease_token = current_lease_token
-           AND parent.kind = CASE child.kind WHEN 'manual_ingest_source' THEN 'manual_ingest' ELSE 'scheduled_ingest' END
+           AND parent.kind = CASE child.kind WHEN 'manual-ingest-source' THEN 'manual-ingest' ELSE 'scheduled-ingest' END
            AND parent.status = 'running' AND parent.cancel_requested_at IS NULL;
         IF NOT FOUND THEN RAISE EXCEPTION 'invalid ingest transaction fence' USING ERRCODE = '42501'; END IF;
         source_id := existing_capability.source_id;
@@ -186,7 +186,7 @@ BEGIN
       FROM app.jobs job JOIN app.job_config_snapshots snapshot
         ON snapshot.job_id = job.id AND snapshot.account_id = job.account_id
      WHERE job.id = fence_ingest_job.job_id AND job.account_id = app.current_account_id()
-       AND job.kind IN ('manual_ingest_source', 'scheduled_ingest_source');
+       AND job.kind IN ('manual-ingest-source', 'scheduled-ingest-source');
     IF NOT FOUND OR target_parent IS NULL THEN RETURN; END IF;
     -- Serialize even the missing-identity case, before taking any source/job locks.
     IF NOT pg_try_advisory_xact_lock(hashtextextended('workout-ownership:' || target_account::text, 0)) THEN
@@ -201,7 +201,7 @@ BEGIN
         AND source.deleted_at IS NULL;
     IF NOT FOUND THEN RETURN; END IF;
     PERFORM 1 FROM app.jobs parent WHERE parent.id = target_parent AND parent.account_id = target_account
-        AND parent.kind = CASE child_kind WHEN 'manual_ingest_source' THEN 'manual_ingest' ELSE 'scheduled_ingest' END
+        AND parent.kind = CASE child_kind WHEN 'manual-ingest-source' THEN 'manual-ingest' ELSE 'scheduled-ingest' END
         AND parent.status = 'running' AND parent.cancel_requested_at IS NULL FOR UPDATE NOWAIT;
     IF NOT FOUND THEN RETURN; END IF;
     PERFORM 1 FROM app.jobs job WHERE job.id = fence_ingest_job.job_id AND job.account_id = target_account
@@ -282,9 +282,9 @@ BEGIN
        AND fence.account_id = app.current_account_id() AND fence.job_id = job AND fence.worker_id = worker AND fence.lease_token = lease
        AND fence.runtime_version >= 26 AND fence.runtime_version >= (SELECT minimum_runtime_version FROM app.schema_metadata WHERE singleton)
        AND app.valid_ingest_ownership_epoch(fence.account_id, fence.ownership_epoch, fence.runtime_version) AND child.status = 'running'
-        AND child.kind IN ('manual_ingest_source', 'scheduled_ingest_source')
+        AND child.kind IN ('manual-ingest-source', 'scheduled-ingest-source')
         AND child.cancel_requested_at IS NULL AND child.worker_id = worker AND child.lease_token = lease
-        AND parent.kind = CASE child.kind WHEN 'manual_ingest_source' THEN 'manual_ingest' ELSE 'scheduled_ingest' END
+        AND parent.kind = CASE child.kind WHEN 'manual-ingest-source' THEN 'manual-ingest' ELSE 'scheduled-ingest' END
         AND parent.status = 'running' AND parent.cancel_requested_at IS NULL;
     IF NOT FOUND THEN RAISE EXCEPTION 'workout identity requires a live transaction fence' USING ERRCODE = '42501'; END IF;
     PERFORM 1 FROM app.source_files source_file WHERE source_file.id = file AND source_file.account_id = capability.account_id
@@ -314,7 +314,7 @@ BEGIN
         ELSE
             SELECT source.deleted_at INTO STRICT owner_deleted_at FROM app.sources source
              WHERE source.id = candidate.source_id AND source.account_id = capability.account_id;
-            outcome := CASE WHEN owner_deleted_at IS NULL THEN 'skipped_live_owner' ELSE 'adopted' END;
+            outcome := CASE WHEN owner_deleted_at IS NULL THEN 'skipped-live-owner' ELSE 'adopted' END;
         END IF;
     END LOOP;
     IF candidate_count = 0 THEN

@@ -142,7 +142,7 @@ func (s *Handlers) enqueueIngest(ctx context.Context, tx pgx.Tx, accountID uuid.
 		SELECT 1 FROM app.jobs child
 		JOIN app.job_config_snapshots snapshot ON snapshot.job_id=child.id AND snapshot.account_id=child.account_id
 		LEFT JOIN app.job_source_contexts source_context ON source_context.job_id=child.id AND source_context.account_id=child.account_id
-		WHERE child.account_id=$1 AND child.kind IN ('manual_ingest_source','scheduled_ingest_source')
+		WHERE child.account_id=$1 AND child.kind IN ('manual-ingest-source','scheduled-ingest-source')
 			AND child.status IN ('queued','running') AND snapshot.source_id=ANY($2)
 			AND (child.coalescing_key IS NOT NULL OR source_context.job_id IS NULL)
 	)`, accountID, input.SourceIDs).Scan(&legacyActive); err != nil {

@@ -46,7 +46,7 @@ func (f workoutFilters) numbers() []struct {
 		field string
 		value *workoutNumericFilter
 	}{{"duration", f.Duration}, {"distance", f.Distance}, {"pace", f.Pace},
-		{"calories", f.Calories}, {"heartRate", f.HeartRate}, {"elevationGain", f.ElevationGain}}
+		{"calories", f.Calories}, {"heart-rate", f.HeartRate}, {"elevation-gain", f.ElevationGain}}
 }
 
 func (f workoutFilters) active() bool {

@@ -61,7 +61,7 @@ func TestCheckpointProgressReconciliationPostgreSQL(t *testing.T) {
     SELECT next.id,$1,'building',('osm_build_'||next.id)::name,'https://fixture.invalid/source',1,1,$2 FROM next RETURNING id`, region, foreign).Scan(&build); err != nil {
 		t.Fatal(err)
 	}
-	exec(owner, `INSERT INTO app.osm_region_updates(id,administrator_id,region_id,operation,state,phase,slot_held,generation_id) VALUES($1,$2,$3,'download','processing','Processing',true,$4)`, id, admin, region, build)
+	exec(owner, `INSERT INTO app.osm_region_updates(id,administrator_id,region_id,operation,state,phase,slot_held,generation_id) VALUES($1,$2,$3,'download','processing','processing',true,$4)`, id, admin, region, build)
 	exec(owner, `INSERT INTO app.osm_region_update_steps(update_id,task_order,name,repeated,state,started_at,elapsed_total_ms) VALUES($1,26,'attribute-slivers/discover',true,'completed',$2,60000),($1,27,'attribute-slivers/apply',true,'paused',$2,0),($1,51,'validate/ways',false,'paused',$2,0)`, id, now.Add(-time.Minute))
 	for _, stage := range []string{"attribute-slivers", "validate"} {
 		order := 12

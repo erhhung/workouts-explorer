@@ -376,7 +376,7 @@ try {
             if (p === "/api/admin/session") return json({}, 401);
             if (p === "/api/me") return json({ ...app.profile, fullName: "demo user" });
             if (p === "/api/me/preferences")
-              return json({ ...app.preferences, theme, pageSize, dateRange: "last30Days" });
+              return json({ ...app.preferences, theme, pageSize, dateRange: "last-30-days" });
             if (p === "/api/announcements") return json({ items: [] });
             if (p === "/api/summary") {
               const totals = count

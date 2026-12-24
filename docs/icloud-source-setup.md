@@ -1,64 +1,17 @@
 # iCloud Source Setup
 
-## Scope And Status
+## Scope
 
-The [029 ingest-reprocessing contract](ingest-reprocessing.md) retains deployed behavior in the
-approved source sequence **001-030**, final source/runtime support and schema/minimum runtime
-**30**, baseline **27**, ledger **0-30**. See the
-[history mapping](database-migrations.md#current-source-layout) and
-[pre-cutover actual status](database-migrations.md#historical-deployment-checkpoints). The
-authorized live reconciliation remains pending here; source preparation is not deployed schema 30.
-New bounded sync skips unchanged successful metadata by default; the bounded-only **Reprocess all
-files in this date range** checkbox opts into force. Milestone acceptance is governed only by
-[Milestone 8 Closeout](development-progress.md#milestone-8-closeout); this guide does not
-independently certify browser acceptance or capacity. Source configuration and auto-sync policy are
-unchanged by display-context warming. The folded-028 release observations below predate explicit
-reprocessing, not verification of the current contract.
+This guide covers external iCloud Drive authentication and the typed credentials accepted by an
+owner-managed Health Auto Export source. The Data Sources dialog and REST API use the same private
+configuration and connection-check contract. Apple authorization and two-factor approval happen
+outside Workouts Explorer.
 
-[030 display identity](decisions/013-canonical-coverage-display-identity.md) combines canonical
-identity with compact display projections. It changes no iCloud credentials, source configuration,
-ingest/retry rules, job behavior, generation policy, matcher policy or auto-sync setting. Canonical
-contexts warm/rebuild from retained evidence, without a provider check, new import, OSM
-regeneration/download or route rematch. The historical setup/recovery receipts below remain
-unchanged.
-
-Milestone 8 source implementation is deployed; historical ingestion and available-map Coverage
-recovery receipts retain their original scope. The
-[initial verification](implementation-plan.md#verification-results-10122026) retains its dated
-synthetic/disposable-database scope. The schema-28 committed-route pipeline's **folded contract
-deployed in `dev-20261020`, Helm revision 29**, with schema/Goose/minimum runtime **28** and
-`migration_baseline=27`. The rollout receipt is dated **10/20/2026 at 1:54:53 AM PDT**
-(`2026-10-20T08:54:53.992Z`). All five deployments were Ready/Available and new runtime-role
-readiness passed. Release verification did not probe iCloud authentication, change source
-configuration or start an import. At that checkpoint stored source state was connected with
-auto-sync disabled.
-
-Historical recovery has independent closure for available map data, including authorized
-automatic/manual retries. Final metrics stay in private operator records; missing-map routes remain
-unavailable. This does not independently certify M8 acceptance or capacity, or authorize another
-yearly import. See
-[independent closure](development-progress.md#independent-yearly-recovery-closure-10202026).
-
-New folded-028 behavior (generation locking, strict eligible cohorts and mixed automatic retries),
-exact parking repair and the UI follow-up are **deployed**. At that checkpoint active source was
-**001-028**, no active 029, with `SupportedSchemaVersion=28`, schema/minimum 28 and marker 27. The
-same version number does not make old and new runtime contracts compatible.
-
-The approved provider identity/source adoption behavior below **requires schema and runtime 26**
-through migrations 024-026. Runtime publication, live-version and Coverage evidence are recorded in
-[Development Progress](development-progress.md); deployment verification is not M8 owner acceptance
-or a fresh iCloud-authentication test. The earlier schema-20 compatibility repair is historical and
-documented in the [repair runbook](coverage-legacy-route-repair.md). Host keyring/rclone
-configuration has not been read; this documentation work does not create profiles, change live
-source configuration or start imports.
-
-The 10/11/2026 decisions select metadata-based incremental skipping and a job-scoped native **rclone
-1.75.2** CLI, not a daemon, RC service or embedded rclone library. Local/NFS remains the supported
-fallback. Source management is available through owner-authenticated Swagger/REST and the **Data
-Sources** profile menu dialog (Helm 167). Apple authorization/2FA remains external. Editing uses
-blank write-only inputs with **existing value retained unless provided** placeholders; omitted
-values preserve current credentials. UI limits for cookies (4000) and trust token (250) are narrower
-than the API's storage limits; existing longer stored values remain retained when omitted.
+Use the deployed worker's supported rclone backend to obtain credentials, then save them through the
+owner source workflow. Credentials remain write-only and encrypted at rest. The
+[ingest contract](ingest-reprocessing.md) explains incremental processing and the explicit
+date-range reprocessing option; this setup guide does not require a historical database repair or a
+new public-map import.
 
 ## Replacing An Existing Source
 
@@ -88,7 +41,7 @@ transaction, even when content/route is unchanged. Only after commit do ingest r
 reconciliation consume the outbox and request routed Coverage; no content hash is faked. Missing map
 data can defer matching. Aggregate progress counts adoption as Updated and live-owner skips as
 Unchanged, with explicit owner-private events distinguishing the reasons. See the
-[architecture](architecture.md#provider-identity-and-source-adoption-requires-26) and
+[architecture](architecture.md#private-application-data) and
 [recovery contract](job-state-machine.md#ingest-ownership-and-file-recovery-requires-26).
 
 ### Worked Source-Switch Example
@@ -413,16 +366,11 @@ New automation requires at least one timeout/verified-transient eligible failed 
 failures, into the next latest-only attempt. Successes never rerun; cancellations are not
 automatically revived. All-permanent/ unknown parents stop. The additional automatic count defaults
 to 1 (0-20), durable per root; manual retry never resets it and normal failed-target scans cannot
-create fresh roots to bypass it. The pre-reprocessing release evidence is recorded in Scope And
-Status; this paragraph is not a new rollout receipt.
+create fresh roots to bypass it.
 
-At the pre-reprocessing checkpoint, deployment verification was complete. The historical next-batch
-guidance was: for an owner-operated next yearly backfill, leave `autoSyncEnabled=false`, select an
-inclusive January 1 through December 31 file range, and review ingestion and Coverage separately
-before the next batch. A completed prior batch satisfies the historical readiness gate; no extra
-import is needed merely to unlock the pipeline. The next batch was not started at the deployment
-checkpoint; later dataset status stays private. This guide submits no jobs. Current M8 acceptance is
-governed only by [Milestone 8 Closeout](development-progress.md#milestone-8-closeout).
+For an owner-managed historical backfill, choose an inclusive export-file date range and review
+ingestion and Coverage separately before requesting more work. Source connection health, successful
+imports and available map data are separate prerequisites and outcomes.
 
 Known trust/authentication/explicit PCS approval failures during ingest set a generation-fenced
 `connection-failed` status, notify the owner and block future ingest. Transient upstream/network
@@ -468,69 +416,22 @@ cannot be magically repaired. Eventual disposal of per-pod storage is a recovery
 of immediate physical erasure. Logical database cleanup also does not erase encrypted values already
 in WAL/backups.
 
-The worker Dockerfile packages the native binary from the pinned 1.75.2 release archive and checks
-architecture-specific SHA-256 for both amd64 and arm64. The full local Buildah worker-image build at
-the **10/12/2026 historical checkpoint** passed, including all seven commands; amd64
-checksum/version and native execution as UID 65532 inside Alpine were verified. The local image is
-`localhost/workouts-worker:m8-verification`; it was not published or deployed. Arm64 execution,
-read-only-root-filesystem/seccomp behavior and full worker startup were not verified by these
-checks.
+The worker Dockerfile pins the supported native rclone release and verifies the platform-specific
+archive checksum. Use that packaged toolchain when validating provider behavior rather than assuming
+that an unrelated host rclone version has the same configuration or protocol behavior.
 
-## Schema And Verification
+## Verification
 
-The following migration/release evidence is historical, **before explicit ingest reprocessing**. At
-that checkpoint active migrations were **001-028**. Migration 021 introduced iCloud, 022
-legacy-route bootstrap, 023 coordinated readers, and 024-026 provider identity, owner-aware
-inventory and adoption. Ordinary static 027 advances 26 to 27; it has no legacy dispatch or
-archived-fixture replay. New `028_ingest_coverage_pipeline.sql` folds the lock fix, strict cohorts
-and mixed automatic policy into schema/minimum runtime **28**, retaining `migration_baseline=27` and
-source support **28**. The native CLI holds its advisory lock, performs read-only `ValidateHistory`,
-then Goose Up. Canonical 27 applies new 028 without replaying 027; native Goose does not replay
-applied 028. Existing old-contract 28 needs a **new private guarded offline repair**, explicit
-approval and protected actual-backup restore rehearsal under the actual migration role, with
-new-source/catalog proof. Pause all old API/ingest/Coverage runtimes, plus tiles if DDL affects
-their app constraints. Old apply-10/defer-6 ABIs are intentionally absent; old runtime-28 readiness
-fails and new readiness requires private builders. No rolling reuse of old images is supported.
-Preserve ledger 0-28 IDs/timestamps without DML/rewrite, data, matcher roots/budgets, sources and
-credentials. Retain old artifacts/backups; incompatible old-image rollback requires a full
-old-database restore plus matching old OCI images. The approved exact actual-profile repair passed
-protected actual-backup rehearsal and live application under the real non-superuser migration login;
-new readiness and full original-tuple/ledger preservation passed. Unknown histories fail closed for
-private preparation, not automatic conversion. No public old-contract archive/active fixture is
-added; chart semantic changes remain frozen/not started.
-[Development Progress](development-progress.md) owns live status and publication evidence.
-Version-20 workers cannot claim new source work; scheduler leases obtained before upgrade are also
-fenced from reading/enqueuing sources or advancing schedules. Historical M7 schema-20/minimum-18
-measurements remain historical evidence. The deployed compatibility patch replaced only migration
-022's marked five SQL functions, preserving schema/Goose 20/minimum runtime 18 and all owners/ACLs;
-it did not apply migration 021 or register iCloud sources. The recorded 10/12 results below tested
-schema 21 and must not be relabeled as schema-22 verification.
+1. Authenticate externally and confirm that the supported backend can read the intended Drive path.
+2. Save a source through the owner dialog or API and wait for that source generation's connection
+   check to succeed.
+3. Verify write-only credential retention and the allowlisted non-secret response fields.
+4. Exercise expiry, external reconnect, source update and fresh connection checking with a
+   controlled account; keep credentials and provider output out of logs and shared artifacts.
+5. Use disposable transport/database fixtures for retry, cancellation, snapshot and staging-cleanup
+   behavior. Test live-provider access separately from synthetic fixtures.
 
-### Verified Results (10/12/2026)
-
-These observations are **before explicit ingest reprocessing** and retain their original scope, not
-a verification receipt for bounded defaults or retry receipts included in source 029.
-
-| Scope | Result and boundary |
-|---|---|
-| Ordinary `make verify` | Pass: Go tests/vet, generation/format, typecheck, Go/UI builds, Helm checks and 303 UI tests; database-backed cases skip when URLs are unset |
-| Scoped Go race suite | Pass for sourceconfig, rclonesource, database, API, worker and worker command with database URLs unset; not a PostgreSQL integration receipt |
-| Disposable PostgreSQL 18.6 / PostGIS 3.6.4 | M8 worker normal/race, internal full-race, SQL/readiness/race and API integration pass; fresh/repeat/upgrade migrations and runtime-role readiness verified |
-| Local worker image/native checks | Full Buildah build; non-root amd64 native version/checksum and 41 top-level tests plus 60 subtests pass without failures/skips; private bind-root check passes |
-| Synthetic built-UI browser | Isolated contexts at 1366x900 and 768x1024 pass cloud label, default selection, disabled expired source, exact cloud/local submission and task navigation; zero page errors or real-cloud calls |
-
-See [detailed results and baseline exceptions](implementation-plan.md#verification-results-10122026)
-for exact integration counts and the recovery-message fix chronology. Three wider database failures
-reproduce on archived schema-20 HEAD; the whole database suite is not green. The browser used built
-UI assets with synthetic API fulfillment, not a deployment or live backend. Temporary receipts are
-not durable backup evidence; this documentation records only their scoped summary.
-
-See [contributor verification](../CONTRIBUTING.md#icloud-source-verification) for commands and
-disposable-database guards. M8 closeout follows
-[Milestone 8 Closeout](development-progress.md#milestone-8-closeout), including the required browser
-gate; the existing authorization needs no renewed owner request after that gate. This does not
-authorize new cloud operations or unrelated rollouts. At the historical checkpoint, the linked
-reader/telemetry guides recorded verified headless DNS/TCP and a separate direct-backend
-TLS/authentication client, not in-pod TLS/authentication, mTLS, live-cloud or production acceptance.
-Reader activation at that earlier checkpoint was not established by those receipts; later deployment
-evidence belongs in Development Progress.
+The [contributor guide](../CONTRIBUTING.md#icloud-source-verification) describes test ownership. The
+[migration guide](database-migrations.md) owns database compatibility. Dated verification and
+recovery receipts belong in [development progress](development-progress.md), with private source
+details in protected operator records.

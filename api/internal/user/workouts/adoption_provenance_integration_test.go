@@ -162,7 +162,7 @@ func TestAdoptionProvenancePostgreSQL(t *testing.T) {
 			t.Fatal(err)
 		}
 		parentJob := uuid.New()
-		if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, parentJob, accountID); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, parentJob, accountID); err != nil {
 			t.Fatal(err)
 		}
 		// Reverse insertion order makes the tied timestamp exercise event-ID ordering.
@@ -173,11 +173,11 @@ func TestAdoptionProvenancePostgreSQL(t *testing.T) {
 			context    bool
 		}{
 			{adoptedEvent, incomingSource, "adopted", "2026-03-08T15:07:00Z", true},
-			{skippedEvent, incomingSource, "skipped_live_owner", "2026-03-08T15:07:00Z", true},
-			{legacyEvent, fixture.SourceID, "matched_unchanged", "2026-03-08T15:06:00Z", false},
+			{skippedEvent, incomingSource, "skipped-live-owner", "2026-03-08T15:07:00Z", true},
+			{legacyEvent, fixture.SourceID, "matched-unchanged", "2026-03-08T15:06:00Z", false},
 		} {
 			job, file := uuid.New(), uuid.New()
-			if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,parent_job_id,kind,priority) VALUES($1,$2,$3,'manual_ingest_source',80)`, job, accountID, parentJob); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,parent_job_id,kind,priority) VALUES($1,$2,$3,'manual-ingest-source',80)`, job, accountID, parentJob); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO app.source_files(id,account_id,source_id,job_id,relative_name,size_bytes)

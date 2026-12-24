@@ -149,8 +149,8 @@ func TestEncodeWarningsUsesDatabaseSchema(t *testing.T) {
 	if err := json.Unmarshal(encoded, &value); err != nil {
 		t.Fatal(err)
 	}
-	if len(value) != 1 || len(value[0]) != 3 || value[0]["code"] != "invalid_optional_route_value" ||
-		value[0]["field"] != "route_speed" || value[0]["route_point"] != float64(7) {
+	if len(value) != 1 || len(value[0]) != 3 || value[0]["code"] != "invalid-optional-route-value" ||
+		value[0]["field"] != "route-speed" || value[0]["route_point"] != float64(7) {
 		t.Fatalf("warnings=%s", encoded)
 	}
 }
@@ -180,13 +180,13 @@ func TestOwnerVisibleFailureSummaries(t *testing.T) {
 		warnings[index] = healthautoexport.Warning{Code: healthautoexport.WarningInvalidOptionalRouteValue, Field: healthautoexport.WarningFieldSpeedAccuracy, RoutePoint: index}
 	}
 	warningFailure := warningLimitFailure(1, warnings, 263086)
-	if warningFailure.summary != "Workout 2 produced 2711 warnings (263086 database bytes); limits are 4096 warnings and 262144 bytes; warning types: invalid_optional_route_value/route_speed_accuracy=2711." {
+	if warningFailure.summary != "Workout 2 produced 2711 warnings (263086 database bytes); limits are 4096 warnings and 262144 bytes; warning types: invalid-optional-route-value/route-speed-accuracy=2711." {
 		t.Fatalf("warning summary=%q", warningFailure.summary)
 	}
 	parseSummary := parseFailureSummary(&healthautoexport.ParseError{
 		Code: healthautoexport.ErrorInvalidRoute, Workout: 2, RoutePoint: 7,
 	})
-	if parseSummary != "The parser rejected the file at workout 3, route point 8 (invalid_route)." {
+	if parseSummary != "The parser rejected the file at workout 3, route point 8 (invalid-route)." {
 		t.Fatalf("parse summary=%q", parseSummary)
 	}
 }

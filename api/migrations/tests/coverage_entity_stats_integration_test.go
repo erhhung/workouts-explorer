@@ -415,7 +415,7 @@ func coverageEntityStatsRow(t *testing.T, db testDatabases, f coverageDisplayFix
 		 AND member.source_id=COALESCE(NULLIF(segment.tags->>'workouts:education_id','')::uuid,match.logical_path_id)
 		 AND NOT(segment.highway='service' AND COALESCE(segment.tags->>'service','') IN ('driveway','parking_aisle'))
 		 AND segment.tags->>'amenity' IS DISTINCT FROM 'parking'
-		 AND (path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state_park','national_park') OR NOT(segment.tags ? 'workouts:park_id'))))) available),
+		 AND (path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state-park','national-park') OR NOT(segment.tags ? 'workouts:park_id'))))) available),
 	expected_detail AS (SELECT actual.* FROM actual,geometry_available WHERE available),
 	shipped AS MATERIALIZED (SELECT `+coverageEntityStatsColumns+` FROM app.map_selection_coverage_entity_detail($1,$2,$3,$4,$5,$6)),
 	differences AS (
@@ -478,7 +478,7 @@ func coverageEntityStatsSelection(t *testing.T, db testDatabases, f coverageDisp
 		focus = checked[0]
 	}
 	coverageDisplayExec(t, db, tx, `INSERT INTO app.map_selections(id,account_id,session_id,generation,expires_at,start_date,end_date,selection_kind,focused_workout_id)
-		VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes',$5::date,$6::date,'explicit_subset',$7)`, s.id, f.account, f.session, generation, start, end, focus)
+		VALUES($1,$2,$3,$4,transaction_timestamp()+interval '30 minutes',$5::date,$6::date,'explicit-subset',$7)`, s.id, f.account, f.session, generation, start, end, focus)
 	for i, workout := range checked {
 		coverageDisplayExec(t, db, tx, `INSERT INTO app.map_selection_workouts(account_id,selection_id,workout_id,sort_order) VALUES($1,$2,$3,$4)`, f.account, s.id, workout, i)
 	}

@@ -67,18 +67,27 @@ if (process.env.UI_SYNC_FRESHNESS_FIELDS === "1") {
     ],
   };
 }
+if (process.env.UI_STALE_DISCOVERY_NOTICE === "1") {
+  app.preferences.timezone = "America/Los_Angeles";
+  sync.snapshot.sources[0].freshness = {
+    ...sync.snapshot.sources[0].freshness,
+    lastNewExportDate: "2026-12-15",
+    lastNewExportDiscoveredAt: "2026-12-19T13:02:37Z",
+    staleSince: "2026-12-22",
+  };
+}
 const id = "D".repeat(32);
 const job = {
   ...sync.detail,
   id,
-  operation: "coverage_update",
+  operation: "coverage-update",
   trigger: "manual",
-  status: "partially_succeeded",
+  status: "partially-succeeded",
   children: ["succeeded", "running", "failed"].map((status, index) => ({
     ...sync.detail,
     id: String(index + 1).repeat(32),
     status,
-    operation: "coverage_update",
+    operation: "coverage-update",
     trigger: "system",
     cancelRequested: index === 1,
     children: [],
@@ -88,6 +97,7 @@ const job = {
       localStartDate: "2026-12-17",
       workoutType: ["Outdoor Run", "Outdoor Cycling", "Walking"][index],
       resultOutcome: status === "succeeded" ? "applied" : undefined,
+      durationMilliseconds: index === 0 ? 12296 : undefined,
       targetGenerations: [
         {
           regionId: "geofabrik:example-north",
@@ -106,6 +116,8 @@ const job = {
   })),
 };
 assert.ok(process.env.PLAYWRIGHT_WS, "Use the designated Playwright server");
+if (process.env.UI_ROUTE_WRAPPED_DATE === "1")
+  job.children[0].coverageRoute.workoutType = "Outdoor wheelchair walking interval workout";
 await mkdir(output, { recursive: true });
 const browser = await chromium.connect(process.env.PLAYWRIGHT_WS),
   results = [];
@@ -133,6 +145,10 @@ try {
       let selectedJob = job;
       let historyJob;
       const historyReads = [];
+      const windowRetries = [];
+      let releaseDeletionCancel;
+      let deletionCancelFailure = false;
+      let deletionMessages = [];
       let holdSnapshot = process.env.UI_SYNC_LOADING_LAYOUT === "1",
         releaseSnapshot;
       const errors = [];
@@ -160,6 +176,20 @@ try {
           return json({
             ...sync.snapshot,
             notifications: [
+              ...(process.env.UI_STALE_DISCOVERY_NOTICE === "1"
+                ? [
+                    {
+                      ...sync.snapshot.notifications[0],
+                      id: "9".repeat(32),
+                      type: "source-stale",
+                      subjectType: "source",
+                      sourceId: sync.snapshot.sources[0].id,
+                      jobId: undefined,
+                      title: "No recent source data",
+                      message: "No new export data has been found for this source recently.",
+                    },
+                  ]
+                : []),
               {
                 ...sync.snapshot.notifications[0],
                 type: "ingest-terminal",
@@ -185,6 +215,99 @@ try {
           });
         }
         if (p === "/api/jobs/" + id) return json(selectedJob);
+        if (
+          process.env.UI_DELETION_AUDIT === "1" &&
+          selectedJob.operation === "workout-deletion" &&
+          /\/(events|logs)$/.test(p)
+        ) {
+          const logs = p.endsWith("/logs");
+          const messages = logs ? ["Deleted 10 workouts; 40 of 54 deleted."] : deletionMessages;
+          return json({
+            items: messages.map((message, index) => ({
+              id: index + 1,
+              jobId: id,
+              severity: "info",
+              code: logs ? "workout-deletion-batch" : "workout-deletion-summary",
+              message,
+              fields: logs ? { count: 10, current: 40, total: 54, throughDate: "2023-04-18" } : {},
+              createdAt: "2023-04-30T23:32:00Z",
+            })),
+            pagination: {
+              page: 1,
+              pageSize: 25,
+              totalItems: messages.length,
+              totalPages: messages.length ? 1 : 0,
+            },
+          });
+        }
+        if (
+          process.env.UI_RESULT_SEPARATORS === "1" &&
+          p.startsWith("/api/jobs/") &&
+          /\/(files|events|logs)$/.test(p)
+        ) {
+          const kind = p.split("/").at(-1),
+            createdAt = "2026-12-20T23:32:00Z";
+          return json({
+            items: [
+              kind === "files"
+                ? {
+                    id: "1".repeat(32),
+                    jobId: id,
+                    uploadOrdinal: 1,
+                    basename: "HealthAutoExport-2026-12-20.json",
+                    state: "succeeded",
+                    sizeBytes: 1024,
+                    createdAt,
+                    updatedAt: createdAt,
+                  }
+                : {
+                    id: 1,
+                    jobId: id,
+                    severity: "info",
+                    message: "Preparing import",
+                    code: kind === "events" ? "ingest-phase-preparing" : "ingest-progress",
+                    createdAt,
+                    fields:
+                      process.env.UI_METADATA_ENUMS === "1"
+                        ? {
+                            limitType: "matcher-overflow",
+                            limitField: "query-incident-edges",
+                            limit: 60,
+                            stage: "route-read",
+                            provenance: "worker",
+                          }
+                        : process.env.UI_METADATA_CASE === "1"
+                          ? {
+                              limitExcludedPoints: 0,
+                              originalPoints: 3283,
+                              sampledPoints: 1405,
+                              segments: 36,
+                              uniqueAttributions: 7,
+                            }
+                          : {},
+                  },
+            ],
+            failureCount: 0,
+            pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
+          });
+        }
+        if (p === "/api/jobs/" + id + "/cancellation" && process.env.UI_DELETION_CANCEL === "1") {
+          await new Promise((resolve) => {
+            releaseDeletionCancel = resolve;
+          });
+          return deletionCancelFailure
+            ? json({ title: "Unavailable", detail: "Cancellation failed" }, 503)
+            : json(selectedJob);
+        }
+        if (p === "/api/jobs/" + id + "/retry" && process.env.UI_DELETION_RETRY === "1") {
+          windowRetries.push(p);
+          selectedJob = {
+            ...selectedJob,
+            latestRetryJobId: "F".repeat(32),
+            retriedByJobIds: ["F".repeat(32)],
+          };
+          return json({ jobId: "F".repeat(32), status: "queued", reused: false }, 202);
+        }
         if (p.endsWith("/files") && process.env.UI_UPLOAD_FILES_INVENTORY === "1") {
           const files = Array.from({ length: 22 }, (_, i) => ({
             id: String(i + 1).padStart(32, "0"),
@@ -192,13 +315,13 @@ try {
             uploadOrdinal: i + 1,
             source: { displayName: "Browser uploads", sourceType: "browser-upload" },
             basename: `HealthAutoExport-2022-07-${String(i + 1).padStart(2, "0")}.json`,
-            state: [10, 11].includes(i) ? "upload_failed" : "succeeded",
+            state: [10, 11].includes(i) ? "upload-failed" : "succeeded",
             sizeBytes: 1024,
             createdAt: selectedJob.createdAt,
             updatedAt: selectedJob.updatedAt,
           }));
           const failures = url.searchParams.get("failuresOnly") === "true",
-            items = failures ? files.filter((file) => file.state === "upload_failed") : files;
+            items = failures ? files.filter((file) => file.state === "upload-failed") : files;
           return json({
             items,
             failureCount: 2,
@@ -252,16 +375,45 @@ try {
           headings.map((header) => {
             const badge = header.querySelector(".status-badge"),
               title = header.querySelector(".coverage-route-title"),
+              workoutType = title.querySelector("strong"),
               generations = header.querySelector(".coverage-generation-list"),
+              date = header.querySelector(".coverage-route-reference > span"),
               css = getComputedStyle(badge),
               range = document.createRange();
+            const baseline = (node) => {
+              const marker = document.createElement("span");
+              marker.style.cssText =
+                "display:inline-block;width:0;height:0;padding:0;border:0;margin:0;vertical-align:baseline";
+              node.append(marker);
+              const top = marker.getBoundingClientRect().top;
+              marker.remove();
+              return top;
+            };
             range.selectNodeContents(badge);
             return {
               badge: badge.getBoundingClientRect().toJSON(),
               title: title.getBoundingClientRect().toJSON(),
+              workoutType: workoutType.getBoundingClientRect().toJSON(),
+              date: date.getBoundingClientRect().toJSON(),
+              dateLift: new DOMMatrixReadOnly(getComputedStyle(date).transform).m42,
+              regionLift: new DOMMatrixReadOnly(
+                getComputedStyle(generations.parentElement).transform,
+              ).m42,
               header: header.getBoundingClientRect().toJSON(),
               generations: generations.getBoundingClientRect().toJSON(),
+              dateBaseline: baseline(date),
+              regionBaseline: baseline(generations.querySelector("td")),
+              dateFontSize: getComputedStyle(date).fontSize,
+              regionFontSize: getComputedStyle(generations.querySelector("td")).fontSize,
               row: header.closest(".coverage-route-run").getBoundingClientRect().toJSON(),
+              outcome: header
+                .closest(".coverage-route-run")
+                .querySelector(":scope > .sync-no-data")
+                .getBoundingClientRect()
+                .toJSON(),
+              dividerWidth: parseFloat(
+                getComputedStyle(header.closest(".coverage-route-run")).borderTopWidth,
+              ),
               card: header.closest(".sync-card").getBoundingClientRect().toJSON(),
               expected:
                 range.getBoundingClientRect().width +
@@ -278,6 +430,32 @@ try {
         for (const item of geometry) {
           assert.equal(item.gridRow, "1");
           assert.equal(item.wrap, "nowrap");
+          assert.equal(item.dateLift, -1);
+          assert.equal(item.regionLift, -1);
+          assert.ok(
+            Math.abs(item.workoutType.top - item.badge.top + 1) < 0.15,
+            JSON.stringify(item),
+          );
+          if (item.date.top < item.workoutType.bottom)
+            assert.ok(
+              Math.abs(
+                item.date.top +
+                  item.date.height / 2 -
+                  item.workoutType.top -
+                  item.workoutType.height / 2,
+              ) < 0.15,
+              JSON.stringify(item),
+            );
+          assert.ok(
+            Math.abs(
+              item.workoutType.top +
+                1 -
+                item.row.top -
+                item.dividerWidth -
+                (item.row.bottom - item.outcome.bottom),
+            ) < 0.15,
+            JSON.stringify(item),
+          );
           assert.ok(Math.abs(item.badge.width - item.expected) < 1.1, JSON.stringify(item));
           assert.ok(
             item.badge.top < item.title.bottom && item.badge.bottom > item.title.top,
@@ -291,20 +469,158 @@ try {
             item.badge.left >= item.title.right - 1 && item.badge.right <= item.header.right + 1,
             JSON.stringify(item),
           );
-          if (viewport.width >= 712)
+          if (viewport.width >= 712) {
+            assert.equal(item.dateFontSize, item.regionFontSize);
             assert.ok(
-              Math.abs(
-                item.generations.top +
-                  item.generations.height / 2 -
-                  item.title.top -
-                  item.title.height / 2 +
-                  1,
-              ) < 0.15,
+              Math.abs(item.regionBaseline - item.dateBaseline) < 0.15,
               JSON.stringify(item),
             );
-          else assert.ok(item.generations.top >= item.title.bottom, JSON.stringify(item));
+          } else assert.ok(item.generations.top >= item.title.bottom, JSON.stringify(item));
         }
         await page.screenshot({ path: path.join(output, name + ".png"), fullPage: true });
+        if (process.env.UI_REGION_ROW_SPACING === "1" && viewport.width >= 712) {
+          const samples = [];
+          for (const count of [1, 2, 3, 4]) {
+            selectedJob = {
+              ...job,
+              children: [
+                {
+                  ...job.children[0],
+                  coverageRoute: {
+                    ...job.children[0].coverageRoute,
+                    workoutType: "Outdoor Walk",
+                    localStartDate: "2023-07-21",
+                    durationMilliseconds: 40009,
+                    targetGenerations: Array.from({ length: count }, (_, index) => ({
+                      regionId: "geofabrik:example-" + index,
+                      generation: 1,
+                      regionalGeneration: 1,
+                      latest: true,
+                    })),
+                  },
+                },
+              ],
+            };
+            await page.reload();
+            const row = page.locator(".coverage-route-run").first();
+            await expect(row).toBeVisible();
+            const metrics = await row.evaluate((node) => {
+              const type = node
+                  .querySelector(".coverage-route-title strong")
+                  .getBoundingClientRect(),
+                outcome = node.querySelector(":scope > .sync-no-data").getBoundingClientRect(),
+                regions = node.querySelector(".coverage-generation-list").getBoundingClientRect(),
+                box = node.getBoundingClientRect();
+              return {
+                gap: outcome.top - type.bottom,
+                height: box.height,
+                regionsBottom: regions.bottom,
+                rowBottom: box.bottom,
+              };
+            });
+            samples.push({ count, ...metrics });
+            await row.screenshot({ path: path.join(output, `${name}-regions-${count}.png`) });
+          }
+          for (const item of samples.slice(0, 3)) {
+            assert.ok(Math.abs(item.gap - samples[0].gap) < 0.15, JSON.stringify(samples));
+            assert.ok(Math.abs(item.height - samples[0].height) < 0.15, JSON.stringify(samples));
+          }
+          assert.ok(samples[3].height > samples[2].height, JSON.stringify(samples));
+          assert.ok(
+            samples.every((item) => item.regionsBottom < item.rowBottom),
+            JSON.stringify(samples),
+          );
+          results.push({ name: name + "-region-row-spacing", samples });
+          selectedJob = job;
+          await page.reload();
+        }
+        if (process.env.UI_RESULT_SEPARATORS === "1") {
+          await page
+            .locator(".source-runs")
+            .screenshot({ path: path.join(output, `${name}-route-runs.png`) });
+          await expect(
+            page.locator(".coverage-route-run").first().locator(":scope > .sync-no-data"),
+          ).toHaveText("Applied | 12,296 ms");
+          selectedJob = {
+            ...sync.detail,
+            id,
+            operation: "manual-upload",
+            trigger: "manual",
+            children: [],
+          };
+          await page.reload();
+          const region = page.getByRole("region", { name: "Selected run" });
+          for (const [label, metadata] of [
+            ["Files", "Browser uploads | succeeded"],
+            ["Events", / \| ingest-phase-preparing$/],
+            ["Logs", / \| ingest-progress$/],
+          ]) {
+            const trigger = region.getByRole("button", { name: new RegExp("^" + label) });
+            await trigger.click();
+            await expect(
+              region.locator(".artifact-list").last().locator("li > span").first(),
+            ).toHaveText(metadata);
+            if (process.env.UI_METADATA_CASE === "1" && label !== "Files") {
+              await expect(
+                region.locator(".artifact-list").last().locator(".safe-fields dt"),
+              ).toHaveText([
+                "limitExcludedPoints",
+                "originalPoints",
+                "sampledPoints",
+                "segments",
+                "uniqueAttributions",
+              ]);
+            }
+            if (process.env.UI_METADATA_ENUMS === "1" && label !== "Files") {
+              await expect(
+                region.locator(".artifact-list").last().locator(".safe-fields dt"),
+              ).toHaveText(["limitType", "limitField", "limit", "stage", "provenance"]);
+              await expect(
+                region.locator(".artifact-list").last().locator(".safe-fields"),
+              ).toContainText("matcher-overflow");
+              await expect(
+                region.locator(".artifact-list").last().locator(".safe-fields"),
+              ).toContainText("query-incident-edges");
+              await expect(
+                region.locator(".artifact-list").last().locator(".safe-fields"),
+              ).toContainText("route-read");
+            }
+            const insets = await trigger.evaluate((node) => {
+              const section = node.closest(".artifact-disclosure"),
+                panel = section.querySelector(".artifact-panel"),
+                row = section.querySelector(".artifact-list > li"),
+                divider = node
+                  .closest(".sync-card")
+                  .querySelector(".sync-card-heading")
+                  .getBoundingClientRect(),
+                text = [...node.childNodes].find((child) => child.nodeType === Node.TEXT_NODE),
+                range = document.createRange();
+              range.selectNodeContents(text);
+              return {
+                dividerLeft: divider.left,
+                dividerRight: divider.right,
+                labelLeft: range.getBoundingClientRect().left,
+                panelLeft: panel.getBoundingClientRect().left,
+                panelRight: panel.getBoundingClientRect().right,
+                rowLeft: row.getBoundingClientRect().left,
+                rowRight: row.getBoundingClientRect().right,
+              };
+            });
+            for (const left of [insets.labelLeft, insets.panelLeft, insets.rowLeft])
+              assert.ok(Math.abs(left - insets.dividerLeft) < 0.15, JSON.stringify(insets));
+            for (const right of [insets.panelRight, insets.rowRight])
+              assert.ok(Math.abs(right - insets.dividerRight) < 0.15, JSON.stringify(insets));
+            await region.locator(".artifact-panel").last().scrollIntoViewIfNeeded();
+            await page.screenshot({
+              path: path.join(output, `${name}-${label.toLowerCase()}-pipe.png`),
+            });
+            await trigger.click();
+          }
+          results.push({
+            name: name + "-pipe-separators",
+            routeFileEventLogSeparatorsVerified: true,
+          });
+        }
         const notice = page
           .locator(".sync-notification")
           .filter({ hasText: "Workout import completed." });
@@ -343,13 +659,13 @@ try {
         assert.deepEqual(errors, []);
         if (process.env.UI_IMPORT_COMPLETION === "1") {
           for (const [operation, trigger, created, updated, copy] of [
-            ["manual_upload", "manual", 1, 0, "Upload and import completed successfully."],
-            ["manual_upload", "manual", 0, 0, "Upload completed, but no new data were imported."],
-            ["data_sync", "manual", 1, 0, "Manual sync completed successfully."],
-            ["data_sync", "manual", 0, 0, "Manual sync completed, but no new data were imported."],
-            ["data_sync", "scheduled", 0, 1, "Automated sync completed successfully."],
+            ["manual-upload", "manual", 1, 0, "Upload and import completed successfully."],
+            ["manual-upload", "manual", 0, 0, "Upload completed, but no new data were imported."],
+            ["data-sync", "manual", 1, 0, "Manual sync completed successfully."],
+            ["data-sync", "manual", 0, 0, "Manual sync completed, but no new data were imported."],
+            ["data-sync", "scheduled", 0, 1, "Automated sync completed successfully."],
             [
-              "data_sync",
+              "data-sync",
               "scheduled",
               0,
               0,
@@ -389,7 +705,7 @@ try {
           selectedJob = {
             ...sync.detail,
             id,
-            operation: "data_sync",
+            operation: "data-sync",
             trigger: "manual",
             status: "succeeded",
             results,
@@ -399,7 +715,7 @@ try {
                 id: "E".repeat(32),
                 parentJobId: id,
                 status: "succeeded",
-                operation: "data_sync",
+                operation: "data-sync",
                 trigger: "manual",
                 results,
                 children: [],
@@ -494,6 +810,9 @@ try {
                 activity = summary.querySelector(".sync-no-data");
               return {
                 source: !!summary.closest(".source-run"),
+                panelInset: parseFloat(
+                  getComputedStyle(summary.closest(".sync-card")).paddingRight,
+                ),
                 display: getComputedStyle(summary).display,
                 gap: getComputedStyle(summary).gap,
                 children: children.map((child) => ({
@@ -511,8 +830,8 @@ try {
           assert.equal(summaries.length, 2);
           assert.deepEqual({ ...summaries[0], source: false }, { ...summaries[1], source: false });
           assert.ok(
-            Math.abs(summaries[0].progressGap - 16) < 0.15 &&
-              Math.abs(summaries[0].messageGap - 16) < 0.15,
+            Math.abs(summaries[0].progressGap - summaries[0].panelInset) < 0.15 &&
+              Math.abs(summaries[0].messageGap - summaries[0].panelInset) < 0.15,
             JSON.stringify(summaries),
           );
           const messages = await page.locator(".result-counts").evaluateAll((counts) =>
@@ -539,7 +858,7 @@ try {
           await page.screenshot({ path: path.join(output, name + "-results.png") });
           selectedJob = {
             ...selectedJob,
-            operation: "manual_upload",
+            operation: "manual-upload",
             trigger: "manual",
             children: [],
           };
@@ -566,8 +885,8 @@ try {
           selectedJob = {
             ...sync.detail,
             id,
-            operation: "manual_upload",
-            status: "partially_succeeded",
+            operation: "manual-upload",
+            status: "partially-succeeded",
             children: [],
             progress: {
               ...sync.detail.progress,
@@ -644,7 +963,7 @@ try {
             retryEligibility: {
               ...job.retryEligibility,
               canRetry: false,
-              reason: "already_current",
+              reason: "already-current",
               currentCoverageJobIds: [],
             },
           };
@@ -682,7 +1001,7 @@ try {
           selectedJob = {
             ...sync.detail,
             id,
-            operation: "data_sync",
+            operation: "data-sync",
             status: "succeeded",
             children: [],
             cancelRequested: false,
@@ -690,7 +1009,7 @@ try {
           historyJob = {
             ...selectedJob,
             id: "F".repeat(32),
-            operation: "manual_upload",
+            operation: "manual-upload",
             status: "running",
             cancelRequested: true,
           };
@@ -711,6 +1030,435 @@ try {
             JSON.stringify({ observedAfter, historyReads, followupJobRequired: false }, null, 2),
           );
           historyJob = undefined;
+        }
+        if (process.env.UI_PROGRESS_DETAILS_GAP === "1") {
+          for (const [operation, trigger] of [
+            ["manual-upload", "manual"],
+            ["data-sync", "manual"],
+            ["data-sync", "scheduled"],
+            ["coverage-update", "manual"],
+          ]) {
+            const counts = { ...sync.detail.progress, filesSucceeded: 2, workoutsCreated: 3 };
+            const child = {
+              ...sync.detail,
+              id: "E".repeat(32),
+              operation,
+              trigger,
+              status: "succeeded",
+              progress: counts,
+              results: counts,
+              children: [],
+              source: {
+                id: "F".repeat(32),
+                generation: 1,
+                displayName: "Phone exports",
+                sourceType: "health-auto-export-local",
+              },
+            };
+            selectedJob = {
+              ...sync.detail,
+              id,
+              operation,
+              trigger,
+              status: "succeeded",
+              progress: counts,
+              results: counts,
+              children: operation === "coverage-update" ? [] : [child],
+              routeStats:
+                operation === "coverage-update"
+                  ? {
+                      total: 4,
+                      processed: 2,
+                      succeeded: 1,
+                      failed: 1,
+                      canceled: 0,
+                      superseded: 0,
+                      running: 0,
+                    }
+                  : undefined,
+            };
+            await page.reload();
+            const region = page.getByRole("region", { name: "Selected run" });
+            await expect(
+              region.locator(".sync-progress:has(progress) + .result-counts"),
+            ).toHaveCount(operation === "coverage-update" ? 1 : 2);
+            const gaps = await region
+              .locator(".sync-progress:has(progress) + .result-counts")
+              .evaluateAll((nodes) =>
+                nodes.map((node) => ({
+                  source: !!node.closest(".source-run"),
+                  gap:
+                    node.getBoundingClientRect().top -
+                    node.previousElementSibling.querySelector("progress").getBoundingClientRect()
+                      .bottom,
+                  inset: parseFloat(getComputedStyle(node.closest(".sync-card")).paddingRight),
+                })),
+              );
+            for (const item of gaps)
+              assert.ok(
+                Math.abs(item.gap - item.inset) < 1,
+                JSON.stringify({ operation, trigger, item }),
+              );
+            if (operation !== "coverage-update")
+              assert.deepEqual(
+                gaps.map((item) => item.source),
+                [false, true],
+              );
+            await region.locator(".result-counts").last().scrollIntoViewIfNeeded();
+            await page.screenshot({
+              path: path.join(output, `${name}-progress-divider-${operation}-${trigger}.png`),
+            });
+            results.push({ name: `${name}-progress-divider-${operation}-${trigger}`, gaps });
+          }
+        }
+        if (process.env.UI_DELETION_PROGRESS === "1") {
+          for (const [status, current] of [
+            ["running", 240],
+            ["running", 250],
+            ["succeeded", 507],
+          ]) {
+            selectedJob = {
+              ...sync.detail,
+              id,
+              operation: "workout-deletion",
+              status,
+              trigger: "manual",
+              progress: { ...sync.detail.progress, current, total: 507, totalKnown: true },
+              children: [],
+              source: undefined,
+              results: undefined,
+              failureCode: undefined,
+              failureSummary: undefined,
+            };
+            await page.reload();
+            const region = page.getByRole("region", { name: "Selected run" }),
+              bar = region.getByRole("progressbar");
+            await expect(
+              region.getByText(`${current} of 507 workouts`, { exact: true }),
+            ).toBeVisible();
+            await expect(bar).toHaveAttribute("value", String(current));
+            await expect(bar).toHaveAttribute("max", "507");
+            await expect(region.locator(".job-metadata + .sync-progress")).toBeVisible();
+            await expect(
+              region
+                .locator(".job-metadata dt")
+                .filter({ hasText: /^Workouts$/ })
+                .locator("..")
+                .locator("dd"),
+            ).toHaveText("507");
+            await expect(region.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(
+              status === "running" ? 1 : 0,
+            );
+            const geometry = await bar.evaluate((node) => {
+              const rect = node.getBoundingClientRect(),
+                metadata = node
+                  .closest(".job-detail-card")
+                  .querySelector(".job-metadata")
+                  .getBoundingClientRect();
+              return {
+                height: rect.height,
+                width: rect.width,
+                left: rect.left,
+                metadataLeft: metadata.left,
+                metadataWidth: metadata.width,
+                metadataBottom: metadata.bottom,
+                top: rect.top,
+              };
+            });
+            assert.equal(geometry.height, 8);
+            assert.ok(
+              Math.abs(geometry.left - geometry.metadataLeft) < 1 &&
+                Math.abs(geometry.width - geometry.metadataWidth) < 1 &&
+                geometry.top > geometry.metadataBottom,
+              JSON.stringify(geometry),
+            );
+            await bar.scrollIntoViewIfNeeded();
+            await page.screenshot({
+              path: path.join(output, `${name}-deletion-progress-${current}.png`),
+            });
+            results.push({ name: `${name}-deletion-progress-${current}`, status, geometry });
+          }
+        }
+        if (process.env.UI_DELETION_CANCEL === "1") {
+          for (const fail of [true, false]) {
+            selectedJob = {
+              ...sync.detail,
+              id,
+              operation: "workout-deletion",
+              status: "running",
+              trigger: "manual",
+              progress: { ...sync.detail.progress, current: 240, total: 507, totalKnown: true },
+              children: [],
+              source: undefined,
+              results: undefined,
+              failureCode: undefined,
+              failureSummary: undefined,
+              terminalAt: undefined,
+            };
+            deletionCancelFailure = fail;
+            await page.reload();
+            const region = page.getByRole("region", { name: "Selected run" }),
+              button = region.getByRole("button", { name: "Cancel", exact: true });
+            await expect(button).toBeVisible();
+            const gaps = await button.evaluate((node) => {
+              const b = node.getBoundingClientRect(),
+                card = node.closest(".job-detail-card"),
+                c = card.getBoundingClientRect(),
+                s = getComputedStyle(card),
+                p = node.parentElement.previousElementSibling.getBoundingClientRect();
+              return {
+                top: b.top - p.bottom,
+                right: c.right - b.right - parseFloat(s.borderRightWidth),
+                bottom:
+                  card.querySelector(".artifact-group").getBoundingClientRect().top - b.bottom,
+              };
+            });
+            assert.ok(
+              Math.abs(gaps.top - gaps.right) < 1 && Math.abs(gaps.bottom - gaps.right) < 1,
+              JSON.stringify(gaps),
+            );
+            if (process.env.UI_DELETION_CANCEL_BULK === "1") {
+              await page.getByRole("button", { name: "Task history actions", exact: true }).click();
+              const action = page.getByRole("menuitem", {
+                name: "Cancel running/queued jobs",
+                exact: true,
+              });
+              await expect(action).toBeEnabled();
+              await action.click();
+            } else if (process.env.UI_DELETION_CANCEL_MENU === "1") {
+              const cancelColor = await button.evaluate((node) => getComputedStyle(node).color);
+              const row = page
+                .locator(
+                  ".sync-history-table tbody tr:visible,.sync-history-cards .history-job-card:visible",
+                )
+                .first();
+              await row.getByRole("button", { name: /Actions for Workout deletion/ }).click();
+              const item = page.getByRole("menuitem", { name: "Cancel deletion", exact: true });
+              await expect(item).toBeEnabled();
+              await expect(item).toHaveClass(/danger-item/);
+              assert.equal(
+                await item.evaluate((node) => node.previousElementSibling?.getAttribute("role")),
+                "separator",
+              );
+              assert.equal(
+                await item.evaluate((node) => getComputedStyle(node).color),
+                cancelColor,
+              );
+              await page.screenshot({
+                path: path.join(output, `${name}-cancel-deletion-menu.png`),
+              });
+              await item.click();
+            } else await button.click();
+            await expect(button).toBeDisabled();
+            await expect(button).toHaveText(/^Cancel$/);
+            if (process.env.UI_DELETION_CANCEL_BULK !== "1")
+              await expect(button).toHaveAttribute("aria-busy", "true");
+            await expect.poll(() => typeof releaseDeletionCancel).toBe("function");
+            if (!fail)
+              selectedJob = {
+                ...selectedJob,
+                status: "canceled",
+                cancelRequested: true,
+                progress: { ...selectedJob.progress, current: 250 },
+                terminalAt: "2026-08-06T12:05:00Z",
+              };
+            releaseDeletionCancel();
+            releaseDeletionCancel = undefined;
+            if (fail) {
+              await expect(button).toBeEnabled();
+              await expect(
+                page.getByText(
+                  process.env.UI_DELETION_CANCEL_BULK === "1"
+                    ? "Cancel all: 0 accepted; 1 could not be accepted. Review the refreshed runs and try again."
+                    : "Cancellation could not be completed. Deletion will resume.",
+                  {
+                    exact: true,
+                  },
+                ),
+              ).toBeVisible();
+            } else {
+              await expect(button).toHaveCount(0);
+              await expect(region.getByText("250 of 507 workouts", { exact: true })).toBeVisible();
+              const terminal = await region.getByRole("progressbar").evaluate((node) => {
+                const card = node.closest(".job-detail-card"),
+                  c = card.getBoundingClientRect(),
+                  s = getComputedStyle(card),
+                  heading = card.querySelector(".sync-card-heading").getBoundingClientRect();
+                return {
+                  bottom:
+                    card.querySelector(".artifact-group").getBoundingClientRect().top -
+                    node.getBoundingClientRect().bottom,
+                  top: heading.top - c.top - parseFloat(s.borderTopWidth),
+                };
+              });
+              assert.ok(Math.abs(terminal.top - terminal.bottom) < 1, JSON.stringify(terminal));
+            }
+            await region.scrollIntoViewIfNeeded();
+            await page.screenshot({
+              path: path.join(
+                output,
+                `${name}-deletion-cancel-${fail ? "failed" : "finished"}.png`,
+              ),
+            });
+            results.push({ name: `${name}-deletion-cancel-${fail ? "failed" : "finished"}`, gaps });
+          }
+        }
+        if (process.env.UI_DELETION_RETRY === "1") {
+          selectedJob = {
+            ...sync.detail,
+            id,
+            operation: "workout-deletion",
+            status: "failed",
+            trigger: "manual",
+            children: [],
+            source: undefined,
+            results: undefined,
+            failureCode: "workout-delete-failed",
+            failureSummary: "The workout deletion could not be completed.",
+          };
+          await page.reload();
+          const region = page.getByRole("region", { name: "Selected run" }),
+            retry = region.getByRole("button", { name: "Retry", exact: true });
+          await expect(retry).toBeVisible();
+          const geometry = await retry.evaluate((button) => {
+            const card = button.closest(".job-detail-card"),
+              actions = button.parentElement,
+              previous = actions.previousElementSibling,
+              b = button.getBoundingClientRect(),
+              c = card.getBoundingClientRect(),
+              s = getComputedStyle(card);
+            return {
+              width: b.width,
+              top: b.top - previous.getBoundingClientRect().bottom,
+              right: c.right - b.right - parseFloat(s.borderRightWidth),
+              bottom: card.querySelector(".artifact-group").getBoundingClientRect().top - b.bottom,
+              standard: 6 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+            };
+          });
+          assert.ok(
+            geometry.width >= geometry.standard &&
+              Math.abs(geometry.top - geometry.right) < 1 &&
+              Math.abs(geometry.bottom - geometry.right) < 1,
+            JSON.stringify(geometry),
+          );
+          const row = page
+            .locator(
+              ".sync-history-table tbody tr:visible,.sync-history-cards .history-job-card:visible",
+            )
+            .first();
+          await row.getByRole("button", { name: /Actions for Workout deletion/ }).click();
+          await expect(
+            page.getByRole("menuitem", { name: "Retry deletion", exact: true }),
+          ).toBeEnabled();
+          await page.keyboard.press("Escape");
+          await page.screenshot({ path: path.join(output, name + "-deletion-retry.png") });
+          await page.getByRole("button", { name: "Task history actions", exact: true }).click();
+          const bulk = page.getByRole("menuitem", { name: "Retry (partially) failed jobs" });
+          await expect(bulk).toBeEnabled();
+          await bulk.click();
+          await expect.poll(() => windowRetries.length).toBe(1);
+          results.push({
+            name: name + "-deletion-retry",
+            geometry,
+            bulkDeletionRetryAccepted: true,
+          });
+        }
+        if (process.env.UI_COVERAGE_DELETED_AUDIT === "1") {
+          selectedJob = {
+            ...job,
+            status: "succeeded",
+            children: [
+              {
+                ...job.children[0],
+                status: "succeeded",
+                coverageRoute: undefined,
+                coverageDeletedWorkout: {
+                  workoutType: "Outdoor Walk",
+                  localStartDate: "2022-04-08",
+                },
+              },
+              { ...job.children[1], status: "succeeded", coverageRoute: undefined },
+            ],
+          };
+          await page.reload();
+          const rows = page
+            .getByRole("region", { name: "Selected run" })
+            .locator(".coverage-route-run");
+          await expect(rows).toHaveCount(2);
+          await expect(rows.nth(0).getByText("Workout deleted", { exact: true })).toBeVisible();
+          await expect(rows.nth(0)).toContainText("Outdoor Walk (Apr 8, 2022)");
+          await expect(rows.nth(0).getByText("Completed", { exact: true })).toBeVisible();
+          await expect(rows.nth(0).getByRole("link")).toHaveCount(0);
+          await expect(rows.nth(0).getByRole("table")).toHaveCount(0);
+          await expect(rows.nth(0).getByText("No result", { exact: true })).toHaveCount(0);
+          await expect(rows.nth(1).getByText("Workout unavailable", { exact: true })).toBeVisible();
+          await rows.nth(0).scrollIntoViewIfNeeded();
+          await page.screenshot({ path: path.join(output, name + "-deleted-coverage-audit.png") });
+          results.push({
+            name: name + "-deleted-audit",
+            deletedAuditRetainedWithoutMapActions: true,
+          });
+        }
+        if (process.env.UI_DELETION_AUDIT === "1") {
+          for (const [status, current, total, messages] of [
+            ["running", 0, 54, ["Deleting 54 workouts between Jan 1, 2023 and Apr 30, 2023."]],
+            ["succeeded", 1, 1, ["Deleted Outdoor Walk (Oct 16, 2023)."]],
+            ["canceled", 40, 54, ["Deletion canceled after 40 workouts (up to Apr 18, 2023)."]],
+          ]) {
+            deletionMessages = messages;
+            selectedJob = {
+              ...sync.detail,
+              id,
+              operation: "workout-deletion",
+              status,
+              trigger: "manual",
+              progress: { ...sync.detail.progress, current, total, totalKnown: true },
+              children: [],
+              failureSummary: undefined,
+              failureCode: undefined,
+            };
+            await page.reload();
+            const region = page.getByRole("region", { name: "Selected run" });
+            await expect(region.getByRole("button", { name: /^Files/ })).toHaveCount(0);
+            const events = region.getByRole("button", { name: /^Events/ });
+            await events.click();
+            await expect(region.locator(".artifact-list").first()).toContainText(messages[0]);
+            await region.getByRole("button", { name: /^Logs/ }).click();
+            await expect(region.locator(".artifact-list").last()).toContainText(
+              "Deleted 10 workouts; 40 of 54 deleted.",
+            );
+            await region.locator(".artifact-group").scrollIntoViewIfNeeded();
+            await page.screenshot({
+              path: path.join(output, `${name}-deletion-audit-${status}.png`),
+            });
+            results.push({ name: `${name}-deletion-audit-${status}`, eventsAndLogsShown: true });
+          }
+        }
+        if (process.env.UI_UPLOAD_PARTIAL_NOTICE === "1") {
+          selectedJob = {
+            ...sync.detail,
+            id,
+            operation: "manual-upload",
+            trigger: "manual",
+            status: "partially-succeeded",
+            displayStatus: undefined,
+            children: [],
+          };
+          await page.reload();
+          const region = page.getByRole("region", { name: "Selected run" });
+          await expect(
+            region
+              .locator(".job-metadata dt")
+              .filter({ hasText: /^Files$/ })
+              .locator("..")
+              .locator("dd"),
+          ).toHaveText(String(selectedJob.progress.total));
+          await expect(region.locator(".sync-no-data")).toContainText(
+            "Some files could not be uploaded or imported.",
+          );
+          await region.locator(".sync-no-data").scrollIntoViewIfNeeded();
+          await page.screenshot({ path: path.join(output, name + "-partial-upload-notice.png") });
+          results.push({ name: name + "-partial-upload-notice", partialCompletionExplained: true });
         }
         if (process.env.UI_SYNC_FRESHNESS_FIELDS === "1") {
           const card = page.locator(".schedule-card");
@@ -752,7 +1500,23 @@ try {
           await expect(
             cloud.getByText("Latest export date", { exact: true }).locator(".."),
           ).toContainText("Dec 15, 2026");
-          await expect(cloud.getByText("Stale", { exact: true })).toHaveCount(0);
+          await expect(cloud.getByText("Stale", { exact: true })).toHaveCount(
+            process.env.UI_STALE_DISCOVERY_NOTICE === "1" ? 1 : 0,
+          );
+          if (process.env.UI_STALE_DISCOVERY_NOTICE === "1") {
+            await expect(
+              page.getByText(
+                "No new export has been discovered for Cloud exports since Dec 19, 2026.",
+                { exact: true },
+              ),
+            ).toBeVisible();
+            await expect(
+              page.getByText(
+                "No new export has been discovered for Cloud exports since Dec 15, 2026.",
+                { exact: true },
+              ),
+            ).toHaveCount(0);
+          }
           await expect(
             page
               .locator(".freshness-list article")
@@ -775,7 +1539,7 @@ try {
           selectedJob = {
             ...sync.detail,
             id,
-            operation: "data_sync",
+            operation: "data-sync",
             trigger: "manual",
             status: "running",
             cancelRequested: false,
@@ -944,7 +1708,7 @@ try {
             selectedJob = {
               ...sync.detail,
               id,
-              operation: "data_sync",
+              operation: "data-sync",
               trigger,
               status: "succeeded",
               cancelRequested: false,
@@ -994,17 +1758,17 @@ try {
           ] of [
             ["running", 4, 0, 0, 4, 80, "Canceling"],
             ["canceled", 4, 0, 0, 4, 80, "Canceled"],
-            ["partially_succeeded", 75, 5, 5, 80, 80, "Partially succeeded"],
-            ["partially_succeeded", 7, 5, 4, 12, 26, "Partially succeeded"],
+            ["partially-succeeded", 75, 5, 5, 80, 80, "Partially succeeded"],
+            ["partially-succeeded", 7, 5, 4, 12, 26, "Partially succeeded"],
             ["canceled", 4, 0, 0, 4, 80, "Abandoned", "abandoned"],
           ]) {
             selectedJob = {
               ...sync.detail,
               id,
-              operation: "manual_upload",
+              operation: "manual-upload",
               status,
               displayStatus,
-              cancelRequested: status !== "partially_succeeded",
+              cancelRequested: status !== "partially-succeeded",
               terminalAt: status === "running" ? undefined : sync.detail.terminalAt,
               children: [],
               progress: {

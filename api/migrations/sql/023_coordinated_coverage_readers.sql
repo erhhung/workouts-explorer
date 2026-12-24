@@ -56,7 +56,7 @@ BEGIN
     IF reservation.slot_kind = 'production' THEN
         PERFORM 1 FROM app.jobs job
          WHERE job.id = reservation.job_id AND job.account_id = reservation.account_id
-           AND job.kind = 'coverage_update_route' AND job.status = 'running' AND job.cancel_requested_at IS NULL
+           AND job.kind = 'coverage-update-route' AND job.status = 'running' AND job.cancel_requested_at IS NULL
            AND job.worker_id = owner AND job.lease_token = lease AND job.lease_expires_at >= clock_timestamp()
          FOR UPDATE;
         IF NOT FOUND THEN RETURN NULL; END IF;
@@ -73,7 +73,7 @@ BEGIN
     IF NOT FOUND OR reservation.expires_at < clock_timestamp() THEN RETURN NULL; END IF;
     IF reservation.slot_kind = 'production' AND NOT EXISTS (
         SELECT 1 FROM app.jobs job WHERE job.id = reservation.job_id AND job.account_id = reservation.account_id
-          AND job.kind = 'coverage_update_route' AND job.status = 'running' AND job.cancel_requested_at IS NULL
+          AND job.kind = 'coverage-update-route' AND job.status = 'running' AND job.cancel_requested_at IS NULL
           AND job.worker_id = owner AND job.lease_token = lease AND job.lease_expires_at >= clock_timestamp()
     ) THEN RETURN NULL; END IF;
     SELECT reader_limit INTO backend_limit FROM app.matcher_slot_limits WHERE singleton;
@@ -155,7 +155,7 @@ BEGIN
     SELECT job.account_id, ARRAY(SELECT value->> 'regionId' FROM jsonb_array_elements(context.target_generations) value ORDER BY value->> 'regionId')
       INTO target_account, regions FROM app.jobs job
       JOIN app.coverage_route_job_contexts context ON context.job_id = job.id AND context.account_id = job.account_id
-     WHERE job.id = target_job_id AND job.account_id = app.current_account_id() AND job.kind = 'coverage_update_route'
+     WHERE job.id = target_job_id AND job.account_id = app.current_account_id() AND job.kind = 'coverage-update-route'
        AND job.status = 'running' AND job.cancel_requested_at IS NULL
        AND job.worker_id = claiming_worker AND job.lease_token = current_lease_token
        AND job.lease_expires_at >= clock_timestamp() FOR UPDATE OF job;
@@ -232,9 +232,9 @@ SET search_path = pg_catalog, app AS $function$
       JOIN app.accounts account ON account.id = child.account_id AND account.state = 'active'
      WHERE job IS NOT NULL AND owner IS NOT NULL AND length(owner) BETWEEN 1 AND 200 AND lease IS NOT NULL
        AND child.id = job AND child.account_id = app.current_account_id()
-       AND child.kind = 'coverage_update_route' AND child.status = 'running'
+       AND child.kind = 'coverage-update-route' AND child.status = 'running'
        AND child.worker_id = owner AND child.lease_token = lease AND child.lease_expires_at >= clock_timestamp()
-       AND parent.kind = 'coverage_update' AND parent.status IN ('queued', 'running')
+       AND parent.kind = 'coverage-update' AND parent.status IN ('queued', 'running')
 $function$;
 -- +goose StatementEnd
 
@@ -311,7 +311,7 @@ BEGIN
                   AND job.status = ''running'' AND job.worker_id = claiming_worker
                   AND job.lease_token = current_lease_token AND job.lease_expires_at >= clock_timestamp()
                   AND job.cancel_requested_at IS NULL AND parent.cancel_requested_at IS NULL
-                  AND parent.kind = ''coverage_update'' AND parent.status IN (''queued'', ''running''))
+                  AND parent.kind = ''coverage-update'' AND parent.status IN (''queued'', ''running''))
             THEN RETURN %s; END IF;', function_name, rejected);
         -- Patch the original rejection before introducing another IF NOT FOUND.
         -- Backreferences retain the original SELECT/rejection spelling verbatim;
@@ -320,8 +320,8 @@ BEGIN
         definition := regexp_replace(definition, select_pattern, format(
             '    PERFORM 1 FROM app.jobs parent JOIN app.jobs child ON parent.id = child.parent_job_id AND parent.account_id = child.account_id
              WHERE child.id = %s.target_job_id AND child.account_id = app.current_account_id()
-               AND child.kind = ''coverage_update_route'' AND child.cancel_requested_at IS NULL
-               AND parent.kind = ''coverage_update'' AND parent.status IN (''queued'', ''running'')
+               AND child.kind = ''coverage-update-route'' AND child.cancel_requested_at IS NULL
+               AND parent.kind = ''coverage-update'' AND parent.status IN (''queued'', ''running'')
                AND parent.cancel_requested_at IS NULL FOR UPDATE OF parent;
              IF NOT FOUND THEN RETURN %s; END IF;
 %s

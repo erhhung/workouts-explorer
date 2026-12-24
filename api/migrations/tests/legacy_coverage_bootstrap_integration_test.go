@@ -246,14 +246,14 @@ func TestLegacyCoverageBootstrapIntegration(t *testing.T) {
 		}
 		if err := tx.QueryRow(ctx, `SELECT route_input_sha256,readiness_state,processing_state FROM app.workout_coverage_states
 			WHERE account_id=$1 AND workout_id=$2`, idle.account, idle.workouts[0]).Scan(&stored, &readiness, &processing); err != nil ||
-			!bytes.Equal(stored, digest) || readiness != "unresolved" || processing != "not_started" {
+			!bytes.Equal(stored, digest) || readiness != "unresolved" || processing != "not-started" {
 			t.Fatalf("stored digest/state=%x/%s/%s err=%v", stored, readiness, processing, err)
 		}
 		if _, err := tx.Exec(ctx, `SET LOCAL ROLE workouts_coverage_worker`); err != nil {
 			t.Fatal(err)
 		}
 		var applied bool
-		if err := tx.QueryRow(ctx, `SELECT app.apply_coverage_reconciliation($1,$2,$3,$4,$5,1,$6,'map_data_ready',NULL,
+		if err := tx.QueryRow(ctx, `SELECT app.apply_coverage_reconciliation($1,$2,$3,$4,$5,1,$6,'map-data-ready',NULL,
 			'[{"regionId":"geofabrik:test","generation":1}]',$7,$8,'coverage-experimental-v1',
 			'coverage-sampling-experimental-v1','coverage-path-policy-experimental-v82',5)`,
 			idle.account, idle.revision, bootstrapWorker, idle.lease, idle.workouts[0], digest, uuid.New(), uuid.New()).Scan(&applied); err != nil || !applied {
@@ -363,8 +363,8 @@ func TestLegacyCoverageBootstrapIntegration(t *testing.T) {
 	t.Run("ConcurrentInitializerAndExistingCAS", func(t *testing.T) {
 		f := newBootstrapFixture(t, db, 1)
 		claimBootstrap(t, db, &f)
-		parent := insertQueued(t, ctx, db.api, f.account, uuid.Nil, "manual_ingest")
-		child := insertQueued(t, ctx, db.api, f.account, parent, "manual_ingest_source")
+		parent := insertQueued(t, ctx, db.api, f.account, uuid.Nil, "manual-ingest")
+		child := insertQueued(t, ctx, db.api, f.account, parent, "manual-ingest-source")
 		ingestLease := uuid.New()
 		if !callBool(t, ctx, db.worker, f.account, `SELECT app.claim_job($1,$2,$3,interval '2 minutes')`, child, "bootstrap-ingest", ingestLease) {
 			t.Fatal("ingest fixture claim failed")
@@ -401,7 +401,7 @@ func TestLegacyCoverageBootstrapIntegration(t *testing.T) {
 		// Continue the actual ingest path: readiness then enqueue takes account
 		// FOR UPDATE while the initializer still retains its workout FK lock.
 		var ready bool
-		if err := actor.QueryRow(ctx, `SELECT app.set_workout_coverage_readiness($1,$2,1,'map_data_ready',NULL,
+		if err := actor.QueryRow(ctx, `SELECT app.set_workout_coverage_readiness($1,$2,1,'map-data-ready',NULL,
 			'[{"regionId":"geofabrik:test","generation":1}]',$3,$4,$5)`, f.account, f.workouts[0], child,
 			"bootstrap-ingest", ingestLease).Scan(&ready); err != nil || !ready {
 			t.Fatalf("ingest readiness=%t err=%v", ready, err)

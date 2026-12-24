@@ -172,7 +172,7 @@ BEGIN
     ELSE
         UPDATE app.workout_coverage_states state SET route_input_revision = state.route_input_revision + 1,
             route_input_sha256 = new_route_digest,
-            processing_state = CASE WHEN state.applied_route_input_revision IS NULL THEN 'not_started' ELSE 'stale' END,
+            processing_state = CASE WHEN state.applied_route_input_revision IS NULL THEN 'not-started' ELSE 'stale' END,
             target_job_id = NULL, target_revision = NULL, target_rules_version = NULL, target_sampling_version = NULL,
             target_path_policy_version = NULL, target_generations = NULL, updated_at = transaction_timestamp()
          WHERE state.account_id = target_account_id AND state.workout_id = target_workout_id
@@ -225,7 +225,7 @@ SET
       JOIN app.workouts workout ON workout.id = context.workout_id AND workout.account_id = context.account_id
       JOIN app.workout_types workout_type ON workout_type.id = workout.workout_type_id AND workout_type.account_id = workout.account_id
       JOIN app.workout_route_points point ON point.workout_id = workout.id AND point.account_id = workout.account_id
-     WHERE job.id = $1 AND job.account_id = app.current_account_id() AND job.kind = 'coverage_update_route'
+     WHERE job.id = $1 AND job.account_id = app.current_account_id() AND job.kind = 'coverage-update-route'
        AND job.status = 'running' AND job.worker_id = $2 AND job.lease_token = $3
        AND job.lease_expires_at >= clock_timestamp() AND job.cancel_requested_at IS NULL
        AND state.target_job_id = job.id AND state.route_input_revision = context.route_input_revision

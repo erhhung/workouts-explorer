@@ -487,7 +487,7 @@ func (s *Handlers) PersistCoverageDiagnostic(ctx context.Context, accountID uuid
 	defer tx.Rollback(ctx)
 	outcome := "evaluated"
 	if !hasSelectedDiagnosticEvidence(result.Evidence) {
-		outcome = "no_evidence"
+		outcome = "no-evidence"
 	}
 	var persisted bool
 	err = tx.QueryRow(ctx, `SELECT app.persist_coverage_diagnostic($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,

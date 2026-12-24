@@ -58,8 +58,8 @@ func TestRouteReadinessCatalogProof(t *testing.T) {
 			got.SelectionFingerprint != strings.Repeat("02", 32) {
 			t.Fatalf("readiness=%+v err=%v", got, err)
 		}
-		if len(points) == 0 && (got.State != "unavailable" || got.Reason != "no_provider_region") ||
-			len(points) > 0 && (got.State != "map_data_ready" || len(got.Regions) != 1) {
+		if len(points) == 0 && (got.State != "unavailable" || got.Reason != "no-provider-region") ||
+			len(points) > 0 && (got.State != "map-data-ready" || len(got.Regions) != 1) {
 			t.Fatalf("point/gap semantics changed: %+v", got)
 		}
 		pool.Close()

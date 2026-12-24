@@ -263,7 +263,7 @@ func TestIngestRouteCountsPostgreSQL(t *testing.T) {
 			}
 			unchanged := enqueueIngestJobKind(t, setup, keys, fixture, trigger+"_ingest", trigger+"_ingest_source")
 			assertRanIngest(t, runner, ctx)
-			assertCountQuery(t, setup, 1, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind='matched_unchanged' AND has_route`, unchanged.childID)
+			assertCountQuery(t, setup, 1, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND kind='matched-unchanged' AND has_route`, unchanged.childID)
 			assertCountQuery(t, setup, 1, `SELECT count(*) FROM app.job_progress WHERE job_id=$1 AND workouts_unchanged=1 AND workouts_created_with_route=0 AND workouts_updated_with_route=0`, unchanged.childID)
 
 			// Model a schema-26 writer's committed event, which omits has_route.

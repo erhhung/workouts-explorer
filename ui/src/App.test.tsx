@@ -40,7 +40,7 @@ const preferences = {
   recentCustomDateRanges: [],
   initialized: true,
   coverageDiagnosticsEnabled: false,
-  dateRange: "last30Days",
+  dateRange: "last-30-days",
 };
 const emptySummary = {
   range: { startDate: "2026-07-07", endDate: "2026-08-05", timezone: "America/Denver" },
@@ -379,7 +379,7 @@ describe("public authentication", () => {
       "is-focused",
     );
     expect(bodies).toEqual([
-      { dateRangeEnum: "last30Days", tz: "America/Denver", focusedWorkoutId: workoutID },
+      { dateRangeEnum: "last-30-days", tz: "America/Denver", focusedWorkoutId: workoutID },
     ]);
   });
 
@@ -444,14 +444,14 @@ describe("public authentication", () => {
       await waitFor(() => expect(screen.queryByText("Updating routes...")).not.toBeInTheDocument());
       expect(bodies).toEqual(
         scenario === "ordinary"
-          ? [{ dateRangeEnum: "last30Days", tz: "America/Denver" }]
+          ? [{ dateRangeEnum: "last-30-days", tz: "America/Denver" }]
           : [
               {
-                dateRangeEnum: "last30Days",
+                dateRangeEnum: "last-30-days",
                 tz: "America/Denver",
                 focusedWorkoutId: unavailableID,
               },
-              { dateRangeEnum: "last30Days", tz: "America/Denver" },
+              { dateRangeEnum: "last-30-days", tz: "America/Denver" },
             ],
       );
       expect(document.body).not.toHaveTextContent("private ownership or FK failure");
@@ -470,7 +470,7 @@ describe("public authentication", () => {
         await waitFor(() =>
           expect(screen.queryByText("Updating routes...")).not.toBeInTheDocument(),
         );
-        expect(bodies.at(-1)).toEqual({ dateRangeEnum: "last30Days", tz: "America/Denver" });
+        expect(bodies.at(-1)).toEqual({ dateRangeEnum: "last-30-days", tz: "America/Denver" });
       }
     },
   );
@@ -1096,7 +1096,7 @@ describe("authenticated shell", () => {
             scope,
             groupBy: "month",
             bucketStart: "2026-08-01",
-            metric: "past_year",
+            metric: "past-year",
             totalVisits: 1,
             items: [
               {
@@ -1561,7 +1561,7 @@ describe("authenticated shell", () => {
       expect(screen.getByRole("checkbox", { name: /Show Hiking/ })).toBeChecked();
       await waitFor(() => expect(screen.queryByText("Updating routes...")).not.toBeInTheDocument());
       expect(selectionBodies.at(-1)).toEqual({
-        dateRangeEnum: "last30Days",
+        dateRangeEnum: "last-30-days",
         tz: "America/Denver",
         csrf: confirmed.csrfToken,
       });
@@ -2047,7 +2047,7 @@ describe("authenticated shell", () => {
       if (mode === "rangeChanged") {
         await user.click(screen.getByRole("button", { name: "Select date range" }));
         await user.click(screen.getByRole("menuitem", { name: "Last 7 days" }));
-        await waitFor(() => expect(bodies.at(-1)).toHaveProperty("dateRangeEnum", "last7Days"));
+        await waitFor(() => expect(bodies.at(-1)).toHaveProperty("dateRangeEnum", "last-7-days"));
       }
       const before = bodies.length;
       const getsBefore = workoutFetches;
@@ -2143,7 +2143,7 @@ describe("authenticated shell", () => {
     authenticatedFetch((path, method, init) => {
       if (path.startsWith("/api/workouts?") && method === "GET") return json(workoutsWithOne);
       if (path === "/api/me/preferences" && method === "PATCH")
-        return json({ ...preferences, dateRange: "last7Days" });
+        return json({ ...preferences, dateRange: "last-7-days" });
       if (path === "/api/maps" && method === "POST") {
         selectionBody = JSON.parse(String(init?.body));
         return json({
@@ -2186,7 +2186,7 @@ describe("authenticated shell", () => {
     expect(await screen.findByText("No workouts in this date range.")).toBeInTheDocument();
     expect(location.pathname).toBe("/map");
     expect(screen.getByRole("link", { name: "Map" })).toHaveAttribute("aria-current", "page");
-    expect(selectionBody).toEqual({ dateRangeEnum: "last7Days", tz: "America/Denver" });
+    expect(selectionBody).toEqual({ dateRangeEnum: "last-7-days", tz: "America/Denver" });
   });
 
   test("propagates the diagnostic feature flag to Map while still requiring a focused route", async () => {
@@ -2425,7 +2425,7 @@ describe("authenticated shell", () => {
     authenticatedFetch((path, method, init) => {
       if (path.startsWith("/api/workouts?") && method === "GET") return json(summaryWorkouts);
       if (path === "/api/me/preferences" && method === "PATCH")
-        return json({ ...preferences, dateRange: "last7Days" });
+        return json({ ...preferences, dateRange: "last-7-days" });
       if (path === "/api/maps" && method === "POST") {
         const body = JSON.parse(String(init?.body)) as {
           workoutIds?: string[];
@@ -2521,7 +2521,7 @@ describe("authenticated shell", () => {
     await user.click(screen.getByRole("button", { name: "Select date range" }));
     await user.click(screen.getByRole("menuitem", { name: "Last 7 days" }));
     await waitFor(() =>
-      expect(selectionBodies.at(-1)).toMatchObject({ dateRangeEnum: "last7Days" }),
+      expect(selectionBodies.at(-1)).toMatchObject({ dateRangeEnum: "last-7-days" }),
     );
     expect(selectionBodies.at(-1)?.workoutIds).toBeUndefined();
     expect(
@@ -2534,10 +2534,13 @@ describe("authenticated shell", () => {
     );
     await user.click(screen.getByRole("menuitem", { name: "View on map" }));
     await waitFor(() =>
-      expect(selectionBodies).toContainEqual({ dateRangeEnum: "last7Days", tz: "America/Denver" }),
+      expect(selectionBodies).toContainEqual({
+        dateRangeEnum: "last-7-days",
+        tz: "America/Denver",
+      }),
     );
     await waitFor(() =>
-      expect(selectionBodies.at(-1)).toMatchObject({ dateRangeEnum: "last7Days" }),
+      expect(selectionBodies.at(-1)).toMatchObject({ dateRangeEnum: "last-7-days" }),
     );
     expect(selectionBodies.at(-1)?.workoutIds).toBeUndefined();
     expect(screen.getByRole("checkbox", { name: "Show Running from 8/5/2026" })).toBeChecked();
@@ -2766,7 +2769,7 @@ describe("authenticated shell", () => {
       expect(location.pathname + location.search).toBe(`/map?workoutId=${target.id}`);
       expect(bodies.slice(beforeShow)).toEqual([
         {
-          dateRangeEnum: "last30Days",
+          dateRangeEnum: "last-30-days",
           tz: "America/Denver",
           workoutIds: [...retainedIds, target.id],
           focusedWorkoutId: target.id,
@@ -2788,7 +2791,7 @@ describe("authenticated shell", () => {
         "true",
       );
       expect(bodies.at(-1)).toMatchObject({
-        dateRangeEnum: "last30Days",
+        dateRangeEnum: "last-30-days",
         workoutIds: [...retainedIds, target.id],
       });
       expect(workoutQueries.at(-1)?.get("sort")).toBe("duration:desc");
@@ -2988,7 +2991,7 @@ describe("authenticated shell", () => {
       if (path.startsWith("/api/maps/") && method === "DELETE")
         return new Response(null, { status: 204 });
       if (path === "/api/me/preferences" && method === "PATCH")
-        return json({ ...preferences, dateRange: "last7Days" });
+        return json({ ...preferences, dateRange: "last-7-days" });
       return undefined as never;
     });
     renderApp();
@@ -3124,7 +3127,7 @@ describe("authenticated shell", () => {
     },
   );
 
-  test.each(["data_sync", "coverage_update", "workout_deletion"] as const)(
+  test.each(["data-sync", "coverage-update", "workout-deletion"] as const)(
     "remembers the viewed %s run across tabs but resets paging, disclosures and scroll",
     async (operation) => {
       const initial = "D".repeat(32),
@@ -3133,7 +3136,7 @@ describe("authenticated shell", () => {
       const run = (id: string, type: JobDetail["operation"]): JobDetail => ({
         id,
         operation: type,
-        trigger: type === "data_sync" ? "manual" : "system",
+        trigger: type === "data-sync" ? "manual" : "system",
         status: "succeeded",
         attempt: 0,
         progress: {
@@ -3160,9 +3163,9 @@ describe("authenticated shell", () => {
       authenticatedFetch((path) => {
         paths.push(path);
         if (path === "/api/data-sync") return json({ ...dataSync, defaultJobId: defaultId });
-        if (path === `/api/jobs/${initial}`) return json(run(initial, "data_sync"));
+        if (path === `/api/jobs/${initial}`) return json(run(initial, "data-sync"));
         if (path === `/api/jobs/${viewed}`) return json(selected);
-        if (path === `/api/jobs/${replacement}`) return json(run(replacement, "coverage_update"));
+        if (path === `/api/jobs/${replacement}`) return json(run(replacement, "coverage-update"));
         if (path.startsWith("/api/jobs?")) {
           const page = Number(new URL(path, "https://test").searchParams.get("page"));
           return json({
@@ -3265,8 +3268,8 @@ describe("authenticated shell", () => {
       expected: "2026-08-01/2026-08-31",
       available: true,
     },
-    { date: "2022-03-02", range: "thisWeek", expected: "allTime", available: true },
-    { date: "2022-03-02", range: "thisWeek", expected: "allTime", available: false },
+    { date: "2022-03-02", range: "this-week", expected: "all-time", available: true },
+    { date: "2022-03-02", range: "this-week", expected: "all-time", available: false },
   ])("opens a job route dated $date in $expected (Coverage=$available)", async (fixture) => {
     const jobId = "D".repeat(32),
       childId = "C".repeat(32);
@@ -3307,7 +3310,7 @@ describe("authenticated shell", () => {
       if (path === `/api/jobs/${jobId}`)
         return json({
           id: jobId,
-          operation: "coverage_update",
+          operation: "coverage-update",
           trigger: "system",
           status: "succeeded",
           attempt: 0,
@@ -3371,12 +3374,12 @@ describe("authenticated shell", () => {
       screen.getByRole("button", { name: fixture.available ? "Coverage" : "Routes" }),
     ).toHaveAttribute("aria-pressed", "true");
     expect(scroll).not.toHaveBeenCalled();
-    if (fixture.expected === "allTime") {
+    if (fixture.expected === "all-time") {
       expect(screen.getByRole("button", { name: "Select date range" })).toHaveTextContent(
         "All time",
       );
-      expect(calls[0].dateRangeEnum).toBe("allTime");
-      expect(patches).toContainEqual({ dateRange: "allTime" });
+      expect(calls[0].dateRangeEnum).toBe("all-time");
+      expect(patches).toContainEqual({ dateRange: "all-time" });
     } else {
       expect(calls[0].startDate).toBe("2026-08-01");
       expect(calls[0].endDate).toBe("2026-08-31");

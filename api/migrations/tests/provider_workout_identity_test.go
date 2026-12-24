@@ -21,7 +21,7 @@ func TestProviderWorkoutIdentityContract(t *testing.T) {
 		"ON app.workouts(account_id, provider_namespace, provider_id) WHERE provider_id IS NOT NULL",
 		"CREATE INDEX workout_deletion_targets_provider_namespace_idx",
 		"FOREIGN KEY(workout_id, account_id) REFERENCES app.workouts(id, account_id) ON DELETE RESTRICT",
-		"'adopted', 'skipped_live_owner'", "FOR NO KEY UPDATE NOWAIT",
+		"'adopted', 'skipped-live-owner'", "FOR NO KEY UPDATE NOWAIT",
 		"ALTER TABLE app.workout_adoption_capabilities FORCE ROW LEVEL SECURITY",
 		"REFERENCES app.ingest_write_capabilities(backend_pid, transaction_id) ON DELETE CASCADE",
 		"pg_get_functiondef('app.require_ingest_write_capability()'::regprocedure)",
@@ -58,7 +58,7 @@ func TestProviderWorkoutIdentityContract(t *testing.T) {
 	}
 	resolver := functionBody(t, up, "CREATE FUNCTION app.resolve_ingest_workout_identity(")
 	for _, required := range []string{"app.workout_deletion_suppressed", "FOR UPDATE NOWAIT", "candidate_count > 1",
-		"workout identity-conflict", "'skipped_live_owner'", "app.workout_adoption_capabilities"} {
+		"workout identity-conflict", "'skipped-live-owner'", "app.workout_adoption_capabilities"} {
 		if !stdstrings.Contains(resolver, required) {
 			t.Errorf("resolver lacks %q", required)
 		}

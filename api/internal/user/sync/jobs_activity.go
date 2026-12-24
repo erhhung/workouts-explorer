@@ -46,7 +46,7 @@ func ReadIngestActivities(ctx context.Context, tx pgx.Tx, detail *generated.JobD
 			ORDER BY e.id DESC LIMIT 1
 		) phase
 		WHERE j.account_id=app.current_account_id()
-			AND j.kind IN ('manual_ingest_source','scheduled_ingest_source')`, ids)
+			AND j.kind IN ('manual-ingest-source','scheduled-ingest-source')`, ids)
 	if err != nil {
 		return err
 	}

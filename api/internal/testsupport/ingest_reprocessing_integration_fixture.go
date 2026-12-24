@@ -36,11 +36,11 @@ func InsertReprocessingV1Ingest(t *testing.T, db *pgxpool.Pool, account, source 
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,parameters,coalescing_version,coalescing_scope,coalescing_key)
-		VALUES($1,$2,'manual_ingest',80,$3,1,'manual-ingest',$4)`, parent, account, parentParameters, hash.Sum(nil)); err != nil {
+		VALUES($1,$2,'manual-ingest',80,$3,1,'manual-ingest',$4)`, parent, account, parentParameters, hash.Sum(nil)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters)
-		VALUES($1,$2,$3,'manual_ingest_source',80,$4)`, child, parent, account, childParameters); err != nil {
+		VALUES($1,$2,$3,'manual-ingest-source',80,$4)`, child, parent, account, childParameters); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope)

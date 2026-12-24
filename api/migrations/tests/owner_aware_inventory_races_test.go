@@ -47,7 +47,7 @@ func TestOwnerAwareInventoryDeletionRacesPostgreSQL(t *testing.T) {
 		ownershipInventoryExec(t, db, tx, `INSERT INTO app.source_files(id,account_id,source_id,job_id,relative_name,size_bytes,modified_at,state,processing_started_at)
 			VALUES($1,$2,$3,$4,$5,10,now(),'processing',now())`, file, f.account, f.source, f.job, ownershipInventoryName)
 		ownershipInventoryExec(t, db, tx, `INSERT INTO app.workout_import_events(id,account_id,source_id,source_file_id,job_id,workout_id,kind,content_sha256)
-			VALUES($1,$2,$3,$4,$5,$6,'skipped_live_owner',$7)`, uuid.New(), f.account, f.source, file, f.job, workout, bytes.Repeat([]byte{7}, 32))
+			VALUES($1,$2,$3,$4,$5,$6,'skipped-live-owner',$7)`, uuid.New(), f.account, f.source, file, f.job, workout, bytes.Repeat([]byte{7}, 32))
 		ownershipInventoryExec(t, db, tx, `UPDATE app.source_files SET state='succeeded',checksum_sha256=$2,processed_at=now() WHERE id=$1`, file, bytes.Repeat([]byte{7}, 32))
 		var recorded bool
 		if err := tx.QueryRow(db.ctx, `SELECT app.record_successful_source_object($1,$2,$3,$4,'2026-01-01',10,now(),$5,$6)`,
@@ -62,7 +62,7 @@ func TestOwnerAwareInventoryDeletionRacesPostgreSQL(t *testing.T) {
 		if err := inspect.QueryRow(db.ctx, `SELECT file.state='succeeded' AND count(event.id)=1
 			AND NOT EXISTS(SELECT 1 FROM app.ingest_write_capabilities WHERE job_id=$1)
 			FROM app.source_files file JOIN app.workout_import_events event ON event.source_file_id=file.id
-			WHERE file.job_id=$1 AND event.kind='skipped_live_owner' GROUP BY file.state`, f.job).Scan(&durable); err != nil || !durable {
+			WHERE file.job_id=$1 AND event.kind='skipped-live-owner' GROUP BY file.state`, f.job).Scan(&durable); err != nil || !durable {
 			t.Fatalf("expired-clock file/event not durable or capability leaked: durable=%t err=%v", durable, err)
 		}
 		_ = inspect.Rollback(db.ctx)

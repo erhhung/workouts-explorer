@@ -4,7 +4,7 @@ CREATE TABLE app.osm_catalog_refresh_jobs (
     id uuid PRIMARY KEY,
     administrator_id uuid NOT NULL REFERENCES app.administrators(principal_id),
     providers text[] NOT NULL CHECK (cardinality(providers) BETWEEN 1 AND 16),
-    state text NOT NULL DEFAULT 'queued' CHECK (state IN ('queued','running','succeeded','partially_succeeded','failed')),
+    state text NOT NULL DEFAULT 'queued' CHECK (state IN ('queued','running','succeeded','partially-succeeded','failed')),
     progress jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(progress)='object'),
     attempt integer NOT NULL DEFAULT 0 CHECK (attempt BETWEEN 0 AND 3),
     lease_token uuid,
@@ -250,7 +250,7 @@ CREATE TABLE app.osm_region_updates (
     storage_policy_revision bigint NOT NULL DEFAULT 1 CHECK(storage_policy_revision>0),
     storage_policy_execution_hash text,
     state text NOT NULL DEFAULT 'waiting' CHECK(state IN('waiting','downloading','processing','pausing','canceling','paused','canceled','failed','succeeded')),
-    phase text NOT NULL DEFAULT 'Downloading' CHECK(phase IN('Downloading','Processing')),
+    phase text NOT NULL DEFAULT 'downloading' CHECK(phase IN('downloading','processing')),
     intent text NOT NULL DEFAULT 'run' CHECK(intent IN('run','pause','cancel')),
     generation_id bigint,
     resumable boolean NOT NULL DEFAULT false,
@@ -379,7 +379,7 @@ BEGIN
             batch_index=GREATEST(0,COALESCE((event->>'batch')::integer,0)),
             batch_total=GREATEST(0,COALESCE((event->>'batches')::integer,0))
         WHERE update_id=target AND task_order=task;
-        UPDATE app.osm_region_updates SET current_order=task,phase=CASE WHEN downloading THEN 'Downloading' ELSE 'Processing' END,
+        UPDATE app.osm_region_updates SET current_order=task,phase=CASE WHEN downloading THEN 'downloading' ELSE 'processing' END,
             started_at=COALESCE(started_at,clock_timestamp()),
             state=CASE WHEN state IN('waiting','downloading','processing') THEN CASE WHEN downloading THEN 'downloading' ELSE 'processing' END ELSE state END
         WHERE id=target;
@@ -502,7 +502,7 @@ BEGIN
         INSERT INTO app.osm_region_update_events(update_id,event_type,outcome) VALUES(target,'osm.storage_policy_applied',CASE WHEN monitor THEN 'enabled' ELSE 'disabled' END);
     END IF;
     IF operation='delete' THEN
-        UPDATE app.osm_region_updates SET phase='Processing' WHERE id=target;
+        UPDATE app.osm_region_updates SET phase='processing' WHERE id=target;
     END IF;
     RETURN result || jsonb_build_object('operation',operation,'taskCount',(SELECT count(*) FROM app.osm_region_update_steps WHERE update_id=target),
         'monitorDatabaseStorage',(SELECT monitor_database_storage FROM app.osm_region_updates WHERE id=target));

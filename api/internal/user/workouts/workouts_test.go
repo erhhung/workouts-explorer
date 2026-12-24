@@ -98,12 +98,12 @@ func TestResolveRangeTimeZoneValidationMessages(t *testing.T) {
 }
 
 func TestWorkoutSortValidation(t *testing.T) {
-	valid := []string{"date:desc", "distance:asc", "heartRate:desc"}
+	valid := []string{"date:desc", "distance:asc", "heart-rate:desc"}
 	got, err := workoutsapi.ParseWorkoutSort(&valid)
 	if err != nil || len(got) != 3 {
 		t.Fatalf("valid sort: %#v %v", got, err)
 	}
-	for _, value := range [][]string{{"unknown:asc"}, {"date:up"}, {"date:asc", "date:desc"}, {"date"}, {"date:asc", "type:asc", "duration:asc", "distance:asc", "pace:asc", "calories:asc", "heartRate:asc", "elevationGain:asc", "date:desc"}} {
+	for _, value := range [][]string{{"unknown:asc"}, {"date:up"}, {"date:asc", "date:desc"}, {"date"}, {"date:asc", "type:asc", "duration:asc", "distance:asc", "pace:asc", "calories:asc", "heart-rate:asc", "elevation-gain:asc", "date:desc"}} {
 		if _, err := workoutsapi.ParseWorkoutSort(&value); err == nil {
 			t.Fatalf("accepted invalid sort %v", value)
 		}
@@ -163,7 +163,7 @@ func TestWorkoutExportFilename(t *testing.T) {
 
 func TestWorkoutReadRoutesRequireAuthentication(t *testing.T) {
 	handler := apitestutil.TestHandler(t)
-	for _, path := range []string{"/api/workouts?dateRangeEnum=thisMonth", "/api/workouts/018F8E7D7A4C7C03A1C23D4E5F607182/provenance", "/api/workouts/018F8E7D7A4C7C03A1C23D4E5F607182/route/points", "/api/workout-types", "/api/summary?dateRangeEnum=thisMonth"} {
+	for _, path := range []string{"/api/workouts?dateRangeEnum=this-month", "/api/workouts/018F8E7D7A4C7C03A1C23D4E5F607182/provenance", "/api/workouts/018F8E7D7A4C7C03A1C23D4E5F607182/route/points", "/api/workout-types", "/api/summary?dateRangeEnum=this-month"} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
 		if response.Code != http.StatusUnauthorized {
@@ -189,8 +189,8 @@ func TestWorkoutReadRouterRejectsContractViolations(t *testing.T) {
 	for _, path := range []string{
 		"/api/workouts?dateRangeEnum=unknown",
 		"/api/workouts?startDate=not-a-date&endDate=2026-01-01",
-		"/api/workouts?dateRangeEnum=thisMonth&page=0",
-		"/api/workouts?dateRangeEnum=thisMonth&sort=date:sideways",
+		"/api/workouts?dateRangeEnum=this-month&page=0",
+		"/api/workouts?dateRangeEnum=this-month&sort=date:sideways",
 	} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))

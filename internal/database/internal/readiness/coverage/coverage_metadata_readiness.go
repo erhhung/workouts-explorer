@@ -105,17 +105,17 @@ const RuntimeCoverageMetadataReadinessSQL = `
 				('wake_coverage_reconciliation','0f864db6c36ffcda74e50d93fe2952a6'),
 				('coverage_matching_descriptor','34490d61ae8f9402e3d0894437f191e3'),
 				('capture_coverage_matching_descriptor','20a7152f5f9e77ba73fc13fdedd28bed'),
-				('stamp_coverage_applied_match_proof','1ffdcef8a0031c6240c6d5c3e9caa8f3'),
+				('stamp_coverage_applied_match_proof','eef0225f6505238d64a2579617b9916f'),
 				('dirty_coverage_route_inputs','02f6a0bd1a49ec6a06d02d5674b286b3'),
 				('coverage_applied_target_current','8110deeeb2690e0a8feb58536095f5a7'),
 				('coverage_verified_route_digest','90d8a0b61f91324a2d8709542a988eb1'),
 				('read_coverage_catalog_observation','441766201a9467b4fa10d23f094d660e'),
 				('observe_coverage_catalog','a6b36c03a7323f085b0f77d045c103a6'),
-				('coverage_selection_metadata','eacf689361145ebb2ca14d3456297055'),
-				('coverage_route_actionable','440c63ec4d2037a2d6b6b22a3a8d8926'),
+				('coverage_selection_metadata','f2fb62b2465d531952ecafb1f0cdb57a'),
+				('coverage_route_actionable','b5e3a1f67ddf6e3b0aac7d100a8d9932'),
 				('read_coverage_selection_metadata','dcf89c494b7b84d541dad54310ca068a'),
 				('ingest_coverage_route_needs_proof','d572133790b50c4acb572ace741a7139'),
-				('coverage_production_descriptor_current','3ad2529843df50876c146de4b741b976'),
+				('coverage_production_descriptor_current','92662ddc97498aa22791066244951bc8'),
 				('record_coverage_selection_proof','efda0754f9231c013ba31a3bde8e18ed'),
 				('rebind_ingest_coverage_prepared','488b6b309896d8cd50ae4a27574d2bfb'),
 				('coverage_reconciliation_queue_due','8a68d1db762a7c669534fe8c2184056c'),
@@ -123,7 +123,7 @@ const RuntimeCoverageMetadataReadinessSQL = `
 				('claim_coverage_reconciliation','f276e51e64a003c40087c07af4d74f3d'),
 				('read_coverage_reconciliation_routes','ed5bdc8e96df06bbac6a49f24e6e88d2'),
 				('advance_coverage_reconciliation','a7e23e47f1a28b2315b16b38f445df60'),
-				('apply_coverage_selection','2ad84b52337be15c713bf1727a577599'),
+				('apply_coverage_selection','0cfb9f9bf30b7596d0978f50eff376c8'),
 				('defer_coverage_reconciliation_route','08761fbd2bfb0d02a11285e92df1c103')
 			) expected(name,body_hash) JOIN functions signature ON split_part(signature.signature,'(',1)='app.'||expected.name
 			LEFT JOIN pg_proc p ON p.oid=to_regprocedure(signature.signature)
@@ -206,7 +206,7 @@ const RuntimeCoverageMetadataReadinessSQL = `
 				('app.advance_coverage_reconciliation(uuid,bigint,text,uuid,uuid,boolean,interval)','WHEN completed AND scan_required'),
 				('app.claim_coverage_reconciliation(text,uuid,interval,integer)','candidate.active_revision IS DISTINCT FROM candidate.desired_revision'),
 				('app.coverage_reconciliation_queue_due(uuid)','app.ingest_coverage_cleanup_due'),
-				('app.stamp_coverage_applied_match_proof()','context.result_outcome IN (''applied'',''no_evidence'')')
+				('app.stamp_coverage_applied_match_proof()','context.result_outcome IN (''applied'',''no-evidence'')')
 			) expected(signature,fragment) LEFT JOIN pg_proc p ON p.oid=to_regprocedure(expected.signature)
 			WHERE p.oid IS NULL OR position(expected.fragment IN p.prosrc)=0)
 	)`

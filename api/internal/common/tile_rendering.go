@@ -349,7 +349,7 @@ func (s *MapTileService) Get(ctx context.Context, key MapTileKey, expires time.T
 	if job == nil {
 		if s.Occupied >= min(s.Config.Concurrency, MaximumTileBodyJobs) && s.Queue.Len() >= s.Config.QueueSize {
 			s.Mu.Unlock()
-			return TileUnavailable("queue_full")
+			return TileUnavailable("queue-full")
 		}
 		event = "cache_miss"
 		jobCtx, cancel := context.WithTimeout(s.Ctx, s.Config.RequestTimeout)

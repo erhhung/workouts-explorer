@@ -29,7 +29,7 @@ export function formatAggregateDuration(value: string) {
 
 export function formatWorkoutMetric(
   metricValue: ExactMetric | null,
-  kind: "distance" | "pace" | "calories" | "heartRate" | "elevationGain",
+  kind: "distance" | "pace" | "calories" | "heart-rate" | "elevation-gain",
   units: Preferences["units"],
   includeUnit = true,
   aggregate = false,
@@ -41,7 +41,7 @@ export function formatWorkoutMetric(
     value *= 0.621371192;
     unit = "mi";
   }
-  if (units === "imperial" && kind === "elevationGain" && unit === "m") {
+  if (units === "imperial" && kind === "elevation-gain" && unit === "m") {
     value *= 3.280839895;
     unit = "ft";
   }
@@ -53,7 +53,7 @@ export function formatWorkoutMetric(
     const roundedSeconds = Math.round(value * 60);
     return `${Math.floor(roundedSeconds / 60)}:${String(roundedSeconds % 60).padStart(2, "0")} ${unit}`;
   }
-  const label = kind === "heartRate" && unit === "count/min" ? "bpm" : unit;
+  const label = kind === "heart-rate" && unit === "count/min" ? "bpm" : unit;
   const maximumFractionDigits =
     kind === "calories" || (aggregate && kind === "distance" && value >= 100) ? 0 : 2;
   const display = numberFormatter(undefined, { maximumFractionDigits }).format(value);

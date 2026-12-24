@@ -2769,7 +2769,7 @@ func bestRawSupportedRoadDeadEnd(node string, current, next TraversedPortion, ob
 		minimumMeters := 20.0
 		// Classified shared courts can have short turning arms. Require directed
 		// out-and-back support and a better tail fit, not overlapping endpoint radii.
-		shortShared := segment.DisplayClass == "shared_road" && segment.LengthMeters < 20
+		shortShared := segment.DisplayClass == "shared-road" && segment.LengthMeters < 20
 		if shortShared {
 			minimumMeters = 10
 		}

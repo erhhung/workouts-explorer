@@ -23,7 +23,7 @@ FROM app.workouts workout
 WHERE workout.id = event.workout_id AND workout.account_id = event.account_id
   AND workout.content_sha256 = event.content_sha256
   AND workout.deletion_requested_at IS NULL
-  AND event.kind IN ('created','updated','adopted','matched_unchanged');
+  AND event.kind IN ('created','updated','adopted','matched-unchanged');
 ALTER TABLE app.workout_import_events ENABLE TRIGGER workout_import_events_capability_before_write;
 ALTER TABLE app.workout_import_events ENABLE TRIGGER workout_import_events_append_only;
 
@@ -34,7 +34,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, app AS $function
 DECLARE target_parent uuid; target_account uuid;
 BEGIN
     SELECT parent_job_id,account_id INTO target_parent,target_account FROM app.jobs
-     WHERE id = target_job_id AND kind IN ('manual_ingest_source','scheduled_ingest_source');
+     WHERE id = target_job_id AND kind IN ('manual-ingest-source','scheduled-ingest-source');
     IF NOT FOUND THEN RETURN; END IF;
     UPDATE app.job_progress progress SET
         workouts_created_with_route = CASE
@@ -99,7 +99,7 @@ END;
 $function$;
 
 -- Run as migration owner before restricting execution; no application ACL expands.
-SELECT app.refresh_ingest_route_counts(id) FROM app.jobs WHERE kind IN ('manual_ingest_source','scheduled_ingest_source');
+SELECT app.refresh_ingest_route_counts(id) FROM app.jobs WHERE kind IN ('manual-ingest-source','scheduled-ingest-source');
 -- Parent-only retained history has no provable children; genuine empty totals are known.
 UPDATE app.job_progress SET workouts_created_with_route = 0 WHERE workouts_created = 0;
 UPDATE app.job_progress SET workouts_updated_with_route = 0 WHERE workouts_updated = 0;
@@ -175,7 +175,7 @@ CREATE FUNCTION app.coverage_retry_root(target_job_id uuid)
 RETURNS TABLE(root_job_id uuid, depth integer) LANGUAGE sql SECURITY DEFINER
 SET search_path = pg_catalog, app AS $function$
     WITH RECURSIVE lineage AS (
-        SELECT id, account_id, retry_of_job_id, 1 AS ordinal FROM app.jobs WHERE id = target_job_id AND kind = 'coverage_update'
+        SELECT id, account_id, retry_of_job_id, 1 AS ordinal FROM app.jobs WHERE id = target_job_id AND kind = 'coverage-update'
         UNION ALL
         SELECT prior.id, prior.account_id, prior.retry_of_job_id, lineage.ordinal + 1 FROM lineage
         JOIN app.jobs prior ON prior.id = lineage.retry_of_job_id AND prior.account_id = lineage.account_id
@@ -197,7 +197,7 @@ BEGIN
 END;
 $function$;
 CREATE TRIGGER coverage_retry_failure_enrollment AFTER UPDATE OF status ON app.jobs
-FOR EACH ROW WHEN (NEW.kind = 'coverage_update' AND NEW.status IN ('failed','partially_succeeded') AND OLD.status IS DISTINCT FROM NEW.status)
+FOR EACH ROW WHEN (NEW.kind = 'coverage-update' AND NEW.status IN ('failed','partially-succeeded') AND OLD.status IS DISTINCT FROM NEW.status)
 EXECUTE FUNCTION app.enroll_coverage_retry_failure();
 
 -- Explicit manual retry can reverse cancellation, but never changed input or
@@ -218,8 +218,8 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
         FROM app.workout_coverage_regions region WHERE region.workout_id = context.workout_id AND region.account_id = context.account_id
     ) desired ON true
     WHERE child.parent_job_id = prior_job_id AND child.account_id = target_account_id
-      AND child.kind = 'coverage_update_route' AND child.status IN ('failed','canceled')
-       AND state.readiness_state = 'map_data_ready'
+      AND child.kind = 'coverage-update-route' AND child.status IN ('failed','canceled')
+       AND state.readiness_state = 'map-data-ready'
        AND app.coverage_processing_ready(context.target_generations,parent_context.path_policy_version)
       AND state.route_input_revision = context.route_input_revision AND state.route_input_sha256 = context.route_input_sha256
       AND parent_context.matcher_contract_version = app.current_coverage_matcher_contract()
@@ -227,7 +227,7 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
       AND (
           (state.target_job_id = child.id
            AND ((child.status = 'failed' AND state.processing_state = 'failed')
-                OR (child.status = 'canceled' AND state.processing_state IN ('not_started','stale')))
+                OR (child.status = 'canceled' AND state.processing_state IN ('not-started','stale')))
            AND state.target_revision = context.route_input_revision
            AND state.target_rules_version = parent_context.rules_version AND state.target_sampling_version = parent_context.sampling_version
            AND state.target_path_policy_version = parent_context.path_policy_version
@@ -235,7 +235,7 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
           OR
           -- A cleared pointer is not authority by itself. Require the exact
           -- cancellation footprint, current generation proof and no later work.
-          (child.status = 'canceled' AND state.target_job_id IS NULL AND state.processing_state IN ('not_started','stale')
+          (child.status = 'canceled' AND state.target_job_id IS NULL AND state.processing_state IN ('not-started','stale')
            AND state.processing_finished_at = child.terminal_at
            AND (state.target_revision IS NULL OR state.target_revision = context.route_input_revision)
            AND (state.target_rules_version IS NULL OR state.target_rules_version = parent_context.rules_version)
@@ -269,10 +269,10 @@ RETURNS boolean LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_cata
     SELECT EXISTS (
         SELECT 1 FROM app.jobs parent JOIN app.coverage_job_contexts context ON context.job_id = parent.id AND context.account_id = parent.account_id
         JOIN app.accounts account ON account.id = parent.account_id AND account.state = 'active'
-        WHERE parent.id = prior_job_id AND parent.account_id = target_account_id AND parent.kind = 'coverage_update'
-          AND parent.status IN ('failed','partially_succeeded') AND parent.cancel_requested_at IS NULL
+        WHERE parent.id = prior_job_id AND parent.account_id = target_account_id AND parent.kind = 'coverage-update'
+          AND parent.status IN ('failed','partially-succeeded') AND parent.cancel_requested_at IS NULL
     ) AND EXISTS (SELECT 1 FROM children WHERE status = 'failed')
-      AND NOT EXISTS (SELECT 1 FROM children WHERE account_id IS DISTINCT FROM target_account_id OR kind <> 'coverage_update_route'
+      AND NOT EXISTS (SELECT 1 FROM children WHERE account_id IS DISTINCT FROM target_account_id OR kind <> 'coverage-update-route'
           OR status NOT IN ('failed','succeeded') OR cancel_requested_at IS NOT NULL OR context_job_id IS NULL
           OR (status = 'failed' AND (failure_code IS NULL OR failure_code NOT IN ('coverage-route-timeout','coverage-transient-failed'))))
       AND NOT EXISTS (SELECT 1 FROM children WHERE status = 'failed' AND NOT EXISTS (SELECT 1 FROM targets WHERE child_id = children.id))
@@ -292,13 +292,13 @@ BEGIN
     SELECT job.*, context.region_id, context.target_osm_generation, context.target_work_revision,
         context.rules_version, context.sampling_version, context.path_policy_version, context.minimum_traversal_meters, context.matcher_contract_version
     INTO prior_parent FROM app.jobs job JOIN app.coverage_job_contexts context ON context.job_id = job.id AND context.account_id = job.account_id
-    WHERE job.id = prior_job_id AND job.account_id = target_account_id AND job.kind = 'coverage_update'
-      AND job.status IN ('failed','partially_succeeded','canceled') FOR UPDATE OF job NOWAIT;
+    WHERE job.id = prior_job_id AND job.account_id = target_account_id AND job.kind = 'coverage-update'
+      AND job.status IN ('failed','partially-succeeded','canceled') FOR UPDATE OF job NOWAIT;
     IF NOT FOUND THEN
         IF automatic_limit IS NOT NULL THEN RETURN; END IF;
         RAISE EXCEPTION 'coverage retry requires a terminal parent' USING ERRCODE = '55000';
     END IF;
-    IF EXISTS (SELECT 1 FROM app.jobs WHERE retry_of_job_id = prior_job_id AND account_id = target_account_id AND kind = 'coverage_update') THEN
+    IF EXISTS (SELECT 1 FROM app.jobs WHERE retry_of_job_id = prior_job_id AND account_id = target_account_id AND kind = 'coverage-update') THEN
         IF automatic_limit IS NOT NULL THEN RETURN; END IF;
         RAISE EXCEPTION 'only the latest coverage attempt may be retried' USING ERRCODE = '55000';
     END IF;
@@ -327,7 +327,7 @@ BEGIN
     IF child_count = 0 THEN RETURN; END IF;
     INSERT INTO app.coverage_retry_roots(root_job_id,account_id) VALUES(root_id,target_account_id) ON CONFLICT DO NOTHING;
     INSERT INTO app.jobs(id,account_id,kind,priority,parameters,progress_total,retry_of_job_id)
-    VALUES(new_parent,target_account_id,'coverage_update',prior_parent.priority,prior_parent.parameters,child_count,prior_job_id);
+    VALUES(new_parent,target_account_id,'coverage-update',prior_parent.priority,prior_parent.parameters,child_count,prior_job_id);
     INSERT INTO app.coverage_job_contexts(job_id,account_id,region_id,target_osm_generation,target_work_revision,
         rules_version,sampling_version,path_policy_version,minimum_traversal_meters,matcher_contract_version)
     VALUES(new_parent,target_account_id,prior_parent.region_id,prior_parent.target_osm_generation,prior_parent.target_work_revision + 1,
@@ -335,7 +335,7 @@ BEGIN
     FOR target IN SELECT * FROM app.coverage_retry_targets(prior_job_id,target_account_id) WHERE child_id = ANY(targets) LOOP
         new_child := gen_random_uuid();
         INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters,retry_of_job_id)
-        VALUES(new_child,new_parent,target_account_id,'coverage_update_route',prior_parent.priority,'{}',target.child_id);
+        VALUES(new_child,new_parent,target_account_id,'coverage-update-route',prior_parent.priority,'{}',target.child_id);
         INSERT INTO app.coverage_route_job_contexts(job_id,account_id,workout_id,route_input_revision,route_input_sha256,target_generations,timeout_retry_count)
         VALUES(new_child,target_account_id,target.workout_id,target.route_revision,target.route_digest,target.generations,target.timeout_count);
         UPDATE app.workout_coverage_states SET processing_state = 'queued', target_job_id = new_child,
@@ -393,9 +393,9 @@ BEGIN
         JOIN app.jobs job ON job.id = attempt.job_id AND job.account_id = root.account_id
         JOIN app.accounts account ON account.id = job.account_id AND account.state = 'active'
         WHERE root.enrolled_at IS NOT NULL AND root.automatic_attempts_used < automatic_limit
-          AND job.status IN ('failed','partially_succeeded') AND job.cancel_requested_at IS NULL
+          AND job.status IN ('failed','partially-succeeded') AND job.cancel_requested_at IS NULL
           AND job.terminal_at <= clock_timestamp() - interval '30 seconds'
-          AND NOT EXISTS (SELECT 1 FROM app.jobs retry WHERE retry.retry_of_job_id = job.id AND retry.account_id = job.account_id AND retry.kind = 'coverage_update')
+          AND NOT EXISTS (SELECT 1 FROM app.jobs retry WHERE retry.retry_of_job_id = job.id AND retry.account_id = job.account_id AND retry.kind = 'coverage-update')
           AND EXISTS (SELECT 1 FROM app.coverage_retry_targets(job.id,job.account_id))
           AND app.coverage_auto_retry_parent_eligible(job.id,job.account_id)
         ORDER BY job.terminal_at,job.id LIMIT 32
@@ -450,7 +450,7 @@ BEGIN
     SELECT count(*),min(parts[1]) INTO anchor_count,anchor FROM regexp_matches(definition,anchor_pattern,'gi') AS matched(parts);
     IF anchor_count <> 1 OR (length(definition) - length(replace(definition,anchor,''))) / length(anchor) <> 1
     THEN RAISE EXCEPTION 'coverage reconciliation retry-policy anchor must occur exactly once (found %)', anchor_count; END IF;
-    definition := replace(definition,anchor,'IF current_state.readiness_state = ''map_data_ready'' AND EXISTS (
+    definition := replace(definition,anchor,'IF current_state.readiness_state = ''map-data-ready'' AND EXISTS (
         SELECT 1 FROM app.jobs child
         JOIN app.jobs parent ON parent.id = child.parent_job_id AND parent.account_id = child.account_id
         JOIN app.coverage_route_job_contexts route_context ON route_context.job_id = child.id AND route_context.account_id = child.account_id
@@ -458,7 +458,7 @@ BEGIN
         WHERE (child.id = current_state.target_job_id OR (current_state.target_job_id IS NULL AND child.status = ''canceled''
                AND EXISTS (SELECT 1 FROM app.coverage_retry_targets(parent.id,target_account_id) retry_target WHERE retry_target.child_id = child.id)))
           AND child.account_id = target_account_id
-          AND child.kind = ''coverage_update_route'' AND parent.kind = ''coverage_update''
+          AND child.kind = ''coverage-update-route'' AND parent.kind = ''coverage-update''
           AND (child.status IN (''failed'',''canceled'') OR child.cancel_requested_at IS NOT NULL
                OR parent.cancel_requested_at IS NOT NULL OR parent.status = ''canceled'')
           AND route_context.workout_id = target_workout_id AND route_context.route_input_revision = target_route_revision
@@ -543,14 +543,14 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
         JOIN app.accounts account ON account.id = job.account_id AND account.state = 'active'
         JOIN app.coverage_job_contexts context ON context.job_id = job.id AND context.account_id = job.account_id
         WHERE job.id = prior_job_id AND job.account_id = app.current_account_id()
-          AND job.kind = 'coverage_update' AND job.parent_job_id IS NULL
+          AND job.kind = 'coverage-update' AND job.parent_job_id IS NULL
           AND max_ordinal BETWEEN 1 AND 100
     ), historical AS MATERIALIZED (
         -- Retain children without optional proof so missing/deleted
         -- workouts or contexts can never make "all current" appear true.
         SELECT owned.id AS parent_id, current_parent.id AS current_parent_id, current_parent.created_at AS current_parent_created_at, (
             current_child.status = 'succeeded'
-            AND state.readiness_state = 'map_data_ready' AND state.processing_state = 'current'
+            AND state.readiness_state = 'map-data-ready' AND state.processing_state = 'current'
             AND state.applied_route_input_revision = state.route_input_revision
             AND state.applied_route_input_sha256 = state.route_input_sha256
             AND current_context.route_input_revision = state.applied_route_input_revision
@@ -566,7 +566,7 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
             current_child.id <> child.id AND current_child.status IN ('queued','running')
             AND current_parent.status IN ('queued','running')
             AND current_child.cancel_requested_at IS NULL AND current_parent.cancel_requested_at IS NULL
-            AND state.readiness_state = 'map_data_ready' AND state.processing_state IN ('queued','running')
+            AND state.readiness_state = 'map-data-ready' AND state.processing_state IN ('queued','running')
             AND current_context.route_input_revision = state.route_input_revision
             AND current_context.route_input_sha256 = state.route_input_sha256
             AND state.target_revision = current_context.route_input_revision
@@ -585,15 +585,15 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
         LEFT JOIN app.sources source ON source.id = workout.source_id AND source.account_id = workout.account_id
         LEFT JOIN app.jobs current_child ON current_child.id = state.target_job_id
             AND current_child.account_id = child.account_id
-            AND current_child.kind = 'coverage_update_route'
+            AND current_child.kind = 'coverage-update-route'
         LEFT JOIN app.coverage_route_job_contexts current_context ON current_context.job_id = current_child.id
             AND current_context.account_id = child.account_id AND current_context.workout_id = context.workout_id
         LEFT JOIN app.jobs current_parent ON current_parent.id = current_child.parent_job_id
-            AND current_parent.account_id = child.account_id AND current_parent.kind = 'coverage_update'
+            AND current_parent.account_id = child.account_id AND current_parent.kind = 'coverage-update'
             AND current_parent.parent_job_id IS NULL
         LEFT JOIN app.coverage_job_contexts current_parent_context ON current_parent_context.job_id = current_parent.id
             AND current_parent_context.account_id = child.account_id
-        WHERE child.kind = 'coverage_update_route' AND child.status IN ('failed','canceled')
+        WHERE child.kind = 'coverage-update-route' AND child.status IN ('failed','canceled')
     ), counts AS (
         SELECT owned.*,
             (SELECT count(*) FROM app.coverage_retry_targets(owned.id,owned.account_id)) AS eligible,
@@ -607,18 +607,18 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
                 ORDER BY current_parent_created_at DESC, current_parent_id DESC LIMIT 100) AS current_jobs,
             (SELECT depth FROM app.coverage_retry_root(owned.id)) AS ordinal,
             EXISTS (SELECT 1 FROM app.jobs successor WHERE successor.retry_of_job_id = owned.id
-                AND successor.account_id = owned.account_id AND successor.kind = 'coverage_update') AS has_successor
+                AND successor.account_id = owned.account_id AND successor.kind = 'coverage-update') AS has_successor
         FROM owned
     ), decision AS (
         SELECT counts.*, CASE
-            WHEN status NOT IN ('failed','partially_succeeded','canceled') THEN 'not_terminal'
+            WHEN status NOT IN ('failed','partially-succeeded','canceled') THEN 'not-terminal'
             -- Proven resolution needs no action, even for ancestors or at the limit.
-            WHEN eligible = 0 AND unsuccessful > 0 AND current_count = unsuccessful THEN 'already_current'
-            WHEN has_successor THEN 'not_latest'
+            WHEN eligible = 0 AND unsuccessful > 0 AND current_count = unsuccessful THEN 'already-current'
+            WHEN has_successor THEN 'not-latest'
             WHEN eligible = 0 AND unsuccessful > 0 AND resolved_count = unsuccessful THEN 'superseded'
-            WHEN ordinal >= max_ordinal THEN 'retry_limit'
+            WHEN ordinal >= max_ordinal THEN 'retry-limit'
             WHEN eligible > 0 THEN 'eligible'
-            ELSE 'no_eligible_routes' END AS reason_code
+            ELSE 'no-eligible-routes' END AS reason_code
         FROM counts
     )
     SELECT reason_code = 'eligible', reason_code, eligible, unsuccessful, current_count,
@@ -635,48 +635,48 @@ RETURNS TABLE(job_id uuid, display_status text, total_items bigint)
 LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $function$
     WITH candidates AS MATERIALIZED (
         SELECT job.id, job.kind, job.status, job.created_at, CASE
-            WHEN job.kind = 'coverage_update' AND job.status = 'running' AND NOT EXISTS (
+            WHEN job.kind = 'coverage-update' AND job.status = 'running' AND NOT EXISTS (
                 SELECT 1 FROM app.jobs child WHERE child.parent_job_id = job.id
                     AND child.account_id = job.account_id AND child.status = 'running') THEN 'queued'
             ELSE job.status END AS public_status
         FROM app.jobs job JOIN app.accounts account ON account.id = job.account_id AND account.state = 'active'
         WHERE job.account_id = app.current_account_id() AND job.parent_job_id IS NULL
-          AND job.kind IN ('manual_ingest','scheduled_ingest','workout_deletion','coverage_update')
+          AND job.kind IN ('manual-ingest','scheduled-ingest','workout-deletion','coverage-update')
           AND page_size BETWEEN 1 AND 100 AND page_offset >= 0 AND max_ordinal BETWEEN 1 AND 100
-          AND COALESCE(status_filter,'') IN ('','queued','running','succeeded','partially_succeeded','failed','canceled','superseded')
-          AND COALESCE(operation_filter,'') IN ('','manual_sync','automated_sync','workout_deletion','coverage_update')
-          AND (COALESCE(status_filter,'') NOT IN ('failed','partially_succeeded','superseded') OR job.status = status_filter
-              OR (status_filter = 'superseded' AND job.kind = 'coverage_update' AND job.status IN ('failed','partially_succeeded')))
+          AND COALESCE(status_filter,'') IN ('','queued','running','succeeded','partially-succeeded','failed','canceled','superseded')
+          AND COALESCE(operation_filter,'') IN ('','manual-sync','automated-sync','workout-deletion','coverage-update')
+          AND (COALESCE(status_filter,'') NOT IN ('failed','partially-succeeded','superseded') OR job.status = status_filter
+              OR (status_filter = 'superseded' AND job.kind = 'coverage-update' AND job.status IN ('failed','partially-succeeded')))
           AND (COALESCE(operation_filter,'') = '' OR job.kind = CASE operation_filter
-              WHEN 'manual_sync' THEN 'manual_ingest' WHEN 'automated_sync' THEN 'scheduled_ingest'
-              WHEN 'workout_deletion' THEN 'workout_deletion' WHEN 'coverage_update' THEN 'coverage_update' END)
+              WHEN 'manual-sync' THEN 'manual-ingest' WHEN 'automated-sync' THEN 'scheduled-ingest'
+              WHEN 'workout-deletion' THEN 'workout-deletion' WHEN 'coverage-update' THEN 'coverage-update' END)
           AND NOT EXISTS (SELECT 1 FROM app.jobs successor WHERE successor.retry_of_job_id = job.id
               AND successor.account_id = job.account_id AND successor.parent_job_id IS NULL
-              AND ((job.kind IN ('manual_ingest','scheduled_ingest') AND successor.kind IN ('manual_ingest','scheduled_ingest'))
-                  OR (job.kind = 'workout_deletion' AND successor.kind = 'workout_deletion')
-                  OR (job.kind = 'coverage_update' AND successor.kind = 'coverage_update')))
+              AND ((job.kind IN ('manual-ingest','scheduled-ingest') AND successor.kind IN ('manual-ingest','scheduled-ingest'))
+                  OR (job.kind = 'workout-deletion' AND successor.kind = 'workout-deletion')
+                  OR (job.kind = 'coverage-update' AND successor.kind = 'coverage-update')))
     ), plain_filtered AS MATERIALIZED (
-        SELECT * FROM candidates WHERE COALESCE(status_filter,'') NOT IN ('failed','partially_succeeded','superseded')
+        SELECT * FROM candidates WHERE COALESCE(status_filter,'') NOT IN ('failed','partially-succeeded','superseded')
           AND (COALESCE(status_filter,'') = '' OR public_status = status_filter)
     ), plain_page AS MATERIALIZED (
         SELECT * FROM plain_filtered ORDER BY created_at DESC,id DESC
         LIMIT CASE WHEN page_size BETWEEN 1 AND 100 THEN page_size ELSE 0 END OFFSET GREATEST(page_offset,0)
     ), proof_targets AS MATERIALIZED (
         SELECT candidate.id FROM candidates candidate
-        WHERE status_filter IN ('failed','partially_succeeded','superseded')
-          AND candidate.kind = 'coverage_update' AND candidate.status IN ('failed','partially_succeeded')
+        WHERE status_filter IN ('failed','partially-succeeded','superseded')
+          AND candidate.kind = 'coverage-update' AND candidate.status IN ('failed','partially-succeeded')
         UNION ALL
         SELECT candidate.id FROM plain_page candidate
-        WHERE candidate.kind = 'coverage_update' AND candidate.status IN ('failed','partially_succeeded')
+        WHERE candidate.kind = 'coverage-update' AND candidate.status IN ('failed','partially-succeeded')
     ), eligibility AS MATERIALIZED (
         SELECT candidate.id, (SELECT proof.reason FROM app.read_coverage_retry_eligibility(candidate.id,max_ordinal) proof) AS reason
         FROM proof_targets candidate
     ), projected AS MATERIALIZED (
         SELECT candidate.id, candidate.created_at, CASE
-            WHEN eligibility.reason IN ('already_current','superseded') THEN 'superseded'
+            WHEN eligibility.reason IN ('already-current','superseded') THEN 'superseded'
             ELSE candidate.public_status END AS projected_status
         FROM candidates candidate LEFT JOIN eligibility ON eligibility.id = candidate.id
-        WHERE status_filter IN ('failed','partially_succeeded','superseded')
+        WHERE status_filter IN ('failed','partially-succeeded','superseded')
     ), filtered AS MATERIALIZED (
         SELECT * FROM projected WHERE projected_status = status_filter
     ), classified_page AS (
@@ -684,7 +684,7 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
         LIMIT CASE WHEN page_size BETWEEN 1 AND 100 THEN page_size ELSE 0 END OFFSET GREATEST(page_offset,0)
     ), page AS (
         SELECT candidate.id, candidate.created_at, CASE
-            WHEN eligibility.reason IN ('already_current','superseded') THEN 'superseded'
+            WHEN eligibility.reason IN ('already-current','superseded') THEN 'superseded'
             ELSE candidate.public_status END AS projected_status
         FROM plain_page candidate LEFT JOIN eligibility ON eligibility.id = candidate.id
         UNION ALL
@@ -712,11 +712,11 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
         SELECT job.id,job.account_id,job.parent_job_id,job.kind
         FROM app.jobs job JOIN app.accounts account ON account.id=job.account_id AND account.state='active'
         WHERE job.id=requested_job_id AND job.account_id=app.current_account_id()
-          AND job.kind IN ('coverage_update','coverage_update_route') AND max_ordinal BETWEEN 1 AND 100
+          AND job.kind IN ('coverage-update','coverage-update-route') AND max_ordinal BETWEEN 1 AND 100
     ), parents AS MATERIALIZED (
         SELECT parent.id,parent.account_id,eligibility.can_retry
         FROM owned JOIN app.jobs parent ON parent.id=COALESCE(owned.parent_job_id,owned.id)
-          AND parent.account_id=owned.account_id AND parent.kind='coverage_update'
+          AND parent.account_id=owned.account_id AND parent.kind='coverage-update'
         CROSS JOIN LATERAL app.read_coverage_retry_eligibility(parent.id,max_ordinal) eligibility
     ), targets AS MATERIALIZED (
         SELECT target.child_id FROM parents
@@ -728,8 +728,8 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app AS $fun
     FROM owned JOIN parents ON true
     JOIN app.jobs child ON child.parent_job_id=parents.id AND child.account_id=parents.account_id
     JOIN app.coverage_route_job_contexts context ON context.job_id=child.id AND context.account_id=child.account_id
-    WHERE child.kind='coverage_update_route' AND child.status='failed' AND child.failure_code='coverage-route-timeout'
-      AND (owned.kind='coverage_update' OR child.id=owned.id)
+    WHERE child.kind='coverage-update-route' AND child.status='failed' AND child.failure_code='coverage-route-timeout'
+      AND (owned.kind='coverage-update' OR child.id=owned.id)
     ORDER BY child.id
 $function$;
 GRANT CREATE ON SCHEMA app TO workouts_security_owner;

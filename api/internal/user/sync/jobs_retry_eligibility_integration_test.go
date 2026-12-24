@@ -140,7 +140,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		for range depth {
 			id := uuid.New()
 			exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority,status,terminal_at,retry_of_job_id)
-				VALUES($1,$2,'coverage_update',20,'failed',now(),$3)`, id, account, prior)
+				VALUES($1,$2,'coverage-update',20,'failed',now(),$3)`, id, account, prior)
 			exec(tx, `INSERT INTO app.coverage_job_contexts(job_id,account_id,region_id,target_osm_generation,target_work_revision,
 				rules_version,sampling_version,path_policy_version,minimum_traversal_meters,matcher_contract_version)
 				VALUES($1,$2,'geofabrik:test',1,1,'coverage-experimental-v1','coverage-sampling-experimental-v1','coverage-path-policy-experimental-v82',5,'coverage-production-v1')`, id, account)
@@ -156,12 +156,12 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 			exec(tx, `INSERT INTO app.workouts(id,account_id,source_id,source_file_id,workout_type_id,provider_id,content_sha256,provider_label,started_at,ended_at,provider_duration)
 				VALUES($1,$2,$3,$4,$5,$6,decode(repeat('01',32),'hex'),'Walking','2026-01-01Z','2026-01-01Z',0)`, workout, account, f.source, file, activity, workout.String())
 			exec(tx, `INSERT INTO app.jobs(id,account_id,parent_job_id,kind,priority,status,terminal_at,failure_code)
-				VALUES($1,$2,$3,'coverage_update_route',20,'failed',now(),'coverage-route-timeout')`, child, account, f.parent)
+				VALUES($1,$2,$3,'coverage-update-route',20,'failed',now(),'coverage-route-timeout')`, child, account, f.parent)
 			exec(tx, `INSERT INTO app.coverage_route_job_contexts(job_id,account_id,workout_id,route_input_revision,route_input_sha256,target_generations)
 				VALUES($1,$2,$3,1,decode(repeat('01',32),'hex'),'[{"regionId":"geofabrik:test","generation":1}]')`, child, account, workout)
 			exec(tx, `INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,map_data_ready_at,
 				processing_state,target_job_id,target_revision,target_rules_version,target_sampling_version,target_path_policy_version,target_generations)
-				VALUES($1,$2,1,decode(repeat('01',32),'hex'),'map_data_ready',now(),'failed',$3,1,
+				VALUES($1,$2,1,decode(repeat('01',32),'hex'),'map-data-ready',now(),'failed',$3,1,
 				'coverage-experimental-v1','coverage-sampling-experimental-v1','coverage-path-policy-experimental-v82','[{"regionId":"geofabrik:test","generation":1}]')`, account, workout, child)
 		}
 		if err := tx.Commit(ctx); err != nil {
@@ -183,16 +183,16 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 			prior, replacement, priorChild, child := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 			parents = append(parents, replacement)
 			exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority,status,terminal_at,retry_of_job_id,created_at)
-				VALUES($1,$3,'coverage_update',20,'failed',now(),NULL,now()),
-				($2,$3,'coverage_update',20,'succeeded',now(),$1,now()+$4*interval '1 second')`, prior, replacement, f.account, index)
+				VALUES($1,$3,'coverage-update',20,'failed',now(),NULL,now()),
+				($2,$3,'coverage-update',20,'succeeded',now(),$1,now()+$4*interval '1 second')`, prior, replacement, f.account, index)
 			exec(tx, `INSERT INTO app.coverage_job_contexts(job_id,account_id,region_id,target_osm_generation,target_work_revision,
 				rules_version,sampling_version,path_policy_version,minimum_traversal_meters,matcher_contract_version)
 				SELECT target.id,context.account_id,region_id,target_osm_generation,target_work_revision+CASE WHEN target.id=$3 THEN 1 ELSE 0 END,rules_version,sampling_version,
 				path_policy_version,minimum_traversal_meters,matcher_contract_version
 				FROM app.coverage_job_contexts context CROSS JOIN unnest($2::uuid[]) target(id) WHERE context.job_id=$1`, f.parent, []uuid.UUID{prior, replacement}, replacement)
 			exec(tx, `INSERT INTO app.jobs(id,account_id,parent_job_id,kind,priority,status,terminal_at,retry_of_job_id)
-				VALUES($1,$3,$4,'coverage_update_route',20,'failed',now(),NULL),
-				($2,$3,$5,'coverage_update_route',20,'succeeded',now(),$1)`, priorChild, child, f.account, prior, replacement)
+				VALUES($1,$3,$4,'coverage-update-route',20,'failed',now(),NULL),
+				($2,$3,$5,'coverage-update-route',20,'succeeded',now(),$1)`, priorChild, child, f.account, prior, replacement)
 			exec(tx, `INSERT INTO app.coverage_route_job_contexts(job_id,account_id,workout_id,route_input_revision,route_input_sha256,target_generations,result_outcome)
 				SELECT target.id,account_id,workout_id,route_input_revision,route_input_sha256,target_generations,
 				CASE WHEN target.id=$4 THEN 'applied' END
@@ -323,7 +323,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		if e.CurrentCoverageJobIds == nil || len(e.CurrentCoverageJobIds) > 100 {
 			t.Fatalf("current coverage IDs must be a bounded non-null array: %+v", e)
 		}
-		wantSuperseded := (reason == "already_current" || reason == "superseded") && (detail.Status == generated.JobStatusFailed || detail.Status == generated.JobStatusPartiallySucceeded)
+		wantSuperseded := (reason == "already-current" || reason == "superseded") && (detail.Status == generated.JobStatusFailed || detail.Status == generated.JobStatusPartiallySucceeded)
 		if (detail.DisplayStatus != nil) != wantSuperseded || (detail.DisplayStatus != nil && *detail.DisplayStatus != generated.JobDisplayStatusSuperseded) {
 			t.Fatalf("detail display projection does not match raw status/proof: %+v", detail)
 		}
@@ -403,11 +403,11 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 			parentIDs[index] = id.String()
 		}
 		synthetic(`UPDATE app.jobs SET status=$3,terminal_at=NULL,
-		worker_id=CASE WHEN $3='running'AND kind='coverage_update_route'THEN 'synthetic-replacement'END,
-		lease_token=CASE WHEN $3='running'AND kind='coverage_update_route'THEN gen_random_uuid()END,
-		claimed_at=CASE WHEN $3='running'AND kind='coverage_update_route'THEN clock_timestamp()END,
-		heartbeat_at=CASE WHEN $3='running'AND kind='coverage_update_route'THEN clock_timestamp()END,
-		lease_expires_at=CASE WHEN $3='running'AND kind='coverage_update_route'THEN clock_timestamp()+interval '1 hour'END
+		worker_id=CASE WHEN $3='running'AND kind='coverage-update-route'THEN 'synthetic-replacement'END,
+		lease_token=CASE WHEN $3='running'AND kind='coverage-update-route'THEN gen_random_uuid()END,
+		claimed_at=CASE WHEN $3='running'AND kind='coverage-update-route'THEN clock_timestamp()END,
+		heartbeat_at=CASE WHEN $3='running'AND kind='coverage-update-route'THEN clock_timestamp()END,
+		lease_expires_at=CASE WHEN $3='running'AND kind='coverage-update-route'THEN clock_timestamp()+interval '1 hour'END
 		WHERE account_id=$1 AND (id=ANY($2::uuid[]) OR parent_job_id=ANY($2::uuid[]));
 		UPDATE app.coverage_job_contexts SET target_osm_generation=2,path_policy_version='coverage-path-policy-experimental-v85'WHERE job_id=ANY($2::uuid[]);
 		UPDATE app.coverage_route_job_contexts context SET route_input_revision=2,route_input_sha256=decode(repeat('02',32),'hex'),target_generations='[{"regionId":"geofabrik:test","generation":2}]',result_outcome=NULL
@@ -458,7 +458,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 			f := seed(1)
 			makePending(f, "queued")
 			synthetic(corrupt, f.workouts[0])
-			get(f, "no_eligible_routes", 0, 2, 0)
+			get(f, "no-eligible-routes", 0, 2, 0)
 			checkPage(list(f, "?status=superseded"), 0, 1, 25, 0)
 		})
 	}
@@ -468,7 +468,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		makeCurrent(f, f.workouts)
 		ingest := uuid.New()
 		synthetic(`INSERT INTO app.jobs(id,account_id,kind,priority,status,created_at,terminal_at)
- VALUES($1,$2,'manual_ingest',20,'succeeded',now()-interval '2 days',now()-interval '1 day')`, ingest, f.account)
+ VALUES($1,$2,'manual-ingest',20,'succeeded',now()-interval '2 days',now()-interval '1 day')`, ingest, f.account)
 		response := apitestutil.RouteJobRequest(handler, http.MethodGet, "/api/data-sync", "", f.bearer, "", false)
 		if response.Recorder.Code != http.StatusOK {
 			t.Fatalf("default snapshot: %d %s", response.Recorder.Code, response.Recorder.Body.String())
@@ -495,7 +495,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		if err := admin.QueryRow(ctx, snapshotSQL).Scan(&before); err != nil {
 			t.Fatal(err)
 		}
-		assertCurrentJobs(get(legacy, "already_current", 0, 2, 2), legacyCurrent...)
+		assertCurrentJobs(get(legacy, "already-current", 0, 2, 2), legacyCurrent...)
 		post(legacy, http.StatusConflict, "already-current")
 		tx, err := apiDB.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 		if err != nil {
@@ -514,7 +514,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		for _, id := range legacyCurrent {
 			linked := legacy
 			linked.parent = id
-			assertCurrentJobs(get(linked, "not_terminal", 0, 0, 0))
+			assertCurrentJobs(get(linked, "not-terminal", 0, 0, 0))
 			if count(`SELECT count(*) FROM app.jobs child JOIN app.jobs parent ON parent.id=child.parent_job_id
 				JOIN app.jobs prior_child ON prior_child.id=child.retry_of_job_id
 				WHERE parent.id=$1 AND parent.retry_of_job_id=prior_child.parent_job_id`, id) != 1 {
@@ -535,7 +535,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 			count(`SELECT count(*) FROM app.jobs child JOIN app.jobs parent ON parent.id=child.parent_job_id WHERE parent.retry_of_job_id=$1`, f.parent) != 2 {
 			t.Fatal("manual constructor produced inconsistent child/parent retry ancestry")
 		}
-		get(f, "not_latest", 0, 2, 0)
+		get(f, "not-latest", 0, 2, 0)
 		post(f, http.StatusConflict, "not-latest")
 		if count(`SELECT count(*) FROM app.coverage_retry_roots WHERE account_id=$1 AND enrolled_at IS NULL AND automatic_attempts_used=0`, f.account) != 1 ||
 			count(`SELECT count(*) FROM app.coverage_retry_attempts attempt JOIN app.jobs job ON job.id=attempt.job_id WHERE job.account_id=$1 AND attempt.origin='manual'`, f.account) != 1 {
@@ -544,20 +544,20 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 	})
 	t.Run("retry limit and not terminal", func(t *testing.T) {
 		f := seed(100)
-		get(f, "retry_limit", 2, 2, 0)
+		get(f, "retry-limit", 2, 2, 0)
 		post(f, http.StatusConflict, "retry-limit")
 		f = seed(1)
 		synthetic(`UPDATE app.jobs SET status='queued',terminal_at=NULL WHERE id=$1`, f.parent)
-		get(f, "not_terminal", 2, 2, 0)
+		get(f, "not-terminal", 2, 2, 0)
 		post(f, http.StatusConflict, "not-terminal")
 	})
-	for _, status := range []string{"failed", "partially_succeeded"} {
+	for _, status := range []string{"failed", "partially-succeeded"} {
 		t.Run("resolved ancestor overrides latest advisory guard/"+status, func(t *testing.T) {
 			f := seed(1)
 			synthetic(`UPDATE app.jobs SET status=$2 WHERE id=$1`, f.parent, status)
 			post(f, http.StatusAccepted, "")
 			current := makeCurrent(f, f.workouts[:1])
-			assertCurrentJobs(get(f, "not_latest", 0, 2, 1), current...)
+			assertCurrentJobs(get(f, "not-latest", 0, 2, 1), current...)
 			post(f, http.StatusConflict, "not-latest")
 			rest := makeCurrent(f, f.workouts[1:])
 			current = append(rest, current...)
@@ -565,7 +565,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 			if err := admin.QueryRow(ctx, snapshotSQL).Scan(&before); err != nil {
 				t.Fatal(err)
 			}
-			assertCurrentJobs(get(f, "already_current", 0, 2, 2), current...)
+			assertCurrentJobs(get(f, "already-current", 0, 2, 2), current...)
 			// POST remains authoritative and keeps its existing constructor guard.
 			post(f, http.StatusConflict, "not-latest")
 			if err := admin.QueryRow(ctx, snapshotSQL).Scan(&after); err != nil || before != after {
@@ -575,21 +575,21 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 				t.Fatal("resolved ancestor must retain exactly its existing successor")
 			}
 			synthetic(`UPDATE app.jobs SET status='canceled' WHERE id=$1`, f.parent)
-			assertCurrentJobs(get(f, "already_current", 0, 2, 2), current...)
+			assertCurrentJobs(get(f, "already-current", 0, 2, 2), current...)
 			synthetic(`UPDATE app.jobs SET status='succeeded' WHERE id=$1`, f.parent)
-			assertCurrentJobs(get(f, "not_terminal", 0, 2, 2), current...)
+			assertCurrentJobs(get(f, "not-terminal", 0, 2, 2), current...)
 		})
 	}
 	t.Run("resolved depth 100 overrides limit advisory guard without permitting retry", func(t *testing.T) {
 		f := seed(100)
-		get(f, "retry_limit", 2, 2, 0)
+		get(f, "retry-limit", 2, 2, 0)
 		post(f, http.StatusConflict, "retry-limit")
 		current := makeCurrent(f, f.workouts)
 		var before, after string
 		if err := admin.QueryRow(ctx, snapshotSQL).Scan(&before); err != nil {
 			t.Fatal(err)
 		}
-		assertCurrentJobs(get(f, "already_current", 0, 2, 2), current...)
+		assertCurrentJobs(get(f, "already-current", 0, 2, 2), current...)
 		projected := list(f, "?status=superseded")
 		checkPage(projected, 1, 1, 25, 1)
 		if projected.Items[0].Id != apicore.CompactUUID(f.parent) || projected.Items[0].DisplayStatus == nil || *projected.Items[0].DisplayStatus != generated.JobDisplayStatusSuperseded {
@@ -614,7 +614,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		get(f, "eligible", 2, 2, 0)
 		synthetic(`UPDATE app.workout_coverage_states SET route_input_revision=2 WHERE account_id=$1`, f.account)
 		post(f, http.StatusConflict, "no-eligible-routes")
-		get(f, "no_eligible_routes", 0, 2, 0)
+		get(f, "no-eligible-routes", 0, 2, 0)
 		if count(`SELECT count(*) FROM app.jobs WHERE retry_of_job_id=$1`, f.parent) != 0 {
 			t.Fatal("stale GET authorized mutation")
 		}
@@ -638,7 +638,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		f := seed(1)
 		makeCurrent(f, f.workouts)
 		synthetic(`DELETE FROM app.coverage_route_job_contexts WHERE job_id=$1`, f.children[1])
-		get(f, "no_eligible_routes", 0, 2, 1)
+		get(f, "no-eligible-routes", 0, 2, 1)
 		post(f, http.StatusConflict, "no-eligible-routes")
 	})
 	for name, mutation := range map[string]string{
@@ -652,7 +652,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 			f := seed(1)
 			makeCurrent(f, f.workouts)
 			synthetic(mutation, f.account)
-			assertCurrentJobs(get(f, "no_eligible_routes", 0, 2, 0))
+			assertCurrentJobs(get(f, "no-eligible-routes", 0, 2, 0))
 			post(f, http.StatusConflict, "no-eligible-routes")
 		})
 	}
@@ -669,9 +669,9 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		f := seed(1)
 		current := makeCurrent(f, f.workouts)
 		synthetic(`UPDATE app.jobs SET parent_job_id=$1 WHERE parent_job_id=$2`, current[0], current[1])
-		assertCurrentJobs(get(f, "already_current", 0, 2, 2), current[0])
+		assertCurrentJobs(get(f, "already-current", 0, 2, 2), current[0])
 		synthetic(`UPDATE app.jobs SET status='canceled' WHERE id=$1`, f.children[0])
-		assertCurrentJobs(get(f, "already_current", 0, 2, 2), current[0])
+		assertCurrentJobs(get(f, "already-current", 0, 2, 2), current[0])
 	})
 	t.Run("newer complete healthy raw input is already current", func(t *testing.T) {
 		f := seed(1)
@@ -680,7 +680,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 			route_input_sha256=decode(repeat('02',32),'hex'),applied_route_input_sha256=decode(repeat('02',32),'hex') WHERE account_id=$1`, f.account)
 		synthetic(`UPDATE app.coverage_route_job_contexts SET route_input_revision=2,route_input_sha256=decode(repeat('02',32),'hex')
 			WHERE account_id=$1 AND job_id<>ALL($2::uuid[])`, f.account, f.children)
-		assertCurrentJobs(get(f, "already_current", 0, 2, 2), current...)
+		assertCurrentJobs(get(f, "already-current", 0, 2, 2), current...)
 		post(f, http.StatusConflict, "already-current")
 	})
 	t.Run("valid independent G2 chains supersede failed P A B without mutation", func(t *testing.T) {
@@ -703,7 +703,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		if err := admin.QueryRow(ctx, snapshotSQL).Scan(&before); err != nil {
 			t.Fatal(err)
 		}
-		assertCurrentJobs(get(f, "already_current", 0, 2, 2), current...)
+		assertCurrentJobs(get(f, "already-current", 0, 2, 2), current...)
 		post(f, http.StatusConflict, "already-current")
 		if err := admin.QueryRow(ctx, snapshotSQL).Scan(&after); err != nil || before != after {
 			t.Fatalf("healthy supersession GET/POST mutated history or state: %v", err)
@@ -717,7 +717,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		synthetic(`UPDATE app.coverage_route_job_contexts SET route_input_revision=2,route_input_sha256=decode(repeat('02',32),'hex')
 			WHERE account_id=$1 AND job_id<>ALL($2::uuid[])`, f.account, f.children)
 		synthetic(`UPDATE app.jobs SET status='failed' WHERE id IN (SELECT target_job_id FROM app.workout_coverage_states WHERE account_id=$1)`, f.account)
-		assertCurrentJobs(get(f, "no_eligible_routes", 0, 2, 0))
+		assertCurrentJobs(get(f, "no-eligible-routes", 0, 2, 0))
 		post(f, http.StatusConflict, "no-eligible-routes")
 	})
 	t.Run("newer matcher and policy contract is authoritative", func(t *testing.T) {
@@ -732,10 +732,10 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		synthetic(`UPDATE app.coverage_job_contexts SET matcher_contract_version='coverage-production-v2',path_policy_version='coverage-path-policy-experimental-v83'
 			WHERE account_id=$1 AND job_id<>$2`, f.account, f.parent)
 		synthetic(`UPDATE app.workout_coverage_states SET applied_path_policy_version='coverage-path-policy-experimental-v83' WHERE account_id=$1`, f.account)
-		assertCurrentJobs(get(f, "already_current", 0, 2, 2), current...)
+		assertCurrentJobs(get(f, "already-current", 0, 2, 2), current...)
 		post(f, http.StatusConflict, "already-current")
 	})
-	for _, status := range []string{"running", "partially_succeeded"} {
+	for _, status := range []string{"running", "partially-succeeded"} {
 		t.Run("successful current route in parent "+status, func(t *testing.T) {
 			f := seed(1)
 			current := makeCurrent(f, f.workouts)
@@ -750,7 +750,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 			exec(tx, `UPDATE app.jobs SET retry_of_job_id=NULL WHERE id=$1 OR parent_job_id=$1`, current[0])
 			extra := uuid.New()
 			exec(tx, `INSERT INTO app.jobs(id,account_id,parent_job_id,kind,priority,status,terminal_at)
-				VALUES($1,$2,$3,'coverage_update_route',20,CASE WHEN $4='running' THEN 'queued' ELSE 'failed' END,
+				VALUES($1,$2,$3,'coverage-update-route',20,CASE WHEN $4='running' THEN 'queued' ELSE 'failed' END,
 				CASE WHEN $4='running' THEN NULL ELSE now() END)`, extra, f.account, current[0], status)
 			exec(tx, `INSERT INTO app.coverage_route_job_contexts(job_id,account_id,workout_id,route_input_revision,route_input_sha256,target_generations)
 				SELECT $1,account_id,workout_id,route_input_revision,route_input_sha256,target_generations FROM app.coverage_route_job_contexts WHERE job_id=$2`, extra, f.children[0])
@@ -758,7 +758,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 			if err := tx.Commit(ctx); err != nil {
 				t.Fatal(err)
 			}
-			assertCurrentJobs(get(f, "already_current", 0, 2, 2), current...)
+			assertCurrentJobs(get(f, "already-current", 0, 2, 2), current...)
 			post(f, http.StatusConflict, "already-current")
 		})
 	}
@@ -791,7 +791,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 			// Numbered placeholders are kept consistent across fault variants.
 			mutation = `WITH args AS (SELECT $1::uuid,$2::uuid,$3::uuid,$4::uuid) ` + mutation
 			synthetic(mutation, f.account, f.workouts[0], f.workouts[1], foreignAccount)
-			e := get(f, "no_eligible_routes", 0, 2, 0)
+			e := get(f, "no-eligible-routes", 0, 2, 0)
 			assertCurrentJobs(e)
 			for _, id := range current {
 				if slices.Contains(e.CurrentCoverageJobIds, apicore.CompactUUID(id)) {
@@ -817,15 +817,15 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 			content_sha256,provider_label,started_at,ended_at,provider_duration FROM synthetic_current_links link
 			CROSS JOIN app.workouts original WHERE original.id=$1`, f.workouts[0])
 		exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority,status,terminal_at)
-			SELECT current_parent,$1,'coverage_update',20,'succeeded',now() FROM synthetic_current_links`, f.account)
+			SELECT current_parent,$1,'coverage-update',20,'succeeded',now() FROM synthetic_current_links`, f.account)
 		exec(tx, `INSERT INTO app.coverage_job_contexts(job_id,account_id,region_id,target_osm_generation,target_work_revision,
 			rules_version,sampling_version,path_policy_version,minimum_traversal_meters,matcher_contract_version)
 			SELECT link.current_parent,context.account_id,region_id,target_osm_generation,target_work_revision,rules_version,sampling_version,
 			path_policy_version,minimum_traversal_meters,matcher_contract_version
 			FROM synthetic_current_links link CROSS JOIN app.coverage_job_contexts context WHERE context.job_id=$1`, f.parent)
 		exec(tx, `INSERT INTO app.jobs(id,account_id,parent_job_id,kind,priority,status,terminal_at)
-			SELECT historical_child,$1::uuid,$2::uuid,'coverage_update_route',20,'failed',now() FROM synthetic_current_links
-			UNION ALL SELECT current_child,$1,current_parent,'coverage_update_route',20,'succeeded',now() FROM synthetic_current_links`, f.account, f.parent)
+			SELECT historical_child,$1::uuid,$2::uuid,'coverage-update-route',20,'failed',now() FROM synthetic_current_links
+			UNION ALL SELECT current_child,$1,current_parent,'coverage-update-route',20,'succeeded',now() FROM synthetic_current_links`, f.account, f.parent)
 		exec(tx, `INSERT INTO app.coverage_route_job_contexts(job_id,account_id,workout_id,route_input_revision,route_input_sha256,target_generations)
 			SELECT target.id,$1,link.workout,original.route_input_revision,original.route_input_sha256,original.target_generations
 			FROM synthetic_current_links link CROSS JOIN app.coverage_route_job_contexts original
@@ -833,7 +833,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		exec(tx, `INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,map_data_ready_at,
 			processing_state,target_job_id,applied_route_input_revision,applied_route_input_sha256,applied_rules_version,applied_sampling_version,
 			applied_path_policy_version,applied_generations)
-			SELECT $1,link.workout,original.route_input_revision,original.route_input_sha256,'map_data_ready',now(),'current',link.current_child,
+			SELECT $1,link.workout,original.route_input_revision,original.route_input_sha256,'map-data-ready',now(),'current',link.current_child,
 			original.route_input_revision,original.route_input_sha256,target_rules_version,target_sampling_version,target_path_policy_version,target_generations
 			FROM synthetic_current_links link CROSS JOIN app.workout_coverage_states original WHERE original.workout_id=$2`, f.account, f.workouts[0])
 		rows, err := tx.Query(ctx, `SELECT current_parent FROM synthetic_current_links ORDER BY current_parent DESC LIMIT 100`)
@@ -847,18 +847,18 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		if err := tx.Commit(ctx); err != nil {
 			t.Fatal(err)
 		}
-		assertCurrentJobs(get(f, "already_current", 0, 101, 101), want...)
+		assertCurrentJobs(get(f, "already-current", 0, 101, 101), want...)
 	})
 	t.Run("zero unsuccessful is not already current", func(t *testing.T) {
 		f := seed(1)
 		synthetic(`UPDATE app.jobs SET status='succeeded' WHERE parent_job_id=$1`, f.parent)
-		get(f, "no_eligible_routes", 0, 0, 0)
+		get(f, "no-eligible-routes", 0, 0, 0)
 		post(f, http.StatusConflict, "no-eligible-routes")
 	})
 	t.Run("eligibility omitted from other job kinds and route detail", func(t *testing.T) {
 		f := seed(1)
 		ids := []uuid.UUID{f.children[0]}
-		for _, kind := range []string{"manual_ingest", "workout_deletion"} {
+		for _, kind := range []string{"manual-ingest", "workout-deletion"} {
 			id := uuid.New()
 			synthetic(`INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,$3,20)`, id, f.account, kind)
 			ids = append(ids, id)
@@ -966,7 +966,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 			SELECT gen_random_uuid() id,n FROM generate_series(1,24) n`)
 		exec(tx, `UPDATE app.jobs SET created_at=now()+interval '1 day 25 seconds' WHERE id=$1`, f.parent)
 		exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority,status,terminal_at,created_at)
-			SELECT id,$1,'coverage_update',20,'failed',now(),now()+interval '1 day'+n*interval '1 second' FROM synthetic_superseded_parents`, f.account)
+			SELECT id,$1,'coverage-update',20,'failed',now(),now()+interval '1 day'+n*interval '1 second' FROM synthetic_superseded_parents`, f.account)
 		exec(tx, `INSERT INTO app.coverage_job_contexts(job_id,account_id,region_id,target_osm_generation,target_work_revision,
 			rules_version,sampling_version,path_policy_version,minimum_traversal_meters,matcher_contract_version)
 			SELECT parent.id,context.account_id,region_id,target_osm_generation,target_work_revision,rules_version,sampling_version,
@@ -976,7 +976,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 			parent.id parent_id,context.job_id prior_child FROM synthetic_superseded_parents parent
 			CROSS JOIN app.coverage_route_job_contexts context WHERE context.job_id=ANY($1::uuid[])`, f.children)
 		exec(tx, `INSERT INTO app.jobs(id,account_id,parent_job_id,kind,priority,status,terminal_at,failure_code)
-			SELECT id,$1,parent_id,'coverage_update_route',20,'failed',now(),'coverage-route-timeout' FROM synthetic_superseded_children`, f.account)
+			SELECT id,$1,parent_id,'coverage-update-route',20,'failed',now(),'coverage-route-timeout' FROM synthetic_superseded_children`, f.account)
 		exec(tx, `INSERT INTO app.coverage_route_job_contexts(job_id,account_id,workout_id,route_input_revision,route_input_sha256,target_generations)
 			SELECT child.id,context.account_id,workout_id,route_input_revision,route_input_sha256,target_generations
 			FROM synthetic_superseded_children child JOIN app.coverage_route_job_contexts context ON context.job_id=child.prior_child`)
@@ -997,10 +997,10 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 			wantIDs = append(wantIDs, item.Id)
 		}
 		checkPage(list(f, "?status=failed"), 0, 1, 25, 0)
-		checkPage(list(f, "?status=partially_succeeded"), 0, 1, 25, 0)
+		checkPage(list(f, "?status=partially-succeeded"), 0, 1, 25, 0)
 		checkPage(list(f, "?status=superseded"), 25, 1, 25, 25)
 		for page := 1; page <= 4; page++ {
-			result := list(f, fmt.Sprintf("?status=superseded&operation=coverage_update&pageSize=10&page=%d", page))
+			result := list(f, fmt.Sprintf("?status=superseded&operation=coverage-update&pageSize=10&page=%d", page))
 			start := min((page-1)*10, 25)
 			end := min(start+10, 25)
 			checkPage(result, 25, page, 10, end-start)
@@ -1010,7 +1010,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 				}
 			}
 		}
-		checkPage(list(f, "?status=superseded&operation=manual_sync"), 0, 1, 25, 0)
+		checkPage(list(f, "?status=superseded&operation=manual-sync"), 0, 1, 25, 0)
 		succeeded := list(f, "?status=succeeded")
 		checkPage(succeeded, 2, 1, 25, 2)
 		for _, item := range succeeded.Items {
@@ -1018,7 +1018,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 				t.Fatalf("succeeded parent incorrectly projected: %+v", item)
 			}
 		}
-		assertCurrentJobs(get(f, "already_current", 0, 2, 2), current...)
+		assertCurrentJobs(get(f, "already-current", 0, 2, 2), current...)
 		post(f, http.StatusConflict, "already-current")
 		if err := admin.QueryRow(ctx, snapshotSQL).Scan(&after); err != nil || before != after {
 			t.Fatalf("projection/filtering changed persisted history, results or retry policy: %v", err)
@@ -1026,12 +1026,12 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		if count(`SELECT count(*) FROM app.jobs WHERE account_id=$1 AND parent_job_id IS NOT NULL AND status='failed'`, f.account) != 52 {
 			t.Fatal("historical route attempts must remain failed")
 		}
-		synthetic(`UPDATE app.jobs SET status='partially_succeeded' WHERE id=$1`, f.parent)
-		get(f, "already_current", 0, 2, 2)
-		checkPage(list(f, "?status=partially_succeeded"), 0, 1, 25, 0)
+		synthetic(`UPDATE app.jobs SET status='partially-succeeded' WHERE id=$1`, f.parent)
+		get(f, "already-current", 0, 2, 2)
+		checkPage(list(f, "?status=partially-succeeded"), 0, 1, 25, 0)
 		checkPage(list(f, "?status=superseded"), 25, 1, 25, 25)
 		synthetic(`UPDATE app.jobs SET status='canceled' WHERE id=$1`, f.parent)
-		get(f, "already_current", 0, 2, 2)
+		get(f, "already-current", 0, 2, 2)
 		canceled := list(f, "?status=canceled")
 		checkPage(canceled, 1, 1, 25, 1)
 		if canceled.Items[0].Status != generated.JobStatusCanceled || canceled.Items[0].DisplayStatus != nil {
@@ -1039,7 +1039,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		}
 		checkPage(list(f, "?status=superseded"), 24, 1, 25, 24)
 		synthetic(`UPDATE app.jobs SET status='succeeded' WHERE id=$1`, f.parent)
-		get(f, "not_terminal", 0, 2, 2)
+		get(f, "not-terminal", 0, 2, 2)
 		checkPage(list(f, "?status=succeeded"), 3, 1, 25, 3)
 		if count(`SELECT count(*) FROM app.jobs WHERE account_id=$1 AND status='superseded'`, f.account) != 0 {
 			t.Fatal("superseded must never be persisted")
@@ -1059,39 +1059,39 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		f := seed(1)
 		manual, retry, scheduled, deletion := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 		synthetic(`INSERT INTO app.jobs(id,account_id,kind,priority,status,terminal_at,retry_of_job_id)
-			VALUES($1,$5,'manual_ingest',20,'failed',now(),NULL),($2,$5,'manual_ingest',20,'failed',now(),$1),
-			($3,$5,'scheduled_ingest',20,'queued',NULL,NULL),($4,$5,'workout_deletion',20,'failed',now(),NULL)`, manual, retry, scheduled, deletion, f.account)
+			VALUES($1,$5,'manual-ingest',20,'failed',now(),NULL),($2,$5,'manual-ingest',20,'failed',now(),$1),
+			($3,$5,'scheduled-ingest',20,'queued',NULL,NULL),($4,$5,'workout-deletion',20,'failed',now(),NULL)`, manual, retry, scheduled, deletion, f.account)
 		synthetic(`UPDATE app.jobs SET status='running',terminal_at=NULL WHERE id=$1`, f.parent)
-		queued := list(f, "?status=queued&operation=coverage_update")
+		queued := list(f, "?status=queued&operation=coverage-update")
 		checkPage(queued, 1, 1, 25, 1)
 		if queued.Items[0].Status != generated.JobStatusQueued || queued.Items[0].DisplayStatus != nil {
 			t.Fatal("coverage parent awaiting admission must remain publicly queued")
 		}
-		checkPage(list(f, "?status=running&operation=coverage_update"), 0, 1, 25, 0)
-		manualHistory := list(f, "?status=failed&operation=manual_sync")
+		checkPage(list(f, "?status=running&operation=coverage-update"), 0, 1, 25, 0)
+		manualHistory := list(f, "?status=failed&operation=manual-sync")
 		checkPage(manualHistory, 1, 1, 25, 1)
 		if manualHistory.Items[0].Id != apicore.CompactUUID(retry) || manualHistory.Items[0].DisplayStatus != nil {
 			t.Fatal("history must expose only the latest manual attempt and preserve its raw failed display")
 		}
 		checkPage(list(f, "?status=failed"), 2, 1, 25, 2)
-		checkPage(list(f, "?status=queued&operation=automated_sync"), 1, 1, 25, 1)
-		checkPage(list(f, "?status=failed&operation=workout_deletion"), 1, 1, 25, 1)
+		checkPage(list(f, "?status=queued&operation=automated-sync"), 1, 1, 25, 1)
+		checkPage(list(f, "?status=failed&operation=workout-deletion"), 1, 1, 25, 1)
 		checkPage(list(f, "?status=superseded"), 0, 1, 25, 0)
 		synthetic(`UPDATE app.jobs SET status='running',terminal_at=NULL,worker_id='synthetic-history-worker',lease_token=gen_random_uuid(),
 			claimed_at=now(),heartbeat_at=now(),lease_expires_at=now()+interval '2 minutes',started_at=now() WHERE id=$1`, f.children[0])
-		admitted := list(f, "?status=running&operation=coverage_update")
+		admitted := list(f, "?status=running&operation=coverage-update")
 		checkPage(admitted, 1, 1, 25, 1)
 		if admitted.Items[0].Status != generated.JobStatusRunning || admitted.Items[0].DisplayStatus != nil {
 			t.Fatal("admitted coverage must remain running rather than superseded")
 		}
-		checkPage(list(f, "?status=queued&operation=coverage_update"), 0, 1, 25, 0)
+		checkPage(list(f, "?status=queued&operation=coverage-update"), 0, 1, 25, 0)
 	})
 	t.Run("history does not supersede mixed partial or missing foreign or unfinished coverage", func(t *testing.T) {
 		f := seed(1)
 		makeCurrent(f, f.workouts[:1])
-		synthetic(`UPDATE app.jobs SET status='partially_succeeded' WHERE id=$1`, f.parent)
+		synthetic(`UPDATE app.jobs SET status='partially-succeeded' WHERE id=$1`, f.parent)
 		get(f, "eligible", 1, 2, 1)
-		partial := list(f, "?status=partially_succeeded")
+		partial := list(f, "?status=partially-succeeded")
 		checkPage(partial, 1, 1, 25, 1)
 		if partial.Items[0].DisplayStatus != nil || partial.Items[0].Status != generated.JobStatusPartiallySucceeded {
 			t.Fatal("mixed partial coverage must retain execution presentation")
@@ -1102,14 +1102,14 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		for _, state := range []string{"queued", "running", "failed"} {
 			synthetic(`UPDATE app.workout_coverage_states SET processing_state=$2 WHERE account_id=$1`, f.account, state)
 			checkPage(list(f, "?status=superseded"), 0, 1, 25, 0)
-			checkPage(list(f, "?status=partially_succeeded"), 1, 1, 25, 1)
+			checkPage(list(f, "?status=partially-succeeded"), 1, 1, 25, 1)
 		}
 		makeCurrent(f, f.workouts)
 		synthetic(`DELETE FROM app.coverage_route_job_contexts WHERE job_id IN
 			(SELECT target_job_id FROM app.workout_coverage_states WHERE account_id=$1)`, f.account)
-		get(f, "no_eligible_routes", 0, 2, 0)
+		get(f, "no-eligible-routes", 0, 2, 0)
 		checkPage(list(f, "?status=superseded"), 0, 1, 25, 0)
-		checkPage(list(f, "?status=partially_succeeded"), 1, 1, 25, 1)
+		checkPage(list(f, "?status=partially-succeeded"), 1, 1, 25, 1)
 		for _, role := range []string{"workouts_worker", "workouts_coverage_worker", "workouts_tiles"} {
 			denied, err := admin.Begin(ctx)
 			if err != nil {
@@ -1138,7 +1138,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		exec(tx, `CREATE TEMP TABLE synthetic_history_cost_jobs ON COMMIT DROP AS SELECT gen_random_uuid() id,n,n<=20 resolved,
 			CASE WHEN n<=74 THEN 'failed' ELSE 'succeeded' END status FROM generate_series(1,98) n`)
 		exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority,status,terminal_at,created_at)
-			SELECT id,$1,'coverage_update',20,status,now(),now()+CASE WHEN resolved THEN interval '2 days'
+			SELECT id,$1,'coverage-update',20,status,now(),now()+CASE WHEN resolved THEN interval '2 days'
 			WHEN status='failed' THEN interval '1 day' ELSE interval '-1 day' END+n*interval '1 second' FROM synthetic_history_cost_jobs`, f.account)
 		exec(tx, `INSERT INTO app.coverage_job_contexts(job_id,account_id,region_id,target_osm_generation,target_work_revision,
 			rules_version,sampling_version,path_policy_version,minimum_traversal_meters,matcher_contract_version)
@@ -1148,7 +1148,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		exec(tx, `CREATE TEMP TABLE synthetic_history_cost_children ON COMMIT DROP AS SELECT gen_random_uuid() id,parent.id parent_id,
 			CASE WHEN resolved THEN $1::uuid ELSE $2::uuid END prior_child FROM synthetic_history_cost_jobs parent WHERE status='failed'`, f.children[0], f.children[1])
 		exec(tx, `INSERT INTO app.jobs(id,account_id,parent_job_id,kind,priority,status,terminal_at)
-			SELECT id,$1,parent_id,'coverage_update_route',20,'failed',now() FROM synthetic_history_cost_children`, f.account)
+			SELECT id,$1,parent_id,'coverage-update-route',20,'failed',now() FROM synthetic_history_cost_children`, f.account)
 		exec(tx, `INSERT INTO app.coverage_route_job_contexts(job_id,account_id,workout_id,route_input_revision,route_input_sha256,target_generations)
 			SELECT child.id,context.account_id,workout_id,route_input_revision,route_input_sha256,target_generations
 			FROM synthetic_history_cost_children child JOIN app.coverage_route_job_contexts context ON context.job_id=child.prior_child`)
@@ -1245,10 +1245,10 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		measure("?status=queued", 0, 0, 1, 0)
 		measure("?status=running", 0, 0, 1, 0)
 		measure("?status=canceled", 0, 0, 1, 0)
-		measure("?operation=manual_sync", 0, 0, 1, 0)
+		measure("?operation=manual-sync", 0, 0, 1, 0)
 		measure("?status=failed", 75, 55, 1, 25)
 		measure("?status=superseded", 75, 20, 1, 20)
-		measure("?status=partially_succeeded", 0, 0, 1, 0)
+		measure("?status=partially-succeeded", 0, 0, 1, 0)
 		reset()
 		nullFilter := apitestutil.IntegrationAccountTransaction(t, apiDB, f.account)
 		var n, total int64
@@ -1267,14 +1267,14 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		exec(partial, `CREATE TEMP TABLE synthetic_history_cost_partials ON COMMIT DROP AS
 			SELECT gen_random_uuid() id,gen_random_uuid() child,n,n<=6 resolved FROM generate_series(1,12) n`)
 		exec(partial, `INSERT INTO app.jobs(id,account_id,kind,priority,status,terminal_at,created_at)
-			SELECT id,$1,'coverage_update',20,'partially_succeeded',now(),now()+interval '3 days'+n*interval '1 second' FROM synthetic_history_cost_partials`, f.account)
+			SELECT id,$1,'coverage-update',20,'partially-succeeded',now(),now()+interval '3 days'+n*interval '1 second' FROM synthetic_history_cost_partials`, f.account)
 		exec(partial, `INSERT INTO app.coverage_job_contexts(job_id,account_id,region_id,target_osm_generation,target_work_revision,
 			rules_version,sampling_version,path_policy_version,minimum_traversal_meters,matcher_contract_version)
 			SELECT parent.id,context.account_id,region_id,target_osm_generation,target_work_revision,rules_version,sampling_version,
 			path_policy_version,minimum_traversal_meters,matcher_contract_version FROM synthetic_history_cost_partials parent
 			CROSS JOIN app.coverage_job_contexts context WHERE context.job_id=$1`, f.parent)
 		exec(partial, `INSERT INTO app.jobs(id,account_id,parent_job_id,kind,priority,status,terminal_at)
-			SELECT child,$1,id,'coverage_update_route',20,'failed',now() FROM synthetic_history_cost_partials`, f.account)
+			SELECT child,$1,id,'coverage-update-route',20,'failed',now() FROM synthetic_history_cost_partials`, f.account)
 		exec(partial, `INSERT INTO app.coverage_route_job_contexts(job_id,account_id,workout_id,route_input_revision,route_input_sha256,target_generations)
 			SELECT parent.child,context.account_id,workout_id,route_input_revision,route_input_sha256,target_generations
 			FROM synthetic_history_cost_partials parent JOIN app.coverage_route_job_contexts context
@@ -1285,7 +1285,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 		measure("", 25, 112, 1, 25)
 		measure("?status=succeeded", 0, 25, 1, 25)
 		measure("?status=failed", 75, 55, 1, 25)
-		measure("?status=partially_succeeded", 12, 6, 1, 6)
+		measure("?status=partially-succeeded", 12, 6, 1, 6)
 		measure("?status=superseded", 87, 26, 1, 25)
 		measure("?page=999", 0, 112, 999, 0)
 	})
@@ -1340,7 +1340,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 			AND context.account_id=state.account_id AND context.job_id=ANY($1::uuid[])`, f.children)
 		post(f, http.StatusAccepted, "")
 		var retry uuid.UUID
-		if err := admin.QueryRow(ctx, `SELECT id FROM app.jobs WHERE retry_of_job_id=$1 AND kind='coverage_update'`, f.parent).Scan(&retry); err != nil {
+		if err := admin.QueryRow(ctx, `SELECT id FROM app.jobs WHERE retry_of_job_id=$1 AND kind='coverage-update'`, f.parent).Scan(&retry); err != nil {
 			t.Fatal(err)
 		}
 		read(retry, []string{"geofabrik:north", "geofabrik:south"})

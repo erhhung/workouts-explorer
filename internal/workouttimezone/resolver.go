@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const RouteBoundarySource = "route_boundary"
+const RouteBoundarySource = "route-boundary"
 
 type Resolution struct {
 	Name    *string

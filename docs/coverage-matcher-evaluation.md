@@ -11,18 +11,11 @@ Early hard-gap isolation is implemented and deployed in Helm revision 41. This i
 correctness and query-footprint fix, not new capacity certification or replacement benchmark
 evidence.
 
-[Canonical display policy 030](decisions/013-canonical-coverage-display-identity.md) is a separate
-application read-model change, **not** an OSM derivation, matcher or path-policy version bump. It
-needs no OSM regeneration/download or route rematch. Coverage recomputation means warming/rebuilding
-context from existing evidence, not new route jobs or provider checks; job behavior, generation
-policy and matcher policy are unchanged. Current source ends at **030**, with final source/runtime
-support and schema/minimum runtime **30**, baseline **27**, ledger **0-30**. Combined **029**
-contains ingest status/reprocessing/phases; **030** contains compact/canonical display. See the
-[history mapping](database-migrations.md#current-source-layout) and
-[pre-cutover actual status](database-migrations.md#historical-deployment-checkpoints). Approved live
-reconciliation is pending here. Existing matcher benchmarks and historical acceptance evidence are
-not fresh squash verification. M8 acceptance belongs only to
-[Milestone 8 Closeout](development-progress.md#milestone-8-closeout).
+The measurements in this document describe the specific matcher and dataset under evaluation.
+Current production configuration and delivery evidence are tracked in
+[development progress](development-progress.md). Display-context preparation and schema upgrades
+have separate contracts in the [architecture](architecture.md#coverage-and-reporting) and
+[migration guide](database-migrations.md); they do not redefine historical matcher measurements.
 
 ## Scope
 
@@ -121,7 +114,7 @@ eligible residential driveways. No private workout route participates in this cl
 
 The normative requirements are the
 [functional matching contract](functional-spec.md#matching-bounds-and-diagnostic-parity) and
-[shared architectural contract](architecture.md#shared-matching-contract).
+[shared architectural contract](architecture.md#coverage-and-reporting).
 
 Diagnostics and production share `routepipeline.OriginalPointLimit` (50,000 raw route points) and
 `routepipeline.DefaultLimits()` (12,000 sampled observations), with unchanged limits of 10,000
@@ -146,7 +139,7 @@ at the unchanged 256-per-observation cap. They retain the same snapshot/deadline
 smaller windows and mark irreducible points as unmatched processing-limit gaps without bridging
 them. No incomplete nearest-N candidate prefix is accepted, and an entirely excluded route remains a
 failure. This opt-in behavior does not change the historical recovery-disabled contract; see the
-[current shared contract](architecture.md#shared-matching-contract).
+[current shared contract](architecture.md#coverage-and-reporting).
 
 Diagnostic minimum-traversal and road-geometry configuration remain supported what-if controls.
 `minimumTraversalMeters` is reported in each run; road-geometry overrides are service configuration,

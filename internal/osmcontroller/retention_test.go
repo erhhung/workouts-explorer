@@ -16,7 +16,7 @@ func TestPodsStoppedAllowsRetainedTerminalPodsButBlocksLiveOrUnknownPods(t *test
 		stopped    bool
 	}{
 		{"absent", `[]`, true},
-		{"retained terminal", `[{"status":{"phase":"Succeeded"}},{"status":{"phase":"Failed"}}]`, true},
+		{"retained terminal", `[{"status":{"phase":"Succeeded"}},{"status":{"phase":"failed"}}]`, true},
 		{"pending", `[{"status":{"phase":"Pending"}}]`, false},
 		{"running alongside retained", `[{"status":{"phase":"Succeeded"}},{"status":{"phase":"Running"}}]`, false},
 		{"unknown", `[{"status":{"phase":"Unknown"}}]`, false},

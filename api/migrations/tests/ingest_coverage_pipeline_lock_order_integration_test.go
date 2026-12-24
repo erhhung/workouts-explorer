@@ -89,7 +89,7 @@ func pipelineClaimLockOrder(t *testing.T, db testDatabases, authority, scenario 
 		return item
 	}
 	pipelineRecord(t, db, f, sourceJob, sourceLease, f.workouts[:1], "created")
-	pipelineApply(t, db, f, sourceJob, sourceLease, []pipelineSnapshot{read()}, "map_data_ready")
+	pipelineApply(t, db, f, sourceJob, sourceLease, []pipelineSnapshot{read()}, "map-data-ready")
 	var parent, child uuid.UUID
 	if err := db.migration.QueryRow(ctx, `SELECT child.parent_job_id,child.id FROM app.jobs child JOIN app.workout_coverage_states state ON state.target_job_id=child.id
 		WHERE state.account_id=$1 AND state.workout_id=$2`, f.account, f.workouts[0]).Scan(&parent, &child); err != nil {
@@ -120,7 +120,7 @@ func pipelineClaimLockOrder(t *testing.T, db testDatabases, authority, scenario 
 		pipelineRecord(t, db, f, sourceJob, sourceLease, f.workouts[:1], "updated")
 	}
 	item := read()
-	payload, err := json.Marshal(pipelineReady([]pipelineSnapshot{item}, "map_data_ready"))
+	payload, err := json.Marshal(pipelineReady([]pipelineSnapshot{item}, "map-data-ready"))
 	if err != nil {
 		t.Fatal(err)
 	}

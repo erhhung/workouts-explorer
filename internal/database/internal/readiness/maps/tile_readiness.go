@@ -26,12 +26,12 @@ SELECT $1 < 31 OR (
         ('app.raw_route_mvt(integer,integer,integer,json)','bytea','plpgsql','s',true,false,'u',false,0,
             ARRAY['search_path=pg_catalog, app, public','jit=off'],false,true,'f92b4cb5358376574736869fa030b4fa'),
         ('app.coverage_mvt(integer,integer,integer,json)','bytea','plpgsql','s',true,false,'u',false,1,
-            ARRAY['search_path=pg_catalog, app, public','jit=off','work_mem=32MB'],false,true,'49c6ed56bd977c96a6b798b541f8d8a4')
+            ARRAY['search_path=pg_catalog, app, public','jit=off','work_mem=32MB'],false,true,'4cc6fd1ed6116ee36900efa9a55d4f26')
     )
     SELECT (SELECT schema_version >= 31 AND minimum_runtime_version >= 31 AND minimum_runtime_version <= $1
         AND migration_baseline = 27 FROM app.schema_metadata WHERE singleton)
     AND EXISTS (SELECT 1 FROM pg_proc p WHERE p.oid=to_regprocedure('app.record_ingest_phase(uuid,text,uuid,text,bigint,bigint)')
-        AND (($1<32 AND (($1<32 AND md5(p.prosrc)='5686c29cbf2caf7a845b619e348e97aa') OR ($1>=32 AND md5(p.prosrc)='2664a16b5dbdfe47e9c6b64862357fe8'))) OR ($1>=32 AND md5(p.prosrc)='2664a16b5dbdfe47e9c6b64862357fe8')))
+        AND (($1<32 AND (($1<32 AND md5(p.prosrc)='b31b8fc77c255af4da65abb3a9c3a516') OR ($1>=32 AND md5(p.prosrc)='29a49281ade2d4eba7a7debbfef7da9d'))) OR ($1>=32 AND md5(p.prosrc)='29a49281ade2d4eba7a7debbfef7da9d')))
     AND NOT EXISTS (
         SELECT 1 FROM relations expected LEFT JOIN pg_class c ON c.oid=to_regclass('app.'||expected.name)
         WHERE c.oid IS NULL OR c.relkind<>'r' OR c.relpersistence<>'p'

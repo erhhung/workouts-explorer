@@ -756,24 +756,24 @@ func TestDurableUploadIntakeIntegration(t *testing.T) {
 		if _, err := settler.RunOnce(ctx); err != nil {
 			t.Fatal("asynchronous input settlement", err)
 		}
-		historyResponse := call("GET", "/api/jobs?operation=manual_upload", "", token, "")
+		historyResponse := call("GET", "/api/jobs?operation=manual-upload", "", token, "")
 		if historyResponse.Code != 200 {
 			t.Fatal(historyResponse.Code, historyResponse.Body.String())
 		}
 		var history generated.JobList
-		if err = json.Unmarshal(historyResponse.Body.Bytes(), &history); err != nil || len(history.Items) < 1 || history.Items[0].Operation == nil || string(*history.Items[0].Operation) != "manual_upload" || history.Items[0].Status != "succeeded" {
+		if err = json.Unmarshal(historyResponse.Body.Bytes(), &history); err != nil || len(history.Items) < 1 || history.Items[0].Operation == nil || string(*history.Items[0].Operation) != "manual-upload" || history.Items[0].Status != "succeeded" {
 			t.Fatal("upload history missing", historyResponse.Body.String(), err)
 		}
 		jobID := history.Items[0].Id
 		detailResponse := call("GET", "/api/jobs/"+jobID, "", token, "")
 		var detail generated.JobDetail
-		if err = json.Unmarshal(detailResponse.Body.Bytes(), &detail); detailResponse.Code != 200 || err != nil || detail.Operation == nil || string(*detail.Operation) != "manual_upload" {
+		if err = json.Unmarshal(detailResponse.Body.Bytes(), &detail); detailResponse.Code != 200 || err != nil || detail.Operation == nil || string(*detail.Operation) != "manual-upload" {
 			t.Fatal("upload detail missing", detailResponse.Body.String(), err)
 		}
 		if result := call("POST", "/api/jobs/"+jobID+"/retry", "{}", token, "application/json"); result.Code != 409 {
 			t.Fatal("upload retried as configured-source sync", result.Code, result.Body.String())
 		}
-		normal := call("GET", "/api/jobs?operation=manual_sync", "", token, "")
+		normal := call("GET", "/api/jobs?operation=manual-sync", "", token, "")
 		var plain generated.JobList
 		if err = json.Unmarshal(normal.Body.Bytes(), &plain); normal.Code != 200 || err != nil || len(plain.Items) != 0 {
 			t.Fatal("upload leaked into manual sync filter", normal.Body.String(), err)
@@ -892,7 +892,7 @@ func TestDurableUploadIntakeIntegration(t *testing.T) {
 			}
 			cleanupTargets = append(cleanupTargets, batch)
 			root := uuid.New()
-			if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,parameters,progress_total)VALUES($1,$2,'manual_ingest',80,jsonb_build_object('uploadBatchId',upper(replace($3::uuid::text,'-',''))),6)`, root, account, batch); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,parameters,progress_total)VALUES($1,$2,'manual-ingest',80,jsonb_build_object('uploadBatchId',upper(replace($3::uuid::text,'-',''))),6)`, root, account, batch); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO app.job_progress(job_id,account_id)VALUES($1,$2)`, root, account); err != nil {
@@ -915,7 +915,7 @@ func TestDurableUploadIntakeIntegration(t *testing.T) {
 			if err := json.Unmarshal(result.Body.Bytes(), &run); result.Code != 200 || err != nil || run.Progress.UploadsFailed == nil || *run.Progress.UploadsFailed != 2 || run.Progress.FilesSucceeded != 2 || run.Progress.FilesFailed != 3 || run.Progress.Current != 5 {
 				t.Fatal("failure stages were conflated", result.Body.String(), err)
 			}
-			result = call("GET", "/api/jobs?page=1&pageSize=25&operation=manual_upload", "", token, "")
+			result = call("GET", "/api/jobs?page=1&pageSize=25&operation=manual-upload", "", token, "")
 			var history generated.JobList
 			if err := json.Unmarshal(result.Body.Bytes(), &history); result.Code != 200 || err != nil {
 				t.Fatal(result.Code, result.Body.String(), err)

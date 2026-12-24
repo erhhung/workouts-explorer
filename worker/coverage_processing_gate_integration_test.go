@@ -58,7 +58,7 @@ func TestCoveragePolicyWaitsForUpdatedMapPromotionIntegration(t *testing.T) {
 	}
 	tx := f.accountTx(f.ctx, f.adminDB)
 	var waiting bool
-	f.scan(tx, `SELECT readiness_state='pending' AND reason='region_reprocessing_required'
+	f.scan(tx, `SELECT readiness_state='pending' AND reason='region-reprocessing-required'
         AND target_job_id IS NULL AND processing_state='stale' AND applied_path_policy_version=$2
         FROM app.workout_coverage_states WHERE workout_id=$1`, []any{workout, string(coverage.ExperimentalPathPolicyV83)}, &waiting)
 	f.commit(tx)

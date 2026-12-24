@@ -30,7 +30,7 @@ func TestShortSharedDeadEndNeedsOrderedMotionAndBetterFitThanBoundaryRoad(t *tes
 			out.LengthMeters, out.ContinuityClass, out.PhysicalID, out.Direction = 12, "road", "court", SegmentForward
 			back.LengthMeters, back.ContinuityClass, back.PhysicalID, back.Direction = 12, "road", "court", SegmentReverse
 			if test.shared {
-				out.DisplayClass, back.DisplayClass = "shared_road", "shared_road"
+				out.DisplayClass, back.DisplayClass = "shared-road", "shared-road"
 			}
 			graph := compileGraph(Graph{Segments: []DirectedSegment{before, after, out, back}})
 			raw := []Observation{{Point: Point{-15, 0}}, {Point: Point{0, 0}}, {Point: Point{5, 0}}, {Point: Point{10, 0}}, {Point: Point{15, 0}}, {Point: Point{20, 0}}, {Point: Point{15, 0}}, {Point: Point{10, 0}}, {Point: Point{5, 0}}, {Point: Point{0, 0}}, {Point: Point{-15, 0}}}

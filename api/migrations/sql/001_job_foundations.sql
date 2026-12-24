@@ -83,19 +83,19 @@ CREATE TABLE app.jobs (
     administrator_id uuid,
     kind text NOT NULL CHECK (
         kind IN (
-            'source_connection_check',
-            'workout_deletion',
-            'account_deletion',
-            'manual_ingest',
-            'manual_ingest_source',
-            'scheduled_ingest',
-            'scheduled_ingest_source',
-            'osm_bootstrap',
-            'osm_refresh'
+            'source-connection-check',
+            'workout-deletion',
+            'account-deletion',
+            'manual-ingest',
+            'manual-ingest-source',
+            'scheduled-ingest',
+            'scheduled-ingest-source',
+            'osm-bootstrap',
+            'osm-refresh'
         )
     ),
     priority smallint NOT NULL CHECK (priority >= 0),
-    status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'succeeded', 'partially_succeeded', 'failed', 'canceled')),
+    status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'succeeded', 'partially-succeeded', 'failed', 'canceled')),
     parameters jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(parameters) = 'object'),
     coalescing_version smallint,
     coalescing_scope text,
@@ -134,28 +134,28 @@ CREATE TABLE app.jobs (
     CHECK ((account_id IS NOT NULL)::integer + (administrator_id IS NOT NULL)::integer = 1),
     CHECK (
         (
-            kind IN ('account_deletion', 'osm_bootstrap', 'osm_refresh')
+            kind IN ('account-deletion', 'osm-bootstrap', 'osm-refresh')
             AND administrator_id IS NOT NULL
         )
         OR (
-            kind NOT IN ('account_deletion', 'osm_bootstrap', 'osm_refresh')
+            kind NOT IN ('account-deletion', 'osm-bootstrap', 'osm-refresh')
             AND account_id IS NOT NULL
         )
     ),
-    CHECK ((parent_job_id IS NULL) = (kind NOT IN ('manual_ingest_source', 'scheduled_ingest_source'))),
+    CHECK ((parent_job_id IS NULL) = (kind NOT IN ('manual-ingest-source', 'scheduled-ingest-source'))),
     CHECK (
-        status <> 'partially_succeeded'
-        OR kind IN ('manual_ingest', 'scheduled_ingest')
+        status <> 'partially-succeeded'
+        OR kind IN ('manual-ingest', 'scheduled-ingest')
     ),
     CHECK ((coalescing_key IS NULL) = (coalescing_version IS NULL)),
     CHECK ((coalescing_key IS NULL) = (coalescing_scope IS NULL)),
     CHECK ((cancel_requested_at IS NULL) = (cancel_requested_by IS NULL)),
     CHECK (
-        kind NOT IN ('manual_ingest', 'scheduled_ingest')
+        kind NOT IN ('manual-ingest', 'scheduled-ingest')
         OR attempt = 0
     ),
     CHECK (
-        kind NOT IN ('manual_ingest', 'scheduled_ingest')
+        kind NOT IN ('manual-ingest', 'scheduled-ingest')
         OR (
             worker_id IS NULL
             AND lease_token IS NULL
@@ -167,7 +167,7 @@ CREATE TABLE app.jobs (
     CHECK (
         (
             status = 'running'
-            AND kind NOT IN ('manual_ingest', 'scheduled_ingest')
+            AND kind NOT IN ('manual-ingest', 'scheduled-ingest')
         ) = (
             worker_id IS NOT NULL
             AND lease_token IS NOT NULL
@@ -186,9 +186,9 @@ CREATE TABLE app.jobs (
             AND lease_expires_at IS NULL
         )
     ),
-    CHECK ((status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled')) = (terminal_at IS NOT NULL)),
+    CHECK ((status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled')) = (terminal_at IS NOT NULL)),
     CHECK (
-        status NOT IN ('succeeded', 'partially_succeeded', 'failed', 'canceled')
+        status NOT IN ('succeeded', 'partially-succeeded', 'failed', 'canceled')
         OR (
             worker_id IS NULL
             AND lease_token IS NULL
@@ -215,7 +215,7 @@ WHERE
 CREATE INDEX jobs_claim_idx ON app.jobs (priority DESC, created_at, id)
 WHERE
     status = 'queued'
-    AND kind NOT IN ('manual_ingest', 'scheduled_ingest');
+    AND kind NOT IN ('manual-ingest', 'scheduled-ingest');
 
 CREATE INDEX jobs_parent_idx ON app.jobs (parent_job_id)
 WHERE
@@ -238,9 +238,9 @@ BEGIN
     END IF;
     SELECT * INTO parent FROM app.jobs WHERE id = NEW.parent_job_id;
     IF NOT FOUND OR parent.account_id IS DISTINCT FROM NEW.account_id OR NEW.administrator_id IS NOT NULL OR
-       (parent.kind = 'manual_ingest' AND NEW.kind <> 'manual_ingest_source') OR
-       (parent.kind = 'scheduled_ingest' AND NEW.kind <> 'scheduled_ingest_source') OR
-       parent.kind NOT IN ('manual_ingest', 'scheduled_ingest') THEN
+       (parent.kind = 'manual-ingest' AND NEW.kind <> 'manual-ingest-source') OR
+       (parent.kind = 'scheduled-ingest' AND NEW.kind <> 'scheduled-ingest-source') OR
+       parent.kind NOT IN ('manual-ingest', 'scheduled-ingest') THEN
         RAISE EXCEPTION 'invalid job hierarchy' USING ERRCODE = '23514';
     END IF;
     RETURN NEW;
@@ -271,7 +271,7 @@ BEGIN
         END IF;
         RETURN NEW;
     END IF;
-    IF OLD.status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') THEN
+    IF OLD.status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') THEN
         RAISE EXCEPTION 'terminal jobs are immutable' USING ERRCODE = '23514';
     END IF;
     IF OLD.id <> NEW.id OR OLD.kind <> NEW.kind OR OLD.account_id IS DISTINCT FROM NEW.account_id OR
@@ -281,7 +281,7 @@ BEGIN
        OLD.retry_of_job_id IS DISTINCT FROM NEW.retry_of_job_id THEN
         RAISE EXCEPTION 'immutable job fields changed' USING ERRCODE = '23514';
     END IF;
-    IF NEW.kind IN ('manual_ingest', 'scheduled_ingest') THEN
+    IF NEW.kind IN ('manual-ingest', 'scheduled-ingest') THEN
         IF transition NOT IN ('derive_parent', 'cancel') THEN
             RAISE EXCEPTION 'parent jobs are changed only by state-machine functions' USING ERRCODE = '23514';
         END IF;
@@ -360,7 +360,7 @@ BEGIN
         WHEN queued_count = child_count THEN 'queued'
         WHEN running_count > 0 OR (queued_count > 0 AND queued_count < child_count) THEN 'running'
         WHEN succeeded_count = child_count THEN 'succeeded'
-        WHEN succeeded_count > 0 AND failed_count + canceled_count > 0 THEN 'partially_succeeded'
+        WHEN succeeded_count > 0 AND failed_count + canceled_count > 0 THEN 'partially-succeeded'
         WHEN succeeded_count = 0 AND canceled_count = child_count THEN 'canceled'
         ELSE 'failed'
     END;
@@ -368,9 +368,9 @@ BEGIN
     UPDATE app.jobs
     SET status = derived_status,
         started_at = CASE WHEN derived_status = 'running' THEN COALESCE(started_at, now()) ELSE started_at END,
-        terminal_at = CASE WHEN derived_status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') THEN now() ELSE NULL END
+        terminal_at = CASE WHEN derived_status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') THEN now() ELSE NULL END
     WHERE id = parent_id AND account_id = app.current_account_id()
-      AND kind IN ('manual_ingest', 'scheduled_ingest') AND status IS DISTINCT FROM derived_status;
+      AND kind IN ('manual-ingest', 'scheduled-ingest') AND status IS DISTINCT FROM derived_status;
 END;
 $function$;
 
@@ -393,7 +393,7 @@ BEGIN
         lease_token = new_lease_token, claimed_at = now(), heartbeat_at = now(),
         lease_expires_at = now() + lease_duration, started_at = COALESCE(started_at, now())
     WHERE id = job_id AND account_id = app.current_account_id()
-      AND status = 'queued' AND kind NOT IN ('manual_ingest', 'scheduled_ingest')
+      AND status = 'queued' AND kind NOT IN ('manual-ingest', 'scheduled-ingest')
     RETURNING parent_job_id INTO parent_id;
     changed := FOUND;
     IF changed AND parent_id IS NOT NULL THEN PERFORM app.derive_parent_status(parent_id); END IF;
@@ -481,9 +481,9 @@ BEGIN
     IF requester_id IS NULL THEN RAISE EXCEPTION 'requester is required' USING ERRCODE = '22023'; END IF;
     SELECT kind, status, parent_job_id INTO target_kind, target_status, parent_id FROM app.jobs
     WHERE id = job_id AND account_id = app.current_account_id() FOR UPDATE;
-    IF NOT FOUND OR target_status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') THEN RETURN false; END IF;
+    IF NOT FOUND OR target_status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') THEN RETURN false; END IF;
     PERFORM set_config('app.job_transition', 'cancel', true);
-    IF target_kind IN ('manual_ingest', 'scheduled_ingest') THEN
+    IF target_kind IN ('manual-ingest', 'scheduled-ingest') THEN
         UPDATE app.jobs SET cancel_requested_at = COALESCE(cancel_requested_at, now()), cancel_requested_by = COALESCE(cancel_requested_by, requester_id)
         WHERE id = job_id AND account_id = app.current_account_id();
         UPDATE app.jobs SET status = 'canceled', terminal_at = now(), cancel_requested_at = now(), cancel_requested_by = requester_id

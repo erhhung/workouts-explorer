@@ -467,6 +467,15 @@ export default function UserApp({
               navigate={navigate}
               onShowWorkoutOnMap={showWorkoutOnMap}
               onDataSources={() => setDialog("sources")}
+              onWorkoutDeletionCanceled={() => {
+                const next = { revision: mapDeletionsRef.current.revision + 1, events: [] };
+                mapDeletionsRef.current = next;
+                setMapDeletions(next);
+                setMapAvailableWorkouts([]);
+                setMapWorkoutIds(undefined);
+                setMapFocusedWorkoutId(undefined);
+                setRoadCoverageCache(undefined);
+              }}
               uploadsEnabled={config.features.fileUploads === true}
             />
           </LazyWorkspace>

@@ -74,7 +74,7 @@ func (s *Handlers) ListAdminAnnouncements(w http.ResponseWriter, r *http.Request
 		apicore.WriteProblem(w, r, 400, "Bad Request", "Pagination is invalid.")
 		return
 	}
-	search, sort, direction := "", "createdAt", "desc"
+	search, sort, direction := "", "created-at", "desc"
 	if p.Search != nil {
 		search = strings.TrimSpace(*p.Search)
 	}
@@ -85,9 +85,9 @@ func (s *Handlers) ListAdminAnnouncements(w http.ResponseWriter, r *http.Request
 		direction = string(*p.Direction)
 	}
 	expression := map[string]string{
-		"createdAt": "(value->>'createdAt')::timestamptz",
-		"audience":  "CASE WHEN value->>'audience'='all' THEN 'All users' ELSE array_to_string(ARRAY(SELECT '@'||name FROM jsonb_array_elements_text(value->'audienceUsernames') name),', ') END",
-		"delivery":  "value->>'delivery'", "frequency": "value->>'frequency'", "expiresAt": "(value->>'expiresAt')::timestamptz", "status": "value->>'status'",
+		"created-at": "(value->>'createdAt')::timestamptz",
+		"audience":   "CASE WHEN value->>'audience'='all' THEN 'All users' ELSE array_to_string(ARRAY(SELECT '@'||name FROM jsonb_array_elements_text(value->'audienceUsernames') name),', ') END",
+		"delivery":   "value->>'delivery'", "frequency": "value->>'frequency'", "expires-at": "(value->>'expiresAt')::timestamptz", "status": "value->>'status'",
 	}[sort]
 	if expression == "" || (direction != "asc" && direction != "desc") {
 		apicore.WriteProblem(w, r, 400, "Bad Request", "Sort is invalid.")

@@ -3,13 +3,30 @@
 This specification describes observable MVP behavior. Implementation structure belongs in
 `architecture.md`.
 
+## Scope And Status
+
+The explorer provides Summary, Map, Stats and Data Sync, including source-backed synchronization,
+browser file uploads, job recovery and workout deletion. The administrator workspace provides
+account management, OSM Regions and Storage usage, announcements, application settings and the Helm
+configuration inspector.
+
+Sections explicitly marked **Planned** describe proposed behavior. Tab-specific Help and public
+release distribution remain planned. The dedicated OSM Update history view and broader operational
+and audit consoles are deferred; existing per-job progress and recovery controls are available.
+Performance targets describe requirements, not a general capacity guarantee.
+
+Delivery sequencing and acceptance evidence belong in the
+[implementation plan](implementation-plan.md) and
+[development progress](development-progress.md#current-status).
+
 ## Global Conventions
 
 - Cross-cutting visual and interaction conventions follow the [UI style guide](ui-style-guide.md).
   Feature sections retain their explicit labels, domain behavior and exceptions.
+- The [data security guide](data-security.md) explains protected data, password storage and the
+  application/operator trust boundaries behind the access rules in this specification.
 - User-facing product name: Workouts Explorer.
-- Primary tab order: Summary, Map, Stats, Data Sync; Stats/New Coverage is the completed Milestone 9
-  implementation.
+- Primary tab order: Summary, Map, Stats, Data Sync.
 - Map modes: Routes and Coverage.
 - Detailed coverage table: Road Coverage.
 - User-facing synchronization term: Data Sync.
@@ -20,17 +37,14 @@ This specification describes observable MVP behavior. Implementation structure b
 - API IDs accept dashed or compact UUIDs in either case and return compact uppercase UUIDs.
 - API errors use RFC 9457 `application/problem+json`.
 
-## Feature: Use The Administrator Workspace (Planned M10)
+## Feature: Use The Administrator Workspace
 
 ### Decision And User Story
 
-As the bootstrap administrator, I want post-installation account, OSM and operational workflows in a
-dedicated UI rather than a series of manual API/CLI calls. **Accepted 11/15/2026**, this replaces
-the original no-admin-UI assumption. The [admin UI specification](admin-ui-spec.md) owns the
-complete tab/category, authentication, permission, task, Settings and verification contracts. The
-first authentication/workspace slice is deployed; the full behavior below remains the M10 target.
-See [implementation status](admin-ui-spec.md#implementation-status) for the
-directory/invitation/configuration screens and remaining workflows.
+As the bootstrap administrator, I want to manage accounts, shared map data, announcements and
+application settings through a dedicated UI. The workspace is implemented. The
+[admin UI specification](admin-ui-spec.md) defines its detailed authentication, permission,
+navigation, lifecycle and recovery contracts.
 
 ### Behavior
 
@@ -63,16 +77,16 @@ directory/invitation/configuration screens and remaining workflows.
    sessions exist, hidden for Disabled users), and asynchronous account deletion/progress/retry.
    Password recovery is the self-service login flow, not an administrator action. Suspension is
    reversible; accepted deletion cannot be undone or reactivated.
-6. OSM Maps provides supported-region selection and initial preparation, refresh,
-   stage/history/readiness, resume/retry, storage inspection/unblock, candidate abort and cleanup
-   recovery through the existing resumable updater.
-7. Operations provides health, administrative tasks/diagnostics, privacy-safe incidents/queue
-   summaries, announcements, sanitized audit and recovery guidance. Administrator access never
-   includes a private cross-account job/log browser.
-8. Settings provides independent administrator theme/time-zone/clock/page-size preferences,
-   password/session access controls and a sanitized **read-only** effective-configuration view.
-   Helm/GitOps/Secrets own deployment configuration; the UI cannot shadow or write back those
-   settings.
+6. OSM Maps provides Regions and Storage usage. Region actions include initial preparation, refresh,
+   per-job stage history/readiness, pause/resume/retry, storage inspection/unblock, cancellation and
+   cleanup recovery. The separate Update history category displays a future-release notice.
+7. Operations provides banner and e-mail announcements with audience selection, drafts, publication,
+   rescission and delivery status. Separate health, incident, audit and general task consoles are
+   deferred. Administrator access never includes a private cross-account job/log browser.
+8. Settings provides application notification and OSM storage-monitoring controls plus a sanitized
+   **read-only** Helm configuration inspector. The profile menu provides independent administrator
+   preferences and password reset. Helm/GitOps/Secrets own deployment configuration; the UI cannot
+   shadow or write back those settings.
 9. A separate internal OSM job controller launches approved updater Jobs with narrow
    namespace-scoped permissions and template/admission restrictions. The UI/public API and existing
    workers receive no Job-launching authority.
@@ -82,8 +96,8 @@ directory/invitation/configuration screens and remaining workflows.
 
 ### Acceptance Criteria
 
-- Required routine post-installation journeys are operable through the UI; REST, CLI and runbooks
-  remain automation/recovery interfaces under the same rules.
+- The account, region, announcement and Settings workflows described here are operable through the
+  UI; REST, CLI and runbooks provide automation/recovery interfaces under the same rules.
 - The administrator cannot read owner workout/route rows, source configuration, credentials,
   notifications, job logs/files, exports, reports or private tiles.
 - The expressly approved [usage projection](admin-ui-spec.md#registered-and-view-usage) exposes only
@@ -128,7 +142,7 @@ As an administrator, I want to invite a person by email so that accounts cannot 
 
 - Email and username are globally unique, compared case-insensitively.
 - Username, full name, password, and matching confirmation are required.
-- M10 reservation rejects canonical **admin** for owner signup; only the separate bootstrap
+- Username reservation rejects canonical **admin** for owner signup; only the separate bootstrap
   administrator can own that username.
 - Password meets the configured policy.
 - The invitation token must be valid, unused, unexpired, and resolve to the invitation's stored
@@ -466,8 +480,8 @@ workouts can be synchronized.
 
 1. The owner creates a source with a unique display name, immutable type, `autoSyncEnabled`, and
    adapter-specific `config`.
-2. Supported MVP types are `health-auto-export-local` and `health-auto-export-icloud`; Milestone 3
-   introduces local/NFS and Milestone 8 adds iCloud to the discriminated API union.
+2. Supported types are `health-auto-export-local` for server-mounted archives and
+   `health-auto-export-icloud` for iCloud Drive. Both use the discriminated API configuration union.
 3. OpenAPI selects and validates the correct config schema from `type`.
 4. Creation or a canonical config change encrypts the complete adapter config, sets
    `checking-connection`, and enqueues a high-priority connection check. Metadata-only or
@@ -482,8 +496,7 @@ workouts can be synchronized.
 10. iCloud setup is external and owner-operated; the product never imports a host rclone config
     automatically or asks for 2FA in-app. Source configuration is also available through **Data
     Sources** below **Preferences** in the owner profile menu. It uses the same private APIs and
-    supersedes the earlier permanent source-UI exclusion, separately from M10 administration. It
-    never authorizes administrator source access.
+    retains owner-only source access.
 11. Expired iCloud runs use the safe message **iCloud access expired. Run
     `rclone config reconnect remote:`, then update source credentials.** Render the command as
     inline code in run/source detail. The same reconnect command appears in source-expiry
@@ -580,7 +593,7 @@ workouts can be synchronized.
   enqueueing; no remote I/O runs in an HTTP handler. The browser polls the accepted source
   generation for its result.
 
-### iCloud Contract (M8 Owner Review)
+### iCloud Contract
 
 `health-auto-export-icloud` accepts only a typed, closed version-1 configuration: required
 `version`, `path`, `appleId`, `password`, `cookies` and `trustToken`, with optional non-secret
@@ -596,23 +609,9 @@ asynchronous check. Native 1.75.2 requires a trust token; the application additi
 cookies from completed external authentication. Exact limits and private owner setup are in
 [iCloud Source Setup](icloud-source-setup.md).
 
-At that checkpoint, the approved active sequence was **001-028**, with **no active 029**. Folded 028
-combines the generation-lock fix, strict eligible cohorts and mixed-failure automatic policy into
-the pipeline. Source `SupportedSchemaVersion`, schema and minimum runtime were **28**, marker
-**27**. Generation locking, exact eligible cohorts, mixed-failure automatic retry, exact parking
-repair and the UI follow-up are **deployed**. Equal numeric versions do not establish compatibility.
-Native Goose does not replay applied 028. Old-contract 28 requires a new private guarded offline
-repair, explicit approval and protected actual-backup rehearsal under the actual migration role with
-new source/catalog proof. Pause all old API/ingest/Coverage runtimes, and tiles if affected by DDL
-constraints. Old apply-10/defer-6 ABIs are absent: old runtime-28 readiness fails; new readiness
-requires private builders. No rolling reuse of old images is supported. Preserve ledger 0-28
-IDs/timestamps without DML/rewrite, data, roots/budgets, sources and credentials. Retain
-backups/artifacts; rollback requires the old database contract and images, not images alone. The
-approved exact actual-profile repair passed protected actual-backup rehearsal and live transactional
-application under the real non-superuser migration login. New readiness and original-tuple/ledger
-preservation passed. Available-map yearly recovery has independent closure; capacity certification
-is not implied. See [migration recovery](database-migrations.md) and
-[Milestone 8 closeout](development-progress.md#milestone-8-closeout) for current acceptance status.
+The adapter uses the same account-scoped job, retry, cancellation and Coverage handoff contracts as
+server-path imports. Credential expiry requires an external reconnect followed by an owner source
+update and successful connection check.
 
 ### Validation
 
@@ -752,7 +751,10 @@ As a data owner, I want new workout exports imported automatically without daily
   no invented time or substitution of provider modification/workout timestamps. A new historical
   backfill can advance import time without moving that export date backward. Keep all four fields
   present and use **Never** for missing values; do not infer a stale badge client-side from the
-  export date.
+  export date. The **No new export has been discovered ... since ...** notice uses the discovery
+  timestamp shown by Latest file import, formatted as a date in the owner's timezone. It never
+  substitutes the filename-derived Latest export date; a missing discovery timestamp uses the
+  undated notice.
 
 ### Acceptance criteria
 
@@ -762,7 +764,7 @@ As a data owner, I want new workout exports imported automatically without daily
 - Given no new file, when incremental sync completes, then the child succeeds with zero imported
   workouts.
 - Given a terminal ingest with a failed child and at least one created or updated workout, then its
-  status is partially_succeeded; successful reads, skips and unchanged workouts alone do not qualify
+  status is partially-succeeded; successful reads, skips and unchanged workouts alone do not qualify
   under migration 029.
 
 ## Feature: Run Manual Sync
@@ -952,7 +954,7 @@ exhaust a worker volume.
 
 ### Behavior
 
-The following is the **folded-028 contract deployed in `dev-20261020`**.
+Committed routes enter Coverage as bounded cohorts while source ingestion continues.
 
 1. With schema/runtime **28**, source workers hand off durable committed work after file and
    transport cleanup releases the file slot, while later files may still ingest. A file remains
@@ -1039,10 +1041,10 @@ The following is the **folded-028 contract deployed in `dev-20261020`**.
   targets wait across files/crashes for B, including mixed regions. No smaller active-ingest normal
   parent or placeholder is created. A small retry cohort remains separate, not topped up with new
   inputs to reach B.
-- With folded 028, concurrent ingest and Coverage retain atomic file/checkpoint, evidence/progress
-  and map-generation commits. A failed deferred generation update rolls back the corresponding
-  transaction rather than reporting partial success. Earlier isolated verification is not a fresh
-  final-contract test, live rollout or capacity receipt.
+- Concurrent ingest and Coverage retain atomic file/checkpoint, evidence/progress and map-generation
+  commits. A failed deferred generation update rolls back the corresponding transaction rather than
+  reporting partial success. Earlier isolated verification is not a fresh final-contract test, live
+  rollout or capacity receipt.
 
 ## Feature: Normalize And Upsert Workouts
 
@@ -1230,7 +1232,7 @@ period.
 
 ### Acceptance criteria
 
-- Given Monday week start, when thisWeek is resolved on Wednesday, then the range begins Monday.
+- Given Monday week start, when this-week is resolved on Wednesday, then the range begins Monday.
 - Given an explicit range and `tz`, when queried, then the explicit dates are used unchanged.
 - Given older, undated and future-dated workouts, All time includes all owner workouts/routes and
   its metadata end is never earlier than local today.
@@ -1256,6 +1258,24 @@ period.
 5. Stats drill-downs use the existing preserve-range policy. In particular, a Previous visit outside
    the report range stays non-clickable: this new action must not silently expand that report or
    alter its statistics.
+6. Route-run workout types and status badges share the same top inset below the divider. The
+   outcome's bottom inset before the next divider matches it. Taller badges or multi-row generation
+   tables must not vertically center the workout type lower in the heading. The workout type has a
+   1px optical lift shared by its date and region block. Adjacent region text uses the workout
+   date's font size, line height and baseline. The smaller date remains vertically centered beside
+   the workout type rather than baseline-aligned to that larger text; narrow layouts retain the
+   below-title region list.
+7. Run detail uses a spaced pipe (` | `) between route outcome/duration, file source/state and
+   event/log timestamp/code, consistent with tooltip separators. Literal paths and date formats are
+   unchanged.
+
+8. Files, Events and Logs section labels and expanded list frames align with the panel divider's
+   left/right edges. These sections add no extra horizontal inset; record content retains its own
+   framed-row padding.
+
+9. Application record keys, including event/log metadata, use camelCase. Application-defined enum
+   identifiers use kebab-case throughout code, API contracts and stored records. Display labels and
+   standard protocol syntax retain their normal forms. Strict field bounds remain enforced.
 
 ## Feature: Review Summary
 
@@ -1689,10 +1709,8 @@ case-insensitive.
 
 ## Feature: Explore Stats And New Coverage
 
-**Milestone 9 is complete and accepted as of 11/12/2026.** Acceptance, verification and the deployed
-checkpoint are recorded in [M9 closeout](development-progress.md#milestone-9-closeout). Later
-milestones are renumbered in the
-[implementation plan](implementation-plan.md#milestone-sequence-update-12212026).
+Stats provides Consistency and New Coverage reports with retained report controls, date ranges,
+sorting and pagination.
 
 ### User story
 
@@ -1701,7 +1719,7 @@ when I explored new places or returned after a long absence.
 
 ### Stats navigation and state
 
-1. Add **Stats** between **Map** and **Data Sync** in the primary tab bar.
+1. **Stats** appears between **Map** and **Data Sync** in the primary tab bar.
 2. Use a left-side panel following Map's layout. Its top-most control is the same shared **Date
    range** picker, followed by the heading **Reports** and a list of selectable report titles.
    **Consistency** is first/default, followed by **New Coverage**. Reports uses the same all-caps
@@ -2343,11 +2361,11 @@ magenta route and its markers; Space does not hide that highlighted overlay.
 Camera transitions have a separate readiness handoff: direction arrows hide immediately, without a
 fade, during programmatic pan/zoom animations. They are spaced for the final viewport and revealed
 only after the current marker data and dedicated focus source are ready, independently of background
-tiles in source 031. This prevents dense old-zoom arrows flashing during route focus changes. Route
-lines and start/finish markers retain their normal rendering sequence; they are not held back by
+tiles. This prevents dense old-zoom arrows flashing during route focus changes. Route lines and
+start/finish markers retain their normal rendering sequence; they are not held back by
 direction-marker readiness.
 
-### Tile And Focus Responsiveness (031)
+### Tile And Focus Responsiveness
 
 - Background tiles process local projected chunks, with sub-half-CSS-pixel display error below zoom
   15 and full piece geometry at higher zooms. Separate workouts, stationary dots, timestamp
@@ -2370,15 +2388,13 @@ direction-marker readiness.
   waiting. Overload returns bounded retryable unavailability, not an unbounded render queue. Martin
   caching remains disabled.
 
-### Tile Delivery (031)
+### Tile Delivery
 
-**Implemented and deployed at Helm 67; scoped desktop/4K completeness verified, not fast dense
-high-zoom raw completion.** The
-[current rendering contract](architecture.md#tile-rendering-and-delivery-031) retains public tile
-routes and all focus/count semantics. Complete raw components are simplified before chunking at low
-zoom, with original geometry retained for closed moving loops that would collapse; movement never
-becomes a stationary dot. At zoom 15 and above the original exact 031 raw chunks are used. Coverage
-performs display-precision deduplication without claiming unvisited OSM evidence.
+The [private map architecture](architecture.md#private-map-rendering) retains public tile routes and
+all focus/count semantics. Complete raw components are simplified before chunking at low zoom, with
+original geometry retained for closed moving loops that would collapse; movement never becomes a
+stationary dot. At zoom 15 and above the original exact raw chunks are used. Coverage performs
+display-precision deduplication without claiming unvisited OSM evidence.
 
 The browser uses bounded per-tile scheduling, not a two-reload source-wide budget: **4 active / 128
 jobs / 64 waiters**, **60s initial queue** then **15s service/retry time from first dispatch**, at
@@ -2390,9 +2406,8 @@ unavailable selection scope. Legitimate empty tiles remain valid.
 Negotiated streaming gzip applies only to successful sufficiently large tiles, with bounded encoder
 admission and final authorization afterward. Server limits and private/no-store policy remain
 unchanged. A loaded-tile indicator alone is not proof of complete rendering: MapLibre can count
-failed tiles as loaded. [Verification](coverage-acceptance-results.md#tile-delivery-status-031)
-keeps the scoped error-free completeness result separate from slow dense raw completion,
-compression-latency improvement and time-to-usable-render/capacity acceptance.
+failed tiles as loaded. Verify complete delivery and time to usable rendering separately from
+compression size, request success and backend completion.
 
 ### Provider Credits
 
@@ -2809,20 +2824,15 @@ As a user, I want to see which roads, trails, and other paths I have visited and
     Metadata, workout-local dates, visibility and applied-result eligibility remain live joins.
     Logical deletion hides a workout before physical cleanup; failed rematching preserves prior
     applied coverage. Deferred, transaction-batched maintenance commits evidence and projections
-    atomically. See the
-    [030 compact-fact design](architecture.md#coverage-display-precomputations-requires-30). The
-    same combined migration defines final canonical grouping and cache scope below; matcher policy
-    is unchanged. Earlier backend-42/UI-43 browser receipts remain historical, not fresh squash or
-    current acceptance evidence. See [current status](development-progress.md#current-status) and
-    [Milestone 8 closeout](development-progress.md#milestone-8-closeout).
+    atomically. The [coverage architecture](architecture.md#coverage-and-reporting) explains how
+    retained matching evidence supports these views. Canonical grouping and cache scope follow the
+    contract below.
 
 ### Background Coverage Reconciliation
 
-**Deployed at Helm 62; initialization and bounded live unchanged-cycle acceptance PASS.**
-[ADR 0014](decisions/014-metadata-driven-coverage-reconciliation.md) defines the source-029
-behavior, shipped with complete APP runtime 30 and separate OSM 010. This refines the folded-028
-fingerprint rule in [pipeline behavior 6](#feature-pipeline-committed-routes-to-coverage), not its
-historical deployment receipt.
+Background reconciliation compares route, map-catalog and matching-policy metadata to identify
+necessary Coverage work. [ADR 0014](decisions/014-metadata-driven-coverage-reconciliation.md)
+describes the design behind [pipeline behavior 6](#feature-pipeline-committed-routes-to-coverage).
 
 1. Unchanged route input, catalog selection and effective matching target require no GPS scan/hash,
    region lookup, state rewrite or new Coverage job. The default 30-second reconciler idle poll
@@ -2853,12 +2863,10 @@ historical deployment receipt.
    necessary work drains; no arbitrary five-minute settlement guarantee applies while updates are
    queued.
 
-The [release record](development-progress.md#metadata-driven-coverage-reconciliation) retains the
-revision-61 cutover and revision-62 bounded unchanged-cycle receipt. Current live is **APP
-31/minimum 31, OSM 10/minimum 10, Helm 67**, retaining 031. Idle reconciliation acceptance is not
-map-scaling capacity proof.
+Efficient idle reconciliation is a functional requirement; overall map-scaling capacity requires
+separate workload measurements.
 
-### Canonical Display Identity (030)
+### Canonical Display Identity
 
 1. A named displayed entity is unique by region plus normalized actual DISPLAY name and DISPLAY
    place. Hidden jurisdiction IDs, source kind/class, disconnected components and source UUIDs must
@@ -2897,12 +2905,8 @@ map-scaling capacity proof.
 
 ### Click-Highlight Follow-Up
 
-**Implemented and deployed:** the following refines entity-name clicking in behavior 20, retained by
-canonical display source 030. Historical backend-42/UI-43 receipts retain their checkpoint scope;
-current verification and acceptance status belongs in
-[Milestone 8 closeout](development-progress.md#milestone-8-closeout). Visit-date navigation and
-existing hover/table interactions remain; their cache validity additionally includes display
-policy/revision.
+Entity-name clicking in behavior 20 uses the canonical display identity and geometry. Visit-date
+navigation and hover/table interactions share the display-policy and revision validity checks.
 
 1. An entity-name click must immediately close Road Coverage and focus the existing map canvas, even
    while detail is loading. The map must remain usable. An uncached load shows transient
@@ -2992,7 +2996,8 @@ records.
 - Adaptive recovery retains the 2,048-node and 4,096-edge graph bounds, the same snapshot/deadline,
   and the existing connectivity/continuity rules. It neither discards arbitrary nodes nor fabricates
   coverage across gaps. Failed attempts publish no partial results. Other processing limits are
-  specified in the [shared architectural contract](architecture.md#shared-matching-contract).
+  specified in the [matching decision](decisions/009-coverage-matching-rules.md) and
+  [evaluation guide](coverage-matcher-evaluation.md).
 - Policies with local processing-limit recovery also handle a typed candidate density overflow at
   the existing 256-per-observation cap. Bounded smaller-window attempts isolate irreducibly
   over-limit observations as explicit unmatched gaps; coverage and supplemental repairs must not
@@ -3158,7 +3163,8 @@ retesting.
    workout will be hidden from view immediately.** or **These workouts will be hidden from view
    immediately.** The second is: **Workout data, including routes, workout-specific import and
    processing records, and coverage attributions, will be purged by a background task, and stats
-   will be recalculated. This cannot be undone!**
+   will be recalculated. Coverage job history will retain workout type and date. Cancel the task to
+   keep workouts not yet deleted. Purged data cannot be restored.**
 10. Physical deletion removes workout-owned rows, including raw/derived routes, provenance, metrics,
     processing contexts/proofs and Coverage attributions. Shared stats lose the workout's
     contribution rather than being removed in their entirety. Task/job history and source-file
@@ -3166,6 +3172,67 @@ retesting.
     report/map contexts become unservable on generation/revision changes and are removed by later
     context garbage collection, not directly by the deletion task. Source export files and backups
     are outside this operation.
+11. Physical cleanup commits bounded batches of at most ten targets and renews the worker lease
+    between batches. Retries resume the pending targets from the original request; already committed
+    cleanup is not rolled back by a later failure. Timezone reconciliation follows the purge with a
+    freshly renewed lease. Each batch selects the oldest remaining workout local dates first, then
+    workout start time and stable workout ID to break ties. Import timestamps and deletion-target
+    UUID order do not determine priority, so canceling preserves the newest remaining workout dates.
+12. Coverage job history retains only the deleted workout's type and local date as a job-owned
+    descriptor. A deleted Route run shows **Workout deleted** above that label, keeps its historical
+    status, and offers no Map link, generation table or invented matching outcome. Missing context
+    without verified deletion evidence remains **Workout unavailable**. Deleting the corresponding
+    jobs also removes these retained descriptors and their events/logs.
+13. A failed deletion offers **Retry** in Run detail and **Retry deletion** in its history row menu.
+    It is also eligible for the current page's **Retry (partially) failed jobs** bulk action. The
+    detail button uses the standard minimum action width and equal content gaps above, below and to
+    its right. Running deletions also participate in the current page's **Cancel running/queued
+    jobs** bulk action; queued deletions remain ineligible because restoration requires a running
+    deletion job.
+14. Run detail shows the standard progress caption and bar immediately below the operation details,
+    using committed target progress, for example **240 of 507 workouts**. It refreshes with the
+    existing active-job polling and retains the final or partial count after completion or failure.
+15. A running deletion offers a red **Cancel** below its progress bar. Clicking disables it
+    immediately, keeps its label stable and waits synchronously for cancellation. Its top, bottom
+    and right gaps match the panel inset. Completed/canceled jobs have no Cancel action; the gap
+    below the progress bar matches the heading's top inset. Canceled deletions do not offer Retry.
+16. Cancellation publishes a separately committed, owner-scoped intent, preventing later batches
+    from starting while allowing the in-flight batch to commit. Under the same batch lock, one
+    transaction restores all remaining workouts' visibility, removes only their pending identity
+    suppression, reconciles inferred timezones and records Canceled with the final deleted count.
+    Completed targets remain irreversibly purged and suppressed. If the last batch already deleted
+    everything, completion wins instead of reporting a misleading cancellation.
+17. Restoration failure rolls back every marker change and releases that request's intent so the
+    worker resumes. An interrupted API process cannot pause work indefinitely: intents expire after
+    90 seconds and worker reconciliation removes stale requests. Concurrent requests have separate
+    tokens. Restoration clears optimistic Map deletion filters and refreshes affected read models.
+18. A running deletion's history ellipsis menu offers red **Cancel deletion** beneath a divider,
+    using the same fresh-detail eligibility and synchronous cancellation handler as Run detail. It
+    remains visible but disabled while cancellation is pending, with a stable label; queued,
+    completed and canceled deletions do not offer this action.
+19. Bulk cancellation rechecks current-page summaries and fresh job details, excludes pending and
+    terminal cancellation targets, and submits the same owner-scoped cancellation endpoint
+    sequentially. Restored deletion data refreshes even when that job is not the selected Run
+    detail.
+20. Run detail's operation metadata uses **Workouts** for deletion jobs and **Files** for Manual
+    uploads. Both values use the same total as their progress caption/bar; Manual upload's Files
+    value is the original selected file count, not its source count.
+21. The gap between a progress bar and its details divider matches the enclosing panel inset for
+    Manual upload, Manual sync, Automated sync and Coverage update. All-sources and per-source
+    summaries use the same responsive spacing.
+22. Workout deletion exposes owner-scoped **Events** and **Logs**, but no Files section. Its
+    requested scope is recorded once; when execution starts, the event uses **Deleting**, for
+    example **Deleting 54 workouts between Jan 1, 2023 and Apr 30, 2023.** A separate successful
+    completion event uses **Deleted**, including type/local date for individual workouts captured
+    before purge.
+23. Cancellation records its final committed count, for example **Deletion canceled after 40
+    workouts (up to Apr 18, 2023).** The through-date is shown only when dated receipts cover all
+    committed deletions. Logs contain one receipt per committed batch, not one event per workout;
+    rolled-back batches leave no receipt. Open deletion Events/Logs refresh with job snapshots.
+24. Audit metadata remains job-scoped and account-owned. Historical summaries can recover saved
+    ranges/counts; missing individual labels or through-dates are not inferred. The new records
+    retain existing job/account cleanup behavior. Cancel/Retry remains above records, with its
+    normal inset-sized gap to the records divider.
 
 ### Validation
 
@@ -3223,6 +3290,10 @@ belong to Files Processed: these are overlapping stage/outcome counts. For Manua
 Failed additionally includes failed transfers, which never reached processing and are excluded from
 Files Processed. The API's `uploadsFailed` identifies that transfer-only subset. Canceled and
 unattempted files do not become processing attempts or failures merely because the run stopped.
+
+A partially successful Manual upload shows **Some files could not be uploaded or imported.** in the
+Run detail completion notice, including when that outcome is projected from a stored successful job.
+It uses the same notice composition as a fully successful completion.
 
 Run detail's file-progress numerator is **Files Processed + uploadsFailed**. For configured-source
 sync, there are no transfer failures, so progress equals Files Processed. Equivalently, progress is
@@ -3765,7 +3836,7 @@ repeat rather than advance once in a strict sequence.
   field names and command names may retain `timezone`.
 
 See [ingest activity state semantics](job-state-machine.md#ingest-activity-phases-requires-29) and
-the [progress architecture](architecture.md#ingest-activity-and-refresh).
+the [progress architecture](architecture.md#imports-and-browser-uploads).
 
 ### Validation
 
@@ -3777,16 +3848,15 @@ the [progress architecture](architecture.md#ingest-activity-and-refresh).
   checks, and current-target revalidation. A transient busy conflict is not permanent ineligibility.
   A blocking conflict stays blocked until successful fresh metadata resolves it, even if the first
   refresh fails.
-- New folded-028 automation requires **at least one timeout/verified-transient eligible FAILED
-  child**, then carries **all authoritative FAILED siblings** with valid descriptors, including
-  permanent, unknown and null-code failures, into the next chained attempt. It never reruns
-  successes or revives cancellations. An all-permanent/unknown parent stops automatically.
-  Latest-only authority remains required for all failed descriptors; no transient-only successor may
-  strand permanent siblings behind a non-latest parent. The additional automatic count defaults to
-  **1**, range **0-20**, shared durably per root; manual retry does not reset it. A failed automatic
-  second attempt cannot create an automatic third with that budget already consumed. Normal
-  unchanged failed-target scans cannot bypass the budget by creating fresh roots. This mixed policy
-  is **deployed in `dev-20261020`**; historical release receipts retain their old policy.
+- Automatic recovery requires **at least one timeout/verified-transient eligible FAILED child**,
+  then carries **all authoritative FAILED siblings** with valid descriptors, including permanent,
+  unknown and null-code failures, into the next chained attempt. It never reruns successes or
+  revives cancellations. An all-permanent/unknown parent stops automatically. Latest-only authority
+  remains required for all failed descriptors; no transient-only successor may strand permanent
+  siblings behind a non-latest parent. The additional automatic count defaults to **1**, range
+  **0-20**, shared durably per root; manual retry does not reset it. A failed automatic second
+  attempt cannot create an automatic third with that budget already consumed. Normal unchanged
+  failed-target scans cannot bypass the budget by creating fresh roots.
 
 ### Failure cases
 
@@ -3797,7 +3867,7 @@ the [progress architecture](architecture.md#ingest-activity-and-refresh).
 
 - Given a failed ingest child, when its parent is retried, then only failed children rerun.
 - Given one failed coverage-route child and one successful child, when all siblings terminate, then
-  the coverage parent is partially_succeeded and Run detail reports both outcomes.
+  the coverage parent is partially-succeeded and Run detail reports both outcomes.
 - Given a failed or partially successful coverage parent is retried, when its failed routes remain
   eligible, then only those routes rerun using current matcher input and targets.
 - Given a coverage parent has been selectively retried more than once, when any attempt's Run detail
@@ -4170,9 +4240,9 @@ private workout data.
 - Given a failed refresh, when a user opens existing Coverage, then previously reconciled segment
   data remains usable.
 
-## Feature: Use Tab-Specific Help (Planned M12)
+## Feature: Use Tab-Specific Help (Planned)
 
-This is remaining Milestone 12 scope, not a claim that a Help button is already implemented.
+Tab-specific Help is planned. Existing field-level help remains available.
 
 ### User Story
 
@@ -4190,8 +4260,8 @@ statuses without leaving my current work or interpreting internal implementation
   Coverage and unavailable/empty matching results.
 - Keep help informational. Opening, closing or reading it does not change selections, filters,
   workout visibility, preferences, jobs or data, and does not replace existing field-level help.
-- Review placement and content with the owner before acceptance. Record desktop/tablet,
-  keyboard/touch and active-tab/focus-preservation checks separately from M13 benchmarking.
+- Review placement and content with the owner before acceptance. Verify desktop/tablet,
+  keyboard/touch and active-tab/focus-preservation behavior.
 
 ## Feature: Use The Responsive Interface
 
@@ -4199,9 +4269,8 @@ statuses without leaving my current work or interpreting internal implementation
 
 As a user, I want the product to remain usable on desktop and iPad-sized tablets or larger.
 
-The 10/11/2026 scope decision assigns tablet-focused UI/UX to what is now Milestone 11. References
-to mobile layouts in this specification target iPad-class tablets, not iPhone-sized screens;
-phone-focused development is explicitly out of scope.
+Responsive behavior targets desktop and iPad-class tablet layouts. References to mobile layouts in
+this specification describe compact layouts; phone-focused product development remains out of scope.
 
 ### Behavior
 
@@ -4212,7 +4281,8 @@ phone-focused development is explicitly out of scope.
    Keep long side text within its own bounded track.
 3. Map mode uses compact Routes/Coverage radio controls beside the bulk workout checkbox in the
    Workouts panel.
-4. Data Sync is a primary tab; the upper-right avatar opens Preferences and Sign out.
+4. Data Sync is a primary tab; the upper-right avatar opens the owner's profile and account actions,
+   including Preferences and Data Sources.
 5. An About information control appears beside the avatar.
 6. Mobile omits the wordmark to maximize content space.
 7. Mobile Map overlays the avatar in the upper right.
@@ -4344,8 +4414,8 @@ phone-focused development is explicitly out of scope.
 
 ### Acceptance criteria
 
-- Given a mobile viewport, when Map opens, then the map remains the dominant surface and filters are
-  available from the bottom sheet.
+- Given a compact Map host, when Map opens, then the map remains the dominant surface and its
+  workout/filter controls are available through the automatic overlay pane.
 - Given a theme change, when the page reloads, then the selected theme and readable map controls are
   preserved.
 
@@ -4353,8 +4423,8 @@ phone-focused development is explicitly out of scope.
 
 ### User story
 
-As an owner or administrator, I want a discoverable and validated REST API for setup and operations
-without an MVP management UI.
+As an owner or administrator, I want a discoverable and validated REST API for automation,
+integration and diagnostics alongside the browser workflows.
 
 ### Behavior
 
@@ -4396,8 +4466,9 @@ without an MVP management UI.
 
 ## Feature: Install And Use The Public Release
 
-**Planned Milestone 14: GitHub Project Publication.** The owner's production deployment, capacity
-and environment-specific hardening move to Milestone 15.
+**Planned.** Public release distribution and the bundled database option described below are
+proposed capabilities. Current Helm installations use operator-supplied images, databases and
+Secrets; the existing chart guide documents that setup.
 
 ### User story
 

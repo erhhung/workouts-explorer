@@ -194,7 +194,7 @@ func coverageAnchorBehavior(t *testing.T, ctx context.Context, tx pgx.Tx, f *cov
 	}
 	var applied bool
 	if err := tx.QueryRow(ctx, `SELECT app.apply_coverage_reconciliation($1,1,'synthetic-anchor-worker',$2,$3,1,decode(repeat('01',32),'hex'),
-		'map_data_ready',NULL,'[{"regionId":"geofabrik:test","generation":1}]',$4,$5,
+		'map-data-ready',NULL,'[{"regionId":"geofabrik:test","generation":1}]',$4,$5,
 		'coverage-experimental-v1','coverage-sampling-experimental-v1','coverage-path-policy-experimental-v82',5)`, f.account, lease, f.workouts[0], uuid.New(), uuid.New()).Scan(&applied); err != nil || !applied {
 		t.Fatalf("rewritten reconciliation apply failed: %t %v", applied, err)
 	}

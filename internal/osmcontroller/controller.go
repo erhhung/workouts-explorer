@@ -294,7 +294,7 @@ func (c *Controller) claimMode(ctx context.Context, candidateCleanup bool) (bool
 	}
 	if restart {
 		generation = nil
-		if _, err = tx.Exec(ctx, `UPDATE app.osm_region_updates SET generation_id=NULL,current_order=0,phase='Downloading',started_at=NULL WHERE id=$1`, id); err != nil {
+		if _, err = tx.Exec(ctx, `UPDATE app.osm_region_updates SET generation_id=NULL,current_order=0,phase='downloading',started_at=NULL WHERE id=$1`, id); err != nil {
 			return false, err
 		}
 	}

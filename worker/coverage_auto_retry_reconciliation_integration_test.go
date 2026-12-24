@@ -50,7 +50,7 @@ func testCoverageRetryReconciliation(t *testing.T, historical *coverageAutoRetry
 			for range 3 {
 				f.reconcileUnchanged()
 			}
-			assertCountQuery(t, f.admin, limit+1, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update'`, f.account)
+			assertCountQuery(t, f.admin, limit+1, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update'`, f.account)
 			assertCountQuery(t, f.admin, 1, `SELECT count(*) FROM app.coverage_retry_roots WHERE root_job_id=$1 AND automatic_attempts_used=$2`, root, limit)
 		}
 		retry, err := f.manual(f.parent, f.principal)
@@ -105,7 +105,7 @@ func testCoverageRetryReconciliation(t *testing.T, historical *coverageAutoRetry
 					t.Fatal("reconciliation revived terminal cancellation")
 				}
 			}
-			assertCountQuery(t, f.admin, 1, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update'`, f.account)
+			assertCountQuery(t, f.admin, 1, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update'`, f.account)
 			assertCountQuery(t, f.admin, 1, `SELECT count(*) FROM app.jobs WHERE id=$1 AND status='canceled' AND cancel_requested_at IS NOT NULL`, f.children[0])
 			f.automatic(20, false)
 		})
@@ -135,12 +135,12 @@ func testCoverageRetryReconciliation(t *testing.T, historical *coverageAutoRetry
 				minimum = 6
 			case "matcher contract":
 				// An unrelated queued v1 parent must not absorb v2 work either.
-				if _, err := f.admin.Exec(f.ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'coverage_update',20)`, uuid.New(), f.account); err != nil {
+				if _, err := f.admin.Exec(f.ctx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'coverage-update',20)`, uuid.New(), f.account); err != nil {
 					t.Fatal(err)
 				}
 				if _, err := f.admin.Exec(f.ctx, `INSERT INTO app.coverage_job_contexts(job_id,account_id,region_id,target_osm_generation,target_work_revision,rules_version,sampling_version,path_policy_version,minimum_traversal_meters,matcher_contract_version)
 					SELECT job.id,context.account_id,context.region_id,1,1,context.rules_version,context.sampling_version,context.path_policy_version,5,context.matcher_contract_version
-					FROM app.jobs job JOIN app.coverage_job_contexts context ON context.job_id=$2 WHERE job.account_id=$1 AND job.kind='coverage_update' AND job.status='queued'`, f.account, f.parent); err != nil {
+					FROM app.jobs job JOIN app.coverage_job_contexts context ON context.job_id=$2 WHERE job.account_id=$1 AND job.kind='coverage-update' AND job.status='queued'`, f.account, f.parent); err != nil {
 					t.Fatal(err)
 				}
 				if _, err := f.worker.Exec(f.ctx, `SELECT * FROM app.observe_coverage_reconciliation(0,'coverage-production-v2')`); err != nil {
@@ -217,8 +217,8 @@ func testCoverageRetryReconciliation(t *testing.T, historical *coverageAutoRetry
 			q    string
 			args []any
 		}{
-			{`INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, []any{parent, f.account}},
-			{`INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters) SELECT $1,$2,$3,'manual_ingest_source',80,
+			{`INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, []any{parent, f.account}},
+			{`INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters) SELECT $1,$2,$3,'manual-ingest-source',80,
 		 jsonb_build_object('sourceId',upper(replace(source_id::text,'-','')),'generation',1,'mode','incremental') FROM app.workouts WHERE id=$4`, []any{ingest, parent, f.account, f.workouts[0]}},
 			{`INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope)
 		 SELECT $1,workout.account_id,source.id,source.generation,source.config_envelope FROM app.workouts workout JOIN app.sources source ON source.id=workout.source_id WHERE workout.id=$2`, []any{ingest, f.workouts[0]}},
@@ -298,7 +298,7 @@ func testCoverageRetryReconciliation(t *testing.T, historical *coverageAutoRetry
 			points[i] = osm.RouteCoordinate{Longitude: pair[0], Latitude: pair[1]}
 		}
 		readiness, err := osm.ResolveRouteRegionsWithCatalog(f.ctx, osmDB, points, 0, 0)
-		if err != nil || readiness.State != "map_data_ready" || len(readiness.Regions) != 1 || readiness.Regions[0].RegionID != "geofabrik:test" || readiness.Regions[0].Generation != 1 {
+		if err != nil || readiness.State != "map-data-ready" || len(readiness.Regions) != 1 || readiness.Regions[0].RegionID != "geofabrik:test" || readiness.Regions[0].Generation != 1 {
 			t.Fatalf("actual unchanged-target ROI proof: %+v %v", readiness, err)
 		}
 		vector, _ := json.Marshal(readiness.Regions)
@@ -306,7 +306,7 @@ func testCoverageRetryReconciliation(t *testing.T, historical *coverageAutoRetry
 		var payload []byte
 		if err := f.admin.QueryRow(f.ctx, `SELECT jsonb_build_array(jsonb_build_object('workoutId',workout.id,'eventId',request.event_id,'origin','adopted',
 		 'contentSha256',encode(workout.content_sha256,'hex'),'routeDigest',encode(state.route_input_sha256,'hex'),'ownershipEpoch',account.workout_ownership_epoch,
-		 'readiness','map_data_ready','reason',NULL,'catalogFingerprint',$2::text,'catalogRevision',$3::bigint,
+		 'readiness','map-data-ready','reason',NULL,'catalogFingerprint',$2::text,'catalogRevision',$3::bigint,
 		 'selectionFingerprint',$4::text,'selectionPolicy',$5::text,'matchingDescriptor',$6::jsonb,'generations',$7::jsonb,
 		 'mutationVersion',COALESCE((SELECT mutation_version FROM app.coverage_route_changes change WHERE change.account_id=workout.account_id AND change.workout_id=workout.id),0)))
 		 FROM app.workouts workout JOIN app.accounts account ON account.id=workout.account_id
@@ -373,11 +373,11 @@ func (f *coverageAutoRetryFixture) reconcile(generations, policy string, minimum
 	if minimum == 0 {
 		minimum = 5
 	}
-	readiness := "map_data_ready"
+	readiness := "map-data-ready"
 	var reason *string
 	if !ready {
 		readiness, generations = "pending", "[]"
-		value := "region_not_active"
+		value := "region-not-active"
 		reason = &value
 	}
 	lease := uuid.New()

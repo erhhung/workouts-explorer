@@ -53,11 +53,11 @@ import { ConsistencyReport } from "./ConsistencyReport";
 import { DEFAULT_STATS_STATE, STATS_REPORTS, type Sort, type StatsViewState } from "./statsState";
 import { newCoverageTableWidths } from "./newCoverageTableLayout";
 
-type VisitField = "name" | "place" | "newVisit" | "previousVisit";
+type VisitField = "name" | "place" | "new-visit" | "previous-visit";
 
 const METRIC_LABELS: Record<NewCoverageMetric, string> = {
-  all_time: "New visits (all time)",
-  past_year: "New visits (past year)",
+  "all-time": "New visits (all time)",
+  "past-year": "New visits (past year)",
 };
 
 export function statsBucketLabel(value: string, group: StatsGrouping, order?: DateFormat) {
@@ -249,7 +249,7 @@ function NewVisitsDialog({
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [sort, setSort] = useState<Sort<VisitField>>({ field: "newVisit", direction: "desc" });
+  const [sort, setSort] = useState<Sort<VisitField>>({ field: "new-visit", direction: "desc" });
   const [attempt, setAttempt] = useState(0);
   const effectivePageSize = tablePageSize(pageSize);
   const rowSlots = tableRowSlots(count, pageSize);
@@ -336,9 +336,9 @@ function NewVisitsDialog({
   const columns: { field: VisitField; label: string }[] = [
     { field: "name", label: "Road/Path/Park" },
     { field: "place", label: "City/County/Region" },
-    { field: "newVisit", label: "New visit" },
-    ...(metric === "past_year"
-      ? [{ field: "previousVisit" as const, label: "Previous visit" }]
+    { field: "new-visit", label: "New visit" },
+    ...(metric === "past-year"
+      ? [{ field: "previous-visit" as const, label: "Previous visit" }]
       : []),
   ];
   const title = `${METRIC_LABELS[metric]} in ${statsBucketLabel(bucket, group, dateFormat)}`;
@@ -352,7 +352,7 @@ function NewVisitsDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
         <TableDialogContent
-          className={`dialog-content stats-visits-dialog${metric === "past_year" ? " stats-visits-dialog--returns" : ""}`}
+          className={`dialog-content stats-visits-dialog${metric === "past-year" ? " stats-visits-dialog--returns" : ""}`}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             returnFocus();
@@ -485,7 +485,7 @@ function NewVisitsDialog({
                         >
                           {dateCell(visit, false)}
                         </td>
-                        {metric === "past_year" && (
+                        {metric === "past-year" && (
                           <td
                             className={
                               onShowOnMap && visit.previousVisit && inRange(visit.previousVisit)
@@ -943,16 +943,16 @@ export function StatsPage({
                         }
                       />
                       <SortHeader
-                        field="allTime"
-                        label={METRIC_LABELS.all_time}
+                        field="all-time"
+                        label={METRIC_LABELS["all-time"]}
                         sort={current.sort}
                         onSort={(field) =>
                           updateReport({ sort: nextSort(current.sort, field), page: 1 })
                         }
                       />
                       <SortHeader
-                        field="pastYear"
-                        label={METRIC_LABELS.past_year}
+                        field="past-year"
+                        label={METRIC_LABELS["past-year"]}
                         help={"Includes first visits and return\nvisits after more than one year"}
                         sort={current.sort}
                         onSort={(field) =>
@@ -974,8 +974,8 @@ export function StatsPage({
                             )}
                           />
                         </td>
-                        {(["all_time", "past_year"] as const).map((metric) => {
-                          const count = metric === "all_time" ? bucket.allTime : bucket.pastYear;
+                        {(["all-time", "past-year"] as const).map((metric) => {
+                          const count = metric === "all-time" ? bucket.allTime : bucket.pastYear;
                           return (
                             <td key={metric} className={count ? "table-action-cell" : undefined}>
                               {count ? (

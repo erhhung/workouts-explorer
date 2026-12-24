@@ -158,9 +158,9 @@ func TestCoverageAcceptanceSeed(t *testing.T) {
 		f.exec(tx, `INSERT INTO app.sessions(id,principal_id,credential_kind,credential_verifier,expires_at) VALUES($1,$2,'bearer',$3,clock_timestamp()+interval '7 days')`, acceptanceID("session", 0), acceptanceID("principal", 0), verifier[:])
 		f.exec(tx, `INSERT INTO app.sources(id,account_id,display_name,canonical_display_name,type,config_envelope,status)
 		VALUES($1,$2,'Synthetic Grid Fixture','synthetic grid fixture','health-auto-export-local',$3,'connected')`, f.sourceID, f.accountID, acceptanceConfigEnvelope(t, f.accountID, f.sourceID, sourcecrypto.SourceConfig))
-		f.exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, acceptanceID("ingest-parent", 0), f.accountID)
+		f.exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, acceptanceID("ingest-parent", 0), f.accountID)
 		parameters := fmt.Sprintf(`{"sourceId":"%s","generation":1,"mode":"incremental"}`, strings.ToUpper(strings.ReplaceAll(f.sourceID.String(), "-", "")))
-		f.exec(tx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters) VALUES($1,$2,$3,'manual_ingest_source',80,$4)`, f.ingestID, acceptanceID("ingest-parent", 0), f.accountID, parameters)
+		f.exec(tx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters) VALUES($1,$2,$3,'manual-ingest-source',80,$4)`, f.ingestID, acceptanceID("ingest-parent", 0), f.accountID, parameters)
 		f.exec(tx, `INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope) VALUES($1,$2,$3,1,$4)`, f.ingestID, f.accountID, f.sourceID, acceptanceConfigEnvelope(t, f.accountID, f.ingestID, sourcecrypto.JobConfigSnapshot))
 		f.commit(tx)
 	} else {
@@ -217,7 +217,7 @@ func TestCoverageAcceptanceSeed(t *testing.T) {
 			w.Start, w.Start.Add(time.Duration(w.Activity.DurationSeconds)*time.Second), w.Start.Format("2006-01-02"), w.Activity.DurationSeconds, indoor)
 		if w.Activity.Routed {
 			acceptanceWriteRoute(f, tx, id, route.Points)
-			f.exec(tx, `INSERT INTO app.workout_aggregates(account_id,workout_id,metric,value,unit,origin) VALUES($1,$2,'distance',$3,'km','provider_direct')`, f.accountID, id, route.Meters/1000)
+			f.exec(tx, `INSERT INTO app.workout_aggregates(account_id,workout_id,metric,value,unit,origin) VALUES($1,$2,'distance',$3,'km','provider-direct')`, f.accountID, id, route.Meters/1000)
 		}
 		// Readiness has no no_route enum in this schema. An unrouted workout has
 		// no route summary/state, so detail derives legitimate no-route SourceFacts.
@@ -285,7 +285,7 @@ func TestCoverageAcceptanceDeferReconciliation(t *testing.T) {
 	// Cancel interrupted exploratory work only through the real cancellation and
 	// live-lease finish contracts, never by editing job status or lease timestamps.
 	tx := f.accountTx(f.ctx, f.adminDB)
-	rows, err := tx.Query(f.ctx, `SELECT id FROM app.jobs WHERE kind='coverage_update' AND status IN ('queued','running')`)
+	rows, err := tx.Query(f.ctx, `SELECT id FROM app.jobs WHERE kind='coverage-update' AND status IN ('queued','running')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +303,7 @@ func TestCoverageAcceptanceDeferReconciliation(t *testing.T) {
 	}
 	f.commit(tx)
 	tx = f.accountTx(f.ctx, f.coverageDB)
-	rows, err = tx.Query(f.ctx, `SELECT id,worker_id,lease_token FROM app.jobs WHERE kind='coverage_update_route' AND status='running' AND cancel_requested_at IS NOT NULL`)
+	rows, err = tx.Query(f.ctx, `SELECT id,worker_id,lease_token FROM app.jobs WHERE kind='coverage-update-route' AND status='running' AND cancel_requested_at IS NOT NULL`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +326,7 @@ func TestCoverageAcceptanceDeferReconciliation(t *testing.T) {
 	}
 	f.commit(tx)
 	tx = f.accountTx(f.ctx, f.adminDB)
-	rows, err = tx.Query(f.ctx, `SELECT id,worker_id,lease_token FROM app.jobs WHERE kind='manual_ingest_source' AND status='running' AND worker_id='coverage-fixture-ingest'`)
+	rows, err = tx.Query(f.ctx, `SELECT id,worker_id,lease_token FROM app.jobs WHERE kind='manual-ingest-source' AND status='running' AND worker_id='coverage-fixture-ingest'`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,14 +383,14 @@ func TestCoverageAcceptanceBacklog(t *testing.T) {
 	f.accountID, f.sourceID, f.fileID, f.typeID = acceptanceID("account", 0), acceptanceID("source", 0), acceptanceID("file", 0), acceptanceID("type", 0)
 	var active int
 	tx := f.accountTx(f.ctx, f.adminDB)
-	f.scan(tx, `SELECT count(*) FROM app.jobs WHERE kind='coverage_update_route' AND status IN ('queued','running')`, nil, &active)
+	f.scan(tx, `SELECT count(*) FROM app.jobs WHERE kind='coverage-update-route' AND status IN ('queued','running')`, nil, &active)
 	if active != 0 {
 		t.Fatal("existing backlog must drain before a new wave")
 	}
 	rows, err := tx.Query(f.ctx, `SELECT w.id FROM app.workouts w JOIN app.workout_routes r ON r.account_id=w.account_id AND r.workout_id=w.id
 		JOIN app.workout_types t ON t.account_id=w.account_id AND t.id=w.workout_type_id
 		JOIN app.workout_coverage_states s ON s.account_id=w.account_id AND s.workout_id=w.id
-		WHERE w.account_id=$1 AND w.deletion_requested_at IS NULL AND r.route IS NOT NULL AND s.readiness_state='map_data_ready'
+		WHERE w.account_id=$1 AND w.deletion_requested_at IS NULL AND r.route IS NOT NULL AND s.readiness_state='map-data-ready'
 		AND t.type_key=ANY($2::text[]) AND s.applied_route_input_revision IS NOT NULL ORDER BY w.started_at,w.id`, f.accountID, profile.typeKeys(true))
 	if err != nil {
 		t.Fatal(err)
@@ -414,9 +414,9 @@ func TestCoverageAcceptanceBacklog(t *testing.T) {
 	f.scan(tx, `SELECT max(route_input_revision) FROM app.workout_coverage_states WHERE account_id=$1`, []any{f.accountID}, &revision)
 	f.ingestID, f.ingestLease = uuid.New(), uuid.New()
 	parent := uuid.New()
-	f.exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, parent, f.accountID)
+	f.exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, parent, f.accountID)
 	parameters := fmt.Sprintf(`{"sourceId":"%s","generation":1,"mode":"incremental"}`, strings.ToUpper(strings.ReplaceAll(f.sourceID.String(), "-", "")))
-	f.exec(tx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters) VALUES($1,$2,$3,'manual_ingest_source',80,$4)`, f.ingestID, parent, f.accountID, parameters)
+	f.exec(tx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters) VALUES($1,$2,$3,'manual-ingest-source',80,$4)`, f.ingestID, parent, f.accountID, parameters)
 	f.exec(tx, `INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope) VALUES($1,$2,$3,1,$4)`, f.ingestID, f.accountID, f.sourceID, acceptanceConfigEnvelope(t, f.accountID, f.ingestID, sourcecrypto.JobConfigSnapshot))
 	f.commit(tx)
 	tx = f.accountTx(f.ctx, f.workerDB)
@@ -494,7 +494,7 @@ func TestCoverageAcceptanceBacklog(t *testing.T) {
 	tx = f.accountTx(f.ctx, f.adminDB)
 	var createdStart, createdEnd time.Time
 	var actual int
-	f.scan(tx, `SELECT min(created_at),max(created_at),count(*) FROM app.jobs WHERE id=ANY($1::uuid[]) AND kind='coverage_update_route' AND account_id=$2`, []any{children, f.accountID}, &createdStart, &createdEnd, &actual)
+	f.scan(tx, `SELECT min(created_at),max(created_at),count(*) FROM app.jobs WHERE id=ANY($1::uuid[]) AND kind='coverage-update-route' AND account_id=$2`, []any{children, f.accountID}, &createdStart, &createdEnd, &actual)
 	f.commit(tx)
 	if actual != count {
 		t.Fatalf("explicit queue children=%d, want %d", actual, count)
@@ -552,7 +552,7 @@ func TestCoverageAcceptanceMatcherSmoke(t *testing.T) {
 		JOIN app.users u ON u.account_id=a.id JOIN app.authentication_principals p ON p.id=u.principal_id
 		WHERE a.id=$1 AND s.id=$2 AND s.generation=1 AND p.username='acceptance-fixture')`, []any{f.accountID, f.sourceID}, &ownerOK)
 	var active int
-	f.scan(tx, `SELECT (SELECT count(*) FROM app.jobs WHERE kind='coverage_update_route' AND status IN ('queued','running'))
+	f.scan(tx, `SELECT (SELECT count(*) FROM app.jobs WHERE kind='coverage-update-route' AND status IN ('queued','running'))
 		+(SELECT count(*) FROM app.matcher_slots)`, nil, &active)
 	f.commit(tx)
 	if !ownerOK || active != 0 {
@@ -626,7 +626,7 @@ func TestCoverageAcceptanceMatcherSmoke(t *testing.T) {
 			JOIN app.workout_routes r ON r.account_id=w.account_id AND r.workout_id=w.id
 			JOIN app.workout_coverage_states s ON s.account_id=w.account_id AND s.workout_id=w.id
 			WHERE w.account_id=$1 AND t.type_key=$2 AND t.provider_label=$3 AND w.provider_label=$3 AND w.is_indoor=false AND w.deletion_requested_at IS NULL AND r.route IS NOT NULL
-			AND s.readiness_state='map_data_ready' AND s.processing_state='current' AND s.applied_route_input_revision=s.route_input_revision
+			AND s.readiness_state='map-data-ready' AND s.processing_state='current' AND s.applied_route_input_revision=s.route_input_revision
 			ORDER BY w.started_at,w.id LIMIT 1`, []any{f.accountID, healthautoexport.NormalizedTypeKey(activity.Label), activity.Label}, &c.ID, &c.Facts, &c.OldRevision, &c.OldEvidence)
 		f.commit(tx)
 		var ok bool
@@ -646,9 +646,9 @@ func TestCoverageAcceptanceMatcherSmoke(t *testing.T) {
 	f.ingestID, f.ingestLease, f.fileID = uuid.New(), uuid.New(), uuid.New()
 	parent := uuid.New()
 	tx = f.accountTx(f.ctx, f.adminDB)
-	f.exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, parent, f.accountID)
+	f.exec(tx, `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, parent, f.accountID)
 	parameters := fmt.Sprintf(`{"sourceId":"%s","generation":1,"mode":"incremental"}`, strings.ToUpper(strings.ReplaceAll(f.sourceID.String(), "-", "")))
-	f.exec(tx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters) VALUES($1,$2,$3,'manual_ingest_source',80,$4)`, f.ingestID, parent, f.accountID, parameters)
+	f.exec(tx, `INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters) VALUES($1,$2,$3,'manual-ingest-source',80,$4)`, f.ingestID, parent, f.accountID, parameters)
 	f.exec(tx, `INSERT INTO app.job_config_snapshots(job_id,account_id,source_id,source_generation,config_envelope) VALUES($1,$2,$3,1,$4)`, f.ingestID, f.accountID, f.sourceID, acceptanceConfigEnvelope(t, f.accountID, f.ingestID, sourcecrypto.JobConfigSnapshot))
 	f.commit(tx)
 	tx = f.accountTx(f.ctx, f.workerDB)
@@ -891,7 +891,7 @@ func TestCoverageAcceptanceValidateFixture(t *testing.T) {
 	tx := f.accountTx(f.ctx, f.adminDB)
 	defer coverageIntegrationRollback(tx)
 	var active int
-	f.scan(tx, `SELECT count(*) FROM app.jobs WHERE kind='coverage_update_route' AND status IN ('queued','running')`, nil, &active)
+	f.scan(tx, `SELECT count(*) FROM app.jobs WHERE kind='coverage-update-route' AND status IN ('queued','running')`, nil, &active)
 	if active != 0 {
 		t.Fatalf("validation requires a drained backlog, active=%d", active)
 	}
@@ -938,7 +938,7 @@ func TestCoverageAcceptanceValidateFixture(t *testing.T) {
 		if id != acceptanceID("workout", w.Index) || !start.Equal(w.Start) || !end.Equal(w.Start.Add(time.Duration(w.Activity.DurationSeconds)*time.Second)) ||
 			date != w.Start.Format("2006-01-02") || duration != float64(w.Activity.DurationSeconds) || key != healthautoexport.NormalizedTypeKey(w.Activity.Label) || label != w.Activity.Label ||
 			typeLabel != label || (w.Activity.Routed && (indoor == nil || *indoor)) || (!w.Activity.Routed && indoor != nil) || routed != w.Activity.Routed || hasDistance != routed || applied != routed ||
-			(routed && (unit != "km" || state != "map_data_ready" || math.Abs(distance-w.Activity.DistanceMiles*profile.Manifest.DistanceMetersPerMile) > 1e-6)) || (!routed && state != "") {
+			(routed && (unit != "km" || state != "map-data-ready" || math.Abs(distance-w.Activity.DistanceMiles*profile.Manifest.DistanceMetersPerMile) > 1e-6)) || (!routed && state != "") {
 			t.Fatalf("stored source facts/coverage differ from %s schedule at index=%d type=%s", profile.Name, index, key)
 		}
 		monthly[date[:7]]++
@@ -1207,8 +1207,8 @@ func TestCoverageAcceptanceGeneralWorker(t *testing.T) {
 	tx = f.accountTx(f.ctx, f.apiDB)
 	var imported, unexpectedAttempts, coverageChildren int
 	f.scan(tx, `SELECT count(*) FROM app.workouts`, nil, &imported)
-	f.scan(tx, `SELECT count(*) FROM app.jobs WHERE kind IN ('source_connection_check','manual_ingest_source') AND status='succeeded' AND attempt<>1`, nil, &unexpectedAttempts)
-	f.scan(tx, `SELECT count(*) FROM app.jobs WHERE kind='coverage_update_route'`, nil, &coverageChildren)
+	f.scan(tx, `SELECT count(*) FROM app.jobs WHERE kind IN ('source-connection-check','manual-ingest-source') AND status='succeeded' AND attempt<>1`, nil, &unexpectedAttempts)
+	f.scan(tx, `SELECT count(*) FROM app.jobs WHERE kind='coverage-update-route'`, nil, &coverageChildren)
 	f.commit(tx)
 	if imported != 16 || unexpectedAttempts != 0 || coverageChildren != 0 {
 		t.Fatalf("imported=%d unexpected attempts=%d coverage children=%d", imported, unexpectedAttempts, coverageChildren)
@@ -1254,7 +1254,7 @@ func TestCoverageAcceptanceReads(t *testing.T) {
 	activeChildren := func() int {
 		tx := f.accountTx(f.ctx, f.adminDB)
 		var count int
-		f.scan(tx, `SELECT count(*) FROM app.jobs WHERE kind='coverage_update_route' AND status IN ('queued','running')`, nil, &count)
+		f.scan(tx, `SELECT count(*) FROM app.jobs WHERE kind='coverage-update-route' AND status IN ('queued','running')`, nil, &count)
 		f.commit(tx)
 		return count
 	}

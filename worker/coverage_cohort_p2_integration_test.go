@@ -94,7 +94,7 @@ func TestEligibleCohortCatalogLookupSnapshotIntegration(t *testing.T) {
 	t.Cleanup(reader.Close)
 	points := []osm.RouteCoordinate{{Longitude: -122, Latitude: 37}, {Longitude: -121.999, Latitude: 37}}
 	readiness, err := osm.ResolveRouteRegionsWithCatalog(f.ctx, reader, points, 0, 0)
-	if err != nil || !changed.Load() || readiness.State != "map_data_ready" || readiness.CatalogFingerprint != before.Fingerprint || len(readiness.Regions) != 1 || readiness.Regions[0].RegionID != f.regionID {
+	if err != nil || !changed.Load() || readiness.State != "map-data-ready" || readiness.CatalogFingerprint != before.Fingerprint || len(readiness.Regions) != 1 || readiness.Regions[0].RegionID != f.regionID {
 		t.Fatalf("catalogue and ROI did not share old RR snapshot: readiness=%+v changed=%t err=%v", readiness, changed.Load(), err)
 	}
 	after, err := osm.ReadRouteRegionCatalog(f.ctx, f.osmDB, 0, 0)
@@ -244,7 +244,7 @@ func TestEligibleCohortCanceledFootprintMetadataIntegration(t *testing.T) {
 			// historical fixture shape is not an arbitrary NULL target marker.
 			tx := f.accountTx(f.ctx, f.adminDB)
 			f.exec(tx, `UPDATE app.workout_coverage_states state SET target_job_id=NULL,target_revision=NULL,target_rules_version=NULL,
-			 target_sampling_version=NULL,target_path_policy_version=NULL,target_generations=NULL,processing_state='not_started',processing_finished_at=job.terminal_at
+			 target_sampling_version=NULL,target_path_policy_version=NULL,target_generations=NULL,processing_state='not-started',processing_finished_at=job.terminal_at
 			 FROM app.jobs job WHERE state.workout_id=$1 AND job.id=$2`, workout, child)
 			f.commit(tx)
 			encoded, err := os.ReadFile(path)
@@ -258,9 +258,9 @@ func TestEligibleCohortCanceledFootprintMetadataIntegration(t *testing.T) {
 			}
 			updated := enqueueIngestJob(t, f.adminDB, keys, source)
 			assertRanIngest(t, producer, f.ctx)
-			assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update'`, f.accountID)
+			assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update'`, f.accountID)
 			assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.ingest_coverage_handoffs WHERE account_id=$1 AND ingest_job_id=$2 AND outcome='existing' AND coverage_child_job_id=$3`, f.accountID, updated.childID, child)
-			assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.workout_coverage_states WHERE workout_id=$1 AND target_job_id IS NULL AND processing_state IN ('not_started','stale') AND route_input_revision=1`, workout)
+			assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.workout_coverage_states WHERE workout_id=$1 AND target_job_id IS NULL AND processing_state IN ('not-started','stale') AND route_input_revision=1`, workout)
 			var updatedCount, updatedRoutes int64
 			progressScope := f.accountTx(f.ctx, f.adminDB)
 			if err := progressScope.QueryRow(f.ctx, `SELECT workouts_updated,workouts_updated_with_route FROM app.job_progress WHERE job_id=$1`, updated.childID).Scan(&updatedCount, &updatedRoutes); err != nil || updatedCount != 1 || updatedRoutes != 1 {
@@ -273,7 +273,7 @@ func TestEligibleCohortCanceledFootprintMetadataIntegration(t *testing.T) {
 			incoming := insertAdoptionSource(t, f.adminDB, keys, f.accountID, sourceconfig.LocalType, source.root)
 			adopted := enqueueAdoptionJob(t, f.adminDB, keys, incoming, sourceconfig.LocalType)
 			assertRanIngest(t, producer, f.ctx)
-			assertCountQuery(t, f.adminDB, 2, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage_update'`, f.accountID)
+			assertCountQuery(t, f.adminDB, 2, `SELECT count(*) FROM app.jobs WHERE account_id=$1 AND kind='coverage-update'`, f.accountID)
 			assertCountQuery(t, f.adminDB, 1, `SELECT count(*) FROM app.adopted_coverage_handoff_receipts WHERE account_id=$1 AND ingest_job_id=$2 AND acknowledged_at IS NOT NULL AND coverage_child_job_id<>$3`, f.accountID, adopted.childID, child)
 		})
 	}

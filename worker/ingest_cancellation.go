@@ -13,7 +13,7 @@ type interruptedIngest struct {
 }
 
 func (r *Runner) rememberInterruptedIngest(job claimedJob) {
-	if job.kind != "manual_ingest_source" && job.kind != "scheduled_ingest_source" {
+	if job.kind != "manual-ingest-source" && job.kind != "scheduled-ingest-source" {
 		return
 	}
 	r.interruptedMu.Lock()

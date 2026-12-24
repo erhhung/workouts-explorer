@@ -56,7 +56,7 @@ func TestAttributionBatchResizePreservesOutputsAndUnalignedResume(t *testing.T) 
                 (2,8,'City','{"workouts:locality_kind":"city"}',ST_Multi(ST_MakeEnvelope(0,0,3,3,4326)));
             CREATE TABLE park_areas(source_type text,source_id bigint,version integer,name text,normalized_name text,
                 park_kind text,tags jsonb,type_priority integer,area_m2 double precision,geom geometry(MultiPolygon,4326));
-            INSERT INTO park_areas VALUES('relation',10,1,'Native Park','native park','national_park','{"name:en":"English Park"}',1,100,ST_Multi(ST_MakeEnvelope(1,1,2,2,4326)));
+            INSERT INTO park_areas VALUES('relation',10,1,'Native Park','native park','national-park','{"name:en":"English Park"}',1,100,ST_Multi(ST_MakeEnvelope(1,1,2,2,4326)));
             CREATE TABLE education_areas(source_type text,source_id bigint,version integer,name text,normalized_name text,
                 education_kind text,tags jsonb,type_priority integer,area_m2 double precision,geom geometry(MultiPolygon,4326));
             INSERT INTO education_areas VALUES('way',20,1,'Native School','native school','school','{"name:en":"English School"}',1,100,ST_Multi(ST_MakeEnvelope(1,1,2,2,4326)));

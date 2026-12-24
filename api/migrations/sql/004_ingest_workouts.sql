@@ -137,26 +137,26 @@ CREATE TABLE app.workout_aggregates (
     workout_id uuid NOT NULL,
     metric text COLLATE "C" NOT NULL CHECK (
         metric IN (
-            'active_energy_burned',
-            'heart_rate_average',
-            'speed_average',
+            'active-energy-burned',
+            'heart-rate-average',
+            'speed-average',
             'distance',
-            'elevation_up',
-            'flights_climbed',
-            'heart_rate_minimum',
+            'elevation-up',
+            'flights-climbed',
+            'heart-rate-minimum',
             'humidity',
             'intensity',
-            'heart_rate_maximum',
-            'speed_maximum',
+            'heart-rate-maximum',
+            'speed-maximum',
             'speed',
-            'step_cadence',
+            'step-cadence',
             'temperature',
-            'total_energy'
+            'total-energy'
         )
     ),
     value numeric NOT NULL CHECK (value BETWEEN - 1000000000000000 AND 1000000000000000),
     unit text COLLATE "C" NOT NULL CHECK (length(unit) BETWEEN 1 AND 128),
-    origin text COLLATE "C" NOT NULL CHECK (origin IN ('provider_direct', 'provider_heart_rate')),
+    origin text COLLATE "C" NOT NULL CHECK (origin IN ('provider-direct', 'provider-heart-rate')),
     PRIMARY KEY (account_id, workout_id, metric),
     FOREIGN KEY (workout_id, account_id) REFERENCES app.workouts (id, account_id) ON DELETE CASCADE
 );
@@ -227,16 +227,16 @@ BEGIN
         route_point_text := warning_value->> 'route_point';
         IF route_point_text !~ '^-?[0-9]+$' OR length(route_point_text) > 6 THEN RETURN false; END IF;
         route_point := route_point_text::integer;
-        IF warning_code IN ('incomplete_metric', 'unexpected_unit') THEN
+        IF warning_code IN ('incomplete-metric', 'unexpected-unit') THEN
             IF route_point <> -1 OR warning_field NOT IN (
-                'active_energy_burned', 'heart_rate_average', 'speed_average', 'distance', 'elevation_up',
-                'flights_climbed', 'heart_rate_minimum', 'humidity', 'intensity', 'heart_rate_maximum',
-                'speed_maximum', 'speed', 'step_cadence', 'temperature', 'total_energy'
+                'active-energy-burned', 'heart-rate-average', 'speed-average', 'distance', 'elevation-up',
+                'flights-climbed', 'heart-rate-minimum', 'humidity', 'intensity', 'heart-rate-maximum',
+                'speed-maximum', 'speed', 'step-cadence', 'temperature', 'total-energy'
             ) THEN RETURN false; END IF;
-        ELSIF warning_code = 'invalid_optional_route_value' THEN
+        ELSIF warning_code = 'invalid-optional-route-value' THEN
             IF route_point NOT BETWEEN 0 AND 249999 OR warning_field NOT IN (
-                'route_altitude', 'route_course', 'route_course_accuracy', 'route_horizontal_accuracy',
-                'route_speed', 'route_speed_accuracy', 'route_vertical_accuracy'
+                'route-altitude', 'route-course', 'route-course-accuracy', 'route-horizontal-accuracy',
+                'route-speed', 'route-speed-accuracy', 'route-vertical-accuracy'
             ) THEN RETURN false; END IF;
         ELSE
             RETURN false;
@@ -257,7 +257,7 @@ CREATE TABLE app.workout_import_events (
     workout_id uuid NOT NULL,
     source_file_id uuid NOT NULL,
     job_id uuid NOT NULL,
-    kind text COLLATE "C" NOT NULL CHECK (kind IN ('created', 'updated', 'matched_unchanged')),
+    kind text COLLATE "C" NOT NULL CHECK (kind IN ('created', 'updated', 'matched-unchanged')),
     content_sha256 bytea NOT NULL CHECK (octet_length(content_sha256) = 32),
     warnings jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (app.valid_workout_warnings (warnings)),
     created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
@@ -548,13 +548,13 @@ BEGIN
 
     SELECT job.parent_job_id INTO parent_id FROM app.jobs job
      WHERE job.id = NEW.job_id AND job.account_id = NEW.account_id
-       AND job.kind = 'manual_ingest_source';
+       AND job.kind = 'manual-ingest-source';
     IF NOT FOUND OR parent_id IS NULL THEN
         RAISE EXCEPTION 'ingest job changed before commit' USING ERRCODE = '40001';
     END IF;
     PERFORM 1 FROM app.jobs parent
      WHERE parent.id = parent_id AND parent.account_id = NEW.account_id
-       AND parent.kind = 'manual_ingest' AND parent.status = 'running'
+       AND parent.kind = 'manual-ingest' AND parent.status = 'running'
        AND parent.cancel_requested_at IS NULL
      FOR UPDATE;
     IF NOT FOUND THEN
@@ -563,7 +563,7 @@ BEGIN
 
     PERFORM 1 FROM app.jobs job
      WHERE job.id = NEW.job_id AND job.account_id = NEW.account_id
-       AND job.kind = 'manual_ingest_source' AND job.status = 'running'
+       AND job.kind = 'manual-ingest-source' AND job.status = 'running'
        AND job.cancel_requested_at IS NULL AND job.worker_id = NEW.worker_id
        AND job.lease_token = NEW.lease_token
      FOR UPDATE;
@@ -593,11 +593,11 @@ BEGIN
     LOCK TABLE app.jobs, app.job_config_snapshots IN SHARE ROW EXCLUSIVE MODE;
     IF EXISTS (
         SELECT 1 FROM app.jobs job
-         WHERE job.kind = 'manual_ingest_source' AND job.status IN ('queued', 'running')
+         WHERE job.kind = 'manual-ingest-source' AND job.status IN ('queued', 'running')
     ) OR EXISTS (
         SELECT 1 FROM app.job_config_snapshots snapshot
         JOIN app.jobs job ON job.id = snapshot.job_id AND job.account_id = snapshot.account_id
-        WHERE job.kind = 'manual_ingest_source'
+        WHERE job.kind = 'manual-ingest-source'
     ) THEN
         RAISE EXCEPTION 'cannot downgrade while manual ingest jobs or snapshots are active' USING ERRCODE = '55006';
     END IF;
@@ -636,18 +636,18 @@ BEGIN
 
     SELECT job.parent_job_id INTO parent_id FROM app.jobs job
      WHERE job.id = fence_ingest_job.job_id AND job.account_id = app.current_account_id()
-       AND job.kind = 'manual_ingest_source';
+       AND job.kind = 'manual-ingest-source';
     IF NOT FOUND OR parent_id IS NULL THEN RETURN; END IF;
     PERFORM 1 FROM app.jobs parent
      WHERE parent.id = parent_id AND parent.account_id = app.current_account_id()
-       AND parent.kind = 'manual_ingest'
+       AND parent.kind = 'manual-ingest'
      FOR UPDATE;
     IF NOT FOUND THEN RETURN; END IF;
 
     PERFORM 1 FROM app.jobs job
      WHERE job.id = fence_ingest_job.job_id
        AND job.account_id = app.current_account_id()
-       AND job.kind = 'manual_ingest_source'
+       AND job.kind = 'manual-ingest-source'
        AND job.status = 'running'
        AND job.cancel_requested_at IS NULL
        AND job.worker_id = claiming_worker
@@ -805,9 +805,9 @@ BEGIN
       FROM app.jobs job
       LEFT JOIN app.job_config_snapshots snapshot ON snapshot.job_id = job.id AND snapshot.account_id = job.account_id
      WHERE job.id = request_job_cancellation.job_id AND job.account_id = app.current_account_id();
-    IF NOT FOUND OR target_status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') THEN RETURN false; END IF;
+    IF NOT FOUND OR target_status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') THEN RETURN false; END IF;
 
-    IF target_kind IN ('manual_ingest', 'scheduled_ingest') THEN
+    IF target_kind IN ('manual-ingest', 'scheduled-ingest') THEN
         FOR source_to_lock IN
             SELECT DISTINCT snapshot.source_id
               FROM app.jobs child
@@ -826,8 +826,8 @@ BEGIN
         SELECT job.kind, job.status INTO target_kind, target_status FROM app.jobs job
          WHERE job.id = request_job_cancellation.job_id AND job.account_id = app.current_account_id()
          FOR UPDATE;
-        IF NOT FOUND OR target_kind NOT IN ('manual_ingest', 'scheduled_ingest') OR
-           target_status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') THEN RETURN false; END IF;
+        IF NOT FOUND OR target_kind NOT IN ('manual-ingest', 'scheduled-ingest') OR
+           target_status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') THEN RETURN false; END IF;
         IF EXISTS (
             SELECT 1 FROM app.jobs child
             JOIN app.job_config_snapshots snapshot ON snapshot.job_id = child.id AND snapshot.account_id = child.account_id
@@ -879,7 +879,7 @@ BEGIN
         SELECT job.kind, job.status INTO target_kind, target_status FROM app.jobs job
          WHERE job.id = request_job_cancellation.job_id AND job.account_id = app.current_account_id()
          FOR UPDATE;
-        IF NOT FOUND OR target_status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') THEN RETURN false; END IF;
+        IF NOT FOUND OR target_status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') THEN RETURN false; END IF;
 
         PERFORM set_config('app.job_transition', 'cancel', true);
         IF target_status = 'queued' THEN
@@ -925,8 +925,8 @@ BEGIN
         SELECT job.id, job.account_id, job.kind, job.status, job.parent_job_id
           INTO candidate_job_id, candidate_account_id, candidate_kind, candidate_status, candidate_parent_id
           FROM app.jobs job
-         WHERE (job.kind = 'source_connection_check' OR
-                (include_manual_ingest AND job.kind = 'manual_ingest_source')) AND
+         WHERE (job.kind = 'source-connection-check' OR
+                (include_manual_ingest AND job.kind = 'manual-ingest-source')) AND
                ((job.status = 'queued' AND job.cancel_requested_at IS NULL) OR
                 (job.status = 'running' AND job.lease_expires_at < transaction_timestamp())) AND
                NOT (job.id = ANY(attempted))
@@ -948,7 +948,7 @@ BEGIN
         IF candidate_parent_id IS NOT NULL THEN
             PERFORM 1 FROM app.jobs parent
              WHERE parent.id = candidate_parent_id AND parent.account_id = candidate_account_id
-               AND parent.kind = 'manual_ingest'
+               AND parent.kind = 'manual-ingest'
              FOR UPDATE SKIP LOCKED;
             IF NOT FOUND THEN CONTINUE; END IF;
         END IF;
@@ -1188,9 +1188,9 @@ BEGIN
     IF requester_id IS NULL THEN RAISE EXCEPTION 'requester is required' USING ERRCODE = '22023'; END IF;
     SELECT kind, status, parent_job_id INTO target_kind, target_status, parent_id FROM app.jobs
     WHERE id = job_id AND account_id = app.current_account_id() FOR UPDATE;
-    IF NOT FOUND OR target_status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') THEN RETURN false; END IF;
+    IF NOT FOUND OR target_status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') THEN RETURN false; END IF;
     PERFORM set_config('app.job_transition', 'cancel', true);
-    IF target_kind IN ('manual_ingest', 'scheduled_ingest') THEN
+    IF target_kind IN ('manual-ingest', 'scheduled-ingest') THEN
         UPDATE app.jobs SET cancel_requested_at = COALESCE(cancel_requested_at, now()), cancel_requested_by = COALESCE(cancel_requested_by, requester_id)
         WHERE id = job_id AND account_id = app.current_account_id();
         DELETE FROM app.job_config_snapshots snapshot USING app.jobs child
@@ -1255,7 +1255,7 @@ BEGIN
         SELECT job.id, job.account_id, job.status
           INTO candidate_job_id, candidate_account_id, candidate_status
           FROM app.jobs job
-         WHERE job.kind = 'source_connection_check' AND
+         WHERE job.kind = 'source-connection-check' AND
                ((job.status = 'queued' AND job.cancel_requested_at IS NULL) OR
                 (job.status = 'running' AND job.lease_expires_at < transaction_timestamp()))
          ORDER BY job.priority DESC, job.created_at, job.id

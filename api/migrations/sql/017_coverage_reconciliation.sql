@@ -306,7 +306,7 @@ BEGIN
     IF NOT FOUND THEN RETURN NULL; END IF;
     UPDATE app.workout_coverage_states state SET route_input_revision = state.route_input_revision + 1,
         route_input_sha256 = new_route_digest,
-        processing_state = CASE WHEN state.applied_route_input_revision IS NULL THEN 'not_started' ELSE 'stale' END,
+        processing_state = CASE WHEN state.applied_route_input_revision IS NULL THEN 'not-started' ELSE 'stale' END,
         target_job_id = NULL, target_revision = NULL, target_rules_version = NULL, target_sampling_version = NULL,
         target_path_policy_version = NULL, target_generations = NULL, updated_at = transaction_timestamp()
      WHERE state.account_id = target_account_id AND state.workout_id = target_workout_id
@@ -343,16 +343,16 @@ SET
 DECLARE current_state app.workout_coverage_states%ROWTYPE; ready_at timestamptz; anchor_region text; anchor_generation bigint;
 DECLARE route_targets jsonb; enqueued_job uuid; enqueued_count integer; reused boolean; needs_match boolean;
 BEGIN
-    IF readiness_state_value NOT IN ('pending', 'unavailable', 'map_data_ready') OR region_generations IS NULL OR
-       (readiness_state_value = 'pending' AND (reason_value IS NULL OR reason_value NOT IN ('region_not_active','region_reprocessing_required'))) OR
-       (readiness_state_value <> 'pending' AND reason_value IN ('region_not_active','region_reprocessing_required')) OR
-       (readiness_state_value = 'unavailable' AND reason_value IS DISTINCT FROM 'no_provider_region') OR
-       (readiness_state_value <> 'unavailable' AND reason_value = 'no_provider_region') OR
-       (readiness_state_value = 'map_data_ready' AND (reason_value IS NOT NULL OR NOT app.valid_coverage_generation_vector(region_generations))) OR
-       (readiness_state_value <> 'map_data_ready' AND region_generations <> '[]'::jsonb) THEN
+    IF readiness_state_value NOT IN ('pending', 'unavailable', 'map-data-ready') OR region_generations IS NULL OR
+       (readiness_state_value = 'pending' AND (reason_value IS NULL OR reason_value NOT IN ('region-not-active','region-reprocessing-required'))) OR
+       (readiness_state_value <> 'pending' AND reason_value IN ('region-not-active','region-reprocessing-required')) OR
+       (readiness_state_value = 'unavailable' AND reason_value IS DISTINCT FROM 'no-provider-region') OR
+       (readiness_state_value <> 'unavailable' AND reason_value = 'no-provider-region') OR
+       (readiness_state_value = 'map-data-ready' AND (reason_value IS NOT NULL OR NOT app.valid_coverage_generation_vector(region_generations))) OR
+       (readiness_state_value <> 'map-data-ready' AND region_generations <> '[]'::jsonb) THEN
         RAISE EXCEPTION 'invalid reconciliation readiness' USING ERRCODE = '22023';
     END IF;
-    IF readiness_state_value='map_data_ready' AND NOT app.lock_coverage_admission(target_account_id) THEN RETURN false; END IF;
+    IF readiness_state_value='map-data-ready' AND NOT app.lock_coverage_admission(target_account_id) THEN RETURN false; END IF;
     PERFORM 1 FROM app.coverage_reconciliation_accounts reconciliation
      WHERE reconciliation.account_id = target_account_id AND reconciliation.active_revision = reconciliation_revision
        AND reconciliation.worker_id = claiming_worker AND reconciliation.lease_token = current_lease_token
@@ -362,14 +362,14 @@ BEGIN
      WHERE state.account_id = target_account_id AND state.workout_id = target_workout_id
        AND state.route_input_revision = target_route_revision AND state.route_input_sha256 = target_route_digest FOR UPDATE;
     IF NOT FOUND THEN RETURN false; END IF;
-    ready_at := CASE WHEN readiness_state_value = 'map_data_ready' THEN COALESCE(current_state.map_data_ready_at, transaction_timestamp()) END;
+    ready_at := CASE WHEN readiness_state_value = 'map-data-ready' THEN COALESCE(current_state.map_data_ready_at, transaction_timestamp()) END;
     DELETE FROM app.workout_coverage_regions WHERE account_id = target_account_id AND workout_id = target_workout_id;
     INSERT INTO app.workout_coverage_regions(account_id, workout_id, region_id, desired_osm_generation)
     SELECT target_account_id, target_workout_id, item->> 'regionId', (item->> 'generation')::bigint
       FROM jsonb_array_elements(region_generations) item;
-    IF readiness_state_value <> 'map_data_ready' THEN
+    IF readiness_state_value <> 'map-data-ready' THEN
         UPDATE app.workout_coverage_states state SET readiness_state = readiness_state_value, reason = reason_value, map_data_ready_at = NULL,
-            processing_state = CASE WHEN state.applied_route_input_revision IS NULL THEN 'not_started' ELSE 'stale' END,
+            processing_state = CASE WHEN state.applied_route_input_revision IS NULL THEN 'not-started' ELSE 'stale' END,
             target_job_id = NULL, target_revision = NULL, target_rules_version = NULL, target_sampling_version = NULL,
             target_path_policy_version = NULL, target_generations = NULL, updated_at = transaction_timestamp()
          WHERE state.account_id = target_account_id AND state.workout_id = target_workout_id;
@@ -381,7 +381,7 @@ BEGIN
         current_state.applied_sampling_version IS DISTINCT FROM sampling_version_value OR
         current_state.applied_path_policy_version IS DISTINCT FROM path_policy_version_value OR
         NOT app.coverage_generation_vectors_equal(current_state.applied_generations, region_generations);
-    UPDATE app.workout_coverage_states state SET readiness_state = 'map_data_ready', reason = NULL, map_data_ready_at = ready_at,
+    UPDATE app.workout_coverage_states state SET readiness_state = 'map-data-ready', reason = NULL, map_data_ready_at = ready_at,
         processing_state = CASE WHEN needs_match AND state.processing_state = 'current' THEN 'stale' ELSE state.processing_state END,
         updated_at = transaction_timestamp() WHERE state.account_id = target_account_id AND state.workout_id = target_workout_id;
     IF NOT needs_match THEN RETURN true; END IF;
@@ -598,7 +598,7 @@ ALTER TABLE app.map_selections
 ADD COLUMN start_date date NOT NULL,
 ADD COLUMN end_date date NOT NULL,
 ADD COLUMN all_time boolean NOT NULL DEFAULT false,
-ADD COLUMN selection_kind text NOT NULL CHECK (selection_kind IN ('complete_range', 'explicit_subset')),
+ADD COLUMN selection_kind text NOT NULL CHECK (selection_kind IN ('complete-range', 'explicit-subset')),
 ADD CHECK (start_date <= end_date);
 
 ALTER TABLE app.workout_path_attributions
@@ -824,13 +824,13 @@ SET
     ), counts AS MATERIALIZED (
         SELECT rollup.logical_path_id, sum(rollup.workout_count)::bigint AS workout_count
           FROM selected selection JOIN app.account_path_daily_rollups rollup
-            ON selection.selection_kind = 'complete_range' AND rollup.account_id = target_account_id
+            ON selection.selection_kind = 'complete-range' AND rollup.account_id = target_account_id
            AND (selection.all_time OR rollup.visit_date BETWEEN selection.start_date AND selection.end_date)
          GROUP BY rollup.logical_path_id
         UNION ALL
         SELECT attribution.logical_path_id, count( * )::bigint
           FROM selected selection JOIN app.map_selection_workouts selected_workout
-            ON selection.selection_kind = 'explicit_subset' AND selected_workout.account_id = target_account_id
+            ON selection.selection_kind = 'explicit-subset' AND selected_workout.account_id = target_account_id
            AND selected_workout.selection_id = target_selection_id
           JOIN app.workout_path_attributions attribution ON attribution.account_id = selected_workout.account_id
            AND attribution.workout_id = selected_workout.workout_id
@@ -962,13 +962,13 @@ BEGIN
     ), counts AS MATERIALIZED (
         SELECT rollup.logical_path_id, sum(rollup.workout_count)::bigint AS workout_count
         FROM selected selection JOIN app.account_path_daily_rollups rollup
-          ON selection.selection_kind = 'complete_range' AND rollup.account_id = target_account_id
+          ON selection.selection_kind = 'complete-range' AND rollup.account_id = target_account_id
          AND (selection.all_time OR rollup.visit_date BETWEEN selection.start_date AND selection.end_date)
         GROUP BY rollup.logical_path_id
         UNION ALL
         SELECT attribution.logical_path_id, count( * )::bigint
         FROM selected selection JOIN app.map_selection_workouts selected_workout
-          ON selection.selection_kind = 'explicit_subset' AND selected_workout.account_id = target_account_id
+          ON selection.selection_kind = 'explicit-subset' AND selected_workout.account_id = target_account_id
          AND selected_workout.selection_id = target_selection_id
         JOIN app.workout_path_attributions attribution ON attribution.account_id = selected_workout.account_id
          AND attribution.workout_id = selected_workout.workout_id

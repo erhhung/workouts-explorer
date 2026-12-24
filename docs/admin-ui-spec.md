@@ -1,60 +1,43 @@
 # Administrator UI Specification
 
-## Status And Decision
+## Scope And Status
 
-**Accepted M10 scope complete, 12/6/2026.** All administrator tabs currently required by the owner
-are implemented and deployed. The [closeout](development-progress.md#milestone-10-closeout) records
-the lifecycle, announcement and OSM progress corrections, verification and explicit deferrals.
-Application schema/minimum runtime remains **33/32**. Password recovery is self-service; an
-administrator-triggered reset-email action is out of scope.
-
-Views marked for a future release, including OSM Update history, are deliberately deferred. Richer
-lifecycle detail and separate operational/audit consoles are not additional closeout requirements.
-Tablet UI/UX is accepted in the [M11 closeout](development-progress.md#milestone-11-closeout);
-comprehensive load/recovery validation, public publication and production operating/security
-qualification remain M13-M15 respectively.
+The administrator workspace is implemented and deployed. It uses the shared sign-in screen and a
+separate administrative identity, with independent sessions and no private owner workspace.
 
 ### Implementation Status
 
-| Area | Current status |
+| Area | Current Behavior |
 |---|---|
-| Login and isolation | Shared login/reserved `admin`, independent cookies/CSRF/session checks, role routing and separate query caches implemented |
-| Bootstrap adoption | Explicit `bootstrap-admin --adopt-admin-username --username=admin` implemented; live principal/hash preserved, sessions revoked and Secret username aligned |
-| Workspace | Four tabs, guarded 1-4 shortcuts, Stats-style left navigation, deep links and retained category selection implemented; compact sign-out keeps its pending label/appearance stable |
-| Accounts | Combined directory, Registered dates, bounded usage, invitation lifecycle, disable/enable, conditional session revocation and interruption-safe background account deletion implemented; richer lifecycle detail deferred; password recovery is self-service only |
-| Settings | Application settings, shared administrator preferences/password reset, and a sanitized current-release Helm configuration inspector implemented |
-| OSM Maps | Regions, managed lifecycle and Storage Usage implemented; retained build sizes included. Update history uses the shared future-release placeholder. |
-| Operations | Banner/E-mail announcements with active-user audiences, drafts, publication, rescission and durable delivery |
-| Verification | Repository-wide Go checks, eight focused native PostgreSQL suites and 456 administrator/authentication UI tests pass; closeout also covers 19 module-load tests and published light/dark desktop/mobile error-state checks; historical SMTP, controller and browser receipts retain their original scope |
+| Login and isolation | Reserved `admin`, independent cookies/CSRF, role routing and separate caches |
+| Accounts | Users/invitations, bounded usage, delivery recovery, disable/enable, session revocation and recoverable background deletion |
+| OSM Maps | Regions, managed preparation/recovery and Storage usage; Update history displays a future-release notice |
+| Operations | Banner/e-mail announcements, audiences, drafts, publication, rescission and delivery status |
+| Settings | Application notification/storage controls, administrator preferences/password reset and sanitized Helm configuration |
 
-See the [M10 closeout](development-progress.md#milestone-10-closeout) for the accepted scope,
-deployment evidence and work carried to later milestones.
+The primary tabs are **Accounts, OSM Maps, Operations, Settings**. Detailed behavior and validation
+follow below. Password recovery is self-service. Update history, richer lifecycle detail and
+separate operational/audit consoles are deferred; they do not replace the implemented per-job
+progress and recovery actions.
 
-The original MVP assumed that Swagger, CLI commands and runbooks were sufficient for administration.
-The account, OSM and recovery workflows have since become too numerous and stateful for manual calls
-to be the normal product experience. Milestone 10 therefore includes an administrator UI served
-under **`/admin`**. REST contracts, the operator CLI and runbooks remain available for automation
-and recovery, with the same authorization and lifecycle rules.
-
-The primary tabs are **Accounts, OSM Maps, Operations, Settings**, in that order. Each tab uses a
-Stats-style left navigation panel for second-level categories. The existing login screen serves both
-roles; there is no separate administrator login form. The reserved username **`admin`** and the
-bootstrap administrator's password authenticate the separate administrative identity.
+The [implementation plan](implementation-plan.md) owns delivery sequencing, and
+[development progress](development-progress.md#current-status) owns acceptance and dated evidence.
 
 ## Scope And Ownership
 
-- M10 covers post-installation account administration, manual public OSM region
+- The workspace covers post-installation account administration, manual public OSM region
   preparation/maintenance, announcements, the implemented operational progress/storage/recovery
   controls and the bounded Settings surface described here. Broader telemetry, alert delivery and
-  production runbook qualification follow the later-milestone disposition in the closeout.
+  production runbook qualification are separate operational work.
 - Helm values, GitOps, Kubernetes Secrets and infrastructure automation remain authoritative for
   deployment configuration. Initial base-map families, MapTiler keys, SMTP, databases, mounts, TLS,
   resources and monitoring integration are installed through that path. Release-oriented
-  installation/user/admin documentation belongs to M14; production hardening remains M15.
+  installation/user/admin documentation and production hardening are tracked in the implementation
+  plan.
 - Private source configuration belongs to the data owner. The **Data Sources** action in the normal
   user profile menu provides add/modify and connection-check workflows using the owner APIs. It is
-  delivered separately and is not an admin permission or an M10 acceptance prerequisite. External
-  iCloud authorization/2FA retains its existing contract.
+  an owner feature, not an administrator permission. External iCloud authorization/2FA retains its
+  existing contract.
 - Administrator identity has no personal workout account. Management of account identity/lifecycle
   does not authorize private fitness or source access. The expressly approved **View usage**
   projection returns only last login, workout/ route counts and latest local workout date; it grants
@@ -87,14 +70,12 @@ bootstrap administrator's password authenticate the separate administrative iden
    user session must not force every login visit back to the explorer and thereby prevent
    administrator sign-in.
 
-The bootstrap identity and invitation-only registration contract must be updated before this
-behavior is enabled. New bootstrap configuration uses username `admin`. For an existing
-administrator with a different username, provide an explicit, audited identity transition preserving
-its principal ID, password hash and audit relationships, with session revocation and bootstrap
-configuration alignment. Inspect canonical collisions first. An existing owner named `admin`
-requires reviewed operator resolution; never convert, merge, delete or silently rename that account.
-Normal startup never creates/re-enables an administrator or reconciles a password from Helm on every
-rollout.
+Bootstrap and invitation-only registration reserve username `admin`. For an existing administrator
+with a different username, provide an explicit, audited identity transition preserving its principal
+ID, password hash and audit relationships, with session revocation and bootstrap configuration
+alignment. Inspect canonical collisions first. An existing owner named `admin` requires reviewed
+operator resolution; never convert, merge, delete or silently rename that account. Normal startup
+never creates/re-enables an administrator or reconciles a password from Helm on every rollout.
 
 ### Independent Sessions
 
@@ -176,9 +157,10 @@ data and authorization remain separate from Summary, Map, Stats and Data Sync.
 - Destructive dialogs name the exact account, candidate build or scope and initially focus the least
   destructive action. A late response cannot navigate an inactive workspace or reopen a dismissed
   menu/dialog.
-- Support desktop and reachable iPad-class layouts in both themes. M11 retains the full
-  tablet-device/accessibility acceptance matrix; phone-focused work is not added here. Use guarded,
-  documented shortcuts only; explorer shortcuts must not execute against the admin workspace.
+- Support desktop and reachable iPad-class layouts in both themes. The
+  [tablet acceptance guide](tablet-ui-acceptance.md) defines device/accessibility checks;
+  phone-focused product work is outside this scope. Use guarded, documented shortcuts only; explorer
+  shortcuts must not execute against the admin workspace.
 
 ## Accounts
 
@@ -233,13 +215,12 @@ data and authorization remain separate from Summary, Map, Stats and Data Sync.
   APIs do not join private workout/source/job tables to construct convenient panels.
 - Invite by unique email, showing accepted/delivered versus retryable SMTP failure accurately.
   Signup still creates the owner's separate personal account.
-- Include **Suspend account**, **Reactivate account** and **Revoke sessions** as M10
-  account-management actions. Password recovery remains the existing self-service **Forgot
-  password?** flow; the owner dropped an admin-triggered reset-email action on 11/17/2026.
-  Suspension denies sign-in and existing sessions, prevents new manual/scheduled jobs and
-  cooperatively drains active work without purging data. Reactivation is explicit, does not revive
-  sessions or canceled tasks, and resumes scheduling through the ordinary next-due policy without
-  duplicating missed runs. Record every action.
+- Provide **Disable user**, **Enable user** and **Revoke sessions** as account-management actions.
+  Password recovery uses the self-service **Forgot password** flow. Suspension denies sign-in and
+  existing sessions, prevents new manual/scheduled jobs and cooperatively drains active work without
+  purging data. Reactivation is explicit, does not revive sessions or canceled tasks, and resumes
+  scheduling through the ordinary next-due policy without duplicating missed runs. Record every
+  action.
 - Revoking sessions includes cookie and bearer sessions for that user; it does not interrupt the
   administrator's session. Administrators do not send reset links, see reset tokens or set a user's
   password on their behalf.
@@ -348,12 +329,9 @@ data and authorization remain separate from Summary, Map, Stats and Data Sync.
 
 ### Account Deletions
 
-**Implemented at Helm 173; folded to schema/minimum runtime 32/32 at Helm 174.** Helm 177 adds
-bounded retries for deletion-acceptance lock contention and clickable Users rows for usage. Native
-PostgreSQL contention/purge checks, 22 administrator component tests, Go checks and
-candidate/deployed Chromium dark/WebKit light checks pass. The owner's purge/fresh-registration
-expectations include historical data and later schema additions, not only the rows currently visible
-in the explorer.
+Account deletion is an implemented, recoverable background operation. Its purge scope includes
+historical data and all account-owned schema additions, not only rows currently visible in the
+explorer. Acceptance-lock contention uses bounded retries; Users rows retain their usage action.
 
 - **Delete user** opens the shared compact destructive confirmation naming the selected username and
   focusing Cancel first. Its title is **Delete user?**; preserve the existing warning, then reuse
@@ -1031,9 +1009,9 @@ view. It is not a second deployment configuration editor.
 - Apply these across admin tabs before initial presentation where possible. Session-only
   page/filter/navigation memory remains workspace state, not a new installation-wide preference. Do
   not borrow an owner's preference endpoint.
-- The shared About footer shows **Version <VERSION> | <build date>**, not a milestone label. VERSION
-  is the repository file; the build timestamp is embedded in the UI artifact and displayed using
-  that identity's date order/time zone.
+- The shared About footer shows **Version <VERSION> | <build date>**. VERSION is the repository
+  file; the build timestamp is embedded in the UI artifact and displayed using that identity's date
+  order/time zone.
 
 ### Application Settings
 
@@ -1266,10 +1244,9 @@ silently undone by Helm/Argo CD or write back into their desired configuration.
   authorized database operations. Specify list/filter/sort/pagination, detail, command
   acceptance/conflict and safe failure schemas in OpenAPI before implementation. Shared login and
   owner APIs retain explicit role boundaries.
-- Extend the database/worker lifecycle for account suspension/purge, invitations, announcements,
-  admin preferences, administrative tasks and audit. Current job enum/schema foundations are not a
-  completed admin task API or purge runner. Use forward migrations; preserve identity uniqueness,
-  RLS and retained history.
+- Account suspension/purge, invitations, announcements, administrator preferences and audit use
+  implemented database/worker lifecycle operations. Preserve identity uniqueness, RLS and retained
+  history when extending them; a general administrative task console remains deferred.
 - Command acceptance records actor, target and a durable idempotent operation.
   Enqueue/claim/progress/outcome survive UI/API/controller restarts. Equivalent active OSM requests
   return their existing task; failed handoffs remain recoverable.
@@ -1284,16 +1261,29 @@ job-controller pod/Deployment**, using a dedicated ServiceAccount and namespace-
 Role/RoleBinding. Reuse the existing worker/OSM code and images where practical; do not give this
 access to the public API, UI, general worker or Coverage worker.
 
-```text
-Shared login -> admin session -> /admin -> /api/admin
-                                            |
-                                     durable admin request
-                                            |
-                                  internal OSM job controller
-                                            |
-                                  approved Kubernetes Job
-                                            |
-                             existing workouts-osm updater/catalog
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    primaryColor: "#ffffff"
+    primaryTextColor: "#111111"
+    primaryBorderColor: "#888888"
+    lineColor: "#888888"
+    defaultLinkColor: "#888888"
+    edgeLabelBackground: "#ffffff"
+---
+flowchart TB
+    accTitle: Administrator request to OSM updater
+    accDescr: An authenticated administrator records a durable request that the internal controller executes as an approved Kubernetes Job.
+    Login["Shared login"] --> Session["Administrator session"]
+    Session --> Workspace["/admin workspace"]
+    Workspace --> API["/api/admin"]
+    API --> Request["Durable administrator request"]
+    Request --> Controller["Internal OSM job controller"]
+    Controller --> Job["Approved Kubernetes Job"]
+    Job --> Updater["workouts-osm updater / catalog"]
+    linkStyle default stroke:#888888,stroke-width:2px;
 ```
 
 - The API validates domain commands and records them; it accepts no arbitrary Kubernetes manifests
@@ -1328,7 +1318,7 @@ Shared login -> admin session -> /admin -> /api/admin
 - Helm owns controller enablement/resources, Role/ServiceAccount, approved image, Job
   templates/Secrets, scratch limits, network paths and health probes. Constrain
   controller-to-API-server access separately from browser/API traffic. Additional final production
-  network/credential validation remains M15.
+  network/credential validation is an operator responsibility.
 - Keep CLI recovery compatible with controller ownership. A manual operator cannot unknowingly race
   an active controller execution; use the same locks/catalog and durable status rather than two
   import lifecycles. Browser disconnect is never an implicit cancellation. Job/pod failure is not
@@ -1363,13 +1353,13 @@ Shared login -> admin session -> /admin -> /api/admin
   control exists for deployment fields.
 - Review every tab/category beside its established UI counterpart in light/dark, pointer/keyboard
   and iPad-class containment, including delayed/out-of-order requests, retained scrolling and action
-  eligibility. Full device matrix is M11.
-- Complete metric/alert rule tests, missing-data interpretation and required M10 runbook rehearsals;
-  do not substitute a status screenshot for recovery evidence.
+  eligibility. Use the tablet acceptance matrix for device coverage.
+- Complete metric/alert rule tests, missing-data interpretation and relevant recovery/runbook
+  rehearsals; do not substitute a status screenshot for recovery evidence.
 
 ## Related Contracts
 
-- [Milestone 10 plan](implementation-plan.md#milestone-10-administration-and-operational-completion)
+- [Implementation plan](implementation-plan.md)
 - [Functional specification](functional-spec.md)
 - [Architecture](architecture.md)
 - [Tenant isolation](decisions/002-tenant-isolation-and-database-roles.md)

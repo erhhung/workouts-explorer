@@ -55,7 +55,7 @@ func TestDurableCoverageLimitProjectionPostgreSQL(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer "+token)
 			w := httptest.NewRecorder()
 			handler.ServeHTTP(w, r)
-			if w.Code != 200 || !strings.Contains(w.Body.String(), "query_incident_edges") || !strings.Contains(w.Body.String(), "60") {
+			if w.Code != 200 || !strings.Contains(w.Body.String(), "query-incident-edges") || !strings.Contains(w.Body.String(), "60") {
 				t.Fatalf("guard not visible for %s: %d %s", path, w.Code, w.Body.String())
 			}
 			apitestutil.ValidateRecordedResponse(t, "GET", path, w)

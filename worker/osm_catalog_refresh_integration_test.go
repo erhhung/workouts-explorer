@@ -110,7 +110,7 @@ func TestCatalogRefreshPostgreSQL(t *testing.T) {
 		t.Fatalf("refresh: %t %v", worked, err)
 	}
 	var valid bool
-	if err := owner.QueryRow(ctx, `SELECT state='partially_succeeded' AND progress->>'total'='12' AND progress->>'completed'='12' AND progress->>'failed'='1' FROM app.osm_catalog_refresh_jobs ORDER BY created_at DESC LIMIT 1`).Scan(&valid); err != nil || !valid {
+	if err := owner.QueryRow(ctx, `SELECT state='partially-succeeded' AND progress->>'total'='12' AND progress->>'completed'='12' AND progress->>'failed'='1' FROM app.osm_catalog_refresh_jobs ORDER BY created_at DESC LIMIT 1`).Scan(&valid); err != nil || !valid {
 		t.Fatalf("progress not durable: %v", err)
 	}
 	if maxActive.Load() != 5 {
@@ -147,7 +147,7 @@ func TestCatalogRefreshPostgreSQL(t *testing.T) {
 	if worked, err := runner.RunOnce(ctx); err != nil || !worked {
 		t.Fatalf("reclaimed refresh: %t %v", worked, err)
 	}
-	if err := owner.QueryRow(ctx, `SELECT attempt=2 AND state='partially_succeeded' AND progress->>'failed'='2' FROM app.osm_catalog_refresh_jobs WHERE id=$1`, next).Scan(&valid); err != nil || !valid {
+	if err := owner.QueryRow(ctx, `SELECT attempt=2 AND state='partially-succeeded' AND progress->>'failed'='2' FROM app.osm_catalog_refresh_jobs WHERE id=$1`, next).Scan(&valid); err != nil || !valid {
 		t.Fatalf("recovery did not persist: %v", err)
 	}
 	if err := owner.QueryRow(ctx, `SELECT (payload->>'pbfBytes')::bigint=123456 AND payload->>'metadataErrorCode'='provider-metadata-unavailable' FROM app.osm_region_catalog WHERE id='geofabrik:us/native-01'`).Scan(&valid); err != nil || !valid {

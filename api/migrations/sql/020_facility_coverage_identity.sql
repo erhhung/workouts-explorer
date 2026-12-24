@@ -84,7 +84,7 @@ BEGIN
         JOIN app.coverage_paths path ON path.account_id = match.account_id AND path.logical_path_id = match.logical_path_id
         WHERE NOT (segment.highway = 'service' AND COALESCE(segment.tags->>'service', '') IN ('driveway', 'parking_aisle'))
             AND segment.tags->>'amenity' IS DISTINCT FROM 'parking'
-            AND (path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state_park', 'national_park')
+            AND (path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state-park', 'national-park')
                 OR NOT (segment.tags ? 'workouts:park_id'))
         GROUP BY COALESCE(NULLIF(segment.tags->>'workouts:education_id', '')::uuid, match.logical_path_id)
     ), park_counts AS MATERIALIZED (
@@ -106,7 +106,7 @@ BEGIN
         JOIN app.coverage_paths path ON path.account_id = checked.account_id AND path.logical_path_id = checked.logical_path_id
         WHERE NOT (checked.highway = 'service' AND COALESCE(checked.tags->>'service', '') IN ('driveway', 'parking_aisle'))
             AND checked.tags->>'amenity' IS DISTINCT FROM 'parking'
-            AND (path.name IS NOT NULL OR checked.tags->>'workouts:park_kind' IN ('state_park', 'national_park')
+            AND (path.name IS NOT NULL OR checked.tags->>'workouts:park_kind' IN ('state-park', 'national-park')
                 OR NOT (checked.tags ? 'workouts:park_id'))
         GROUP BY COALESCE(NULLIF(checked.tags->>'workouts:education_id', '')::uuid, checked.logical_path_id)
     ), park_geometry AS MATERIALIZED (
@@ -117,14 +117,14 @@ BEGIN
             CASE WHEN bool_or(checked.tags ? 'workouts:education_id') THEN 'other' ELSE min(path.broad_class) END broad_class,
             COALESCE(min(checked.tags->>'workouts:education_name'), min(path.name)) name,
             COALESCE(min(NULLIF(checked.tags->>'workouts:park_name', ''))
-                FILTER (WHERE checked.tags->>'workouts:park_kind' IN ('state_park', 'national_park')), min(path.locality_name)) locality_name,
+                FILTER (WHERE checked.tags->>'workouts:park_kind' IN ('state-park', 'national-park')), min(path.locality_name)) locality_name,
             min(checked.region_id) region_id
         FROM app.coverage_paths path JOIN checked
             ON checked.account_id = path.account_id AND checked.logical_path_id = path.logical_path_id
         WHERE path.account_id = target_account_id
             AND NOT (checked.highway = 'service' AND COALESCE(checked.tags->>'service', '') IN ('driveway', 'parking_aisle'))
             AND checked.tags->>'amenity' IS DISTINCT FROM 'parking'
-            AND (path.name IS NOT NULL OR checked.tags->>'workouts:park_kind' IN ('state_park', 'national_park')
+            AND (path.name IS NOT NULL OR checked.tags->>'workouts:park_kind' IN ('state-park', 'national-park')
                 OR NOT (checked.tags ? 'workouts:park_id'))
         GROUP BY COALESCE(NULLIF(checked.tags->>'workouts:education_id', '')::uuid, checked.logical_path_id)
     ), park_identity AS MATERIALIZED (
@@ -142,7 +142,7 @@ BEGIN
         WHERE selected.focused_workout_id IS NOT NULL AND match.geom && ST_Transform(bounds, 4326)
             AND NOT (segment.highway = 'service' AND COALESCE(segment.tags->>'service', '') IN ('driveway', 'parking_aisle'))
             AND segment.tags->>'amenity' IS DISTINCT FROM 'parking'
-            AND (path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state_park', 'national_park')
+            AND (path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state-park', 'national-park')
                 OR NOT (segment.tags ? 'workouts:park_id'))
         GROUP BY COALESCE(NULLIF(segment.tags->>'workouts:education_id', '')::uuid, match.logical_path_id)
     ), focus_park_geometry AS MATERIALIZED (
@@ -247,7 +247,7 @@ BEGIN
             SELECT DISTINCT COALESCE(NULLIF(checked.tags->>'workouts:education_id', '')::uuid, checked.logical_path_id) FROM checked)
             AND NOT (segment.highway = 'service' AND COALESCE(segment.tags->>'service', '') IN ('driveway', 'parking_aisle'))
             AND segment.tags->>'amenity' IS DISTINCT FROM 'parking'
-            AND (path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state_park', 'national_park')
+            AND (path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state-park', 'national-park')
                 OR NOT (segment.tags ? 'workouts:park_id'))
         GROUP BY COALESCE(NULLIF(segment.tags->>'workouts:education_id', '')::uuid, match.logical_path_id)
     ), park_counts AS MATERIALIZED (
@@ -263,7 +263,7 @@ BEGIN
         JOIN path_counts counts ON counts.entity_id = COALESCE(NULLIF(checked.tags->>'workouts:education_id', '')::uuid, checked.logical_path_id)
         WHERE NOT (checked.highway = 'service' AND COALESCE(checked.tags->>'service', '') IN ('driveway', 'parking_aisle'))
             AND checked.tags->>'amenity' IS DISTINCT FROM 'parking'
-            AND (path.name IS NOT NULL OR checked.tags->>'workouts:park_kind' IN ('state_park', 'national_park')
+            AND (path.name IS NOT NULL OR checked.tags->>'workouts:park_kind' IN ('state-park', 'national-park')
                 OR NOT (checked.tags ? 'workouts:park_id'))
         GROUP BY COALESCE(NULLIF(checked.tags->>'workouts:education_id', '')::uuid, checked.logical_path_id), counts.workout_count
         UNION ALL
@@ -347,7 +347,7 @@ AS $function$
             AND COALESCE(NULLIF(segment.tags->>'workouts:education_id', '')::uuid, match.logical_path_id) = metadata.entity_id
             AND NOT (segment.highway = 'service' AND COALESCE(segment.tags->>'service', '') IN ('driveway', 'parking_aisle'))
             AND segment.tags->>'amenity' IS DISTINCT FROM 'parking'
-            AND (path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state_park', 'national_park')
+            AND (path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state-park', 'national-park')
                 OR NOT (segment.tags ? 'workouts:park_id'))
         UNION ALL
         SELECT match.geom FROM metadata JOIN eligible ON true

@@ -63,7 +63,7 @@ FROM
     JOIN app.sources source ON source.id = snapshot.source_id
     AND source.account_id = snapshot.account_id
 WHERE
-    job.kind IN ('manual_ingest_source', 'scheduled_ingest_source')
+    job.kind IN ('manual-ingest-source', 'scheduled-ingest-source')
 ON CONFLICT (job_id) DO NOTHING;
 
 ALTER TABLE app.jobs DISABLE TRIGGER jobs_state_before_write;
@@ -72,7 +72,7 @@ UPDATE app.jobs
 SET
     parameters = parameters || jsonb_build_object('mode', 'bounded', 'startDate', '0001-01-01', 'endDate', '9999-12-31', 'legacySchema6', TRUE)
 WHERE
-    kind IN ('manual_ingest_source', 'scheduled_ingest_source')
+    kind IN ('manual-ingest-source', 'scheduled-ingest-source')
     AND jsonb_typeof(parameters) = 'object'
     AND NOT parameters ? 'mode'
     AND (

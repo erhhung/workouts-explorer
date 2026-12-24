@@ -4,6 +4,12 @@
 
 Accepted
 
+This record retains the original stack evaluation and alternatives. The current implementation uses
+product-owned table components, selected Radix primitives and explicit SQL through `pgx`; the
+[architecture](../architecture.md#technology-choices-and-rationale) and dependency manifests
+describe the active toolset. Initial options mentioned below are decision context rather than a
+dependency inventory.
+
 ## Context
 
 Workouts Explorer needs a responsive browser interface, a secure REST API, durable asynchronous

@@ -4,7 +4,7 @@ ADD COLUMN ownership_blocked_epoch bigint CHECK (ownership_blocked_epoch >= 0);
 
 CREATE INDEX workout_import_events_ownership_blocked_file_idx
 ON app.workout_import_events (account_id, job_id, source_file_id)
-WHERE kind = 'skipped_live_owner';
+WHERE kind = 'skipped-live-owner';
 
 -- The successful bytes remain valid; only ownership eligibility becomes stale.
 -- +goose StatementBegin
@@ -77,7 +77,7 @@ BEGIN
         SELECT 1 FROM app.workout_import_events event
         JOIN app.source_files file ON file.id = event.source_file_id AND file.account_id = event.account_id
          WHERE event.account_id = target_account AND event.source_id = target_source
-           AND event.job_id = target_job_id AND event.kind = 'skipped_live_owner'
+           AND event.job_id = target_job_id AND event.kind = 'skipped-live-owner'
            AND file.source_id = target_source AND file.job_id = target_job_id AND file.relative_name = object_name
     ) THEN
         blocked_epoch := captured_epoch;

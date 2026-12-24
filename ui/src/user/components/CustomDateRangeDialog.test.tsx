@@ -61,7 +61,9 @@ describe("custom range validity", () => {
     },
   );
   test("requires both calendar values and follows native picker/range-completion changes", () => {
-    render(<CustomDateRangeDialog open onOpenChange={vi.fn()} range="allTime" onApply={vi.fn()} />);
+    render(
+      <CustomDateRangeDialog open onOpenChange={vi.fn()} range="all-time" onApply={vi.fn()} />,
+    );
     const button = screen.getByRole("button", { name: "Apply" }),
       start = screen.getByLabelText("Start date"),
       end = screen.getByLabelText("End date");
@@ -84,7 +86,7 @@ describe("custom range validity", () => {
   test("retains date-range completion and submission after choosing from the shared calendar", async () => {
     const apply = vi.fn(),
       user = userEvent.setup();
-    render(<CustomDateRangeDialog open onOpenChange={vi.fn()} range="allTime" onApply={apply} />);
+    render(<CustomDateRangeDialog open onOpenChange={vi.fn()} range="all-time" onApply={apply} />);
     const start = screen.getByLabelText("Start date");
     fireEvent.change(start, { target: { value: "11/27/2026" } });
     start.focus();

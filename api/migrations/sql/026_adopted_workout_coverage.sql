@@ -46,11 +46,11 @@ BEGIN
        AND capability.runtime_version >= 26
        AND capability.runtime_version >= (SELECT minimum_runtime_version FROM app.schema_metadata WHERE singleton)
        AND app.valid_ingest_ownership_epoch(capability.account_id, capability.ownership_epoch, capability.runtime_version)
-       AND job.kind IN ('manual_ingest_source', 'scheduled_ingest_source') AND job.status = 'running'
+       AND job.kind IN ('manual-ingest-source', 'scheduled-ingest-source') AND job.status = 'running'
        AND job.worker_id = claiming_worker AND job.lease_token = current_lease_token
        AND job.cancel_requested_at IS NULL
        AND parent.status = 'running' AND parent.cancel_requested_at IS NULL
-       AND parent.kind = CASE job.kind WHEN 'manual_ingest_source' THEN 'manual_ingest' ELSE 'scheduled_ingest' END
+       AND parent.kind = CASE job.kind WHEN 'manual-ingest-source' THEN 'manual-ingest' ELSE 'scheduled-ingest' END
        AND source.deleted_at IS NULL AND workout.deletion_requested_at IS NULL;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'adopted coverage refresh requires a current ingest fence and ownership' USING ERRCODE = '42501';
@@ -76,7 +76,7 @@ SET search_path = pg_catalog, app AS $function$
     ) AND CASE WHEN reconciliation_revision IS NULL THEN EXISTS (
         SELECT 1 FROM app.jobs job JOIN app.jobs parent ON parent.id = job.parent_job_id AND parent.account_id = job.account_id
          WHERE job.id = target_job_id AND job.account_id = target_account_id
-           AND job.kind IN ('manual_ingest_source','scheduled_ingest_source') AND job.status = 'running'
+           AND job.kind IN ('manual-ingest-source','scheduled-ingest-source') AND job.status = 'running'
            AND job.worker_id = claiming_worker AND job.lease_token = current_lease_token
            AND job.lease_expires_at >= clock_timestamp() AND job.cancel_requested_at IS NULL
            AND parent.status IN ('queued','running') AND parent.cancel_requested_at IS NULL
@@ -186,7 +186,7 @@ BEGIN
          WHERE child.id = target_job_id AND child.account_id = target_account_id FOR UPDATE OF parent NOWAIT;
         PERFORM 1 FROM app.jobs WHERE id = target_job_id AND account_id = target_account_id FOR UPDATE NOWAIT;
     END IF;
-    PERFORM 1 FROM app.jobs parent WHERE parent.account_id = target_account_id AND parent.kind = 'coverage_update'
+    PERFORM 1 FROM app.jobs parent WHERE parent.account_id = target_account_id AND parent.kind = 'coverage-update'
       AND parent.status IN ('queued','running') ORDER BY parent.id FOR UPDATE NOWAIT;
     SELECT * INTO workout FROM app.workouts WHERE account_id = target_account_id AND id = target_workout_id FOR UPDATE NOWAIT;
     IF NOT FOUND THEN RETURN false; END IF;
@@ -202,11 +202,11 @@ BEGIN
     ) THEN
         DELETE FROM app.adopted_workout_coverage_refreshes WHERE account_id = target_account_id AND workout_id = target_workout_id AND event_id = target_event_id;
     ELSE
-        IF readiness_value IS NULL OR readiness_value NOT IN ('pending','unavailable','map_data_ready') OR region_generations IS NULL
-           OR (readiness_value = 'pending' AND reason_value IS DISTINCT FROM 'region_not_active')
-           OR (readiness_value = 'unavailable' AND reason_value IS DISTINCT FROM 'no_provider_region')
-           OR (readiness_value = 'map_data_ready' AND (reason_value IS NOT NULL OR NOT app.valid_coverage_generation_vector(region_generations)))
-           OR (readiness_value <> 'map_data_ready' AND region_generations <> '[]'::jsonb) THEN
+        IF readiness_value IS NULL OR readiness_value NOT IN ('pending','unavailable','map-data-ready') OR region_generations IS NULL
+           OR (readiness_value = 'pending' AND reason_value IS DISTINCT FROM 'region-not-active')
+           OR (readiness_value = 'unavailable' AND reason_value IS DISTINCT FROM 'no-provider-region')
+           OR (readiness_value = 'map-data-ready' AND (reason_value IS NOT NULL OR NOT app.valid_coverage_generation_vector(region_generations)))
+           OR (readiness_value <> 'map-data-ready' AND region_generations <> '[]'::jsonb) THEN
             RAISE EXCEPTION 'invalid adopted coverage readiness' USING ERRCODE = '22023';
         END IF;
         IF octet_length(route_digest) IS DISTINCT FROM 32 OR app.adopted_coverage_route_digest(target_account_id,target_workout_id) IS DISTINCT FROM route_digest THEN
@@ -218,24 +218,24 @@ BEGIN
         PERFORM set_config('lock_timeout','1ms',true);
         INSERT INTO app.workout_coverage_states(account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,reason,map_data_ready_at)
         VALUES(target_account_id,target_workout_id,revision,route_digest,readiness_value,reason_value,
-            CASE WHEN readiness_value = 'map_data_ready' THEN clock_timestamp() END)
+            CASE WHEN readiness_value = 'map-data-ready' THEN clock_timestamp() END)
         ON CONFLICT (account_id,workout_id) DO UPDATE SET route_input_revision = EXCLUDED.route_input_revision,
             route_input_sha256 = EXCLUDED.route_input_sha256, readiness_state = EXCLUDED.readiness_state,
             reason = EXCLUDED.reason, map_data_ready_at = EXCLUDED.map_data_ready_at,
-            processing_state = CASE WHEN readiness_value <> 'map_data_ready' OR app.workout_coverage_states.route_input_sha256 <> route_digest
-                THEN CASE WHEN app.workout_coverage_states.applied_route_input_revision IS NULL THEN 'not_started' ELSE 'stale' END
+            processing_state = CASE WHEN readiness_value <> 'map-data-ready' OR app.workout_coverage_states.route_input_sha256 <> route_digest
+                THEN CASE WHEN app.workout_coverage_states.applied_route_input_revision IS NULL THEN 'not-started' ELSE 'stale' END
                 ELSE app.workout_coverage_states.processing_state END,
-            target_job_id = CASE WHEN readiness_value = 'map_data_ready' THEN app.workout_coverage_states.target_job_id END,
-            target_revision = CASE WHEN readiness_value = 'map_data_ready' THEN app.workout_coverage_states.target_revision END,
-            target_rules_version = CASE WHEN readiness_value = 'map_data_ready' THEN app.workout_coverage_states.target_rules_version END,
-            target_sampling_version = CASE WHEN readiness_value = 'map_data_ready' THEN app.workout_coverage_states.target_sampling_version END,
-            target_path_policy_version = CASE WHEN readiness_value = 'map_data_ready' THEN app.workout_coverage_states.target_path_policy_version END,
-            target_generations = CASE WHEN readiness_value = 'map_data_ready' THEN app.workout_coverage_states.target_generations END,
+            target_job_id = CASE WHEN readiness_value = 'map-data-ready' THEN app.workout_coverage_states.target_job_id END,
+            target_revision = CASE WHEN readiness_value = 'map-data-ready' THEN app.workout_coverage_states.target_revision END,
+            target_rules_version = CASE WHEN readiness_value = 'map-data-ready' THEN app.workout_coverage_states.target_rules_version END,
+            target_sampling_version = CASE WHEN readiness_value = 'map-data-ready' THEN app.workout_coverage_states.target_sampling_version END,
+            target_path_policy_version = CASE WHEN readiness_value = 'map-data-ready' THEN app.workout_coverage_states.target_path_policy_version END,
+            target_generations = CASE WHEN readiness_value = 'map-data-ready' THEN app.workout_coverage_states.target_generations END,
             updated_at = clock_timestamp();
         DELETE FROM app.workout_coverage_regions WHERE account_id = target_account_id AND workout_id = target_workout_id;
         INSERT INTO app.workout_coverage_regions(account_id,workout_id,region_id,desired_osm_generation)
         SELECT target_account_id,target_workout_id,item->>'regionId',(item->>'generation')::bigint FROM jsonb_array_elements(region_generations) item;
-        IF readiness_value = 'map_data_ready' THEN
+        IF readiness_value = 'map-data-ready' THEN
             -- Defeat normal identical-queued-target dedup only for this event.
             -- Running children keep their leases but lose target_job_id authority.
             UPDATE app.coverage_route_job_contexts context SET result_outcome = 'superseded' FROM app.jobs child
@@ -246,7 +246,7 @@ BEGIN
              WHERE child.id = context.job_id AND child.account_id = context.account_id AND context.account_id = target_account_id
                AND context.workout_id = target_workout_id AND child.status = 'queued';
             PERFORM app.derive_parent_status(parent.id) FROM app.jobs parent
-             WHERE parent.account_id = target_account_id AND parent.kind = 'coverage_update' AND parent.status IN ('queued','running')
+             WHERE parent.account_id = target_account_id AND parent.kind = 'coverage-update' AND parent.status IN ('queued','running')
                AND EXISTS (SELECT 1 FROM app.jobs child JOIN app.coverage_route_job_contexts context
                    ON context.job_id = child.id AND context.account_id = child.account_id
                    WHERE child.parent_job_id = parent.id AND child.account_id = parent.account_id
@@ -323,8 +323,8 @@ BEGIN
         JOIN app.coverage_route_job_contexts route_context ON route_context.job_id = child.id AND route_context.account_id = child.account_id
         JOIN app.coverage_job_contexts parent_context ON parent_context.job_id = parent.id AND parent_context.account_id = parent.account_id
         WHERE child.id = current_state.target_job_id AND child.account_id = target_account_id
-          AND child.kind = ''coverage_update_route'' AND child.status IN (''queued'',''running'') AND child.cancel_requested_at IS NULL
-          AND parent.kind = ''coverage_update'' AND parent.status IN (''queued'',''running'') AND parent.cancel_requested_at IS NULL
+          AND child.kind = ''coverage-update-route'' AND child.status IN (''queued'',''running'') AND child.cancel_requested_at IS NULL
+          AND parent.kind = ''coverage-update'' AND parent.status IN (''queued'',''running'') AND parent.cancel_requested_at IS NULL
           AND route_context.workout_id = target_workout_id AND route_context.route_input_revision = target_route_revision
           AND route_context.route_input_sha256 = target_route_digest
           AND app.coverage_generation_vectors_equal(route_context.target_generations,region_generations)

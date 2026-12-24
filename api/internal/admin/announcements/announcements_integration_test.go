@@ -154,7 +154,7 @@ func TestAnnouncementsPostgreSQL(t *testing.T) {
 		return false
 	}
 	every := uuid.New()
-	save(every, 0, "every_signin", "all", "Every", "publish", nil, "banner")
+	save(every, 0, "every-signin", "all", "Every", "publish", nil, "banner")
 	if contains(banners(oldA), "Every") {
 		t.Fatal("old session received sign-in-only banner")
 	}
@@ -163,17 +163,17 @@ func TestAnnouncementsPostgreSQL(t *testing.T) {
 		t.Fatal("new sign-in did not receive banner")
 	}
 	next := uuid.New()
-	save(next, 0, "next_signin", "specific", "Next", "publish", []uuid.UUID{first}, "banner")
+	save(next, 0, "next-signin", "specific", "Next", "publish", []uuid.UUID{first}, "banner")
 	one := apitestutil.InsertTestSession(t, db, first, "bearer", "")
 	two := apitestutil.InsertTestSession(t, db, first, "bearer", "")
 	if !contains(banners(one), "Next") || !contains(banners(one), "Next") || contains(banners(two), "Next") || contains(banners(oldB), "Next") {
 		t.Fatal("next-sign-in receipt or audience fence failed")
 	}
-	drafted := save(next, 1, "next_signin", "specific", "Next", "draft", []uuid.UUID{first}, "banner")
+	drafted := save(next, 1, "next-signin", "specific", "Next", "draft", []uuid.UUID{first}, "banner")
 	if drafted["status"] != "draft" || contains(banners(one), "Next") {
 		t.Fatal("saving posted banner as draft did not withdraw it")
 	}
-	reposted := save(next, 2, "next_signin", "specific", "Next again", "publish", []uuid.UUID{first}, "banner")
+	reposted := save(next, 2, "next-signin", "specific", "Next again", "publish", []uuid.UUID{first}, "banner")
 	if reposted["status"] != "posted" || contains(banners(one), "Next again") {
 		t.Fatal("reposted sign-in banner leaked into existing session")
 	}
@@ -181,7 +181,7 @@ func TestAnnouncementsPostgreSQL(t *testing.T) {
 		t.Fatal("reposting did not reset next-sign-in eligibility")
 	}
 	now := uuid.New()
-	value := save(now, 0, "now_every_signin", "all", "Now\nSecond line", "publish", nil, "banner")
+	value := save(now, 0, "now-every-signin", "all", "Now\nSecond line", "publish", nil, "banner")
 	if !contains(banners(oldA), "Now\nSecond line") {
 		t.Fatal("existing session missed immediate banner")
 	}
@@ -196,7 +196,7 @@ func TestAnnouncementsPostgreSQL(t *testing.T) {
 		t.Fatal("expired banner visible")
 	}
 	draft := uuid.New()
-	v := save(draft, 0, "every_signin", "specific", "", "draft", nil, "banner")
+	v := save(draft, 0, "every-signin", "specific", "", "draft", nil, "banner")
 	if v["status"] != "draft" {
 		t.Fatal(v)
 	}
@@ -222,7 +222,7 @@ func TestAnnouncementsPostgreSQL(t *testing.T) {
 			t.Fatal("rejected rescind wrote audit work", err, beforeAudit, afterAudit)
 		}
 	}
-	list := call(adminToken, "GET", "/api/admin/announcements?page=1&pageSize=25&sort=createdAt&direction=desc", nil)
+	list := call(adminToken, "GET", "/api/admin/announcements?page=1&pageSize=25&sort=created-at&direction=desc", nil)
 	if list.Code != 200 {
 		t.Fatal(list.Code, list.Body.String())
 	}
@@ -381,7 +381,7 @@ func TestAnnouncementsPostgreSQL(t *testing.T) {
 		revision int
 		delivery string
 	}{{mutable, 2, "banner"}, {draft, 1, "email"}} {
-		change := call(adminToken, "PUT", "/api/admin/announcements/"+apicore.CompactUUID(test.id), map[string]any{"revision": test.revision, "action": "draft", "delivery": test.delivery, "audience": "all", "audienceIds": []string{}, "importance": "informational", "frequency": "every_signin", "expiresAt": time.Now().Add(time.Hour).UTC().Format(time.RFC3339), "subject": "Changed delivery", "message": "Changed delivery"})
+		change := call(adminToken, "PUT", "/api/admin/announcements/"+apicore.CompactUUID(test.id), map[string]any{"revision": test.revision, "action": "draft", "delivery": test.delivery, "audience": "all", "audienceIds": []string{}, "importance": "informational", "frequency": "every-signin", "expiresAt": time.Now().Add(time.Hour).UTC().Format(time.RFC3339), "subject": "Changed delivery", "message": "Changed delivery"})
 		if change.Code != 409 || !strings.Contains(change.Body.String(), "Delivery cannot be changed") {
 			t.Fatal("existing delivery could be changed", change.Code, change.Body.String())
 		}

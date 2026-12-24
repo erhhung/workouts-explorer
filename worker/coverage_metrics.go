@@ -62,13 +62,13 @@ func (m coverageMetrics) loaded(ctx context.Context, claimedAt, createdAt time.T
 		m.retries.Add(ctx, 1, metric.WithAttributes(attribute.String("kind", "retry")))
 	}
 	if timeoutRetries > 0 {
-		m.retries.Add(ctx, 1, metric.WithAttributes(attribute.String("kind", "timeout_backoff")))
+		m.retries.Add(ctx, 1, metric.WithAttributes(attribute.String("kind", "timeout-backoff")))
 	}
 }
 
 func (m coverageMetrics) terminal(ctx context.Context, outcome, code string) {
 	switch outcome {
-	case "applied", "no_evidence", "superseded", "failed", "canceled":
+	case "applied", "no-evidence", "superseded", "failed", "canceled":
 	default:
 		return
 	}
@@ -82,7 +82,7 @@ func (m coverageMetrics) terminal(ctx context.Context, outcome, code string) {
 		case "coverage-route-invalid":
 			category = "invalid"
 		case "coverage-route-read-failed":
-			category = "route_read"
+			category = "route-read"
 		case "coverage-persist-failed":
 			category = "persist"
 		case "coverage-osm-unavailable":

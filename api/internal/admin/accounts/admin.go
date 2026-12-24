@@ -138,7 +138,7 @@ func (s *Handlers) SetAdminUserAccess(w http.ResponseWriter, r *http.Request, us
 		apicore.WriteAdminUnavailable(w, r)
 		return
 	}
-	if state == "not_found" {
+	if state == "not-found" {
 		apicore.WriteProblem(w, r, 404, "Not Found", "user not found")
 		return
 	}

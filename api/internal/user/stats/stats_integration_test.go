@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -140,7 +141,7 @@ func TestNewCoverageStatsPostgreSQL(t *testing.T) {
 			yearly.Items[2].AllTime != 0 || yearly.Items[2].PastYear != 0 || allTime != 2 || pastYear != 4 {
 			t.Fatalf("yearly=%+v", yearly)
 		}
-		zero := readVisits("&bucketStart=2024-03-01&metric=all_time")
+		zero := readVisits("&bucketStart=2024-03-01&metric=all-time")
 		if zero.TotalVisits != 0 || len(zero.Items) != 0 || zero.Pagination.TotalItems != 0 {
 			t.Fatalf("outside-range history was promoted to new: %+v", zero)
 		}
@@ -154,7 +155,7 @@ func TestNewCoverageStatsPostgreSQL(t *testing.T) {
 		}
 	})
 	t.Run("QualifyingDatePreviousVisitSearchAndCountParity", func(t *testing.T) {
-		returns := readVisits("&groupBy=year&bucketStart=2026-01-01&metric=past_year")
+		returns := readVisits("&groupBy=year&bucketStart=2026-01-01&metric=past-year")
 		if returns.TotalVisits != 3 || len(returns.Items) != 3 || returns.Items[2].Name != "Return Road" ||
 			returns.Items[2].NewVisit.String() != "2026-03-01" {
 			t.Fatalf("return details=%+v", returns)
@@ -194,21 +195,21 @@ func TestNewCoverageStatsPostgreSQL(t *testing.T) {
 				t.Fatal("same-date workout tie was not resolved deterministically")
 			}
 		}
-		first := readVisits("&bucketStart=2026-10-01&metric=all_time&sort=name:asc")
+		first := readVisits("&bucketStart=2026-10-01&metric=all-time&sort=name:asc")
 		if first.TotalVisits != 2 || len(first.Items) != 2 || first.Items[0].NewVisit.String() != "2026-10-01" ||
 			first.Items[1].EntityKind != generated.NewCoverageVisitEntityKindPark {
 			t.Fatalf("park/path first visits=%+v", first)
 		}
-		literal := readVisits("&bucketStart=2026-10-01&metric=past_year&search=%25_")
+		literal := readVisits("&bucketStart=2026-10-01&metric=past-year&search=%25_")
 		if literal.TotalVisits != 2 || literal.Pagination.TotalItems != 1 || len(literal.Items) != 1 || literal.Items[0].Name != "Fresh%_Way" {
 			t.Fatalf("literal search=%+v", literal)
 		}
-		place := readVisits("&bucketStart=2026-10-01&metric=past_year&search=FIXTURE%20TOWN")
+		place := readVisits("&bucketStart=2026-10-01&metric=past-year&search=FIXTURE%20TOWN")
 		if place.Pagination.TotalItems != 2 {
 			t.Fatal("case-insensitive displayed-place search failed")
 		}
 		for _, direction := range []string{"asc", "desc"} {
-			ordered := readVisits("&groupBy=year&bucketStart=2026-01-01&metric=past_year&sort=previousVisit:" + direction)
+			ordered := readVisits("&groupBy=year&bucketStart=2026-01-01&metric=past-year&sort=previous-visit:" + direction)
 			if ordered.Items[0].PreviousVisit.IsNull() || !ordered.Items[2].PreviousVisit.IsNull() {
 				t.Fatal("missing previous visits must sort last in both directions")
 			}
@@ -216,7 +217,7 @@ func TestNewCoverageStatsPostgreSQL(t *testing.T) {
 	})
 	t.Run("NavigationMetadataRetainsOutOfRangeDatesWithoutChangingScope", func(t *testing.T) {
 		narrow := create("2026-03-01", "2026-03-31")
-		path := fmt.Sprintf("/api/stats/report-scopes/%s/new-coverage/visits?generation=%d&bucketStart=2026-03-01&metric=past_year", narrow.Id, narrow.DataGeneration)
+		path := fmt.Sprintf("/api/stats/report-scopes/%s/new-coverage/visits?generation=%d&bucketStart=2026-03-01&metric=past-year", narrow.Id, narrow.DataGeneration)
 		response := apitestutil.RouteOwnerRead(handler, path, bearer)
 		var result generated.NewCoverageVisitList
 		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || response.Code != http.StatusOK || len(result.Items) != 1 {
@@ -243,7 +244,7 @@ func TestNewCoverageStatsPostgreSQL(t *testing.T) {
 	})
 	t.Run("FirstEverEducationDateIsNotLatestRepeat", func(t *testing.T) {
 		november := create("2026-11-01", "2026-11-30")
-		path := fmt.Sprintf("/api/stats/report-scopes/%s/new-coverage/visits?generation=%d&bucketStart=2026-11-01&metric=past_year", november.Id, november.DataGeneration)
+		path := fmt.Sprintf("/api/stats/report-scopes/%s/new-coverage/visits?generation=%d&bucketStart=2026-11-01&metric=past-year", november.Id, november.DataGeneration)
 		response := apitestutil.RouteOwnerRead(handler, path, bearer)
 		var result generated.NewCoverageVisitList
 		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || response.Code != http.StatusOK ||
@@ -253,7 +254,7 @@ func TestNewCoverageStatsPostgreSQL(t *testing.T) {
 	})
 	t.Run("InterveningRepeatResetsReturnAnniversary", func(t *testing.T) {
 		future := create("2027-01-01", "2027-12-31")
-		path := fmt.Sprintf("/api/stats/report-scopes/%s/new-coverage/visits?generation=%d&groupBy=year&bucketStart=2027-01-01&metric=past_year", future.Id, future.DataGeneration)
+		path := fmt.Sprintf("/api/stats/report-scopes/%s/new-coverage/visits?generation=%d&groupBy=year&bucketStart=2027-01-01&metric=past-year", future.Id, future.DataGeneration)
 		response := apitestutil.RouteOwnerRead(handler, path, bearer)
 		var result generated.NewCoverageVisitList
 		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || response.Code != http.StatusOK || result.TotalVisits != 0 || len(result.Items) != 0 {
@@ -261,11 +262,12 @@ func TestNewCoverageStatsPostgreSQL(t *testing.T) {
 		}
 	})
 	t.Run("ReportPinsSurviveCanonicalContextCollection", func(t *testing.T) {
+		before := readBuckets("&pageSize=100")
 		for day := 1; day <= 10; day++ {
 			create(fmt.Sprintf("2025-01-%02d", day), "2026-10-01")
 		}
-		if got := readBuckets("&pageSize=100"); got.Pagination.TotalItems != 32 {
-			t.Fatal("an actively pinned Stats context was collected")
+		if got := readBuckets("&pageSize=100"); got.Pagination.TotalItems != before.Pagination.TotalItems || !reflect.DeepEqual(got.Items, before.Items) {
+			t.Fatalf("an actively pinned Stats context was collected: pagination=%+v", got.Pagination)
 		}
 	})
 	t.Run("ColdContextMetadataUsesCanonicalIndexProbe", func(t *testing.T) {
@@ -337,7 +339,7 @@ func TestNewCoverageStatsPostgreSQL(t *testing.T) {
 				t.Fatalf("invalid report arguments accepted: %s status=%d", suffix, response.Code)
 			}
 		}
-		for _, suffix := range []string{"&bucketStart=2024-03-25&metric=all_time", "&bucketStart=2024-02-01&metric=all_time", "&bucketStart=2026-03-01&groupBy=year&metric=past_year"} {
+		for _, suffix := range []string{"&bucketStart=2024-03-25&metric=all-time", "&bucketStart=2024-02-01&metric=all-time", "&bucketStart=2026-03-01&groupBy=year&metric=past-year"} {
 			if response := apitestutil.RouteOwnerRead(handler, root+"/visits"+query+suffix, bearer); response.Code != http.StatusBadRequest {
 				t.Fatalf("unaligned/nonintersecting bucket accepted: %s status=%d", suffix, response.Code)
 			}

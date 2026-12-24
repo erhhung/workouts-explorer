@@ -227,17 +227,17 @@ func TestCoveragePipelineFullInputPostgreSQL(t *testing.T) {
 				if len(items) == 0 {
 					break
 				}
-				ready := pipelineReady(items, "map_data_ready")
+				ready := pipelineReady(items, "map-data-ready")
 				for i, item := range items {
 					count := 2
 					if item.origin == "adopted" {
 						count = 0
 					}
 					item = snapshot(f, job, lease, item, count)
-					ready[i] = pipelineReady([]pipelineSnapshot{item}, "map_data_ready")[0]
+					ready[i] = pipelineReady([]pipelineSnapshot{item}, "map-data-ready")[0]
 					if count == 0 {
 						ready[i]["readiness"] = "unavailable"
-						ready[i]["reason"] = "no_provider_region"
+						ready[i]["reason"] = "no-provider-region"
 						ready[i]["generations"] = []any{}
 					}
 				}
@@ -281,7 +281,7 @@ func TestCoveragePipelineFullInputPostgreSQL(t *testing.T) {
 					oversizedDigest = items[i].digest
 				}
 			}
-			readiness := "map_data_ready"
+			readiness := "map-data-ready"
 			if origin == "unavailable" {
 				readiness = "unavailable"
 			}
@@ -384,7 +384,7 @@ func TestCoveragePipelineFullInputPostgreSQL(t *testing.T) {
 			t.Fatalf("full ordinary repair revision=%d: %v", revision, err)
 		}
 		var applied bool
-		if err := tx.QueryRow(ctx, `SELECT app.apply_coverage_reconciliation($1,14,'full-input-reconcile',$2,$3,$4,$5,'map_data_ready',NULL,
+		if err := tx.QueryRow(ctx, `SELECT app.apply_coverage_reconciliation($1,14,'full-input-reconcile',$2,$3,$4,$5,'map-data-ready',NULL,
 			'[{"regionId":"geofabrik:test","generation":1}]',$6,$7,'coverage-experimental-v1','coverage-sampling-experimental-v1',
 			'coverage-path-policy-experimental-v82',5)`, f.account, reconciliationLease, f.workouts[0], revision, digest, uuid.New(), uuid.New()).Scan(&applied); err != nil || !applied {
 			t.Fatalf("ordinary future ready apply=%t: %v", applied, err)

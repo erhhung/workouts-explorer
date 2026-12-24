@@ -107,6 +107,13 @@ SET
     search_path = pg_catalog AS $function$
 BEGIN
     IF TG_OP = 'DELETE' THEN
+        IF OLD.state='pending' AND EXISTS(
+            SELECT 1 FROM app.workout_deletion_cancellations request
+            JOIN app.workouts workout ON workout.id=OLD.workout_id AND workout.account_id=OLD.account_id
+            WHERE request.account_id=OLD.account_id AND request.job_id=OLD.current_job_id
+              AND request.restoring_backend=pg_backend_pid() AND request.restoring_transaction=txid_current()
+              AND workout.deletion_requested_at IS NULL AND workout.deletion_target_id IS NULL
+        ) THEN RETURN OLD; END IF;
         RAISE EXCEPTION 'workout deletion tombstones are persistent' USING ERRCODE = '23514';
     END IF;
     IF (OLD.id, OLD.account_id, OLD.workout_id, OLD.source_id, OLD.provider_id,
@@ -126,8 +133,8 @@ BEGIN
            SELECT 1 FROM app.jobs retry JOIN app.jobs prior
              ON prior.id = retry.retry_of_job_id AND prior.account_id = retry.account_id
             WHERE retry.id = NEW.current_job_id AND retry.account_id = NEW.account_id
-              AND retry.kind = 'workout_deletion' AND retry.status = 'queued'
-              AND prior.id = OLD.current_job_id AND prior.kind = 'workout_deletion'
+              AND retry.kind = 'workout-deletion' AND retry.status = 'queued'
+              AND prior.id = OLD.current_job_id AND prior.kind = 'workout-deletion'
               AND prior.status IN ('failed', 'canceled') AND retry.parameters = prior.parameters
        ) THEN
         RETURN NEW;
@@ -176,6 +183,15 @@ DECLARE
     target_workout_id uuid;
     capability_exists boolean;
 BEGIN
+    IF TG_OP='UPDATE' AND TG_TABLE_NAME='workouts' THEN
+        IF OLD.deletion_target_id IS NOT NULL AND NEW.deletion_target_id IS NULL AND NEW.deletion_requested_at IS NULL
+          AND (to_jsonb(OLD)-ARRAY['deletion_target_id','deletion_requested_at','updated_at'])=
+              (to_jsonb(NEW)-ARRAY['deletion_target_id','deletion_requested_at','updated_at'])
+          AND EXISTS(SELECT 1 FROM app.workout_deletion_cancellations request
+            JOIN app.workout_deletion_targets target ON target.current_job_id=request.job_id AND target.account_id=request.account_id
+            WHERE target.id=OLD.deletion_target_id AND target.workout_id=OLD.id AND target.account_id=OLD.account_id AND target.state='pending'
+              AND request.restoring_backend=pg_backend_pid() AND request.restoring_transaction=txid_current()) THEN RETURN NEW; END IF;
+    END IF;
     IF TG_OP = 'DELETE' AND TG_TABLE_NAME IN ('workouts', 'workout_aggregates', 'workout_route_points', 'workout_import_events') THEN
         target_account_id := OLD.account_id;
         IF TG_TABLE_NAME = 'workouts' THEN target_workout_id := OLD.id; ELSE target_workout_id := OLD.workout_id; END IF;
@@ -323,7 +339,7 @@ BEGIN
     VALUES(new_target_id, target_account, target_workout_id, target_source, workout_row.provider_id,
         workout_row.fallback_fingerprint_version, workout_row.fallback_sha256, new_job_id, new_job_id, requester_id);
     INSERT INTO app.jobs(id, account_id, kind, priority, parameters, progress_total, coalescing_version, coalescing_scope, coalescing_key)
-    VALUES(new_job_id, target_account, 'workout_deletion', 100,
+    VALUES(new_job_id, target_account, 'workout-deletion', 100,
         jsonb_build_object('targetType', 'individual', 'workoutId', upper(replace(target_workout_id::text, '-', ''))), 1, 1,
         'workout-deletion-individual/v1', pg_catalog.sha256(pg_catalog.convert_to(target_workout_id::text, 'UTF8')));
     UPDATE app.workouts workout SET deletion_requested_at = transaction_timestamp(), deletion_target_id = new_target_id
@@ -379,12 +395,12 @@ BEGIN
         SELECT job.id, count( * )::integer INTO job_id, target_count
           FROM app.jobs job JOIN app.workout_deletion_targets target
             ON target.current_job_id = job.id AND target.account_id = job.account_id
-         WHERE job.account_id = target_account AND job.kind = 'workout_deletion' AND job.parameters = job_parameters
+         WHERE job.account_id = target_account AND job.kind = 'workout-deletion' AND job.parameters = job_parameters
          GROUP BY job.id, job.created_at ORDER BY job.created_at DESC LIMIT 1;
         IF FOUND THEN reused := true; RETURN NEXT; END IF;
         RETURN;
     END IF;
-    IF EXISTS (SELECT 1 FROM app.jobs job WHERE job.account_id = target_account AND job.kind = 'workout_deletion'
+    IF EXISTS (SELECT 1 FROM app.jobs job WHERE job.account_id = target_account AND job.kind = 'workout-deletion'
         AND job.parameters = job_parameters AND job.status IN ('queued', 'running')) THEN
         RAISE EXCEPTION 'workout range deletion changed while an exact request is active' USING ERRCODE = '40001';
     END IF;
@@ -401,7 +417,7 @@ BEGIN
          WHERE workout.id = workout_row.id AND workout.account_id = target_account;
     END LOOP;
     INSERT INTO app.jobs(id, account_id, kind, priority, parameters, progress_total, coalescing_version, coalescing_scope, coalescing_key)
-    VALUES(new_job_id, target_account, 'workout_deletion', 100, job_parameters, visible_count, 1,
+    VALUES(new_job_id, target_account, 'workout-deletion', 100, job_parameters, visible_count, 1,
         'workout-deletion-range/v1', range_key);
     job_id := new_job_id; reused := false; target_count := visible_count; RETURN NEXT;
 END;
@@ -436,7 +452,7 @@ BEGIN
     GET DIAGNOSTICS target_count = ROW_COUNT;
     IF target_count = 0 THEN RETURN; END IF;
     SELECT job. * INTO prior_job FROM app.jobs job WHERE job.id = prior_job_id AND job.account_id = target_account
-      AND job.kind = 'workout_deletion' AND job.status IN ('failed', 'canceled') FOR UPDATE;
+      AND job.kind = 'workout-deletion' AND job.status IN ('failed', 'canceled') FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'workout deletion retry requires a terminal current job' USING ERRCODE = '55000'; END IF;
     WITH RECURSIVE lineage AS (
         SELECT job.id, job.retry_of_job_id, 0 AS ordinal FROM app.jobs job WHERE job.id = prior_job_id
@@ -450,7 +466,7 @@ BEGIN
     END IF;
     INSERT INTO app.jobs(id, account_id, kind, priority, parameters, progress_total, coalescing_version,
         coalescing_scope, coalescing_key, retry_of_job_id)
-    VALUES(new_job_id, target_account, 'workout_deletion', 100, prior_job.parameters, target_count,
+    VALUES(new_job_id, target_account, 'workout-deletion', 100, prior_job.parameters, target_count,
         prior_job.coalescing_version, prior_job.coalescing_scope, prior_job.coalescing_key, prior_job_id);
     UPDATE app.workout_deletion_targets target SET current_job_id = new_job_id
      WHERE target.account_id = target_account AND target.current_job_id = prior_job_id AND target.state = 'pending';
@@ -480,12 +496,14 @@ BEGIN
     LOOP
         SELECT job.id AS job_id, job.account_id
           INTO candidate FROM app.jobs job
-         WHERE job.kind = 'workout_deletion' AND EXISTS (
+         WHERE job.kind = 'workout-deletion' AND EXISTS (
                SELECT 1 FROM app.workout_deletion_targets target
                 WHERE target.current_job_id = job.id AND target.account_id = job.account_id)
            AND ((job.status = 'queued' AND job.cancel_requested_at IS NULL) OR
                 (job.status = 'running' AND job.lease_expires_at < transaction_timestamp()))
-           AND NOT (job.id = ANY(attempted))
+            AND NOT (job.id = ANY(attempted))
+            AND NOT EXISTS(SELECT 1 FROM app.workout_deletion_cancellations request WHERE request.job_id=job.id
+              AND request.account_id=job.account_id AND request.expires_at>clock_timestamp())
          ORDER BY job.priority DESC, job.created_at, job.id LIMIT 1;
         IF NOT FOUND THEN RETURN; END IF;
         attempted := array_append(attempted, candidate.job_id);
@@ -518,14 +536,14 @@ BEGIN
              ORDER BY target.id FOR UPDATE OF target SKIP LOCKED) locked_targets;
         IF locked_count <> expected_count OR locked_count = 0 THEN CONTINUE; END IF;
         SELECT job.status INTO candidate_status FROM app.jobs job
-         WHERE job.id = candidate.job_id AND job.account_id = candidate.account_id AND job.kind = 'workout_deletion'
+         WHERE job.id = candidate.job_id AND job.account_id = candidate.account_id AND job.kind = 'workout-deletion'
            AND ((job.status = 'queued' AND job.cancel_requested_at IS NULL) OR
                 (job.status = 'running' AND job.lease_expires_at < transaction_timestamp()))
          FOR UPDATE SKIP LOCKED;
         IF NOT FOUND THEN CONTINUE; END IF;
         IF candidate_status = 'running' AND NOT app.recover_expired_job(candidate.job_id) THEN CONTINUE; END IF;
         IF app.claim_job(candidate.job_id, claiming_worker, new_lease_token, lease_duration) THEN
-            job_id := candidate.job_id; account_id := candidate.account_id; kind := 'workout_deletion'; RETURN NEXT; RETURN;
+            job_id := candidate.job_id; account_id := candidate.account_id; kind := 'workout-deletion'; RETURN NEXT; RETURN;
         END IF;
     END LOOP;
 END;
@@ -546,6 +564,9 @@ BEGIN
     IF claiming_worker = '' OR current_lease_token IS NULL THEN
         RAISE EXCEPTION 'invalid deletion fence arguments' USING ERRCODE = '22023';
     END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended('workout-deletion:'||target_job_id::text,0));
+    IF EXISTS(SELECT 1 FROM app.workout_deletion_cancellations request WHERE request.job_id=target_job_id
+        AND request.account_id=target_account AND request.expires_at>clock_timestamp()) THEN RETURN; END IF;
     SELECT count( * )::integer INTO expected_count FROM app.workout_deletion_targets target
      WHERE target.current_job_id = target_job_id AND target.account_id = target_account;
     IF expected_count = 0 THEN RETURN; END IF;
@@ -560,7 +581,7 @@ BEGIN
     PERFORM 1 FROM app.workout_deletion_targets target WHERE target.account_id = target_account
       AND target.current_job_id = target_job_id ORDER BY target.id FOR UPDATE;
     PERFORM 1 FROM app.jobs job WHERE job.id = target_job_id AND job.account_id = target_account
-      AND job.kind = 'workout_deletion' AND job.status = 'running' AND job.cancel_requested_at IS NULL
+      AND job.kind = 'workout-deletion' AND job.status = 'running' AND job.cancel_requested_at IS NULL
       AND job.worker_id = claiming_worker AND job.lease_token = current_lease_token
       AND job.lease_expires_at >= clock_timestamp() FOR UPDATE;
     IF NOT FOUND THEN RETURN; END IF;
@@ -601,7 +622,7 @@ BEGIN
        AND target.workout_id = NEW.workout_id AND target.current_job_id = NEW.job_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'deletion target changed before commit' USING ERRCODE = '40001'; END IF;
     PERFORM 1 FROM app.jobs job WHERE job.id = NEW.job_id AND job.account_id = NEW.account_id
-      AND job.kind = 'workout_deletion' AND job.status = 'running' AND job.worker_id = NEW.worker_id
+      AND job.kind = 'workout-deletion' AND job.status = 'running' AND job.worker_id = NEW.worker_id
       AND job.lease_token = NEW.lease_token FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'deletion lease ownership changed before commit' USING ERRCODE = '40001'; END IF;
     DELETE FROM app.workout_deletion_capabilities capability
@@ -629,7 +650,7 @@ DECLARE
     capability_count integer;
 BEGIN
     PERFORM 1 FROM app.jobs job WHERE job.id = target_job_id AND job.account_id = target_account
-      AND job.kind = 'workout_deletion' AND job.status = 'running' AND job.cancel_requested_at IS NULL
+      AND job.kind = 'workout-deletion' AND job.status = 'running' AND job.cancel_requested_at IS NULL
       AND job.worker_id = claiming_worker AND job.lease_token = current_lease_token
       AND job.lease_expires_at >= clock_timestamp() FOR UPDATE;
     IF NOT FOUND THEN RETURN; END IF;
@@ -662,6 +683,376 @@ END;
 $function$;
 
 -- +goose StatementEnd
+
+-- +goose StatementBegin
+-- Bounded workout deletion.
+CREATE FUNCTION app.purge_workout_deletion(target_job_id uuid,claiming_worker text,current_lease_token uuid,max_targets integer)
+RETURNS TABLE(targets_completed integer,total_completed integer)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $batch$
+DECLARE target_account uuid:=app.current_account_id();expected_count integer;capability_count integer;targets uuid[];through_date date;scope_total integer;
+BEGIN
+    IF max_targets IS NULL OR max_targets NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'invalid deletion batch size' USING ERRCODE='22023';END IF;
+    PERFORM 1 FROM app.jobs WHERE id=target_job_id AND account_id=target_account AND kind='workout-deletion'
+      AND status='running' AND cancel_requested_at IS NULL AND worker_id=claiming_worker AND lease_token=current_lease_token
+      AND lease_expires_at>=clock_timestamp()FOR UPDATE;
+    IF NOT FOUND THEN RETURN;END IF;
+    SELECT count(*)INTO expected_count FROM app.workout_deletion_targets WHERE account_id=target_account AND current_job_id=target_job_id;
+    SELECT count(*)INTO capability_count FROM app.workout_deletion_capabilities capability
+      JOIN app.workout_deletion_targets target ON target.id=capability.target_id AND target.account_id=capability.account_id AND target.workout_id=capability.workout_id
+      WHERE capability.backend_pid=pg_backend_pid()AND capability.transaction_id=txid_current()
+        AND capability.account_id=target_account AND capability.job_id=target_job_id AND capability.worker_id=claiming_worker
+        AND capability.lease_token=current_lease_token AND target.current_job_id=target_job_id;
+    IF expected_count=0 OR capability_count<>expected_count THEN RETURN;END IF;
+    -- Choose the oldest workout dates, not import timestamps or randomly assigned target IDs.
+    SELECT array_agg(id)INTO targets FROM(
+      SELECT target.id FROM app.workout_deletion_targets target
+      LEFT JOIN app.workouts workout ON workout.id=target.workout_id AND workout.account_id=target.account_id
+      WHERE target.account_id=target_account AND target.current_job_id=target_job_id AND target.state='pending'
+      ORDER BY workout.local_start_date ASC NULLS LAST,workout.started_at ASC NULLS LAST,target.workout_id,target.id
+      LIMIT max_targets)selected;
+    SELECT CASE WHEN count(workout.id)=cardinality(targets)AND count(workout.local_start_date)=cardinality(targets)
+      THEN max(workout.local_start_date)END INTO through_date FROM app.workouts workout
+      JOIN app.workout_deletion_targets target ON target.workout_id=workout.id AND target.account_id=workout.account_id
+      WHERE target.account_id=target_account AND target.id=ANY(targets)AND target.current_job_id=target_job_id;
+    DELETE FROM app.workout_import_events event USING app.workout_deletion_targets target
+      WHERE target.account_id=target_account AND target.id=ANY(targets)AND target.current_job_id=target_job_id AND target.state='pending'
+        AND event.account_id=target.account_id AND event.workout_id=target.workout_id;
+    DELETE FROM app.workouts workout USING app.workout_deletion_targets target
+      WHERE target.account_id=target_account AND target.id=ANY(targets)AND target.current_job_id=target_job_id AND target.state='pending'
+        AND workout.account_id=target.account_id AND workout.id=target.workout_id AND workout.deletion_target_id=target.id;
+    UPDATE app.workout_deletion_targets SET state='completed',completed_at=transaction_timestamp()
+      WHERE account_id=target_account AND id=ANY(targets)AND current_job_id=target_job_id AND state='pending';
+    GET DIAGNOSTICS targets_completed=ROW_COUNT;
+    SELECT count(*)INTO total_completed FROM app.workout_deletion_targets WHERE account_id=target_account AND current_job_id=target_job_id AND state='completed';
+    UPDATE app.jobs SET progress_current=total_completed WHERE id=target_job_id AND account_id=target_account;
+    IF targets_completed>0 THEN
+      SELECT progress_total INTO scope_total FROM app.jobs WHERE id=target_job_id AND account_id=target_account;
+      INSERT INTO app.job_logs(account_id,job_id,severity,code,redacted_message,fields)
+        VALUES(target_account,target_job_id,'info','workout-deletion-batch',
+          format('Deleted %s %s; %s of %s deleted.',targets_completed,CASE WHEN targets_completed=1 THEN 'workout' ELSE 'workouts'END,total_completed,scope_total),
+          jsonb_build_object('count',targets_completed,'current',total_completed,'total',scope_total,'throughDate',to_char(through_date,'YYYY-MM-DD')));
+    END IF;
+    RETURN NEXT;
+END;$batch$;
+-- +goose StatementEnd
+GRANT CREATE ON SCHEMA app TO workouts_security_owner;
+ALTER FUNCTION app.purge_workout_deletion(uuid,text,uuid,integer) OWNER TO workouts_security_owner;
+REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;
+REVOKE ALL ON FUNCTION app.purge_workout_deletion(uuid,text,uuid,integer)FROM PUBLIC,workouts_api,workouts_worker,workouts_coverage_worker,workouts_tiles;
+GRANT EXECUTE ON FUNCTION app.purge_workout_deletion(uuid,text,uuid,integer)TO workouts_worker;
+-- End bounded workout deletion.
+
+-- Workout deletion cancellation.
+-- No job/account FKs: publishing intent must not wait for locks held by a purge batch.
+-- Owner validation, job-delete cleanup and the account-purge inventory govern its lifetime.
+CREATE TABLE app.workout_deletion_cancellations(
+    request_token uuid PRIMARY KEY,
+    job_id uuid NOT NULL,
+    account_id uuid NOT NULL,
+    requested_by uuid NOT NULL,
+    requested_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    expires_at timestamptz NOT NULL DEFAULT clock_timestamp()+interval '90 seconds',
+    restoring_backend integer,
+    restoring_transaction bigint,
+    CHECK((restoring_backend IS NULL)=(restoring_transaction IS NULL))
+);
+CREATE INDEX workout_deletion_cancellations_job ON app.workout_deletion_cancellations(account_id,job_id);
+ALTER TABLE app.workout_deletion_cancellations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.workout_deletion_cancellations FORCE ROW LEVEL SECURITY;
+CREATE POLICY workout_deletion_cancellations_owner ON app.workout_deletion_cancellations
+    TO workouts_security_owner USING(true)WITH CHECK(true);
+-- +goose StatementBegin
+DO $active_guard$ BEGIN
+    IF EXISTS(SELECT 1 FROM app.schema_metadata WHERE schema_version>=32)THEN
+      CREATE TRIGGER account_active_api_write BEFORE INSERT OR UPDATE ON app.workout_deletion_cancellations
+        FOR EACH ROW EXECUTE FUNCTION app.require_active_api_account();
+    END IF;
+END;$active_guard$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.read_owned_workout_deletion_cancellation(target_job uuid)RETURNS timestamptz
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+    SELECT min(request.requested_at)FROM app.workout_deletion_cancellations request
+    JOIN app.jobs job ON job.id=request.job_id AND job.account_id=request.account_id
+    WHERE request.account_id=app.current_account_id()AND request.job_id=target_job
+      AND request.expires_at>clock_timestamp()AND job.kind='workout-deletion'AND job.status='running'
+$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.request_owned_workout_deletion_cancellation(target_job uuid,requester uuid,token uuid)RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE state text;owner_account uuid:=app.current_account_id();
+BEGIN
+    IF token IS NULL THEN RETURN false;END IF;
+    SELECT job.status INTO state FROM app.jobs job
+      JOIN app.accounts account ON account.id=job.account_id AND account.state='active'
+      JOIN app.users owner ON owner.account_id=job.account_id AND owner.principal_id=requester
+      JOIN app.authentication_principals principal ON principal.id=requester AND principal.disabled_at IS NULL
+      WHERE job.id=target_job AND job.account_id=owner_account AND job.kind='workout-deletion';
+    IF state IN('succeeded','canceled')THEN RETURN true;END IF;
+    IF state IS DISTINCT FROM 'running'THEN RETURN false;END IF;
+    INSERT INTO app.workout_deletion_cancellations(request_token,job_id,account_id,requested_by)
+      VALUES(token,target_job,owner_account,requester)ON CONFLICT(request_token)DO NOTHING;
+    RETURN EXISTS(SELECT 1 FROM app.workout_deletion_cancellations request WHERE request.request_token=token
+      AND request.job_id=target_job AND request.account_id=owner_account AND request.requested_by=requester);
+END;$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.abort_owned_workout_deletion_cancellation(target_job uuid,requester uuid,token uuid)RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+    DELETE FROM app.workout_deletion_cancellations WHERE job_id=target_job AND account_id=app.current_account_id()
+      AND requested_by=requester AND request_token=token
+$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.finish_owned_workout_deletion_cancellation(target_job uuid,requester uuid,token uuid)RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE owner_account uuid:=app.current_account_id();job_row app.jobs%ROWTYPE;pending integer;restored integer;request_time timestamptz;
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM app.users owner JOIN app.authentication_principals principal ON principal.id=owner.principal_id
+      WHERE owner.account_id=owner_account AND owner.principal_id=requester AND principal.disabled_at IS NULL)THEN RETURN false;END IF;
+    PERFORM 1 FROM app.accounts WHERE id=owner_account AND state='active'FOR KEY SHARE;
+    IF NOT FOUND THEN RETURN false;END IF;
+    -- The same transaction lock encloses every fenced purge batch. An in-flight batch commits first.
+    PERFORM pg_advisory_xact_lock(hashtextextended('workout-deletion:'||target_job::text,0));
+    PERFORM 1 FROM app.sources source WHERE source.account_id=owner_account AND EXISTS(
+      SELECT 1 FROM app.workout_deletion_targets target WHERE target.account_id=owner_account
+        AND target.current_job_id=target_job AND target.source_id=source.id)ORDER BY source.id FOR UPDATE;
+    PERFORM 1 FROM app.workouts workout WHERE workout.account_id=owner_account AND EXISTS(
+      SELECT 1 FROM app.workout_deletion_targets target WHERE target.account_id=owner_account
+        AND target.current_job_id=target_job AND target.workout_id=workout.id)ORDER BY workout.id FOR UPDATE;
+    PERFORM 1 FROM app.workout_deletion_targets WHERE account_id=owner_account AND current_job_id=target_job ORDER BY id FOR UPDATE;
+    SELECT * INTO job_row FROM app.jobs WHERE id=target_job AND account_id=owner_account AND kind='workout-deletion'FOR UPDATE;
+    IF NOT FOUND THEN RETURN false;END IF;
+    IF job_row.status IN('succeeded','canceled')THEN
+      DELETE FROM app.workout_deletion_cancellations WHERE job_id=target_job AND account_id=owner_account;RETURN true;
+    END IF;
+    IF job_row.status<>'running'THEN RETURN false;END IF;
+    SELECT requested_at INTO request_time FROM app.workout_deletion_cancellations WHERE request_token=token
+      AND job_id=target_job AND account_id=owner_account AND requested_by=requester AND expires_at>clock_timestamp()FOR UPDATE;
+    IF NOT FOUND THEN RETURN false;END IF;
+    SELECT count(*)INTO pending FROM app.workout_deletion_targets
+      WHERE account_id=owner_account AND current_job_id=target_job AND state='pending';
+    IF pending>0 THEN
+      UPDATE app.workout_deletion_cancellations SET restoring_backend=pg_backend_pid(),restoring_transaction=txid_current()
+        WHERE request_token=token;
+      UPDATE app.workouts workout SET deletion_requested_at=NULL,deletion_target_id=NULL
+        FROM app.workout_deletion_targets target WHERE target.account_id=owner_account AND target.current_job_id=target_job
+          AND target.state='pending'AND workout.id=target.workout_id AND workout.account_id=target.account_id
+          AND workout.deletion_target_id=target.id;
+      GET DIAGNOSTICS restored=ROW_COUNT;
+      IF restored<>pending THEN RAISE EXCEPTION 'pending deletion target changed during restoration' USING ERRCODE='40001';END IF;
+      DELETE FROM app.workout_deletion_targets WHERE account_id=owner_account AND current_job_id=target_job AND state='pending';
+    END IF;
+    PERFORM app.reconcile_account_workout_timezones_internal(owner_account);
+    IF pending>0 THEN
+      PERFORM set_config('app.job_transition','cancel',true);
+      UPDATE app.jobs SET cancel_requested_at=request_time,cancel_requested_by=requester WHERE id=target_job AND account_id=owner_account;
+    END IF;
+    PERFORM set_config('app.job_transition','finish',true);
+    UPDATE app.jobs SET status=CASE WHEN pending>0 THEN 'canceled' ELSE 'succeeded'END,
+      terminal_at=clock_timestamp(),worker_id=NULL,lease_token=NULL,claimed_at=NULL,heartbeat_at=NULL,lease_expires_at=NULL
+      WHERE id=target_job AND account_id=owner_account AND status='running'AND lease_token=job_row.lease_token;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'deletion changed during cancellation' USING ERRCODE='40001';END IF;
+    DELETE FROM app.workout_deletion_cancellations WHERE job_id=target_job AND account_id=owner_account;
+    RETURN true;
+END;$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.reconcile_workout_deletion_cancellations()RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+DECLARE removed integer;
+BEGIN
+    DELETE FROM app.workout_deletion_cancellations request USING(
+      SELECT request_token FROM app.workout_deletion_cancellations request
+      WHERE expires_at<=clock_timestamp()OR NOT EXISTS(SELECT 1 FROM app.jobs job
+        WHERE job.id=request.job_id AND job.account_id=request.account_id AND job.kind='workout-deletion'AND job.status='running')
+      FOR UPDATE OF request SKIP LOCKED)expired WHERE request.request_token=expired.request_token;
+    GET DIAGNOSTICS removed=ROW_COUNT;RETURN removed;
+END;$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.clear_deleted_job_workout_cancellation()RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+BEGIN
+    DELETE FROM app.workout_deletion_cancellations WHERE job_id=OLD.id AND account_id=OLD.account_id;RETURN OLD;
+END;$function$;
+-- +goose StatementEnd
+CREATE TRIGGER jobs_workout_cancellation_cleanup AFTER DELETE ON app.jobs FOR EACH ROW EXECUTE FUNCTION app.clear_deleted_job_workout_cancellation();
+GRANT CREATE ON SCHEMA app TO workouts_security_owner;
+ALTER TABLE app.workout_deletion_cancellations OWNER TO workouts_security_owner;
+ALTER FUNCTION app.read_owned_workout_deletion_cancellation(uuid)OWNER TO workouts_security_owner;
+ALTER FUNCTION app.request_owned_workout_deletion_cancellation(uuid,uuid,uuid)OWNER TO workouts_security_owner;
+ALTER FUNCTION app.abort_owned_workout_deletion_cancellation(uuid,uuid,uuid)OWNER TO workouts_security_owner;
+ALTER FUNCTION app.finish_owned_workout_deletion_cancellation(uuid,uuid,uuid)OWNER TO workouts_security_owner;
+ALTER FUNCTION app.reconcile_workout_deletion_cancellations()OWNER TO workouts_security_owner;
+ALTER FUNCTION app.clear_deleted_job_workout_cancellation()OWNER TO workouts_security_owner;
+REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;
+REVOKE ALL ON app.workout_deletion_cancellations FROM PUBLIC,workouts_api,workouts_worker,workouts_coverage_worker,workouts_tiles;
+REVOKE ALL ON FUNCTION app.read_owned_workout_deletion_cancellation(uuid),app.request_owned_workout_deletion_cancellation(uuid,uuid,uuid),
+  app.abort_owned_workout_deletion_cancellation(uuid,uuid,uuid),app.finish_owned_workout_deletion_cancellation(uuid,uuid,uuid),
+  app.reconcile_workout_deletion_cancellations(),app.clear_deleted_job_workout_cancellation()FROM PUBLIC;
+GRANT DELETE ON app.workout_deletion_targets TO workouts_security_owner;
+GRANT EXECUTE ON FUNCTION app.read_owned_workout_deletion_cancellation(uuid),app.request_owned_workout_deletion_cancellation(uuid,uuid,uuid),
+  app.abort_owned_workout_deletion_cancellation(uuid,uuid,uuid),app.finish_owned_workout_deletion_cancellation(uuid,uuid,uuid)TO workouts_api;
+GRANT EXECUTE ON FUNCTION app.read_owned_workout_deletion_cancellation(uuid),app.reconcile_workout_deletion_cancellations()TO workouts_worker;
+-- +goose StatementBegin
+DO $inventory$
+DECLARE definition text;
+BEGIN
+    SELECT pg_get_functiondef('app.account_purge_tables()'::regprocedure)INTO definition;
+    IF position('''workout_deletion_cancellations'''IN definition)=0 THEN
+      EXECUTE replace(definition,'''private_staging_receipts''','''private_staging_receipts'',''workout_deletion_cancellations''');
+    END IF;
+END;$inventory$;
+-- +goose StatementEnd
+-- End workout deletion cancellation.
+
+-- Workout deletion job events.
+-- +goose StatementBegin
+CREATE FUNCTION app.valid_workout_deletion_scope_fields(value jsonb)RETURNS boolean
+LANGUAGE plpgsql IMMUTABLE SET search_path=pg_catalog AS $valid$
+DECLARE day date;
+BEGIN
+    IF jsonb_typeof(value)IS DISTINCT FROM'object'THEN RETURN false;END IF;
+    IF (SELECT count(*)FROM jsonb_object_keys(value))<>2 OR NOT(value?&ARRAY['workoutType','localStartDate'])
+      OR jsonb_typeof(value->'workoutType')IS DISTINCT FROM'string'OR length(value->>'workoutType')NOT BETWEEN 1 AND 4096
+      OR jsonb_typeof(value->'localStartDate')IS DISTINCT FROM'string'OR value->>'localStartDate'!~'^[0-9]{4}-[0-9]{2}-[0-9]{2}$'THEN RETURN false;END IF;
+    BEGIN day:=(value->>'localStartDate')::date;EXCEPTION WHEN invalid_datetime_format OR datetime_field_overflow THEN RETURN false;END;
+    RETURN to_char(day,'YYYY-MM-DD')=value->>'localStartDate';
+END;$valid$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.valid_workout_deletion_batch_fields(value jsonb)RETURNS boolean
+LANGUAGE plpgsql IMMUTABLE SET search_path=pg_catalog AS $valid$
+DECLARE day date;
+BEGIN
+    IF jsonb_typeof(value)IS DISTINCT FROM'object'THEN RETURN false;END IF;
+    IF (SELECT count(*)FROM jsonb_object_keys(value))<>4 OR NOT(value?&ARRAY['count','current','total','throughDate'])THEN RETURN false;END IF;
+    IF EXISTS(SELECT 1 FROM jsonb_each(value)entry WHERE entry.key IN('count','current','total')AND
+      (jsonb_typeof(entry.value)<>'number'OR entry.value::text!~'^[0-9]{1,10}$'))THEN RETURN false;END IF;
+    IF (value->>'count')::bigint NOT BETWEEN 1 AND 100 OR (value->>'current')::bigint<(value->>'count')::bigint
+      OR (value->>'total')::bigint<(value->>'current')::bigint OR (value->>'total')::bigint>2147483647 THEN RETURN false;END IF;
+    IF value->'throughDate'='null'::jsonb THEN RETURN true;END IF;
+    IF jsonb_typeof(value->'throughDate')IS DISTINCT FROM'string'OR value->>'throughDate'!~'^[0-9]{4}-[0-9]{2}-[0-9]{2}$'THEN RETURN false;END IF;
+    BEGIN day:=(value->>'throughDate')::date;EXCEPTION WHEN invalid_datetime_format OR datetime_field_overflow THEN RETURN false;END;
+    RETURN to_char(day,'YYYY-MM-DD')=value->>'throughDate';
+END;$valid$;
+-- +goose StatementEnd
+GRANT EXECUTE ON FUNCTION app.valid_workout_deletion_scope_fields(jsonb),app.valid_workout_deletion_batch_fields(jsonb)TO PUBLIC;
+ALTER TABLE app.job_events DROP CONSTRAINT job_events_safe_fields;
+ALTER TABLE app.job_events ADD CONSTRAINT job_events_safe_fields CHECK(
+    (code='workout-deletion-requested'AND(app.valid_workout_deletion_scope_fields(fields)OR app.valid_job_safe_fields(fields)))
+    OR(code<>'workout-deletion-requested'AND app.valid_job_safe_fields(fields)))NOT VALID;
+ALTER TABLE app.job_logs DROP CONSTRAINT job_logs_safe_fields;
+ALTER TABLE app.job_logs ADD CONSTRAINT job_logs_safe_fields CHECK(
+    (code='workout-deletion-batch'AND app.valid_workout_deletion_batch_fields(fields))
+    OR(code<>'workout-deletion-batch'AND app.valid_job_safe_fields(fields)));
+CREATE UNIQUE INDEX job_events_workout_deletion_summary_idx ON app.job_events(account_id,job_id,code)
+    WHERE code IN('workout-deletion-requested','workout-deletion-started','workout-deletion-summary');
+
+-- +goose StatementBegin
+CREATE FUNCTION app.record_workout_deletion_job_event(target_job uuid,phase text)RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $event$
+DECLARE job_row app.jobs%ROWTYPE;scope jsonb;label text;day date;first_day date;last_day date;receipt_count bigint;
+    amount bigint;description text;message text;event_code text;event_fields jsonb;severity text:='info';event_time timestamptz;
+BEGIN
+    IF phase IS NULL OR phase NOT IN('scope','start','outcome')THEN RAISE EXCEPTION 'invalid deletion event phase' USING ERRCODE='22023';END IF;
+    SELECT job.* INTO job_row FROM app.jobs job JOIN app.accounts account ON account.id=job.account_id AND account.state='active'
+      WHERE job.id=target_job AND job.account_id=app.current_account_id()AND job.kind='workout-deletion';
+    IF NOT FOUND THEN RETURN;END IF;
+    amount:=COALESCE(job_row.progress_current,0);
+    IF job_row.parameters->>'targetType'='range'THEN
+      BEGIN first_day:=(job_row.parameters->>'startDate')::date;last_day:=(job_row.parameters->>'endDate')::date;
+      EXCEPTION WHEN invalid_datetime_format OR datetime_field_overflow THEN first_day:=NULL;last_day:=NULL;END;
+    END IF;
+    IF phase IN('scope','start')THEN
+      IF phase='start'AND job_row.started_at IS NULL THEN RETURN;END IF;
+      event_code:=CASE WHEN phase='scope'THEN 'workout-deletion-requested'ELSE 'workout-deletion-started'END;
+      event_time:=CASE WHEN phase='scope'THEN job_row.created_at ELSE COALESCE(job_row.started_at,job_row.claimed_at,job_row.created_at)END;
+      event_fields:=jsonb_build_object('count',COALESCE(job_row.progress_total,0));
+      IF job_row.parameters->>'targetType'='individual'THEN
+        SELECT workout.provider_label,workout.local_start_date INTO label,day FROM app.workouts workout
+          WHERE workout.account_id=job_row.account_id AND workout.id=(job_row.parameters->>'workoutId')::uuid;
+        IF label IS NULL THEN
+          SELECT event.fields INTO scope FROM app.job_events event WHERE event.account_id=job_row.account_id
+            AND event.job_id=target_job AND event.code='workout-deletion-requested';
+          IF app.valid_workout_deletion_scope_fields(scope)THEN label:=scope->>'workoutType';day:=(scope->>'localStartDate')::date;END IF;
+        END IF;
+        IF label IS NOT NULL AND label<>''AND day IS NOT NULL AND length(label)<=4096 THEN
+          event_fields:=jsonb_build_object('workoutType',label,'localStartDate',to_char(day,'YYYY-MM-DD'));
+          description:=format('%s (%s)',CASE WHEN length(label)<=120 THEN label ELSE 'workout'END,to_char(day,'Mon FMDD, YYYY'));
+        END IF;
+      END IF;
+      IF description IS NOT NULL THEN message:=description;
+      ELSIF first_day IS NOT NULL AND last_day IS NOT NULL THEN
+        message:=format('%s %s between %s and %s.',COALESCE(job_row.progress_total,0),
+          CASE WHEN job_row.progress_total=1 THEN 'workout' ELSE 'workouts'END,to_char(first_day,'Mon FMDD, YYYY'),to_char(last_day,'Mon FMDD, YYYY'));
+      ELSE message:=format('%s %s.',COALESCE(job_row.progress_total,0),CASE WHEN job_row.progress_total=1 THEN 'workout' ELSE 'workouts'END);END IF;
+      message:=CASE WHEN phase='scope'THEN 'Requested deletion of 'ELSE 'Deleting 'END||rtrim(message,'.')||'.';
+      IF phase='start'THEN event_fields:=jsonb_build_object('count',COALESCE(job_row.progress_total,0));END IF;
+    ELSE
+      IF job_row.status NOT IN('succeeded','partially-succeeded','failed','canceled')THEN RETURN;END IF;
+      event_code:='workout-deletion-summary';event_time:=COALESCE(job_row.terminal_at,job_row.updated_at);
+      event_fields:=jsonb_build_object('count',amount,'total',COALESCE(job_row.progress_total,0));
+      IF job_row.status='succeeded'THEN
+        SELECT event.fields INTO scope FROM app.job_events event WHERE event.account_id=job_row.account_id
+          AND event.job_id=target_job AND event.code='workout-deletion-requested';
+        IF amount=1 AND app.valid_workout_deletion_scope_fields(scope)THEN
+          message:=format('Deleted %s (%s).',CASE WHEN length(scope->>'workoutType')<=120 THEN scope->>'workoutType'ELSE 'workout'END,
+            to_char((scope->>'localStartDate')::date,'Mon FMDD, YYYY'));
+        ELSIF first_day IS NOT NULL AND last_day IS NOT NULL THEN
+          message:=format('Deleted %s %s between %s and %s.',amount,CASE WHEN amount=1 THEN 'workout' ELSE 'workouts'END,
+            to_char(first_day,'Mon FMDD, YYYY'),to_char(last_day,'Mon FMDD, YYYY'));
+        ELSE message:=format('Deleted %s %s.',amount,CASE WHEN amount=1 THEN 'workout' ELSE 'workouts'END);END IF;
+      ELSIF job_row.status='canceled'THEN
+        SELECT COALESCE(sum((log.fields->>'count')::bigint)FILTER(WHERE log.fields->>'throughDate'IS NOT NULL),0),
+          max((log.fields->>'throughDate')::date) INTO receipt_count,day
+          FROM app.job_logs log WHERE log.account_id=job_row.account_id AND log.job_id=target_job AND log.code='workout-deletion-batch';
+        IF amount=0 THEN message:='Deletion canceled before any workouts were deleted.';
+        ELSIF receipt_count=amount AND day IS NOT NULL THEN
+          message:=format('Deletion canceled after %s %s (up to %s).',amount,CASE WHEN amount=1 THEN 'workout' ELSE 'workouts'END,to_char(day,'Mon FMDD, YYYY'));
+        ELSE message:=format('Deletion canceled after %s %s.',amount,CASE WHEN amount=1 THEN 'workout' ELSE 'workouts'END);END IF;
+      ELSE
+        severity:='error';message:=format('Deletion failed after %s %s.',amount,CASE WHEN amount=1 THEN 'workout' ELSE 'workouts'END);
+      END IF;
+    END IF;
+    INSERT INTO app.job_events(account_id,job_id,severity,code,safe_message,fields,created_at)
+      VALUES(job_row.account_id,target_job,severity,event_code,message,event_fields,event_time)
+      ON CONFLICT(account_id,job_id,code)WHERE code IN('workout-deletion-requested','workout-deletion-started','workout-deletion-summary')DO NOTHING;
+END;$event$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION app.capture_workout_deletion_job_event()RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $capture$
+BEGIN
+    IF NEW.kind<>'workout-deletion'THEN RETURN NEW;END IF;
+    IF TG_OP='INSERT'THEN PERFORM app.record_workout_deletion_job_event(NEW.id,'scope');
+    ELSIF NEW.status IS DISTINCT FROM OLD.status AND NEW.status='running'THEN
+      PERFORM app.record_workout_deletion_job_event(NEW.id,'start');
+    ELSIF NEW.status IS DISTINCT FROM OLD.status AND NEW.status IN('succeeded','partially-succeeded','failed','canceled')THEN
+      PERFORM app.record_workout_deletion_job_event(NEW.id,'outcome');
+    END IF;RETURN NEW;
+END;$capture$;
+-- +goose StatementEnd
+CREATE TRIGGER jobs_workout_deletion_events AFTER INSERT OR UPDATE OF status ON app.jobs
+    FOR EACH ROW EXECUTE FUNCTION app.capture_workout_deletion_job_event();
+GRANT CREATE ON SCHEMA app TO workouts_security_owner;
+ALTER FUNCTION app.record_workout_deletion_job_event(uuid,text)OWNER TO workouts_security_owner;
+ALTER FUNCTION app.capture_workout_deletion_job_event()OWNER TO workouts_security_owner;
+REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;
+REVOKE ALL ON FUNCTION app.record_workout_deletion_job_event(uuid,text),app.capture_workout_deletion_job_event()
+    FROM PUBLIC,workouts_api,workouts_worker,workouts_coverage_worker,workouts_tiles;
+-- End workout deletion job events.
 
 -- +goose StatementBegin
 CREATE FUNCTION app.workout_deletion_suppressed (
@@ -713,7 +1104,7 @@ SET
     search_path = pg_catalog,
     app AS $function$
 BEGIN
-    IF NEW.kind = 'workout_deletion' AND NEW.status = 'failed' AND OLD.status <> 'failed' THEN
+    IF NEW.kind = 'workout-deletion' AND NEW.status = 'failed' AND OLD.status <> 'failed' THEN
         INSERT INTO app.notifications(id, account_id, type, severity, condition_key, subject_type, subject_id, job_id, title, message)
         VALUES(gen_random_uuid(), NEW.account_id, 'workout-deletion-failed', 'error', 'job:' || NEW.id::text,
             'job', NEW.id, NEW.id, 'Workout deletion failed', 'The workout could not be deleted, but you can retry the task.')
@@ -736,7 +1127,7 @@ SET
     app AS $function$
 BEGIN
     LOCK TABLE app.jobs, app.workout_deletion_targets IN SHARE ROW EXCLUSIVE MODE;
-    IF EXISTS (SELECT 1 FROM app.jobs job WHERE job.kind = 'workout_deletion') OR
+    IF EXISTS (SELECT 1 FROM app.jobs job WHERE job.kind = 'workout-deletion') OR
        EXISTS (SELECT 1 FROM app.workout_deletion_targets) THEN
         RAISE EXCEPTION 'cannot downgrade while workout deletion jobs or targets exist' USING ERRCODE = '55006';
     END IF;
@@ -857,8 +1248,34 @@ WHERE
     singleton;
 
 -- +goose Down
+DROP FUNCTION app.purge_workout_deletion(uuid,text,uuid,integer);
 SELECT
     app.assert_no_workout_deletions ();
+
+DROP TRIGGER jobs_workout_deletion_events ON app.jobs;
+DROP FUNCTION app.capture_workout_deletion_job_event();
+DROP FUNCTION app.record_workout_deletion_job_event(uuid,text);
+DROP INDEX app.job_events_workout_deletion_summary_idx;
+ALTER TABLE app.job_events DROP CONSTRAINT job_events_safe_fields;
+ALTER TABLE app.job_events ADD CONSTRAINT job_events_safe_fields CHECK(app.valid_job_safe_fields(fields));
+ALTER TABLE app.job_logs DROP CONSTRAINT job_logs_safe_fields;
+ALTER TABLE app.job_logs ADD CONSTRAINT job_logs_safe_fields CHECK(app.valid_job_safe_fields(fields));
+DROP FUNCTION app.valid_workout_deletion_scope_fields(jsonb);
+DROP FUNCTION app.valid_workout_deletion_batch_fields(jsonb);
+
+DROP TRIGGER jobs_workout_cancellation_cleanup ON app.jobs;
+DROP FUNCTION app.clear_deleted_job_workout_cancellation();
+DROP FUNCTION app.reconcile_workout_deletion_cancellations();
+DROP FUNCTION app.finish_owned_workout_deletion_cancellation(uuid,uuid,uuid);
+DROP FUNCTION app.abort_owned_workout_deletion_cancellation(uuid,uuid,uuid);
+DROP FUNCTION app.request_owned_workout_deletion_cancellation(uuid,uuid,uuid);
+DROP FUNCTION app.read_owned_workout_deletion_cancellation(uuid);
+DROP TABLE app.workout_deletion_cancellations;
+-- +goose StatementBegin
+DO $inventory$ BEGIN
+    EXECUTE replace(pg_get_functiondef('app.account_purge_tables()'::regprocedure),'''workout_deletion_cancellations'',','');
+END;$inventory$;
+-- +goose StatementEnd
 
 UPDATE app.schema_metadata
 SET

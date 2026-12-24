@@ -134,7 +134,7 @@ func (s PostgreSQLUpdateStore) detachDeletedRegion(ctx context.Context, request,
 			}
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO osm_catalog.storage_gc(region_id,generation_id,object_kind,schema_name)
-            SELECT $1,$2,'build_schema',$3::text::name WHERE to_regnamespace($3::text) IS NOT NULL
+            SELECT $1,$2,'build-schema',$3::text::name WHERE to_regnamespace($3::text) IS NOT NULL
             ON CONFLICT(object_kind,schema_name,object_name) DO UPDATE SET state='queued',finished_at=NULL,failure_summary=NULL`, region, r.id, r.schema); err != nil {
 			return err
 		}
@@ -158,7 +158,7 @@ func regionStorageReclaimed(ctx context.Context, pool *pgxpool.Pool, region stri
             OR to_regclass(format('osm_canonical.localities_g%s',id)) IS NOT NULL
             OR to_regclass(format('osm_canonical.path_segments_g%s',id)) IS NOT NULL))
         AND NOT EXISTS(SELECT 1 FROM osm_catalog.storage_gc WHERE region_id=$1 AND
-            (state<>'dropped' OR CASE WHEN object_kind='build_schema' THEN to_regnamespace(schema_name::text) IS NOT NULL ELSE to_regclass(format('%I.%I',schema_name,object_name)) IS NOT NULL END))`, region).Scan(&reclaimed)
+            (state<>'dropped' OR CASE WHEN object_kind='build-schema' THEN to_regnamespace(schema_name::text) IS NOT NULL ELSE to_regclass(format('%I.%I',schema_name,object_name)) IS NOT NULL END))`, region).Scan(&reclaimed)
 	return reclaimed, err
 }
 

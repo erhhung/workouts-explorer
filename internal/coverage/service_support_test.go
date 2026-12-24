@@ -81,7 +81,7 @@ func TestResidentialContextOverridesNamesOnlyForNewPolicy(t *testing.T) {
 		if current.eligible("service", single) || !current.eligible("service", shared) {
 			t.Fatal("new policy did not follow residential evidence")
 		}
-		if DisplayClass(ExperimentalPathPolicyV83, mode, "service", single) != "" || DisplayClass(ExperimentalPathPolicyV84, mode, "service", single) != "connector" || DisplayClass(ExperimentalPathPolicyV84, mode, "service", shared) != "shared_road" {
+		if DisplayClass(ExperimentalPathPolicyV83, mode, "service", single) != "" || DisplayClass(ExperimentalPathPolicyV84, mode, "service", single) != "connector" || DisplayClass(ExperimentalPathPolicyV84, mode, "service", shared) != "shared-road" {
 			t.Fatal("display classification disagrees with matching")
 		}
 	}

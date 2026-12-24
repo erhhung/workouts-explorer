@@ -368,7 +368,7 @@ func (r *CoverageReconciler) reconcileRoute(ctx context.Context, claim reconcili
 	if len(coordinates) == 0 {
 		catalog, catalogErr := osm.ReadRouteRegionCatalog(ctx, r.osmDB, eventID, catalogRevision)
 		err = catalogErr
-		readiness = osm.RouteRegionReadiness{State: "unavailable", Reason: "no_provider_region", Regions: []osm.RegionGeneration{},
+		readiness = osm.RouteRegionReadiness{State: "unavailable", Reason: "no-provider-region", Regions: []osm.RegionGeneration{},
 			CatalogRevision: catalog.Revision, CatalogFingerprint: catalog.Fingerprint, SelectionFingerprint: catalog.SelectionFingerprint}
 	} else {
 		readiness, err = osm.ResolveRouteRegionsWithCatalogBudget(ctx, r.osmDB, coordinates, eventID, catalogRevision,

@@ -27,7 +27,7 @@ const preferences: Preferences = {
   recentCustomDateRanges: [],
   initialized: true,
   coverageDiagnosticsEnabled: false,
-  dateRange: "last30Days",
+  dateRange: "last-30-days",
 };
 const range = { startDate: "2026-07-07", endDate: "2026-08-05", timezone: "America/Denver" };
 const totals = {
@@ -268,7 +268,7 @@ describe("Summary", () => {
     expect(grid).not.toHaveClass("is-revealing");
     act(() =>
       client.setQueryData(
-        ["summary", "last30Days", preferences.timezone, preferences.firstWeekday],
+        ["summary", "last-30-days", preferences.timezone, preferences.firstWeekday],
         {
           ...summary,
           totals: { ...totals, count: 3 },
@@ -781,7 +781,7 @@ describe("Summary", () => {
     expect(screen.getByRole("button", { name: "Clear all filters" })).toBeDisabled();
     expect(document.querySelector(".workout-log-actions")).not.toHaveTextContent("sessions");
     singular = true;
-    view.rerenderPreferences({ dateRange: "thisMonth" });
+    view.rerenderPreferences({ dateRange: "this-month" });
     await screen.findByText("Page 1 of 1");
     const updatedNav = screen.getByRole("navigation", { name: "Workout pages" });
     expect(updatedNav.querySelector(".workout-filtered-count")).toBeNull();
@@ -833,7 +833,7 @@ describe("Summary", () => {
       if (path.startsWith("/api/workouts?")) return Promise.resolve(json(workoutPage()));
       throw new Error(`Unhandled ${path}`);
     });
-    renderSummary({ dateRange: "thisMonth" });
+    renderSummary({ dateRange: "this-month" });
     expect(await screen.findByText("Range totals")).toBeInTheDocument();
     await screen.findAllByText("Running");
     const summaryRequest = requests.find(({ path }) => path.startsWith("/api/summary?"))!;
@@ -841,11 +841,11 @@ describe("Summary", () => {
     const summaryParams = new URL(summaryRequest.path, "https://test").searchParams;
     const workoutParams = new URL(workoutRequest.path, "https://test").searchParams;
     expect(Object.fromEntries(summaryParams)).toEqual({
-      dateRangeEnum: "thisMonth",
+      dateRangeEnum: "this-month",
       tz: "America/Denver",
     });
     expect(Object.fromEntries(workoutParams)).toEqual({
-      dateRangeEnum: "thisMonth",
+      dateRangeEnum: "this-month",
       tz: "America/Denver",
       page: "1",
       pageSize: "25",
@@ -1098,7 +1098,7 @@ describe("Summary", () => {
         const body = JSON.parse(String(init.body));
         patches.push({ body, csrf: new Headers(init.headers).get("X-CSRF-Token") });
         return Promise.resolve(
-          body.dateRange === "last7Days"
+          body.dateRange === "last-7-days"
             ? json({ title: "Unavailable" }, 503)
             : json({ ...preferences, dateRange: body.dateRange }),
         );
@@ -1166,8 +1166,8 @@ describe("Summary", () => {
       "Aug 5, 2026 to Aug 6, 2026",
     );
     expect(patches).toEqual([
-      { body: { dateRange: "last7Days" }, csrf: "csrf-summary" },
-      { body: { dateRange: "last7Days" }, csrf: "csrf-summary" },
+      { body: { dateRange: "last-7-days" }, csrf: "csrf-summary" },
+      { body: { dateRange: "last-7-days" }, csrf: "csrf-summary" },
       { body: { dateRange: "2026-08-05/2026-08-06" }, csrf: "csrf-summary" },
     ]);
     await waitFor(() => {
@@ -2280,7 +2280,7 @@ describe("Summary", () => {
         : Promise.resolve(json(workoutPage(1, [detailed]))),
     );
     renderSummary({
-      workoutColumns: ["duration", "distance", "pace", "calories", "heartRate", "elevationGain"],
+      workoutColumns: ["duration", "distance", "pace", "calories", "heart-rate", "elevation-gain"],
     });
     const table = await screen.findByRole("table");
     expect(within(table).getByRole("columnheader", { name: /Elev gain/ })).toBeInTheDocument();
@@ -2294,10 +2294,10 @@ describe("Summary", () => {
     expect(table.querySelector(".workout-cell--calories .tooltip-trigger")).toHaveTextContent(
       "2,317",
     );
-    expect(table.querySelector(".workout-cell--heartRate .tooltip-trigger")).toHaveTextContent(
+    expect(table.querySelector(".workout-cell--heart-rate .tooltip-trigger")).toHaveTextContent(
       "116 bpm",
     );
-    expect(table.querySelector(".workout-cell--elevationGain .tooltip-trigger")).toHaveTextContent(
+    expect(table.querySelector(".workout-cell--elevation-gain .tooltip-trigger")).toHaveTextContent(
       "2,999 ft",
     );
     const tooltips = Array.from(
@@ -2327,7 +2327,7 @@ describe("Summary", () => {
         ? Promise.resolve(json(summary))
         : Promise.resolve(json(workoutPage(1, [shortWorkout]))),
     );
-    renderSummary({ workoutColumns: ["duration", "calories", "heartRate", "elevationGain"] });
+    renderSummary({ workoutColumns: ["duration", "calories", "heart-rate", "elevation-gain"] });
     const row = within(await screen.findByRole("table")).getAllByRole("row")[1];
     const durationLane = row.querySelector<HTMLElement>(
       ".workout-cell--duration .table-value-lane",
@@ -2336,7 +2336,7 @@ describe("Summary", () => {
       ".workout-cell--calories .table-value-lane",
     )!;
     const elevationLane = row.querySelector<HTMLElement>(
-      ".workout-cell--elevationGain .table-value-lane",
+      ".workout-cell--elevation-gain .table-value-lane",
     )!;
     expect(durationLane).toHaveAttribute("data-width-sample", "9h 01m");
     expect(durationLane).toHaveTextContent("39m");
@@ -2344,7 +2344,7 @@ describe("Summary", () => {
     expect(calorieLane.querySelector(".tooltip-trigger")).toHaveTextContent("144");
     expect(elevationLane).toHaveAttribute("data-width-sample", "2,999 ft");
     expect(elevationLane.querySelector(".tooltip-trigger")).toHaveTextContent("172 ft");
-    const unavailable = row.querySelector<HTMLElement>(".workout-cell--heartRate")!;
+    const unavailable = row.querySelector<HTMLElement>(".workout-cell--heart-rate")!;
     expect(unavailable).toHaveTextContent("n/a");
     expect(unavailable).not.toHaveTextContent("Unavailable");
     expect(unavailable.querySelector(".table-value-lane")).toHaveAttribute(
@@ -2406,8 +2406,8 @@ describe("Summary", () => {
         "distance",
         "pace",
         "calories",
-        "heartRate",
-        "elevationGain",
+        "heart-rate",
+        "elevation-gain",
       ],
     });
     const expected = [
@@ -2416,8 +2416,8 @@ describe("Summary", () => {
       ["Distance", "distance:desc"],
       ["Pace", "pace:asc"],
       ["Calories", "calories:desc"],
-      ["Heart rate", "heartRate:desc"],
-      ["Elev gain", "elevationGain:desc"],
+      ["Heart rate", "heart-rate:desc"],
+      ["Elev gain", "elevation-gain:desc"],
     ] as const;
     const latestSort = () =>
       new URL(workoutRequests.at(-1)!, "https://test").searchParams.get("sort");
@@ -2426,7 +2426,7 @@ describe("Summary", () => {
       await waitFor(() => expect(latestSort()).toBe(requestedSort));
     }
     await userEvent.click(screen.getByRole("button", { name: "Elev gain" }));
-    await waitFor(() => expect(latestSort()).toBe("elevationGain:asc"));
+    await waitFor(() => expect(latestSort()).toBe("elevation-gain:asc"));
     await userEvent.click(screen.getByRole("button", { name: "Date" }));
     await waitFor(() => expect(latestSort()).toBe("date:desc"));
   });
@@ -2612,9 +2612,9 @@ describe("Summary", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       if (path === "/api/me/preferences" && init?.method === "PATCH")
-        return Promise.resolve(json({ ...preferences, dateRange: "last7Days" }));
+        return Promise.resolve(json({ ...preferences, dateRange: "last-7-days" }));
       if (path.startsWith("/api/summary?")) return Promise.resolve(json(summary));
-      if (path.includes("dateRangeEnum=last7Days")) return deferredRange;
+      if (path.includes("dateRangeEnum=last-7-days")) return deferredRange;
       return Promise.resolve(json(workoutPage()));
     });
     renderSummary();
@@ -2729,12 +2729,12 @@ describe("Summary", () => {
           sourceName: "Archived NFS",
           sourceType: "health-auto-export-local",
           sourceFile: "2026-08-05.json",
-          warnings: [{ code: "invalid_optional_route_value", field: "route_speed", routePoint: 4 }],
+          warnings: [{ code: "invalid-optional-route-value", field: "route-speed", routePoint: 4 }],
           importedAt: "2026-08-06T15:00:00Z",
         },
         {
           id: "33333333333333333333333333333333",
-          kind: "matched_unchanged",
+          kind: "matched-unchanged",
           jobId: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA3",
           sourceId: workout.sourceId,
           sourceName: "Archived NFS",
@@ -2867,7 +2867,7 @@ describe("Summary", () => {
           },
           {
             id: "22222222222222222222222222222222",
-            kind: "skipped_live_owner",
+            kind: "skipped-live-owner",
             jobId: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA2",
             sourceId: workout.sourceId,
             sourceName: "Replacement iCloud source",
@@ -3319,7 +3319,7 @@ describe("Summary", () => {
     );
     expect(message.querySelectorAll("br")).toHaveLength(1);
     expect(message).toHaveTextContent(
-      "Workout data, including routes, workout-specific import and processing records, and coverage attributions, will be purged by a background task, and stats will be recalculated. This cannot be undone!",
+      "Workout data, including routes, workout-specific import and processing records, and coverage attributions, will be purged by a background task, and stats will be recalculated. Coverage job history will retain workout type and date. Cancel the task to keep workouts not yet deleted. Purged data cannot be restored.",
     );
     expect(dialog).toHaveClass("single-deletion-dialog");
     await waitFor(() =>
@@ -3485,7 +3485,7 @@ describe("Summary", () => {
     );
     expect(message.querySelectorAll("br")).toHaveLength(1);
     expect(message).toHaveTextContent(
-      "Workout data, including routes, workout-specific import and processing records, and coverage attributions, will be purged by a background task, and stats will be recalculated. This cannot be undone!",
+      "Workout data, including routes, workout-specific import and processing records, and coverage attributions, will be purged by a background task, and stats will be recalculated. Coverage job history will retain workout type and date. Cancel the task to keep workouts not yet deleted. Purged data cannot be restored.",
     );
     expect(within(dialog).queryByText("Confirmation")).not.toBeInTheDocument();
     await waitFor(() =>
@@ -3589,11 +3589,11 @@ describe("Summary", () => {
     await user.click(trigger);
     await user.click(screen.getByRole("menuitem", { name: "Last month" }));
     expect(trigger).toHaveTextContent("Last month");
-    expect(patches).toEqual([{ dateRange: "last7Days", csrf: "csrf-summary" }]);
-    resolveFirst(json({ ...preferences, dateRange: "last7Days" }));
+    expect(patches).toEqual([{ dateRange: "last-7-days", csrf: "csrf-summary" }]);
+    resolveFirst(json({ ...preferences, dateRange: "last-7-days" }));
     await waitFor(() => expect(patches).toHaveLength(2));
-    expect(patches[1]).toEqual({ dateRange: "lastMonth", csrf: "csrf-summary" });
-    await waitFor(() => expect(onDateRangeSaved).toHaveBeenCalledWith("lastMonth"));
+    expect(patches[1]).toEqual({ dateRange: "last-month", csrf: "csrf-summary" });
+    await waitFor(() => expect(onDateRangeSaved).toHaveBeenCalledWith("last-month"));
     expect(onDateRangeSaved).toHaveBeenCalledTimes(1);
   });
 
@@ -3615,10 +3615,10 @@ describe("Summary", () => {
     const view = renderSummary();
     const trigger = await screen.findByRole("button", { name: "Select date range" });
     await waitFor(() => expect(summaryRequests).toHaveLength(1));
-    view.rerenderPreferences({ dateRange: "thisYear" });
+    view.rerenderPreferences({ dateRange: "this-year" });
     await waitFor(() => expect(trigger).toHaveTextContent("This year"));
     await waitFor(() =>
-      expect(summaryRequests.some((path) => path.includes("dateRangeEnum=thisYear"))).toBe(true),
+      expect(summaryRequests.some((path) => path.includes("dateRangeEnum=this-year"))).toBe(true),
     );
     const summaryCount = summaryRequests.length;
     const workoutCount = workoutRequests.length;
@@ -3716,7 +3716,7 @@ describe("Summary", () => {
       expect(
         workoutRequests.some((path) => {
           const params = new URL(path, "https://test").searchParams;
-          return params.get("dateRangeEnum") === "last7Days" && params.get("pageSize") === "50";
+          return params.get("dateRangeEnum") === "last-7-days" && params.get("pageSize") === "50";
         }),
       ).toBe(true),
     );

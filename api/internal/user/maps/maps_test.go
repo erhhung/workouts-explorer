@@ -516,16 +516,16 @@ func TestMapCoverageReadinessExposesIndependentStatuses(t *testing.T) {
 		resultStatus            generated.CoverageReadinessResultStatus
 	}{
 		{nil, nil, false, false, generated.CoverageReadinessMapDataStatusPending, generated.CoverageReadinessProcessingStatusUnprocessed, generated.CoverageReadinessResultStatusNone},
-		{pointer("unresolved"), pointer("not_started"), false, false, generated.CoverageReadinessMapDataStatusPending, generated.CoverageReadinessProcessingStatusUnprocessed, generated.CoverageReadinessResultStatusNone},
-		{pointer("pending"), pointer("not_started"), false, false, generated.CoverageReadinessMapDataStatusPending, generated.CoverageReadinessProcessingStatusUnprocessed, generated.CoverageReadinessResultStatusNone},
-		{pointer("unavailable"), pointer("not_started"), false, false, generated.CoverageReadinessMapDataStatusUnavailable, generated.CoverageReadinessProcessingStatusUnprocessed, generated.CoverageReadinessResultStatusNone},
-		{pointer("map_data_ready"), pointer("queued"), false, false, generated.CoverageReadinessMapDataStatusReady, generated.CoverageReadinessProcessingStatusQueued, generated.CoverageReadinessResultStatusNone},
-		{pointer("map_data_ready"), pointer("running"), true, false, generated.CoverageReadinessMapDataStatusReady, generated.CoverageReadinessProcessingStatusRunning, generated.CoverageReadinessResultStatusStale},
-		{pointer("map_data_ready"), pointer("current"), true, true, generated.CoverageReadinessMapDataStatusReady, generated.CoverageReadinessProcessingStatusCurrent, generated.CoverageReadinessResultStatusCurrent},
-		{pointer("map_data_ready"), pointer("failed"), false, false, generated.CoverageReadinessMapDataStatusReady, generated.CoverageReadinessProcessingStatusFailed, generated.CoverageReadinessResultStatusNone},
-		{pointer("map_data_ready"), pointer("failed"), true, true, generated.CoverageReadinessMapDataStatusReady, generated.CoverageReadinessProcessingStatusFailed, generated.CoverageReadinessResultStatusCurrent},
-		{pointer("map_data_ready"), pointer("failed"), true, false, generated.CoverageReadinessMapDataStatusReady, generated.CoverageReadinessProcessingStatusFailed, generated.CoverageReadinessResultStatusStale},
-		{pointer("map_data_ready"), pointer("stale"), true, false, generated.CoverageReadinessMapDataStatusReady, generated.CoverageReadinessProcessingStatusStale, generated.CoverageReadinessResultStatusStale},
+		{pointer("unresolved"), pointer("not-started"), false, false, generated.CoverageReadinessMapDataStatusPending, generated.CoverageReadinessProcessingStatusUnprocessed, generated.CoverageReadinessResultStatusNone},
+		{pointer("pending"), pointer("not-started"), false, false, generated.CoverageReadinessMapDataStatusPending, generated.CoverageReadinessProcessingStatusUnprocessed, generated.CoverageReadinessResultStatusNone},
+		{pointer("unavailable"), pointer("not-started"), false, false, generated.CoverageReadinessMapDataStatusUnavailable, generated.CoverageReadinessProcessingStatusUnprocessed, generated.CoverageReadinessResultStatusNone},
+		{pointer("map-data-ready"), pointer("queued"), false, false, generated.CoverageReadinessMapDataStatusReady, generated.CoverageReadinessProcessingStatusQueued, generated.CoverageReadinessResultStatusNone},
+		{pointer("map-data-ready"), pointer("running"), true, false, generated.CoverageReadinessMapDataStatusReady, generated.CoverageReadinessProcessingStatusRunning, generated.CoverageReadinessResultStatusStale},
+		{pointer("map-data-ready"), pointer("current"), true, true, generated.CoverageReadinessMapDataStatusReady, generated.CoverageReadinessProcessingStatusCurrent, generated.CoverageReadinessResultStatusCurrent},
+		{pointer("map-data-ready"), pointer("failed"), false, false, generated.CoverageReadinessMapDataStatusReady, generated.CoverageReadinessProcessingStatusFailed, generated.CoverageReadinessResultStatusNone},
+		{pointer("map-data-ready"), pointer("failed"), true, true, generated.CoverageReadinessMapDataStatusReady, generated.CoverageReadinessProcessingStatusFailed, generated.CoverageReadinessResultStatusCurrent},
+		{pointer("map-data-ready"), pointer("failed"), true, false, generated.CoverageReadinessMapDataStatusReady, generated.CoverageReadinessProcessingStatusFailed, generated.CoverageReadinessResultStatusStale},
+		{pointer("map-data-ready"), pointer("stale"), true, false, generated.CoverageReadinessMapDataStatusReady, generated.CoverageReadinessProcessingStatusStale, generated.CoverageReadinessResultStatusStale},
 		{pointer("unavailable"), pointer("stale"), true, true, generated.CoverageReadinessMapDataStatusReady, generated.CoverageReadinessProcessingStatusCurrent, generated.CoverageReadinessResultStatusCurrent},
 		{pointer("pending"), pointer("stale"), true, true, generated.CoverageReadinessMapDataStatusReady, generated.CoverageReadinessProcessingStatusCurrent, generated.CoverageReadinessResultStatusCurrent},
 	}
@@ -536,7 +536,7 @@ func TestMapCoverageReadinessExposesIndependentStatuses(t *testing.T) {
 		}
 	}
 	for _, current := range []bool{false, true} {
-		got := mapsapi.MapCoverageReadiness(pointer("map_data_ready"), pointer("current"), true, current, pointer("no_matches"))
+		got := mapsapi.MapCoverageReadiness(pointer("map-data-ready"), pointer("current"), true, current, pointer("no-matches"))
 		if got.ResultStatus != generated.CoverageReadinessResultStatusNoMatches || got.ProcessingStatus != generated.CoverageReadinessProcessingStatusCurrent {
 			t.Fatal("a completed empty result must expose no_matches without changing job completion")
 		}

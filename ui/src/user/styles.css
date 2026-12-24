@@ -1773,8 +1773,8 @@
 .workout-cell--distance,
 .workout-cell--pace,
 .workout-cell--calories,
-.workout-cell--heartRate,
-.workout-cell--elevationGain {
+.workout-cell--heart-rate,
+.workout-cell--elevation-gain {
   overflow: visible;
 }
 .workout-cell--date .workout-date {
@@ -2544,14 +2544,16 @@
   font-size: 1rem;
   transform: translateY(-1px);
 }
-.ingest-run-summary {
+.ingest-run-summary,
+.coverage-run-summary {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--sync-card-padding);
   margin-block: var(--space-4);
   min-width: 0;
 }
-.ingest-run-summary > :is(.sync-progress, .result-counts, .sync-no-data) {
+:is(.ingest-run-summary, .coverage-run-summary)
+  > :is(.sync-progress, .result-counts, .sync-no-data) {
   margin: 0;
 }
 .sync-no-data {
@@ -2586,6 +2588,11 @@
   border-top: 1px solid var(--border);
   padding-block: var(--space-4);
 }
+.coverage-route-run {
+  --coverage-detail-font-size: 0.76rem;
+  --coverage-detail-line-height: 1.2;
+  padding-block: var(--sync-card-padding);
+}
 .source-run-heading {
   min-width: 0;
   display: flex;
@@ -2614,7 +2621,7 @@
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
-  align-items: center;
+  align-items: last baseline;
   gap: var(--space-2) var(--space-4);
 }
 .coverage-route-run-heading > .coverage-route-title {
@@ -2622,9 +2629,10 @@
   grid-row: 1;
   min-width: 0;
   min-height: 1.7rem;
+  align-self: last baseline;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.3rem;
   overflow-wrap: anywhere;
 }
@@ -2633,15 +2641,19 @@
   grid-row: 1;
   align-self: start;
   justify-self: end;
-  margin-top: calc(var(--sync-card-padding) - var(--space-4));
 }
 .coverage-route-title strong {
   line-height: 1.2;
 }
+.coverage-route-title strong,
+.coverage-route-reference > span,
+.coverage-generation-block {
+  transform: translateY(-1px);
+}
 .coverage-route-title span {
   color: var(--text-muted);
-  font-size: 0.76rem;
-  line-height: 1.2;
+  font-size: var(--coverage-detail-font-size);
+  line-height: var(--coverage-detail-line-height);
 }
 .coverage-route-reference {
   display: inline-flex;
@@ -2659,22 +2671,27 @@
 .coverage-route-reference:focus-visible {
   color: var(--accent);
 }
-.coverage-generation-list {
+.coverage-generation-block {
   width: max-content;
   grid-column: 1 / -1;
   grid-row: 2;
   justify-self: start;
-  align-self: center;
+  align-self: last baseline;
+  font-size: var(--coverage-detail-font-size);
+  line-height: var(--coverage-detail-line-height);
+}
+.coverage-generation-list {
+  display: inline-table;
+  vertical-align: baseline;
   border-collapse: collapse;
   color: var(--text-muted);
-  font-size: 0.85rem;
-  line-height: 1.25;
-  transform: translateY(-1px);
+  font-size: var(--coverage-detail-font-size);
+  line-height: var(--coverage-detail-line-height);
 }
 .coverage-generation-list td {
   padding: 0;
   text-align: left;
-  vertical-align: top;
+  vertical-align: baseline;
 }
 .coverage-generation-list td:first-child {
   padding-right: var(--space-2);
@@ -2687,7 +2704,7 @@
   font-weight: 750;
 }
 .coverage-route-run .sync-no-data {
-  margin: var(--space-1) 0 0;
+  margin: 0;
 }
 .job-actions {
   display: flex;
@@ -2699,6 +2716,22 @@
 .job-actions .primary {
   margin-top: 0.5rem;
   margin-bottom: -0.75rem;
+}
+.job-detail-card--deletion > .job-actions {
+  margin-top: var(--sync-card-padding);
+}
+.job-detail-card--deletion > .sync-progress {
+  margin-bottom: 0;
+}
+.job-detail-card--deletion > .artifact-group {
+  margin-top: var(--sync-card-padding);
+}
+.job-detail-card--deletion > .failure-copy {
+  margin-bottom: 0;
+}
+.job-detail-card--deletion > .job-actions > button {
+  min-width: 6rem;
+  margin: 0;
 }
 .danger-button {
   margin-bottom: -0.75rem;
@@ -2903,7 +2936,7 @@
   align-items: center;
   justify-content: space-between;
   border: 0;
-  padding: var(--space-2);
+  padding: var(--space-2) 0;
   color: var(--text);
   background: transparent;
   font-weight: 700;
@@ -2914,7 +2947,7 @@
 }
 .artifact-panel {
   min-width: 0;
-  padding: 0 var(--space-2) var(--space-4);
+  padding: 0 0 var(--space-4);
 }
 .artifact-results {
   display: flow-root;
@@ -3245,9 +3278,22 @@
   .coverage-route-run-heading {
     grid-template-columns: 15rem minmax(0, 1fr) max-content;
   }
-  .coverage-generation-list {
+  .coverage-generation-block {
     grid-column: 2;
     grid-row: 1;
+    /* The left column already leaves room for three region rows. */
+    height: 0;
+    overflow: visible;
+  }
+  .coverage-route-run {
+    padding-bottom: calc(
+      var(--sync-card-padding) +
+        max(
+          0px,
+          (var(--coverage-region-rows) - 3) * var(--coverage-detail-font-size) *
+            var(--coverage-detail-line-height)
+        )
+    );
   }
   .history-filters {
     width: auto;

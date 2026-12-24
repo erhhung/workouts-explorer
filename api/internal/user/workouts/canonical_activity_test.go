@@ -84,7 +84,7 @@ func TestSummaryMeasuredDistanceCountQueryAndScan(t *testing.T) {
 				t.Fatalf("expected two summary queries, got %d", len(queries))
 			}
 			for _, query := range queries {
-				for _, fragment := range []string{"count(metrics.distance)::bigint", "max(value) FILTER (WHERE metric='distance' AND unit='km') AS distance", "trim_scale(sum(metrics.distance))::text", "metric='total_energy' AND unit='kcal'", "count(route.workout_id)::bigint", "sum(metrics.distance) FILTER (WHERE route.workout_id IS NOT NULL)"} {
+				for _, fragment := range []string{"count(metrics.distance)::bigint", "max(value) FILTER (WHERE metric='distance' AND unit='km') AS distance", "trim_scale(sum(metrics.distance))::text", "metric='total-energy' AND unit='kcal'", "count(route.workout_id)::bigint", "sum(metrics.distance) FILTER (WHERE route.workout_id IS NOT NULL)"} {
 					if !strings.Contains(query, fragment) {
 						t.Errorf("summary query missing %q", fragment)
 					}
@@ -156,7 +156,7 @@ func TestSummaryMeasuredEnergyCountQueryAndScan(t *testing.T) {
 				}
 			}
 			for _, query := range queries {
-				if !strings.Contains(query, "count(metrics.energy)::bigint") || !strings.Contains(query, "metric='total_energy' AND unit='kcal'") {
+				if !strings.Contains(query, "count(metrics.energy)::bigint") || !strings.Contains(query, "metric='total-energy' AND unit='kcal'") {
 					t.Fatal("energy sum/count do not share measurement eligibility")
 				}
 			}

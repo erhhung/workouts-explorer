@@ -309,7 +309,7 @@ func (s *Handlers) acceptFile(ctx context.Context, owner apicore.AuthenticatedSe
 	}
 	if root == nil {
 		job := uuid.New()
-		if _, err = tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,parameters,progress_total) SELECT $1,account_id,'manual_ingest',80,jsonb_build_object('uploadBatchId',upper(replace(id::text,'-',''))),file_count FROM app.workout_upload_batches WHERE id=$2`, job, claim.batch); err != nil {
+		if _, err = tx.Exec(ctx, `INSERT INTO app.jobs(id,account_id,kind,priority,parameters,progress_total) SELECT $1,account_id,'manual-ingest',80,jsonb_build_object('uploadBatchId',upper(replace(id::text,'-',''))),file_count FROM app.workout_upload_batches WHERE id=$2`, job, claim.batch); err != nil {
 			return result, err
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO app.job_progress(job_id,account_id)VALUES($1,$2)`, job, *owner.AccountID); err != nil {
@@ -338,7 +338,7 @@ func (s *Handlers) failFile(ctx context.Context, owner apicore.AuthenticatedSess
 	}
 	defer tx.Rollback(ctx)
 	var state string
-	err = tx.QueryRow(ctx, `SELECT CASE WHEN app.read_owned_upload_cancellation(id) IS NOT NULL THEN 'cancel_requested' ELSE state END FROM app.workout_upload_sessions WHERE id=$1`, claim.session).Scan(&state)
+	err = tx.QueryRow(ctx, `SELECT CASE WHEN app.read_owned_upload_cancellation(id) IS NOT NULL THEN 'cancel-requested' ELSE state END FROM app.workout_upload_sessions WHERE id=$1`, claim.session).Scan(&state)
 	if err != nil {
 		return err
 	}
@@ -356,10 +356,10 @@ func (s *Handlers) failFile(ctx context.Context, owner apicore.AuthenticatedSess
 		}
 	}
 	transfer := "failed"
-	if state == "canceled" || state == "abandoned" || state == "cancel_requested" {
+	if state == "canceled" || state == "abandoned" || state == "cancel-requested" {
 		transfer = "canceled"
 	}
-	if _, err = tx.Exec(ctx, `WITH stopped AS(SELECT $2::text='canceled' OR state IN('canceled','abandoned','cancel_requested') OR app.read_owned_upload_cancellation(id)IS NOT NULL AS value FROM app.workout_upload_sessions WHERE id=$4)
+	if _, err = tx.Exec(ctx, `WITH stopped AS(SELECT $2::text='canceled' OR state IN('canceled','abandoned','cancel-requested') OR app.read_owned_upload_cancellation(id)IS NOT NULL AS value FROM app.workout_upload_sessions WHERE id=$4)
 	 UPDATE app.workout_upload_files SET transfer_state=CASE WHEN stopped.value THEN 'canceled' WHEN $5 AND network_retry_count<(SELECT max_retries_per_file FROM app.workout_upload_sessions WHERE id=$4) THEN 'pending' ELSE 'failed' END,received_bytes=$3,receive_token=NULL,receive_lease_expires_at=NULL,
 	 failure_code=CASE WHEN stopped.value THEN NULL WHEN $5 AND network_retry_count<(SELECT max_retries_per_file FROM app.workout_upload_sessions WHERE id=$4) THEN 'upload-retry-pending' ELSE 'upload-interrupted' END,
 	 failure_summary=CASE WHEN stopped.value OR($5 AND network_retry_count<(SELECT max_retries_per_file FROM app.workout_upload_sessions WHERE id=$4)) THEN NULL ELSE 'The file could not be transferred. Upload it again to retry.' END,updated_at=clock_timestamp()FROM stopped WHERE id=$1`, claim.file, transfer, receipt.Bytes, claim.session, retryable); err != nil {
@@ -395,7 +395,7 @@ func (s *Handlers) InterruptWorkoutUploadFile(w http.ResponseWriter, r *http.Req
 	defer tx.Rollback(r.Context())
 	var state string
 	var live bool
-	err = tx.QueryRow(r.Context(), `SELECT CASE WHEN app.read_owned_upload_cancellation(id)IS NOT NULL THEN 'cancel_requested' ELSE state END,expires_at>clock_timestamp()FROM app.workout_upload_sessions WHERE id=$1`, id).Scan(&state, &live)
+	err = tx.QueryRow(r.Context(), `SELECT CASE WHEN app.read_owned_upload_cancellation(id)IS NOT NULL THEN 'cancel-requested' ELSE state END,expires_at>clock_timestamp()FROM app.workout_upload_sessions WHERE id=$1`, id).Scan(&state, &live)
 	if errors.Is(err, pgx.ErrNoRows) {
 		notFound(w, r)
 		return

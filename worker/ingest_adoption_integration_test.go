@@ -151,7 +151,7 @@ func TestIngestAdoptionPostgreSQL(t *testing.T) {
 				assertEmptyStaging(t, staging)
 				tx := beginWorkerTestAccount(t, setup, accountID)
 				defer tx.Rollback(context.Background())
-				assertCountQuery(t, tx, 1, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND source_id=$2 AND kind='skipped_live_owner' AND workout_id=$3`, blocked.childID, incoming.sourceID, workoutID)
+				assertCountQuery(t, tx, 1, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND source_id=$2 AND kind='skipped-live-owner' AND workout_id=$3`, blocked.childID, incoming.sourceID, workoutID)
 				assertCountQuery(t, tx, 1, `SELECT count(*) FROM app.workouts WHERE id=$1 AND source_id=$2 AND source_file_id=$3`, workoutID, old.sourceID, oldFileID)
 				assertCountQuery(t, tx, 1, `SELECT count(*) FROM app.job_progress WHERE job_id=$1 AND workouts_created=1 AND workouts_updated=0 AND workouts_unchanged=1`, blocked.childID)
 				assertCountQuery(t, tx, 1, `SELECT count(*) FROM app.job_progress WHERE job_id=$1 AND workouts_created_with_route=0 AND workouts_updated_with_route=0`, blocked.childID)

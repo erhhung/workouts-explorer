@@ -81,7 +81,7 @@ type CatalogRegion struct {
 }
 
 const CatalogJobJSON = `jsonb_build_object('id',upper(replace(id::text,'-','')),'state',state,'providers',providers,
-    'progress',progress,'createdAt',created_at,'startedAt',started_at,'finishedAt',finished_at,'failureCode',failure_code)`
+    'progress',progress,'created-at',created_at,'startedAt',started_at,'finishedAt',finished_at,'failureCode',failure_code)`
 
 const regionalGenerationSQL = `g.promotion_number`
 
@@ -160,12 +160,12 @@ func catalogRegions(ctx context.Context, pool *pgxpool.Pool, provider, id string
 		region.Status = RegionProcessingStatus(region.Generation != nil, wire.ImporterVersion, wire.DerivationVersion)
 		if region.BuildID != nil && !wire.FinalizationComplete {
 			region.Finalizing = true
-			region.Status = "Processing"
+			region.Status = "processing"
 			region.Generation, region.PromotedAt = nil, nil
 			region.DatabaseBytes, region.DatabaseMeasuredAt = nil, nil
 			delete(region.PromotionNumbers, strconv.FormatInt(*region.BuildID, 10))
 		}
-		region.ReprocessingRequired = region.Status == "Stale"
+		region.ReprocessingRequired = region.Status == "stale"
 		result = append(result, region)
 	}
 	return result, rows.Err()
@@ -173,10 +173,10 @@ func catalogRegions(ctx context.Context, pool *pgxpool.Pool, provider, id string
 
 func RegionProcessingStatus(promoted bool, importerVersion, derivationVersion int) string {
 	if !promoted {
-		return "Available"
+		return "available"
 	}
 	if importerVersion < ImporterVersion || derivationVersion < DerivationVersion {
-		return "Stale"
+		return "stale"
 	}
-	return "Ready"
+	return "ready"
 }

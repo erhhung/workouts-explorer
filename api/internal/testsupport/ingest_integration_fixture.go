@@ -42,7 +42,7 @@ func AssertManualIngestArtifacts(t *testing.T, server *apiapp.Server, adminDB *p
 	if len(childParameters) != 3 || childParameters["sourceId"] != apicore.CompactUUID(sourceID) || childParameters["generation"] != float64(1) || childParameters["mode"] != "incremental" {
 		t.Fatalf("child unsafe parameters=%#v", childParameters)
 	}
-	if parentKind != "manual_ingest" || parentStatus != "queued" || parentPriority != 80 || parentSnapshots != 0 || childKind != "manual_ingest_source" || childStatus != "queued" || childPriority != 80 || generation != 1 || coalescingVersion != 0 || scope != "" || len(key) != 0 {
+	if parentKind != "manual-ingest" || parentStatus != "queued" || parentPriority != 80 || parentSnapshots != 0 || childKind != "manual-ingest-source" || childStatus != "queued" || childPriority != 80 || generation != 1 || coalescingVersion != 0 || scope != "" || len(key) != 0 {
 		t.Fatalf("invalid artifacts parent=%s/%s/%d snapshots=%d child=%s/%s/%d generation=%d coalescing=%d/%s", parentKind, parentStatus, parentPriority, parentSnapshots, childKind, childStatus, childPriority, generation, coalescingVersion, scope)
 	}
 	_ = tx.Rollback(context.Background())
@@ -113,7 +113,7 @@ func AssertManualIngestJobCount(t *testing.T, server *apiapp.Server, accountID, 
 	}
 	defer tx.Rollback(context.Background())
 	var count int
-	if err := tx.QueryRow(context.Background(), `SELECT count(*) FROM app.jobs WHERE kind='manual_ingest_source' AND parameters->>'sourceId'=$1`, apicore.CompactUUID(sourceID)).Scan(&count); err != nil {
+	if err := tx.QueryRow(context.Background(), `SELECT count(*) FROM app.jobs WHERE kind='manual-ingest-source' AND parameters->>'sourceId'=$1`, apicore.CompactUUID(sourceID)).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if count != want {
@@ -165,13 +165,13 @@ func InsertLegacyActiveIngest(t *testing.T, db *pgxpool.Pool, accountID, sourceI
 	key[0] = 1
 	tx := IntegrationAccountTransaction(t, db, accountID)
 	defer tx.Rollback(context.Background())
-	if _, err := tx.Exec(context.Background(), `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual_ingest',80)`, parentID, accountID); err != nil {
+	if _, err := tx.Exec(context.Background(), `INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'manual-ingest',80)`, parentID, accountID); err != nil {
 		t.Fatal(err)
 	}
 	parameters := `{"sourceId":"` + apicore.CompactUUID(sourceID) + `","generation":1}`
 	if _, err := tx.Exec(context.Background(), `INSERT INTO app.jobs
 		(id,parent_job_id,account_id,kind,priority,parameters,coalescing_version,coalescing_scope,coalescing_key)
-		VALUES($1,$2,$3,'manual_ingest_source',80,$4,1,'manual-ingest-source',$5)`, childID, parentID, accountID, parameters, key); err != nil {
+		VALUES($1,$2,$3,'manual-ingest-source',80,$4,1,'manual-ingest-source',$5)`, childID, parentID, accountID, parameters, key); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(context.Background(), `INSERT INTO app.job_config_snapshots

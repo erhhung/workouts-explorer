@@ -59,8 +59,8 @@ and v85. The source map-processing admission helper also recognizes v85 without 
 separate deployment feature.
 
 Applied installations use the guarded persistence-routine adoption described in
-[Database Migrations](database-migrations.md#roadside-footway-policy). Schema version and Goose
-history do not advance. A policy activation changes matching provenance and can schedule
+[Database Migrations](database-migrations.md#changing-matching-or-display-contracts). Schema version
+and Goose history do not advance. A policy activation changes matching provenance and can schedule
 reconciliation; activation is a separate operational step and must be coordinated with region
 processing.
 

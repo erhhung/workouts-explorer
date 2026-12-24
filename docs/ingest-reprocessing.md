@@ -1,28 +1,14 @@
 # Ingest Reprocessing
 
-## Scope And Status
+## Scope
 
-This is the approved public contract for bounded ingest and retry behavior, now included in
-**029_ingest_status_reporting.sql**, for local/NFS and iCloud sources. Final source/runtime support,
-schema and minimum runtime are **30**, baseline **27**, ledger **0-30**. See the
-[history mapping](database-migrations.md#current-source-layout) and
-[pre-cutover actual status](database-migrations.md#historical-deployment-checkpoints). The behavior
-is deployed under historical numbering; live source-squash reconciliation is authorized but pending
-here. Milestone acceptance is governed only by
-[Milestone 8 Closeout](development-progress.md#milestone-8-closeout), not this contract or a
-deployment receipt. Capacity certification remains separate.
+This document defines bounded source ingestion, explicit reprocessing, retry and durable success
+evidence for server-path and iCloud sources. The same ownership and deduplication rules protect
+workouts regardless of how their source files are retrieved.
 
-[030 canonical display identity](decisions/013-canonical-coverage-display-identity.md) combines with
-compact display projections without changing this ingest contract, job behavior, generation policy
-or matcher policy. Its Coverage recomputation is canonical context warming/rebuild from existing
-evidence, not reprocessing files, OSM regeneration/download or route rematching; no provider check
-is needed for context warming. Historical observations elsewhere predate explicit reprocessing; they
-are not synthetic replacement observations or proof of this contract.
-
-The separate requirement that all popups include **Dismiss** belongs to the UI release, not this
-ingest design; browser closeout is tracked at the authoritative acceptance link. No source
-configuration, credentials, live import or private workout data is needed to document or verify the
-contract.
+Reprocessing files is distinct from rebuilding display projections or refreshing Coverage. The
+[architecture](architecture.md#imports-and-browser-uploads) explains their relationship; the
+[migration guide](database-migrations.md) owns installation compatibility and rollout procedures.
 
 ## Default And Explicit Reprocessing
 
@@ -214,32 +200,16 @@ An overwrite preserving the same remote ID, size and modification time can go un
 Explicit reprocessing reads current bytes; it is the opt-in way to revisit such files, not a promise
 that metadata detects all overwrites.
 
-## Outcomes And Rollout
+## Outcomes And Verification
 
-029's workout-based outcome rule is unchanged. An unsuccessful ingest with zero created and zero
-updated workouts displays **Failed**, even when its failed file count is zero: source discovery,
-authentication or other source-level work can fail before a file fails. There is no new
+The workout-based outcome rule applies to every ingest run. An unsuccessful ingest with zero created
+and zero updated workouts displays **Failed**, even when its failed file count is zero: source
+discovery, authentication or other source-level work can fail before a file fails. There is no new
 `failuresCount` API field; public file failures use `JobProgress.filesFailed`, alongside
 `workoutsCreated` and `workoutsUpdated`. Success-only empty runs remain successful, all-canceled
 runs remain canceled, and unsuccessful runs qualify for partial success only through created/updated
 workouts. Historical execution records and notifications are not rewritten to achieve the display
 projection.
-
-Ingest reprocessing and phase progress are included in migration **029**. The final source contract
-requires schema/minimum runtime **30**, baseline **27**; live reconciliation is pending here. Use
-the complete active **001-030** inventory in `api/migrations/sql/`, not an ingest-only migration
-subset. See [current migration requirements](database-migrations.md). The 030 read model does not
-require new ingest/route jobs or provider checks for context warming.
-
-For compatible source histories, the native command advances through **001-030**. Source support,
-schema and minimum runtime become **30**; `migration_baseline` remains **27**. The historical live
-ledger needs separate approved reconciliation, not ordinary Goose Up. Take protected backups and
-retain matching old images, stop/drain incompatible API and worker runtimes, apply the complete
-source contract, and bring up coordinated compatible API/general-worker/Coverage-worker images with
-the matching UI. Verify history, readiness and grants before resuming work. No old/new API-worker
-rolling mixture is supported. An incompatible-image rollback requires the matching database backup,
-not an image-only rollback or Goose Down. See
-[database migrations](database-migrations.md#explicit-ingest-reprocessing-029).
 
 Release verification must cover omitted/false/true bounded requests, incremental presence rejection,
 coalescing isolation, forced and normal retry paths, durable receipt independence from later

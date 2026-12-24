@@ -98,9 +98,9 @@ func TestCoverageFailureTypedGraphLimitsAndSafeDetails(t *testing.T) {
 		field, want string
 		limit       int
 	}{
-		{"graph node", "graph_node", 2048}, {"graph edge", "graph_edge", 4096},
-		{"graph layer", "graph_layer", 64}, {"graph layer", "graph_layer", 0},
-		{"graph node", "graph_node", 1_000_000},
+		{"graph node", "graph-node", 2048}, {"graph edge", "graph-edge", 4096},
+		{"graph layer", "graph-layer", 64}, {"graph layer", "graph-layer", 0},
+		{"graph node", "graph-node", 1_000_000},
 		{"private-field-canary postgresql://private-host-canary", "", 2048},
 		{"parking repair state bytes; SELECT 'private-SQL-canary'", "", 512 * 1024},
 		{"graph node", "", -1}, {"graph node", "", 1_000_001},
@@ -143,12 +143,12 @@ func TestCoverageFailureTypedParkingLimitsAndSafeDetails(t *testing.T) {
 		field, enum string
 		maximum     int
 	}{
-		{"parking repair accepted replacements", "parking_repair_accepted_replacements", 4096},
-		{"parking repair states", "parking_repair_states", 4096},
-		{"parking repair state bytes", "parking_repair_state_bytes", 512 * 1024},
-		{"parking repair interned portions", "parking_repair_interned_portions", 16384},
-		{"parking repair intern bytes", "parking_repair_intern_bytes", 8 * 1024 * 1024},
-		{"parking repair suffix nodes", "parking_repair_suffix_nodes", 16384},
+		{"parking repair accepted replacements", "parking-repair-accepted-replacements", 4096},
+		{"parking repair states", "parking-repair-states", 4096},
+		{"parking repair state bytes", "parking-repair-state-bytes", 512 * 1024},
+		{"parking repair interned portions", "parking-repair-interned-portions", 16384},
+		{"parking repair intern bytes", "parking-repair-intern-bytes", 8 * 1024 * 1024},
+		{"parking repair suffix nodes", "parking-repair-suffix-nodes", 16384},
 	} {
 		for _, value := range []int{-1, 0, 1, test.maximum, test.maximum + 1} {
 			t.Run(test.enum+"/"+fmt.Sprint(value), func(t *testing.T) {
@@ -214,8 +214,8 @@ func TestCoverageFailureStructuredLogRedaction(t *testing.T) {
 	var output bytes.Buffer
 	runner := NewCoverageRunner(nil, nil, slog.New(slog.NewJSONHandler(&output, nil)))
 	for stage, name := range map[coverageFailureStage]string{
-		coverageStageRouteRead: "route_read", coverageStageSnapshotBegin: "snapshot_begin", coverageStageEvaluate: "evaluate",
-		coverageStageVerifyGenerations: "verify_generations", coverageStagePrepare: "prepare", coverageStagePersist: "persist", 255: "unknown",
+		coverageStageRouteRead: "route-read", coverageStageSnapshotBegin: "snapshot-begin", coverageStageEvaluate: "evaluate",
+		coverageStageVerifyGenerations: "verify-generations", coverageStagePrepare: "prepare", coverageStagePersist: "persist", 255: "unknown",
 	} {
 		output.Reset()
 		err := coverageDatabaseFailure(errors.Join(io.EOF, &pgconn.PgError{Code: "42501", Message: "postgresql://private-host-canary/private-query-canary", Detail: "GPS-canary password-canary /private/source-canary"}))

@@ -12,7 +12,7 @@ CREATE TABLE app.workout_upload_sessions (
     username_snapshot text NOT NULL CHECK (octet_length(username_snapshot) BETWEEN 1 AND 128
         AND position('/' IN username_snapshot)=0 AND position(chr(92) IN username_snapshot)=0
         AND username_snapshot NOT IN ('.','..')),
-    state text NOT NULL DEFAULT 'receiving' CHECK (state IN ('receiving','finished','cancel_requested','canceled','abandoned')),
+    state text NOT NULL DEFAULT 'receiving' CHECK (state IN ('receiving','finished','cancel-requested','canceled','abandoned')),
     file_count integer NOT NULL CHECK (file_count>0),
     max_concurrent_uploads integer NOT NULL CHECK (max_concurrent_uploads BETWEEN 1 AND 5),
     max_retries_per_file integer NOT NULL DEFAULT 1 CHECK (max_retries_per_file BETWEEN 0 AND 10),
@@ -30,7 +30,7 @@ CREATE TABLE app.workout_upload_sessions (
 );
 CREATE INDEX workout_upload_sessions_account ON app.workout_upload_sessions(account_id,created_at DESC);
 CREATE INDEX workout_upload_sessions_expiry ON app.workout_upload_sessions(expires_at)
-    WHERE state IN ('receiving','cancel_requested');
+    WHERE state IN ('receiving','cancel-requested');
 
 CREATE TABLE app.workout_upload_batches (
     id uuid PRIMARY KEY,
@@ -330,11 +330,11 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
 DECLARE target_parent uuid;
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM app.jobs job WHERE job.id=target_job AND job.account_id=app.current_account_id()
-        AND job.kind IN ('manual_ingest_source','scheduled_ingest_source')) THEN RETURN; END IF;
+        AND job.kind IN ('manual-ingest-source','scheduled-ingest-source')) THEN RETURN; END IF;
     WITH facts AS (
         SELECT count(*) FILTER(WHERE kind='created') AS created,
             count(*) FILTER(WHERE kind IN ('updated','adopted')) AS updated,
-            count(*) FILTER(WHERE kind IN ('matched_unchanged','skipped_live_owner')) AS unchanged,
+            count(*) FILTER(WHERE kind IN ('matched-unchanged','skipped-live-owner')) AS unchanged,
             count(*) FILTER(WHERE kind='created' AND has_route IS NOT NULL) AS known_created,
             count(*) FILTER(WHERE kind IN ('updated','adopted') AND has_route IS NOT NULL) AS known_updated,
             count(*) FILTER(WHERE kind='created' AND has_route) AS routed_created,
@@ -386,7 +386,7 @@ ALTER FUNCTION app.ingest_terminal_committed_results() OWNER TO workouts_securit
 REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;
 REVOKE ALL ON FUNCTION app.sync_ingest_committed_results(uuid),app.ingest_terminal_committed_results() FROM PUBLIC,workouts_api,workouts_worker,workouts_coverage_worker,workouts_tiles;
 CREATE TRIGGER ingest_terminal_committed_results BEFORE UPDATE OF status ON app.jobs FOR EACH ROW
-    WHEN(NEW.kind IN ('manual_ingest_source','scheduled_ingest_source') AND NEW.status IN ('succeeded','failed','canceled') AND OLD.status IS DISTINCT FROM NEW.status)
+    WHEN(NEW.kind IN ('manual-ingest-source','scheduled-ingest-source') AND NEW.status IN ('succeeded','failed','canceled') AND OLD.status IS DISTINCT FROM NEW.status)
     EXECUTE FUNCTION app.ingest_terminal_committed_results();
 
 -- +goose StatementBegin
@@ -402,7 +402,7 @@ BEGIN
     -- while holding the batch; the maintenance pass retries skipped refreshes.
     SELECT status INTO current_state FROM app.jobs WHERE id=batch.job_id FOR UPDATE SKIP LOCKED;
     IF NOT FOUND THEN RETURN; END IF;
-    IF current_state IN ('succeeded','partially_succeeded','failed','canceled') THEN RETURN; END IF;
+    IF current_state IN ('succeeded','partially-succeeded','failed','canceled') THEN RETURN; END IF;
     IF batch.input_state IN ('canceled','abandoned') AND NOT EXISTS(SELECT 1 FROM app.jobs child WHERE child.parent_job_id=batch.job_id AND child.status IN ('queued','running')) THEN
         UPDATE app.workout_upload_files SET processing_state='canceled',processed_at=clock_timestamp() WHERE batch_id=batch.id AND processing_state IN ('pending','processing');
     END IF;
@@ -421,9 +421,9 @@ BEGIN
             count(*) FILTER(WHERE file.transfer_state='accepted' AND file.processing_state IN ('succeeded','failed')),
             count(*) FILTER(WHERE file.transfer_state='accepted' AND file.processing_state IN ('pending','processing'))
             INTO uploads_failed,files_processed,remaining FROM app.workout_upload_files file WHERE file.batch_id=batch.id;
-        summary_fields:=jsonb_build_object('files_selected',batch.file_count,'uploads_failed',uploads_failed,
-            'files_processed',files_processed,'files_remaining',remaining);
-        summary_message:=format('files_selected: %s; uploads_failed: %s; files_processed: %s; files_remaining: %s.',
+        summary_fields:=jsonb_build_object('filesSelected',batch.file_count,'uploadsFailed',uploads_failed,
+            'filesProcessed',files_processed,'filesRemaining',remaining);
+        summary_message:=format('filesSelected: %s; uploadsFailed: %s; filesProcessed: %s; filesRemaining: %s.',
             to_char(batch.file_count,'FM999,999,999,990'),to_char(uploads_failed,'FM999,999,999,990'),
             to_char(files_processed,'FM999,999,999,990'),to_char(remaining,'FM999,999,999,990'));
         -- Both rows commit with the locked root, so refresh/recovery cannot duplicate them.
@@ -440,7 +440,7 @@ BEGIN
     ELSIF EXISTS(SELECT 1 FROM app.workout_upload_files file WHERE file.batch_id=batch.id AND (file.transfer_state IN ('failed','canceled') OR file.processing_state IN ('failed','canceled'))) THEN
         SELECT COALESCE(sum(progress.workouts_created+progress.workouts_updated),0) INTO changed_workouts
             FROM app.jobs child JOIN app.job_progress progress ON progress.job_id=child.id WHERE child.parent_job_id=batch.job_id;
-        state:=CASE WHEN changed_workouts>0 THEN 'partially_succeeded' ELSE 'failed' END;
+        state:=CASE WHEN changed_workouts>0 THEN 'partially-succeeded' ELSE 'failed' END;
     ELSE state:='succeeded'; END IF;
     PERFORM set_config('app.job_transition','derive_parent',true);
     UPDATE app.jobs SET status=state,started_at=COALESCE(started_at,clock_timestamp()),
@@ -471,11 +471,11 @@ DECLARE definition text; signature text;
 BEGIN
     FOREACH signature IN ARRAY ARRAY['app.read_job_history(text,text,integer,bigint,integer)','app.read_job_history(text,text,integer,bigint,integer,integer,integer)'] LOOP
         definition:=pg_get_functiondef(signature::regprocedure);
-        IF position('WHEN ''manual_sync'' THEN ''manual_ingest''' IN definition)=0 THEN RAISE EXCEPTION 'unexpected history operation contract'; END IF;
-        definition:=replace(definition,$needle$('','manual_sync','automated_sync','workout_deletion','coverage_update')$needle$,$replacement$('','manual_sync','manual_upload','automated_sync','workout_deletion','coverage_update')$replacement$);
-        definition:=replace(definition,'WHEN ''manual_sync'' THEN ''manual_ingest''','WHEN ''manual_upload'' THEN ''manual_ingest'' WHEN ''manual_sync'' THEN ''manual_ingest''');
+        IF position('WHEN ''manual-sync'' THEN ''manual-ingest''' IN definition)=0 THEN RAISE EXCEPTION 'unexpected history operation contract'; END IF;
+        definition:=replace(definition,$needle$('','manual-sync','automated-sync','workout-deletion','coverage-update')$needle$,$replacement$('','manual-sync','manual-upload','automated-sync','workout-deletion','coverage-update')$replacement$);
+        definition:=replace(definition,'WHEN ''manual-sync'' THEN ''manual-ingest''','WHEN ''manual-upload'' THEN ''manual-ingest'' WHEN ''manual-sync'' THEN ''manual-ingest''');
         definition:=replace(definition,'AND (COALESCE(operation_filter,'''') = '''' OR job.kind = CASE operation_filter',
-             'AND (COALESCE(operation_filter,'''') NOT IN (''manual_upload'',''manual_sync'') OR EXISTS(SELECT 1 FROM app.workout_upload_batches upload WHERE upload.job_id=job.id)=(operation_filter=''manual_upload'')) AND (COALESCE(operation_filter,'''') = '''' OR job.kind = CASE operation_filter');
+             'AND (COALESCE(operation_filter,'''') NOT IN (''manual-upload'',''manual-sync'') OR EXISTS(SELECT 1 FROM app.workout_upload_batches upload WHERE upload.job_id=job.id)=(operation_filter=''manual-upload'')) AND (COALESCE(operation_filter,'''') = '''' OR job.kind = CASE operation_filter');
         EXECUTE definition;
     END LOOP;
     -- Retain the original reader for deployed runtime contracts. The API uses
@@ -485,8 +485,8 @@ BEGIN
     definition:=replace(definition,'FUNCTION app.read_job_history(','FUNCTION app.read_upload_aware_job_history(');
     definition:=replace(definition,'SELECT job.id, job.kind, job.status, job.created_at, CASE',
         'SELECT job.id, job.kind, job.status, job.created_at, CASE WHEN app.read_owned_upload_job_display_status(job.id)=''abandoned'' THEN ''abandoned''');
-    definition:=replace(definition,$needle$('','queued','running','succeeded','partially_succeeded','failed','canceled','superseded')$needle$,
-        $replacement$('','queued','running','succeeded','partially_succeeded','failed','canceled','abandoned','superseded')$replacement$);
+    definition:=replace(definition,$needle$('','queued','running','succeeded','partially-succeeded','failed','canceled','superseded')$needle$,
+        $replacement$('','queued','running','succeeded','partially-succeeded','failed','canceled','abandoned','superseded')$replacement$);
     EXECUTE definition;
 END;
 $migration$;
@@ -519,7 +519,7 @@ BEGIN
     root_job:=batch.job_id;
     IF root_job IS NULL THEN
         root_job:=gen_random_uuid();
-        INSERT INTO app.jobs(id,account_id,kind,priority,parameters) VALUES(root_job,file.account_id,'manual_ingest',80,jsonb_build_object('uploadBatchId',upper(replace(batch.id::text,'-',''))));
+        INSERT INTO app.jobs(id,account_id,kind,priority,parameters) VALUES(root_job,file.account_id,'manual-ingest',80,jsonb_build_object('uploadBatchId',upper(replace(batch.id::text,'-',''))));
         INSERT INTO app.job_progress(job_id,account_id) VALUES(root_job,file.account_id);
         UPDATE app.workout_upload_batches SET job_id=root_job WHERE id=batch.id;
     END IF;
@@ -527,7 +527,7 @@ BEGIN
         SELECT * INTO source FROM app.sources WHERE id=(item->>'sourceId')::uuid AND account_id=file.account_id AND deleted_at IS NULL AND generation=(item->>'generation')::bigint FOR SHARE;
         IF NOT FOUND THEN RAISE EXCEPTION 'upload owner changed during dispatch' USING ERRCODE='40001'; END IF;
         child:=(item->>'jobId')::uuid;
-        INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters) VALUES(child,root_job,file.account_id,'manual_ingest_source',80,
+        INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority,parameters) VALUES(child,root_job,file.account_id,'manual-ingest-source',80,
             jsonb_build_object('sourceId',upper(replace(source.id::text,'-','')),'generation',source.generation,'mode','bounded','startDate','0001-01-01','endDate','9999-12-31','reprocessAllFiles',true));
         INSERT INTO app.job_progress(job_id,account_id) VALUES(child,file.account_id);
         INSERT INTO app.job_source_contexts(job_id,account_id,source_id,source_generation,display_name,source_type,upload_file_id,upload_identity_keys)
@@ -702,7 +702,7 @@ BEGIN
     IF root_job IS NULL THEN
         PERFORM set_config('app.account_id',candidate.account_id::text,true);
         root_job:=gen_random_uuid();
-        INSERT INTO app.jobs(id,account_id,kind,priority,parameters)VALUES(root_job,candidate.account_id,'manual_ingest',80,jsonb_build_object('uploadBatchId',upper(replace(candidate.batch_id::text,'-',''))));
+        INSERT INTO app.jobs(id,account_id,kind,priority,parameters)VALUES(root_job,candidate.account_id,'manual-ingest',80,jsonb_build_object('uploadBatchId',upper(replace(candidate.batch_id::text,'-',''))));
         INSERT INTO app.job_progress(job_id,account_id)VALUES(root_job,candidate.account_id);
         UPDATE app.workout_upload_batches SET job_id=root_job WHERE id=candidate.batch_id;
     END IF;
@@ -971,7 +971,7 @@ DECLARE definition text; kind text; severity text;
 BEGIN
     definition:=(SELECT baseline.definition FROM app.workout_upload_function_baseline baseline WHERE signature='app.valid_job_safe_fields(jsonb)');
     IF position('''current'', ''total'', ''attempt''' IN definition)=0 THEN RAISE EXCEPTION 'unexpected safe diagnostic fields'; END IF;
-    EXECUTE replace(definition,'''current'', ''total'', ''attempt''','''current'', ''total'', ''scanned'', ''skipped'', ''processing'', ''files_selected'', ''uploads_failed'', ''files_processed'', ''files_remaining'', ''attempt''');
+    EXECUTE replace(definition,'''current'', ''total'', ''attempt''','''current'', ''total'', ''scanned'', ''skipped'', ''processing'', ''filesSelected'', ''uploadsFailed'', ''filesProcessed'', ''filesRemaining'', ''attempt''');
     FOREACH kind IN ARRAY ARRAY['event','log'] LOOP
         definition:=(SELECT baseline.definition FROM app.workout_upload_function_baseline baseline
             WHERE signature='app.record_job_'||kind||'(uuid,text,uuid,text,jsonb)');
@@ -1007,14 +1007,14 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,app AS $function
         SELECT job.id,job.account_id,job.kind FROM app.jobs job
         LEFT JOIN app.job_source_contexts context ON context.job_id=job.id AND context.account_id=job.account_id
         WHERE job.id=ANY(requested_jobs) AND job.account_id=app.current_account_id()
-          AND job.kind IN ('manual_ingest','scheduled_ingest','manual_ingest_source','scheduled_ingest_source')
+          AND job.kind IN ('manual-ingest','scheduled-ingest','manual-ingest-source','scheduled-ingest-source')
           AND NOT (job.parameters ? 'uploadBatchId') AND context.upload_file_id IS NULL
     ), sources AS (
         SELECT owned.id AS requested_id,child.id,child.account_id,child.status,child.progress_total
         FROM owned JOIN app.jobs child ON child.account_id=owned.account_id AND
-            ((owned.kind IN ('manual_ingest','scheduled_ingest') AND child.parent_job_id=owned.id)
-             OR (owned.kind IN ('manual_ingest_source','scheduled_ingest_source') AND child.id=owned.id))
-        WHERE child.kind IN ('manual_ingest_source','scheduled_ingest_source')
+            ((owned.kind IN ('manual-ingest','scheduled-ingest') AND child.parent_job_id=owned.id)
+             OR (owned.kind IN ('manual-ingest-source','scheduled-ingest-source') AND child.id=owned.id))
+        WHERE child.kind IN ('manual-ingest-source','scheduled-ingest-source')
     )
     SELECT source.requested_id,
         CASE WHEN bool_or(manifest.job_id IS NULL AND source.status IN ('queued','running')) THEN NULL
@@ -1117,7 +1117,7 @@ UPDATE app.notifications notice SET title='Workout import completed.',message=CA
     THEN 'Your requested upload and import completed successfully.'
     ELSE 'Your requested manual data sync completed successfully.' END
 WHERE notice.account_id=target_account AND notice.type='ingest-terminal' AND notice.title='Data sync completed' AND notice.state IN ('unresolved','remind')
-    AND EXISTS(SELECT 1 FROM app.jobs job WHERE job.id=notice.job_id AND job.kind='manual_ingest' AND job.status='succeeded');
+    AND EXISTS(SELECT 1 FROM app.jobs job WHERE job.id=notice.job_id AND job.kind='manual-ingest' AND job.status='succeeded');
 END LOOP;
 END;
 $migration$;
@@ -1125,7 +1125,316 @@ $migration$;
 -- End upload import notification contract.
 -- End manual upload intake and lifecycle.
 
+
+
 UPDATE app.schema_metadata SET schema_version=34 WHERE singleton;
+
+-- Native camelCase job metadata. This one-time repair changes key spelling only.
+-- +goose StatementBegin
+DO $metadata$
+DECLARE aliases jsonb:='{"original_points":"originalPoints","sampled_points":"sampledPoints","unique_attributions":"uniqueAttributions","limit_excluded_points":"limitExcludedPoints","limit_type":"limitType","limit_field":"limitField","files_selected":"filesSelected","uploads_failed":"uploadsFailed","files_processed":"filesProcessed","files_remaining":"filesRemaining"}';
+    entry record;signature text;definition text;owner_account uuid;owner_accounts uuid[];relation text;message_column text;
+BEGIN
+ LOCK TABLE app.job_events,app.job_logs IN ACCESS EXCLUSIVE MODE;
+ FOREACH signature IN ARRAY ARRAY[
+  'app.valid_coverage_limit_fields(jsonb)','app.valid_coverage_statistics_fields(jsonb)','app.valid_job_safe_fields(jsonb)',
+  'app.fail_coverage_route_with_diagnostics(uuid,text,uuid,integer,text,text,jsonb)',
+  'app.persist_coverage_route_with_statistics(uuid,text,uuid,integer,jsonb,jsonb,integer,integer,integer)',
+  'app.refresh_workout_upload_job(uuid)']LOOP
+  definition:=pg_get_functiondef(signature::regprocedure);
+  FOR entry IN SELECT * FROM jsonb_each_text(aliases)LOOP
+   definition:=replace(definition,quote_literal(entry.key),quote_literal(entry.value));
+   definition:=replace(definition,entry.key||': ',entry.value||': ');
+  END LOOP;
+  EXECUTE definition;
+ END LOOP;
+ SET LOCAL ROLE workouts_security_owner;
+ SELECT array_agg(DISTINCT account_id)INTO owner_accounts FROM app.jobs;
+ SET LOCAL ROLE workouts_migration;
+ ALTER TABLE app.job_events DISABLE TRIGGER job_events_append_only;
+ ALTER TABLE app.job_logs DISABLE TRIGGER job_logs_append_only;
+ FOREACH owner_account IN ARRAY COALESCE(owner_accounts,ARRAY[]::uuid[])LOOP
+  PERFORM set_config('app.account_id',owner_account::text,true);
+  FOREACH relation IN ARRAY ARRAY['job_events','job_logs']LOOP
+   IF EXISTS(SELECT 1 FROM app.job_events event CROSS JOIN LATERAL jsonb_each_text(aliases)pair
+      WHERE relation='job_events'AND event.account_id=owner_account AND event.fields?pair.key AND event.fields?pair.value)
+     OR EXISTS(SELECT 1 FROM app.job_logs log CROSS JOIN LATERAL jsonb_each_text(aliases)pair
+      WHERE relation='job_logs'AND log.account_id=owner_account AND log.fields?pair.key AND log.fields?pair.value)THEN
+     RAISE EXCEPTION 'conflicting historical job metadata keys' USING ERRCODE='23514';
+   END IF;
+   EXECUTE format('UPDATE app.%I record SET fields=(SELECT jsonb_object_agg(COALESCE($1->>entry.key,entry.key),entry.value)FROM jsonb_each(record.fields)entry)
+     WHERE record.account_id=$2 AND record.fields ?| ARRAY(SELECT key FROM jsonb_each_text($1))',relation)
+     USING aliases,owner_account;
+   message_column:=CASE WHEN relation='job_events'THEN 'safe_message'ELSE 'redacted_message'END;
+   FOR entry IN SELECT * FROM jsonb_each_text(aliases)WHERE key IN('files_selected','uploads_failed','files_processed','files_remaining')LOOP
+    EXECUTE format('UPDATE app.%I SET %I=replace(%I,$1,$2)WHERE account_id=$3 AND code=''ingest-discovery-summary''AND position($1 IN %I)>0',relation,message_column,message_column,message_column)
+      USING entry.key||': ',entry.value||': ',owner_account;
+   END LOOP;
+  END LOOP;
+ END LOOP;
+ ALTER TABLE app.job_events ENABLE TRIGGER job_events_append_only;
+ ALTER TABLE app.job_logs ENABLE TRIGGER job_logs_append_only;
+END;$metadata$;
+-- +goose StatementEnd
+-- End native camelCase job metadata.
+
+-- Native kebab-case metadata enum values.
+-- +goose StatementBegin
+DO $enums$
+DECLARE definition text;part record;enum_value text;enum_values text[]:=ARRAY[]::text[];
+    owner_accounts uuid[];owner_account uuid;relation text;message_column text;
+    enum_keys text[]:=ARRAY['limitType','limitField','stage','operation','reason','provenance'];
+BEGIN
+ LOCK TABLE app.job_events,app.job_logs IN ACCESS EXCLUSIVE MODE;
+ definition:=pg_get_functiondef('app.valid_coverage_limit_fields(jsonb)'::regprocedure);
+ FOR part IN SELECT regexp_matches(definition,'''([a-z0-9]+(_[a-z0-9]+)+)''','g')AS parts LOOP
+  enum_value:=part.parts[1];enum_values:=array_append(enum_values,enum_value);
+  definition:=replace(definition,quote_literal(enum_value),quote_literal(replace(enum_value,'_','-')));
+ END LOOP;
+ EXECUTE definition;
+ SET LOCAL ROLE workouts_security_owner;
+ SELECT array_agg(DISTINCT account_id)INTO owner_accounts FROM app.jobs;
+ SET LOCAL ROLE workouts_migration;
+ ALTER TABLE app.job_events DISABLE TRIGGER job_events_append_only;
+ ALTER TABLE app.job_logs DISABLE TRIGGER job_logs_append_only;
+ FOREACH owner_account IN ARRAY COALESCE(owner_accounts,ARRAY[]::uuid[])LOOP
+  PERFORM set_config('app.account_id',owner_account::text,true);
+  FOREACH relation IN ARRAY ARRAY['job_events','job_logs']LOOP
+   EXECUTE format($sql$UPDATE app.%I record SET fields=(SELECT jsonb_object_agg(entry.key,
+     CASE WHEN entry.key=ANY($2)AND jsonb_typeof(entry.value)='string'
+       THEN to_jsonb(replace(entry.value#>>'{}','_','-'))ELSE entry.value END)FROM jsonb_each(record.fields)entry)
+     WHERE record.account_id=$1 AND EXISTS(SELECT 1 FROM jsonb_each(record.fields)entry
+       WHERE entry.key=ANY($2)AND jsonb_typeof(entry.value)='string'AND position('_'IN(entry.value#>>'{}'))>0)$sql$,relation)
+     USING owner_account,enum_keys;
+   message_column:=CASE WHEN relation='job_events'THEN 'safe_message'ELSE 'redacted_message'END;
+   FOREACH enum_value IN ARRAY enum_values LOOP
+    EXECUTE format('UPDATE app.%I SET %I=replace(%I,$1,$2)WHERE account_id=$3 AND code=''coverage-route-limit''AND position($1 IN %I)>0',relation,message_column,message_column,message_column)
+      USING enum_value,replace(enum_value,'_','-'),owner_account;
+   END LOOP;
+  END LOOP;
+ END LOOP;
+ ALTER TABLE app.job_events ENABLE TRIGGER job_events_append_only;
+ ALTER TABLE app.job_logs ENABLE TRIGGER job_logs_append_only;
+END;$enums$;
+-- +goose StatementEnd
+-- End native kebab-case metadata enum values.
+
+-- Native application enum values.
+-- +goose StatementBegin
+CREATE FUNCTION pg_temp.native_enum_definition(source text, names jsonb) RETURNS text
+LANGUAGE plpgsql IMMUTABLE AS $function$
+DECLARE old_value text;new_value text;
+BEGIN
+    -- These are provider-defined OSM tags, not application display classes.
+    source:=replace(source,quote_literal('driveway')||', '||quote_literal('parking_aisle'),
+        quote_literal('driveway')||', '||quote_literal('__external_osm_parking_aisle__'));
+    source:=replace(source,quote_literal('driveway')||','||quote_literal('parking_aisle'),
+        quote_literal('driveway')||','||quote_literal('__external_osm_parking_aisle__'));
+    FOR old_value,new_value IN SELECT key,value FROM jsonb_each_text(names) LOOP
+        -- Field selectors have distinct IDs; quoted SQL property keys stay camelCase.
+        IF old_value=ANY(ARRAY['heartRate','elevationGain','createdAt','expiresAt','rangeCount',
+            'cityOrRegion','rangeFirst','allTimeFirst','rangeLatest','allTimeLatest','pastYear','newVisit','previousVisit'])THEN CONTINUE;END IF;
+        source:=replace(source,quote_literal(old_value),quote_literal(new_value));
+    END LOOP;
+    source:=replace(source,quote_literal('__external_osm_parking_aisle__'),quote_literal('parking_aisle'));
+    RETURN replace(source,$adapter$replace(phase, '_', '-')$adapter$,'phase');
+END;
+$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION pg_temp.native_enum_json(document jsonb,names jsonb) RETURNS jsonb
+LANGUAGE plpgsql IMMUTABLE AS $function$
+DECLARE result jsonb;entry record;
+BEGIN
+    CASE jsonb_typeof(document)
+    WHEN 'string' THEN RETURN COALESCE(names->(document#>>'{}'),document);
+    WHEN 'array' THEN
+        SELECT COALESCE(jsonb_agg(pg_temp.native_enum_json(value,names)ORDER BY ordinal),'[]'::jsonb)
+        INTO result FROM jsonb_array_elements(document)WITH ORDINALITY items(value,ordinal);
+        RETURN result;
+    WHEN 'object' THEN
+        result:='{}'::jsonb;
+        FOR entry IN SELECT key,value FROM jsonb_each(document) LOOP
+            result:=result||jsonb_build_object(entry.key,CASE
+                WHEN entry.key=ANY(ARRAY['tags','name','displayName','providerLabel','title','description',
+                    'message','safeMessage','redactedMessage','error','path','url','id','regionId','providerId',
+                    'workoutType','providerWorkoutType','sourceName','regionName','filename','basename','objectPath'])
+                THEN entry.value ELSE pg_temp.native_enum_json(entry.value,names)END);
+        END LOOP;
+        RETURN result;
+    ELSE RETURN document;
+    END CASE;
+END;
+$function$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+DO $block$
+DECLARE
+    names jsonb:=$names${"Available":"available","Canceled":"canceled","Canceling":"canceling","Deleting":"deleting","Downloading":"downloading","Failed":"failed","Paused":"paused","Pausing":"pausing","Processing":"processing","Ready":"ready","Stale":"stale","Waiting":"waiting","account_deletion":"account-deletion","active_energy_burned":"active-energy-burned","allTime":"all-time","allTimeFirst":"all-time-first","allTimeLatest":"all-time-latest","all_time":"all-time","already_current":"already-current","analyzing_existing_routes":"analyzing-existing-routes","analyzing_imported_routes":"analyzing-imported-routes","automated_sync":"automated-sync","build_schema":"build-schema","cancel_requested":"cancel-requested","cityOrRegion":"city-or-region","collection_limit_exceeded":"collection-limit-exceeded","complete_range":"complete-range","coverage_update":"coverage-update","coverage_update_route":"coverage-update-route","createdAt":"created-at","data_sync":"data-sync","duplicate_object_key":"duplicate-object-key","duplicate_provider_id":"duplicate-provider-id","elevationGain":"elevation-gain","elevation_up":"elevation-up","every_signin":"every-signin","expiresAt":"expires-at","explicit_subset":"explicit-subset","flights_climbed":"flights-climbed","graph_edge":"graph-edge","graph_layer":"graph-layer","graph_node":"graph-node","heartRate":"heart-rate","heart_rate_average":"heart-rate-average","heart_rate_maximum":"heart-rate-maximum","heart_rate_minimum":"heart-rate-minimum","incomplete_metric":"incomplete-metric","input_limit_exceeded":"input-limit-exceeded","insufficient_space":"insufficient-space","invalid_data":"invalid-data","invalid_json":"invalid-json","invalid_limits":"invalid-limits","invalid_number":"invalid-number","invalid_optional_route_value":"invalid-optional-route-value","invalid_root":"invalid-root","invalid_route":"invalid-route","invalid_timestamp":"invalid-timestamp","invalid_workout":"invalid-workout","last30Days":"last-30-days","last7Days":"last-7-days","lastMonth":"last-month","lastWeek":"last-week","lastYear":"last-year","local_park":"local-park","manual_ingest":"manual-ingest","manual_ingest_source":"manual-ingest-source","manual_sync":"manual-sync","manual_upload":"manual-upload","map_data_ready":"map-data-ready","mapping_ambiguous":"mapping-ambiguous","mapping_missing":"mapping-missing","matched_unchanged":"matched-unchanged","matcher_bounds":"matcher-bounds","matcher_overflow":"matcher-overflow","metric_ambiguous":"metric-ambiguous","metric_invalid":"metric-invalid","metric_missing":"metric-missing","metric_stale":"metric-stale","metrics_unavailable":"metrics-unavailable","national_park":"national-park","nature_reserve":"nature-reserve","nearest_route_boundary":"nearest-route-boundary","nesting_limit_exceeded":"nesting-limit-exceeded","network_gap":"network-gap","newVisit":"new-visit","next_signin":"next-signin","no_candidate":"no-candidate","no_eligible_routes":"no-eligible-routes","no_evidence":"no-evidence","no_matches":"no-matches","no_provider_region":"no-provider-region","not_applicable":"not-applicable","not_found":"not-found","not_latest":"not-latest","not_primary":"not-primary","not_started":"not-started","not_terminal":"not-terminal","now_every_signin":"now-every-signin","osm_bootstrap":"osm-bootstrap","osm_evaluation":"osm-evaluation","osm_refresh":"osm-refresh","parking_aisle":"parking-aisle","parking_repair_accepted_replacements":"parking-repair-accepted-replacements","parking_repair_intern_bytes":"parking-repair-intern-bytes","parking_repair_interned_portions":"parking-repair-interned-portions","parking_repair_state_bytes":"parking-repair-state-bytes","parking_repair_states":"parking-repair-states","parking_repair_suffix_nodes":"parking-repair-suffix-nodes","partially_succeeded":"partially-succeeded","pastYear":"past-year","past_year":"past-year","previousVisit":"previous-visit","primary_changed":"primary-changed","primary_unavailable":"primary-unavailable","processing_canceled":"processing-canceled","processing_failed":"processing-failed","processing_limit":"processing-limit","processing_pending":"processing-pending","protected_area":"protected-area","provider_direct":"provider-direct","provider_heart_rate":"provider-heart-rate","query_candidates":"query-candidates","query_clipped_portions":"query-clipped-portions","query_incident_edges":"query-incident-edges","query_segment_copy":"query-segment-copy","queue_full":"queue-full","rangeCount":"range-count","rangeFirst":"range-first","rangeLatest":"range-latest","read_failure":"read-failure","region_not_active":"region-not-active","region_reprocessing_required":"region-reprocessing-required","request_candidate_limit":"request-candidate-limit","request_clip_portion_direction":"request-clip-portion-direction","request_clip_portion_fractions":"request-clip-portion-fractions","request_clip_portion_provenance":"request-clip-portion-provenance","request_clip_portion_reference_count":"request-clip-portion-reference-count","request_coordinates":"request-coordinates","request_incident_edge_limit":"request-incident-edge-limit","request_incident_node_count":"request-incident-node-count","request_incident_node_ids":"request-incident-node-ids","request_observation_array_lengths":"request-observation-array-lengths","request_observation_count":"request-observation-count","request_radius_meters":"request-radius-meters","request_segment_copy_provenance":"request-segment-copy-provenance","request_segment_copy_reference_count":"request-segment-copy-reference-count","request_target_generation_provenance":"request-target-generation-provenance","request_target_generations":"request-target-generations","request_unique_clip_portion_references":"request-unique-clip-portion-references","request_unique_segment_copy_references":"request-unique-segment-copy-references","request_unique_target_regions":"request-unique-target-regions","retry_limit":"retry-limit","route_altitude":"route-altitude","route_boundary":"route-boundary","route_course":"route-course","route_course_accuracy":"route-course-accuracy","route_dissolved_portions":"route-dissolved-portions","route_generations":"route-generations","route_horizontal_accuracy":"route-horizontal-accuracy","route_original_points":"route-original-points","route_pipeline":"route-pipeline","route_portions":"route-portions","route_read":"route-read","route_sampled_points":"route-sampled-points","route_segments":"route-segments","route_speed":"route-speed","route_speed_accuracy":"route-speed-accuracy","route_unavailable_regions":"route-unavailable-regions","route_vertical_accuracy":"route-vertical-accuracy","scheduled_ingest":"scheduled-ingest","scheduled_ingest_source":"scheduled-ingest-source","service_support":"service-support","service_support_samples":"service-support-samples","shared_public":"shared-public","shared_road":"shared-road","skipped_live_owner":"skipped-live-owner","snapshot_begin":"snapshot-begin","source_connection_check":"source-connection-check","spatial_gap":"spatial-gap","speed_average":"speed-average","speed_maximum":"speed-maximum","state_park":"state-park","step_cadence":"step-cadence","string_limit_exceeded":"string-limit-exceeded","temporal_gap":"temporal-gap","thisMonth":"this-month","thisWeek":"this-week","thisYear":"this-year","timeout_backoff":"timeout-backoff","total_energy":"total-energy","unexpected_unit":"unexpected-unit","unknown_value_limit_exceeded":"unknown-value-limit-exceeded","updating_time_zones":"updating-time-zones","upload_canceled":"upload-canceled","upload_failed":"upload-failed","upload_pending":"upload-pending","verify_generations":"verify-generations","workout_deletion":"workout-deletion"}$names$::jsonb;
+    enum_columns jsonb:=$columns${"app.administrator_notification_outbox.failure_category":true,"app.announcements.frequency":true,"app.coverage_diagnostic_runs.movement_mode":true,"app.coverage_diagnostic_runs.outcome":true,"app.coverage_parks.park_kind":true,"app.coverage_route_job_contexts.result_outcome":true,"app.coverage_route_selection_proofs.readiness":true,"app.coverage_route_selection_proofs.reason":true,"app.invitation_tokens.delivery_category":true,"app.jobs.kind":true,"app.jobs.status":true,"app.map_selections.selection_kind":true,"app.osm_catalog_refresh_jobs.state":true,"app.osm_region_updates.phase":true,"app.password_resets.delivery_category":true,"app.workout_aggregates.metric":true,"app.workout_aggregates.origin":true,"app.workout_coverage_states.applied_result_status":true,"app.workout_coverage_states.processing_state":true,"app.workout_coverage_states.readiness_state":true,"app.workout_coverage_states.reason":true,"app.workout_import_events.kind":true,"app.workout_segment_matches.display_class":true,"app.workout_upload_sessions.state":true,"app.workouts.timezone_source":true}$columns$::jsonb;
+    accounts uuid[];owner_account uuid;item record;relation record;column_info record;
+    original text;replacement text;assignments text;predicate text;expression text;
+    account_scoped boolean;
+    security_owner_had_create boolean;
+BEGIN
+    PERFORM pg_advisory_xact_lock(824665992842163);
+    security_owner_had_create:=has_schema_privilege('workouts_security_owner','app','CREATE');
+    IF NOT security_owner_had_create THEN GRANT CREATE ON SCHEMA app TO workouts_security_owner;END IF;
+    CREATE TEMP TABLE native_enum_triggers ON COMMIT DROP AS
+        SELECT tgrelid relation,tgname name,tgenabled enabled FROM pg_trigger
+        WHERE tgrelid IN(SELECT oid FROM pg_class WHERE relnamespace='app'::regnamespace)
+            AND NOT tgisinternal;
+    CREATE TEMP TABLE native_enum_indexes(definition text,owner_name text)ON COMMIT DROP;
+    CREATE TEMP TABLE native_enum_constraints(relation regclass,name text,definition text)ON COMMIT DROP;
+    CREATE TEMP TABLE native_enum_trigger_definitions(relation regclass,name text,definition text)ON COMMIT DROP;
+    GRANT ALL ON native_enum_triggers,native_enum_indexes,native_enum_constraints,native_enum_trigger_definitions TO workouts_security_owner;
+    GRANT EXECUTE ON FUNCTION pg_temp.native_enum_definition(text,jsonb),pg_temp.native_enum_json(jsonb,jsonb)TO workouts_security_owner;
+
+    -- Collect owner scopes before applying the same RLS-bound updates in each account.
+    SET LOCAL ROLE workouts_security_owner;
+    SELECT array_agg(id ORDER BY id)INTO accounts FROM app.accounts;
+    SET LOCAL ROLE workouts_migration;
+
+    FOR relation IN SELECT oid,oid::regclass name,pg_get_userbyid(relowner)owner FROM pg_class
+        WHERE relnamespace='app'::regnamespace AND relkind='r'ORDER BY oid LOOP
+        EXECUTE format('SET LOCAL ROLE %I',relation.owner);
+        EXECUTE format('LOCK TABLE %s IN ACCESS EXCLUSIVE MODE',relation.name);
+    END LOOP;
+    FOR item IN SELECT * FROM native_enum_triggers WHERE enabled<>'D' LOOP
+        EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(relowner)FROM pg_class WHERE oid=item.relation));
+        EXECUTE format('ALTER TABLE %s DISABLE TRIGGER %I',item.relation::regclass,item.name);
+    END LOOP;
+
+    FOR item IN SELECT oid,pg_get_userbyid(proowner)owner,pg_get_functiondef(oid)definition FROM pg_proc
+        WHERE pronamespace='app'::regnamespace AND prokind='f'ORDER BY oid LOOP
+        replacement:=pg_temp.native_enum_definition(item.definition,names);
+        IF replacement IS DISTINCT FROM item.definition THEN
+            EXECUTE format('SET LOCAL ROLE %I',item.owner);EXECUTE replacement;
+        END IF;
+    END LOOP;
+    FOR item IN SELECT polrelid relation,polname name,pg_get_expr(polqual,polrelid)using_expression,
+        pg_get_expr(polwithcheck,polrelid)check_expression FROM pg_policy
+        WHERE polrelid IN(SELECT oid FROM pg_class WHERE relnamespace='app'::regnamespace) LOOP
+        original:=COALESCE(item.using_expression,'')||'|'||COALESCE(item.check_expression,'');
+        replacement:=COALESCE(pg_temp.native_enum_definition(item.using_expression,names),'')||'|'||
+            COALESCE(pg_temp.native_enum_definition(item.check_expression,names),'');
+        IF replacement IS DISTINCT FROM original THEN
+            EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(relowner)FROM pg_class WHERE oid=item.relation));
+            EXECUTE format('ALTER POLICY %I ON %s%s%s',item.name,item.relation::regclass,
+                CASE WHEN item.using_expression IS NULL THEN ''ELSE ' USING ('||pg_temp.native_enum_definition(item.using_expression,names)||')'END,
+                CASE WHEN item.check_expression IS NULL THEN ''ELSE ' WITH CHECK ('||pg_temp.native_enum_definition(item.check_expression,names)||')'END);
+        END IF;
+    END LOOP;
+    FOR item IN SELECT conrelid relation,conname name,pg_get_constraintdef(oid)definition
+        FROM pg_constraint WHERE connamespace='app'::regnamespace AND contype='c' LOOP
+        replacement:=pg_temp.native_enum_definition(item.definition,names);
+        IF replacement IS DISTINCT FROM item.definition THEN
+            EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(relowner)FROM pg_class WHERE oid=item.relation));
+            INSERT INTO native_enum_constraints VALUES(item.relation,item.name,replacement);
+            EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I',item.relation::regclass,item.name);
+            EXECUTE format('ALTER TABLE %s ADD CONSTRAINT %I %s NOT VALID',item.relation::regclass,item.name,replacement);
+        END IF;
+    END LOOP;
+    FOR item IN SELECT i.indexrelid relation,pg_get_indexdef(i.indexrelid)definition FROM pg_index i
+        JOIN pg_class t ON t.oid=i.indrelid WHERE t.relnamespace='app'::regnamespace LOOP
+        replacement:=pg_temp.native_enum_definition(item.definition,names);
+        IF replacement IS DISTINCT FROM item.definition THEN
+            EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(relowner)FROM pg_class WHERE oid=item.relation));
+            INSERT INTO native_enum_indexes VALUES(replacement,(SELECT pg_get_userbyid(relowner)FROM pg_class WHERE oid=item.relation));
+            EXECUTE format('DROP INDEX %s',item.relation::regclass);
+        END IF;
+    END LOOP;
+    FOR item IN SELECT tgrelid relation,tgname name,pg_get_triggerdef(oid)definition FROM pg_trigger
+        WHERE tgrelid IN(SELECT oid FROM pg_class WHERE relnamespace='app'::regnamespace)AND NOT tgisinternal LOOP
+        replacement:=pg_temp.native_enum_definition(item.definition,names);
+        IF replacement IS DISTINCT FROM item.definition THEN
+            EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(relowner)FROM pg_class WHERE oid=item.relation));
+            INSERT INTO native_enum_trigger_definitions VALUES(item.relation,item.name,replacement);
+            EXECUTE format('DROP TRIGGER %I ON %s',item.name,item.relation::regclass);
+        END IF;
+    END LOOP;
+    FOR item IN SELECT d.adrelid relation,a.attname name,pg_get_expr(d.adbin,d.adrelid)definition
+        FROM pg_attrdef d JOIN pg_attribute a ON a.attrelid=d.adrelid AND a.attnum=d.adnum
+        JOIN pg_class t ON t.oid=d.adrelid WHERE t.relnamespace='app'::regnamespace LOOP
+        replacement:=pg_temp.native_enum_definition(item.definition,names);
+        IF replacement IS DISTINCT FROM item.definition THEN
+            EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(relowner)FROM pg_class WHERE oid=item.relation));
+            EXECUTE format('ALTER TABLE %s ALTER COLUMN %I SET DEFAULT %s',item.relation::regclass,item.name,replacement);
+        END IF;
+    END LOOP;
+
+    FOR relation IN SELECT oid,name,table_name,owner FROM(SELECT oid,oid::regclass name,relname table_name,pg_get_userbyid(relowner)owner FROM pg_class
+        WHERE relnamespace='app'::regnamespace AND relkind='r')relations ORDER BY oid LOOP
+        EXECUTE format('SET LOCAL ROLE %I',relation.owner);
+        assignments:='';predicate:='';
+        SELECT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=relation.oid AND attname='account_id'AND NOT attisdropped)
+        INTO account_scoped;
+        FOR column_info IN SELECT attname name,atttypid type FROM pg_attribute
+            WHERE attrelid=relation.oid AND attnum>0 AND NOT attisdropped ORDER BY attnum LOOP
+            expression:=NULL;
+            IF column_info.type='jsonb'::regtype AND column_info.name<>'tags' THEN
+                expression:=format('pg_temp.native_enum_json(%I,%L::jsonb)',column_info.name,names::text);
+            ELSIF enum_columns ? ('app.'||relation.table_name||'.'||column_info.name) THEN
+                expression:=format('COALESCE(%L::jsonb->>%I,%I)',names::text,column_info.name,column_info.name);
+            ELSIF column_info.name='date_range'AND relation.table_name='preferences' THEN
+                expression:=format('COALESCE(%L::jsonb->>%I,%I)',names::text,column_info.name,column_info.name);
+            ELSIF column_info.name='workout_columns'AND column_info.type='text[]'::regtype THEN
+                expression:=format('ARRAY(SELECT COALESCE(%L::jsonb->>value,value)FROM unnest(%I)WITH ORDINALITY x(value,ordinal)ORDER BY ordinal)',names::text,column_info.name);
+            END IF;
+            IF expression IS NOT NULL THEN
+                assignments:=assignments||CASE WHEN assignments=''THEN ''ELSE ','END||format('%I=%s',column_info.name,expression);
+                predicate:=predicate||CASE WHEN predicate=''THEN ''ELSE ' OR 'END||format('%I IS DISTINCT FROM %s',column_info.name,expression);
+            END IF;
+        END LOOP;
+        IF assignments<>'' THEN
+            IF account_scoped THEN
+                IF relation.table_name='jobs' THEN
+                    CREATE POLICY native_enum_global_jobs ON app.jobs TO workouts_migration
+                        USING(account_id IS NULL)WITH CHECK(account_id IS NULL);
+                END IF;
+                FOREACH owner_account IN ARRAY COALESCE(accounts,'{}'::uuid[]) LOOP
+                    PERFORM set_config('app.account_id',owner_account::text,true);
+                    EXECUTE format('UPDATE %s SET %s WHERE account_id=$1 AND (%s)',relation.name,assignments,predicate)USING owner_account;
+                END LOOP;
+                PERFORM set_config('app.account_id','',true);
+                EXECUTE format('UPDATE %s SET %s WHERE account_id IS NULL AND (%s)',relation.name,assignments,predicate);
+                IF relation.table_name='jobs' THEN DROP POLICY native_enum_global_jobs ON app.jobs;END IF;
+            ELSE
+                EXECUTE format('UPDATE %s SET %s WHERE %s',relation.name,assignments,predicate);
+            END IF;
+        END IF;
+    END LOOP;
+    SET LOCAL ROLE workouts_migration;
+    UPDATE app.workout_upload_function_baseline SET definition=pg_temp.native_enum_definition(definition,names)
+        WHERE definition IS DISTINCT FROM pg_temp.native_enum_definition(definition,names);
+
+    FOR item IN SELECT * FROM native_enum_constraints LOOP
+        EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(relowner)FROM pg_class WHERE oid=item.relation));
+        EXECUTE format('ALTER TABLE %s VALIDATE CONSTRAINT %I',item.relation,item.name);
+    END LOOP;
+    FOR item IN SELECT definition,owner_name FROM native_enum_indexes LOOP
+        EXECUTE format('SET LOCAL ROLE %I',item.owner_name);EXECUTE item.definition;
+    END LOOP;
+    FOR item IN SELECT saved.relation,saved.definition FROM native_enum_trigger_definitions saved LOOP
+        EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(relowner)FROM pg_class WHERE oid=item.relation));EXECUTE item.definition;
+    END LOOP;
+    FOR item IN SELECT * FROM native_enum_triggers LOOP
+        EXECUTE format('SET LOCAL ROLE %I',(SELECT pg_get_userbyid(relowner)FROM pg_class WHERE oid=item.relation));
+        EXECUTE format('ALTER TABLE %s %s TRIGGER %I',item.relation::regclass,
+            CASE item.enabled WHEN 'D'THEN 'DISABLE'WHEN 'R'THEN 'ENABLE REPLICA'WHEN 'A'THEN 'ENABLE ALWAYS'ELSE 'ENABLE'END,item.name);
+    END LOOP;
+    SET LOCAL ROLE workouts_migration;
+    IF NOT security_owner_had_create THEN REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;END IF;
+    PERFORM set_config('app.account_id','',true);
+END;
+$block$;
+-- +goose StatementEnd
+
+DROP FUNCTION pg_temp.native_enum_json(jsonb,jsonb);
+DROP FUNCTION pg_temp.native_enum_definition(text,jsonb);
+-- End native application enum values.
 
 -- +goose Down
 -- +goose StatementBegin
@@ -1134,9 +1443,13 @@ BEGIN
     IF EXISTS(SELECT 1 FROM app.workout_upload_sessions) OR EXISTS(SELECT 1 FROM app.sources WHERE upload_origin) THEN
         RAISE EXCEPTION 'upload data exists; restore the pre-migration backup to downgrade' USING ERRCODE='55000';
     END IF;
+
 END;
 $migration$;
 -- +goose StatementEnd
+
+
+
 DROP FUNCTION app.resolve_workout_upload_owner(uuid,uuid,text,text,bytea);
 DROP FUNCTION app.claim_workout_upload_input(uuid,integer);
 DROP TRIGGER upload_session_job_cancel ON app.jobs;

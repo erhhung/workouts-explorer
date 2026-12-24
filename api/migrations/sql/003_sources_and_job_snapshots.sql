@@ -150,12 +150,12 @@ BEGIN
     SELECT EXISTS (SELECT 1 FROM app.job_config_snapshots WHERE job_id = target_job_id)
       INTO snapshot_exists;
 
-    IF target_kind IN ('source_connection_check', 'manual_ingest_source', 'scheduled_ingest_source')
+    IF target_kind IN ('source-connection-check', 'manual-ingest-source', 'scheduled-ingest-source')
        AND target_status IN ('queued', 'running') AND NOT snapshot_exists THEN
         RAISE EXCEPTION 'active source job requires a config snapshot' USING ERRCODE = '23514';
     END IF;
-    IF (target_kind NOT IN ('source_connection_check', 'manual_ingest_source', 'scheduled_ingest_source') OR
-        target_status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled')) AND snapshot_exists THEN
+    IF (target_kind NOT IN ('source-connection-check', 'manual-ingest-source', 'scheduled-ingest-source') OR
+        target_status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled')) AND snapshot_exists THEN
         RAISE EXCEPTION 'job must not retain a config snapshot' USING ERRCODE = '23514';
     END IF;
     IF NOT snapshot_exists THEN
@@ -245,7 +245,7 @@ BEGIN
         SELECT job.id, job.account_id, job.status
           INTO candidate_job_id, candidate_account_id, candidate_status
           FROM app.jobs job
-         WHERE job.kind = 'source_connection_check' AND
+         WHERE job.kind = 'source-connection-check' AND
                ((job.status = 'queued' AND job.cancel_requested_at IS NULL) OR
                 (job.status = 'running' AND job.lease_expires_at < transaction_timestamp()))
          ORDER BY job.priority DESC, job.created_at, job.id
@@ -325,7 +325,7 @@ BEGIN
       FROM app.jobs job
      WHERE job.id = complete_source_connection_check.job_id
        AND job.account_id = app.current_account_id()
-       AND job.kind = 'source_connection_check' AND job.status = 'running'
+       AND job.kind = 'source-connection-check' AND job.status = 'running'
        AND job.worker_id = claiming_worker AND job.lease_token = current_lease_token
        AND job.lease_expires_at >= clock_timestamp()
      FOR UPDATE;
@@ -450,9 +450,9 @@ BEGIN
     IF requester_id IS NULL THEN RAISE EXCEPTION 'requester is required' USING ERRCODE = '22023'; END IF;
     SELECT kind, status, parent_job_id INTO target_kind, target_status, parent_id FROM app.jobs
     WHERE id = job_id AND account_id = app.current_account_id() FOR UPDATE;
-    IF NOT FOUND OR target_status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') THEN RETURN false; END IF;
+    IF NOT FOUND OR target_status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') THEN RETURN false; END IF;
     PERFORM set_config('app.job_transition', 'cancel', true);
-    IF target_kind IN ('manual_ingest', 'scheduled_ingest') THEN
+    IF target_kind IN ('manual-ingest', 'scheduled-ingest') THEN
         UPDATE app.jobs SET cancel_requested_at = COALESCE(cancel_requested_at, now()), cancel_requested_by = COALESCE(cancel_requested_by, requester_id)
         WHERE id = job_id AND account_id = app.current_account_id();
         DELETE FROM app.job_config_snapshots snapshot USING app.jobs child
@@ -830,9 +830,9 @@ BEGIN
     IF requester_id IS NULL THEN RAISE EXCEPTION 'requester is required' USING ERRCODE = '22023'; END IF;
     SELECT kind, status, parent_job_id INTO target_kind, target_status, parent_id FROM app.jobs
     WHERE id = job_id AND account_id = app.current_account_id() FOR UPDATE;
-    IF NOT FOUND OR target_status IN ('succeeded', 'partially_succeeded', 'failed', 'canceled') THEN RETURN false; END IF;
+    IF NOT FOUND OR target_status IN ('succeeded', 'partially-succeeded', 'failed', 'canceled') THEN RETURN false; END IF;
     PERFORM set_config('app.job_transition', 'cancel', true);
-    IF target_kind IN ('manual_ingest', 'scheduled_ingest') THEN
+    IF target_kind IN ('manual-ingest', 'scheduled-ingest') THEN
         UPDATE app.jobs SET cancel_requested_at = COALESCE(cancel_requested_at, now()), cancel_requested_by = COALESCE(cancel_requested_by, requester_id)
         WHERE id = job_id AND account_id = app.current_account_id();
         UPDATE app.jobs SET status = 'canceled', terminal_at = now(), cancel_requested_at = now(), cancel_requested_by = requester_id

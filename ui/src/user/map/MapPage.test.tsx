@@ -294,7 +294,7 @@ const preferences: Preferences = {
   recentCustomDateRanges: [],
   coverageDiagnosticsEnabled: true,
   initialized: true,
-  dateRange: "last30Days",
+  dateRange: "last-30-days",
 };
 const selection: MapSelection = {
   id: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
@@ -768,21 +768,21 @@ describe("map contract helpers", () => {
 
   test("builds enum and explicit selectors and canonicalizes compact workout IDs", () => {
     expect(
-      selectionRequest("last7Days", "America/Denver", ["ABCDEFABCDEFABCDEFABCDEFABCDEFAB"]),
+      selectionRequest("last-7-days", "America/Denver", ["ABCDEFABCDEFABCDEFABCDEFABCDEFAB"]),
     ).toEqual({
-      dateRangeEnum: "last7Days",
+      dateRangeEnum: "last-7-days",
       tz: "America/Denver",
       workoutIds: ["ABCDEFABCDEFABCDEFABCDEFABCDEFAB"],
     });
-    expect(selectionRequest("last7Days", "America/Denver", [])).toEqual({
-      dateRangeEnum: "last7Days",
+    expect(selectionRequest("last-7-days", "America/Denver", [])).toEqual({
+      dateRangeEnum: "last-7-days",
       tz: "America/Denver",
       workoutIds: [],
     });
     expect(
-      selectionRequest("last7Days", "America/Denver", ["A".repeat(32)], "A".repeat(32)),
+      selectionRequest("last-7-days", "America/Denver", ["A".repeat(32)], "A".repeat(32)),
     ).toEqual({
-      dateRangeEnum: "last7Days",
+      dateRangeEnum: "last-7-days",
       tz: "America/Denver",
       workoutIds: ["A".repeat(32)],
       focusedWorkoutId: "A".repeat(32),
@@ -931,7 +931,7 @@ describe("map contract helpers", () => {
       ),
     ).toEqual([selection.workouts[0].id, selection.workouts[1].id]);
     expect(
-      sortMapWorkouts(selection.workouts, { field: "elevationGain", direction: "desc" }).map(
+      sortMapWorkouts(selection.workouts, { field: "elevation-gain", direction: "desc" }).map(
         (workout) => workout.id,
       ),
     ).toEqual([selection.workouts[1].id, selection.workouts[0].id]);
@@ -1432,7 +1432,7 @@ describe("exact coverage identity intent", () => {
           config={config}
           preferences={{ ...preferences, coverageDiagnosticsEnabled: false }}
           csrfToken="csrf-map"
-          dateRange="last30Days"
+          dateRange="last-30-days"
           onDateRangeSelected={vi.fn()}
           roadCoverageCache={cache}
           onRoadCoverageCacheChange={(next) => {
@@ -1806,7 +1806,7 @@ describe("exact coverage identity intent", () => {
       await refresh({ ...selection, coverageDisplayRevision: 2 });
     else if (change === "resolved dates")
       await refresh({ ...selection, range: { startDate: "2026-07-11", endDate: "2026-08-07" } });
-    else if (change === "requested dates") context({ dateRange: "last7Days" });
+    else if (change === "requested dates") context({ dateRange: "last-7-days" });
     else if (change === "deletion") context({ deletions: { revision: 1, events: [] } });
     else if (change === "mode") fireEvent.click(screen.getByRole("button", { name: "Routes" }));
     else if (change === "diagnostics") context({ preferences });
@@ -2172,7 +2172,7 @@ describe("coverage hover stats", () => {
           preferEnglishMapLabels: preferEnglish,
         }}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -2869,7 +2869,7 @@ describe("View on map coverage fallback", () => {
           config={{ ...config, features: { coverageMatcherDiagnostics: diagnostics } }}
           preferences={{ ...preferences, coverageDiagnosticsEnabled: diagnostics }}
           csrfToken="csrf-map"
-          dateRange="last30Days"
+          dateRange="last-30-days"
           onDateRangeSelected={vi.fn()}
           persistedMapMode={mode}
           onMapModeChange={(next) => {
@@ -2897,14 +2897,14 @@ describe("View on map coverage fallback", () => {
     };
   }
 
-  test.each(["current", "stale", "no_matches"] as const)(
+  test.each(["current", "stale", "no-matches"] as const)(
     "falls back to raw for a requested empty %s Coverage result",
     async (resultStatus) => {
       const { map, modeChange, fetch } = await mountRequested({
         empty: true,
         readiness: {
           mapDataStatus: "ready",
-          processingStatus: resultStatus === "no_matches" ? "current" : resultStatus,
+          processingStatus: resultStatus === "no-matches" ? "current" : resultStatus,
           resultStatus,
         },
       });
@@ -2994,7 +2994,7 @@ describe("View on map coverage fallback", () => {
       expect(modeChange.mock.calls).toEqual(mode === "Routes" ? [["routes"]] : []);
       expect(bodies).toEqual([
         {
-          dateRangeEnum: "last30Days",
+          dateRangeEnum: "last-30-days",
           tz: "America/Denver",
           workoutIds: selection.workouts.map(({ id }) => id),
           focusedWorkoutId: target.id,
@@ -3123,7 +3123,7 @@ describe("private tile recovery", () => {
       config,
       preferences: { ...preferences, coverageDiagnosticsEnabled: false },
       csrfToken: "csrf-map",
-      dateRange: "last30Days" as DateRangePreference,
+      dateRange: "last-30-days" as DateRangePreference,
       onDateRangeSelected: vi.fn(),
     };
     const view = render(<MapPage {...props} />);
@@ -3314,7 +3314,7 @@ describe("private tile recovery", () => {
     const oldCoverage = map.sources.get("private-workout-coverage").tiles[0];
     const pending = [load("routes"), load("coverage")];
     await act(async () => vi.advanceTimersByTimeAsync(1));
-    await act(async () => view.rerender(<MapPage {...props} dateRange="last7Days" />));
+    await act(async () => view.rerender(<MapPage {...props} dateRange="last-7-days" />));
     for (const result of pending)
       await expect(result).rejects.toMatchObject({ name: "AbortError" });
     await act(async () => vi.advanceTimersByTimeAsync(2000));
@@ -3484,7 +3484,7 @@ describe("independent workout focus", () => {
   async function mount(
     mode: "routes" | "coverage",
     deferredRaw = false,
-    emptyCoverage?: "current" | "stale" | "no_matches",
+    emptyCoverage?: "current" | "stale" | "no-matches",
   ) {
     let current: MapSelection = emptyCoverage
       ? {
@@ -3496,7 +3496,7 @@ describe("independent workout focus", () => {
             coverageReadiness: {
               ...workout.coverageReadiness,
               resultStatus: emptyCoverage,
-              processingStatus: emptyCoverage === "no_matches" ? "current" : emptyCoverage,
+              processingStatus: emptyCoverage === "no-matches" ? "current" : emptyCoverage,
             },
           })),
         }
@@ -3666,7 +3666,7 @@ describe("independent workout focus", () => {
     expect(map.fitBounds).not.toHaveBeenCalled();
   });
 
-  test.each(["current", "stale", "no_matches"] as const)(
+  test.each(["current", "stale", "no-matches"] as const)(
     "disables empty %s Coverage with a gray X and exact help, while retaining raw focus",
     async (status) => {
       const { map, pending, rawReads } = await mount("routes", false, status);
@@ -4178,7 +4178,7 @@ describe("direction marker camera readiness", () => {
       },
       preferences,
       csrfToken: "csrf-map",
-      dateRange: "last30Days" as const,
+      dateRange: "last-30-days" as const,
       onDateRangeSelected: vi.fn(),
     };
     const view = render(<MapPage {...props} />);
@@ -4644,7 +4644,7 @@ describe("MapPage", () => {
       config: { ...config, baseMaps: choices },
       preferences,
       csrfToken: "csrf-map",
-      dateRange: "last30Days" as const,
+      dateRange: "last-30-days" as const,
       onDateRangeSelected: vi.fn(),
     };
     const view = render(<MapPage {...props} />);
@@ -4751,7 +4751,7 @@ describe("MapPage", () => {
           config={config}
           preferences={{ ...preferences, coverageDiagnosticsEnabled: false }}
           csrfToken="csrf-map"
-          dateRange="last30Days"
+          dateRange="last-30-days"
           onDateRangeSelected={vi.fn()}
           persistedFocusedWorkoutId={hasFocus ? selection.workouts[0].id : undefined}
           onFocusedWorkoutChange={vi.fn()}
@@ -4816,7 +4816,7 @@ describe("MapPage", () => {
       config,
       preferences,
       csrfToken: "csrf-map",
-      dateRange: "last30Days" as const,
+      dateRange: "last-30-days" as const,
       onDateRangeSelected: vi.fn(),
     };
     const view = render(<MapPage {...props} explicitCanvasFocusRequest={0} />);
@@ -4885,7 +4885,7 @@ describe("MapPage", () => {
             config={{ ...config, features: { coverageMatcherDiagnostics: true } }}
             preferences={{ ...preferences, coverageDiagnosticsEnabled: enabled }}
             csrfToken="csrf-map"
-            dateRange="last30Days"
+            dateRange="last-30-days"
             onDateRangeSelected={vi.fn()}
             persistedMapMode={controlled ? mode : undefined}
             onMapModeChange={controlled ? setMode : undefined}
@@ -4966,7 +4966,7 @@ describe("MapPage", () => {
         config,
         preferences,
         csrfToken: "csrf-map",
-        dateRange: "last30Days" as const,
+        dateRange: "last-30-days" as const,
         onDateRangeSelected: vi.fn(),
       };
       const view = render(
@@ -5038,7 +5038,7 @@ describe("MapPage", () => {
       config,
       preferences,
       csrfToken: "csrf-map",
-      dateRange: "last30Days" as const,
+      dateRange: "last-30-days" as const,
       onDateRangeSelected: vi.fn(),
     };
     const view = render(
@@ -5055,13 +5055,13 @@ describe("MapPage", () => {
     );
     view.rerender(
       <RetainedTab id="/map" active={false}>
-        <MapPage {...props} dateRange="last7Days" />
+        <MapPage {...props} dateRange="last-7-days" />
       </RetainedTab>,
     );
     expect(posts).toBe(1);
     view.rerender(
       <RetainedTab id="/map" active>
-        <MapPage {...props} dateRange="last7Days" />
+        <MapPage {...props} dateRange="last-7-days" />
       </RetainedTab>,
     );
     expect(posts).toBe(2);
@@ -5112,7 +5112,7 @@ describe("MapPage", () => {
         config: { ...config, features: { coverageMatcherDiagnostics: true } },
         preferences: { ...preferences, theme },
         csrfToken: "csrf-map",
-        dateRange: "last30Days" as const,
+        dateRange: "last-30-days" as const,
         onDateRangeSelected: vi.fn(),
       };
       render(<MapPage {...props} />);
@@ -5247,7 +5247,7 @@ describe("MapPage", () => {
         config={enabledConfig}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -5667,7 +5667,7 @@ describe("MapPage", () => {
     };
     const unavailable = {
       ...diagnostic,
-      outcome: "no_evidence",
+      outcome: "no-evidence",
       unavailableRegions: [{ regionId: "geofabrik:new-york", displayName: "New York" }],
       counts: {
         ...diagnostic.counts,
@@ -5696,7 +5696,7 @@ describe("MapPage", () => {
         config={enabledConfig}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -5739,7 +5739,7 @@ describe("MapPage", () => {
         config={enabledConfig}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -5802,7 +5802,7 @@ describe("MapPage", () => {
       vi.useFakeTimers();
       let view!: ReturnType<typeof render>;
       await act(async () => {
-        view = render(<Harness range="last30Days" />);
+        view = render(<Harness range="last-30-days" />);
       });
       if (scenario === "persistent") {
         expect(screen.getByText("Routes could not be prepared for this map.")).toBeVisible();
@@ -5821,17 +5821,17 @@ describe("MapPage", () => {
         expect(cacheChanged).toHaveBeenCalledWith(undefined);
       }
       expect(bodies).toEqual([
-        { dateRangeEnum: "last30Days", tz: "America/Denver", focusedWorkoutId: unavailableId },
-        { dateRangeEnum: "last30Days", tz: "America/Denver" },
+        { dateRangeEnum: "last-30-days", tz: "America/Denver", focusedWorkoutId: unavailableId },
+        { dateRangeEnum: "last-30-days", tz: "America/Denver" },
       ]);
       expect(document.body).not.toHaveTextContent("private foreign workout or hidden FK");
       await act(async () => vi.advanceTimersByTimeAsync(30_000));
       expect(bodies).toHaveLength(2);
       vi.useRealTimers();
       if (scenario !== "persistent") {
-        view.rerender(<Harness range="last7Days" />);
+        view.rerender(<Harness range="last-7-days" />);
         await waitFor(() => expect(bodies).toHaveLength(3));
-        expect(bodies[2]).toEqual({ dateRangeEnum: "last7Days", tz: "America/Denver" });
+        expect(bodies[2]).toEqual({ dateRangeEnum: "last-7-days", tz: "America/Denver" });
       }
     },
   );
@@ -5865,7 +5865,7 @@ describe("MapPage", () => {
             config={config}
             preferences={preferences}
             csrfToken="csrf-map"
-            dateRange="last30Days"
+            dateRange="last-30-days"
             onDateRangeSelected={vi.fn()}
             persistedWorkoutIds={ids}
             onWorkoutSelectionChange={setIds}
@@ -5878,9 +5878,9 @@ describe("MapPage", () => {
       }
       render(<Harness />);
       await waitFor(() => expect(bodies).toHaveLength(3));
-      expect(bodies[1]).toEqual({ dateRangeEnum: "last30Days", tz: "America/Denver" });
+      expect(bodies[1]).toEqual({ dateRangeEnum: "last-30-days", tz: "America/Denver" });
       expect(bodies[2]).toEqual({
-        dateRangeEnum: "last30Days",
+        dateRangeEnum: "last-30-days",
         tz: "America/Denver",
         workoutIds: [],
       });
@@ -5943,7 +5943,7 @@ describe("MapPage", () => {
             config={config}
             preferences={preferences}
             csrfToken="csrf-map"
-            dateRange="last30Days"
+            dateRange="last-30-days"
             onDateRangeSelected={vi.fn()}
             {...(mode === "local"
               ? {}
@@ -5962,7 +5962,7 @@ describe("MapPage", () => {
       await waitFor(() => expect(bodies).toHaveLength(3));
       await waitFor(() => expect(screen.queryByText("Updating routes...")).not.toBeInTheDocument());
       expect(bodies.at(-1)).toEqual({
-        dateRangeEnum: "last30Days",
+        dateRangeEnum: "last-30-days",
         tz: "America/Denver",
         workoutIds: validFocus ? [validId] : [],
         ...(validFocus ? { focusedWorkoutId: validId } : {}),
@@ -6017,7 +6017,7 @@ describe("MapPage", () => {
         config,
         preferences,
         csrfToken: "csrf-map",
-        dateRange: "last30Days" as DateRangePreference,
+        dateRange: "last-30-days" as DateRangePreference,
         onDateRangeSelected: vi.fn(),
         onWorkoutSelectionChange: vi.fn(),
         onAvailableWorkoutsChange: update,
@@ -6028,7 +6028,7 @@ describe("MapPage", () => {
       view.rerender(
         <MapPage
           {...props}
-          dateRange={change === "range" ? "last7Days" : "last30Days"}
+          dateRange={change === "range" ? "last-7-days" : "last-30-days"}
           deletions={
             change === "deletion"
               ? { revision: 1, events: [{ workoutIds: [selection.workouts[0].id] }] }
@@ -6076,7 +6076,7 @@ describe("MapPage", () => {
       config,
       preferences,
       csrfToken: "csrf-map",
-      dateRange: "last30Days" as const,
+      dateRange: "last-30-days" as const,
       onDateRangeSelected: vi.fn(),
       persistedAvailableWorkouts: selection.workouts,
       onAvailableWorkoutsChange: update,
@@ -6100,11 +6100,11 @@ describe("MapPage", () => {
   });
 
   test("excludes focus outside an explicit selection, including none", () => {
-    expect(selectionRequest("last30Days", "UTC", [], "A".repeat(32))).not.toHaveProperty(
+    expect(selectionRequest("last-30-days", "UTC", [], "A".repeat(32))).not.toHaveProperty(
       "focusedWorkoutId",
     );
     expect(
-      selectionRequest("last30Days", "UTC", ["B".repeat(32)], "A".repeat(32)),
+      selectionRequest("last-30-days", "UTC", ["B".repeat(32)], "A".repeat(32)),
     ).not.toHaveProperty("focusedWorkoutId");
   });
 
@@ -6152,7 +6152,7 @@ describe("MapPage", () => {
           config={config}
           preferences={preferences}
           csrfToken="csrf-map"
-          dateRange="last30Days"
+          dateRange="last-30-days"
           onDateRangeSelected={vi.fn()}
           persistedWorkoutIds={[]}
           onWorkoutSelectionChange={onSelectionChange}
@@ -6223,7 +6223,7 @@ describe("MapPage", () => {
         config={enabledConfig}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -6300,7 +6300,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -6323,7 +6323,7 @@ describe("MapPage", () => {
     expect(requests[0]).toEqual({
       path: "/api/maps",
       method: "POST",
-      body: { dateRangeEnum: "last30Days", tz: "America/Denver" },
+      body: { dateRangeEnum: "last-30-days", tz: "America/Denver" },
       csrf: "csrf-map",
     });
     await waitFor(() => expect(mapInstances.length).toBeGreaterThan(0));
@@ -6483,7 +6483,7 @@ describe("MapPage", () => {
           config={{ ...config, features: { coverageMatcherDiagnostics: true } }}
           preferences={productionPreferences}
           csrfToken="csrf-map"
-          dateRange="last30Days"
+          dateRange="last-30-days"
           onDateRangeSelected={vi.fn()}
           persistedFocusedWorkoutId={selection.workouts[0].id}
           onFocusedWorkoutChange={vi.fn()}
@@ -6778,7 +6778,7 @@ describe("MapPage", () => {
         config={config}
         preferences={{ ...preferences, coverageDiagnosticsEnabled: false }}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
         persistedFocusedWorkoutId={selection.workouts[0].id}
         onFocusedWorkoutChange={onFocusedWorkoutChange}
@@ -6889,7 +6889,7 @@ describe("MapPage", () => {
         config={config}
         preferences={productionPreferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -6977,7 +6977,7 @@ describe("MapPage", () => {
           config={config}
           preferences={{ ...preferences, coverageDiagnosticsEnabled: false }}
           csrfToken="csrf-map"
-          dateRange="last30Days"
+          dateRange="last-30-days"
           onDateRangeSelected={vi.fn()}
         />,
       );
@@ -7043,7 +7043,7 @@ describe("MapPage", () => {
         config={config}
         preferences={{ ...preferences, coverageDiagnosticsEnabled: false }}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -7103,7 +7103,7 @@ describe("MapPage", () => {
         config={config}
         preferences={{ ...preferences, coverageDiagnosticsEnabled: false }}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -7171,7 +7171,7 @@ describe("MapPage", () => {
         config={config}
         preferences={{ ...preferences, coverageDiagnosticsEnabled: false }}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -7264,7 +7264,7 @@ describe("MapPage", () => {
         (mapDataStatus) =>
           (["unprocessed", "queued", "running", "current", "failed", "stale"] as const).flatMap(
             (processingStatus) =>
-              (["none", "current", "stale", "no_matches"] as const).map((resultStatus) => ({
+              (["none", "current", "stale", "no-matches"] as const).map((resultStatus) => ({
                 mapDataStatus,
                 processingStatus,
                 resultStatus,
@@ -7288,7 +7288,7 @@ describe("MapPage", () => {
           config={config}
           preferences={{ ...preferences, coverageDiagnosticsEnabled: false }}
           csrfToken="csrf-map"
-          dateRange="last30Days"
+          dateRange="last-30-days"
           onDateRangeSelected={vi.fn()}
         />,
       );
@@ -7301,7 +7301,7 @@ describe("MapPage", () => {
         const { resultStatus, mapDataStatus, processingStatus } = workout.coverageReadiness;
         const expectedKind =
           resultStatus !== "none"
-            ? hasGeometry && resultStatus !== "no_matches"
+            ? hasGeometry && resultStatus !== "no-matches"
               ? resultStatus
               : "unavailable"
             : mapDataStatus === "unavailable"
@@ -7316,12 +7316,12 @@ describe("MapPage", () => {
         );
         const trigger = row.querySelector(".tooltip-trigger");
         expect(trigger !== null).toBe(
-          resultStatus === "none" || resultStatus === "no_matches" || !hasGeometry,
+          resultStatus === "none" || resultStatus === "no-matches" || !hasGeometry,
         );
         if (!trigger) continue;
         const tooltip = document.getElementById(trigger.getAttribute("aria-describedby")!)!;
         expect(tooltip.parentElement).toBe(document.body);
-        if (resultStatus === "no_matches" || (resultStatus !== "none" && !hasGeometry))
+        if (resultStatus === "no-matches" || (resultStatus !== "none" && !hasGeometry))
           expect(tooltip).toHaveTextContent(/^No map segments matched$/);
         if (tooltip.textContent === "Waiting for coverage update")
           expect(expectedKind).toBe("pending");
@@ -7377,7 +7377,7 @@ describe("MapPage", () => {
         config={diagnosticConfig}
         preferences={productionPreferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
         persistedFocusedWorkoutId={selection.workouts[0].id}
         onFocusedWorkoutChange={vi.fn()}
@@ -7455,7 +7455,7 @@ describe("MapPage", () => {
         config={diagnosticConfig}
         preferences={{ ...productionPreferences, coverageDiagnosticsEnabled: true }}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
         persistedFocusedWorkoutId={selection.workouts[0].id}
         onFocusedWorkoutChange={vi.fn()}
@@ -7501,7 +7501,7 @@ describe("MapPage", () => {
             config={config}
             preferences={productionPreferences}
             csrfToken="csrf-map"
-            dateRange="last30Days"
+            dateRange="last-30-days"
             onDateRangeSelected={vi.fn()}
             persistedFocusedWorkoutId={selection.workouts[0].id}
             onFocusedWorkoutChange={vi.fn()}
@@ -7603,7 +7603,7 @@ describe("MapPage", () => {
         config={config}
         preferences={productionPreferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -7666,7 +7666,7 @@ describe("MapPage", () => {
         config={config}
         preferences={productionPreferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -7723,7 +7723,7 @@ describe("MapPage", () => {
         const body = JSON.parse(String(init?.body));
         return Promise.resolve(
           json(
-            body.dateRangeEnum === "last7Days"
+            body.dateRangeEnum === "last-7-days"
               ? {
                   ...selection,
                   id: "9".repeat(32),
@@ -7759,7 +7759,7 @@ describe("MapPage", () => {
         />
       );
     }
-    const view = render(<CachedCoverageMap range="last30Days" />);
+    const view = render(<CachedCoverageMap range="last-30-days" />);
     await userEvent.click(await screen.findByRole("button", { name: "Coverage" }));
     await userEvent.click(screen.getByRole("button", { name: "Coverage by road..." }));
     expect(await screen.findByRole("button", { name: "High Road" })).toBeVisible();
@@ -7801,7 +7801,7 @@ describe("MapPage", () => {
     await waitFor(() => expect(screen.getByText("Page 1 of 2")).toBeVisible(), { timeout: 1000 });
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText("Page 2 of 2")).toBeVisible();
-    view.rerender(<CachedCoverageMap range="last7Days" />);
+    view.rerender(<CachedCoverageMap range="last-7-days" />);
     await waitFor(() => expect(screen.getByText("Page 1 of 2")).toBeVisible());
     expect(screen.getByRole("searchbox")).toHaveValue("");
     expect(
@@ -7857,7 +7857,7 @@ describe("MapPage", () => {
             config={config}
             preferences={{ ...preferences, pageSize: 100, coverageDiagnosticsEnabled: false }}
             csrfToken="csrf-map"
-            dateRange="last30Days"
+            dateRange="last-30-days"
             onDateRangeSelected={vi.fn()}
             roadCoverageCache={cache}
             onRoadCoverageCacheChange={setCache}
@@ -7935,7 +7935,7 @@ describe("MapPage", () => {
           config={config}
           preferences={productionPreferences}
           csrfToken="csrf-map"
-          dateRange="last30Days"
+          dateRange="last-30-days"
           onDateRangeSelected={vi.fn()}
           persistedFocusedWorkoutId={selection.workouts[0].id}
           onFocusedWorkoutChange={vi.fn()}
@@ -8023,7 +8023,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -8138,7 +8138,7 @@ describe("MapPage", () => {
           json({
             ...selection,
             workouts:
-              body.dateRangeEnum === "last7Days" ? [selection.workouts[0]] : selection.workouts,
+              body.dateRangeEnum === "last-7-days" ? [selection.workouts[0]] : selection.workouts,
           }),
         );
       }
@@ -8148,7 +8148,7 @@ describe("MapPage", () => {
       throw new Error(`Unexpected request ${method} ${path}`);
     });
     function Harness() {
-      const [range, setRange] = useState<DateRangePreference>("last30Days");
+      const [range, setRange] = useState<DateRangePreference>("last-30-days");
       return (
         <MapPage
           config={config}
@@ -8182,8 +8182,8 @@ describe("MapPage", () => {
     expect(screen.getByRole("button", { name: "Fit routes" })).toBeEnabled();
     expect(map.getSource("private-workout-routes")).toBe(source);
     expect(posted).toEqual([
-      { dateRangeEnum: "last30Days", tz: "America/Denver" },
-      { dateRangeEnum: "last7Days", tz: "America/Denver" },
+      { dateRangeEnum: "last-30-days", tz: "America/Denver" },
+      { dateRangeEnum: "last-7-days", tz: "America/Denver" },
     ]);
   });
 
@@ -8218,7 +8218,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -8227,7 +8227,7 @@ describe("MapPage", () => {
     await user.click(screen.getByRole("checkbox", { name: /Running/ }));
     await waitFor(() =>
       expect(posted).toContainEqual({
-        dateRangeEnum: "last30Days",
+        dateRangeEnum: "last-30-days",
         tz: "America/Denver",
         workoutIds: [selection.workouts[1].id],
       }),
@@ -8278,7 +8278,7 @@ describe("MapPage", () => {
           config={config}
           preferences={preferences}
           csrfToken="csrf-map"
-          dateRange="last30Days"
+          dateRange="last-30-days"
           onDateRangeSelected={vi.fn()}
           persistedWorkoutIds={workoutIds}
           onWorkoutSelectionChange={setWorkoutIds}
@@ -8352,7 +8352,7 @@ describe("MapPage", () => {
           config={config}
           preferences={preferences}
           csrfToken="csrf-map"
-          dateRange="last30Days"
+          dateRange="last-30-days"
           onDateRangeSelected={vi.fn()}
           persistedWorkoutIds={workoutIds}
           onWorkoutSelectionChange={setWorkoutIds}
@@ -8406,7 +8406,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -8475,7 +8475,7 @@ describe("MapPage", () => {
         config={mixedConfig}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -8637,7 +8637,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -8649,7 +8649,7 @@ describe("MapPage", () => {
     await user.click(screen.getByRole("button", { name: /Running.*8\/8\/2026/ }));
     await waitFor(() =>
       expect(posted).toContainEqual({
-        dateRangeEnum: "last30Days",
+        dateRangeEnum: "last-30-days",
         tz: "America/Denver",
         workoutIds: [selection.workouts[0].id],
         focusedWorkoutId: selection.workouts[0].id,
@@ -8685,7 +8685,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -8750,7 +8750,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -8811,7 +8811,7 @@ describe("MapPage", () => {
         config={config}
         preferences={{ ...preferences, coverageDiagnosticsEnabled: false }}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -8882,7 +8882,7 @@ describe("MapPage", () => {
         config={config}
         preferences={{ ...preferences, coverageDiagnosticsEnabled: false }}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -8928,7 +8928,7 @@ describe("MapPage", () => {
         config={sameFamilyConfig}
         preferences={{ ...preferences, coverageDiagnosticsEnabled: false }}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -8989,7 +8989,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -9036,7 +9036,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -9061,7 +9061,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -9098,7 +9098,7 @@ describe("MapPage", () => {
         csrfToken: "csrf-map",
         onDateRangeSelected: vi.fn(),
       };
-      const view = render(<MapPage {...props} dateRange="last30Days" />);
+      const view = render(<MapPage {...props} dateRange="last-30-days" />);
       await userEvent.click(screen.getByRole("button", { name: "Dismiss route update message" }));
       expect(screen.queryByText("Updating routes...")).not.toBeInTheDocument();
       expect(document.querySelector(".map-banner")).not.toBeInTheDocument();
@@ -9115,7 +9115,7 @@ describe("MapPage", () => {
         expect(mapInstances.at(-1)!.getSource("private-workout-routes")).toBeTruthy();
       }
 
-      view.rerender(<MapPage {...props} dateRange="last7Days" />);
+      view.rerender(<MapPage {...props} dateRange="last-7-days" />);
       expect(screen.getByText("Updating routes...")).toBeInTheDocument();
       expect(requests).toHaveLength(2);
       await userEvent.click(screen.getByRole("button", { name: "Dismiss route update message" }));
@@ -9144,7 +9144,7 @@ describe("MapPage", () => {
       throw new Error(`Unexpected request ${init?.method ?? "GET"} ${input}`);
     });
     const props = { config, preferences, csrfToken: "csrf-map", onDateRangeSelected: vi.fn() };
-    const view = render(<MapPage {...props} dateRange="last30Days" />);
+    const view = render(<MapPage {...props} dateRange="last-30-days" />);
     await userEvent.click(screen.getByRole("button", { name: "Dismiss route update message" }));
     await act(async () => rejectSelection(new Error("private provider detail")));
     expect(await screen.findByText("Routes could not be prepared for this map.")).toBeVisible();
@@ -9161,7 +9161,7 @@ describe("MapPage", () => {
     expect(document.body).not.toHaveTextContent("private provider detail");
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    view.rerender(<MapPage {...props} dateRange="last7Days" />);
+    view.rerender(<MapPage {...props} dateRange="last-7-days" />);
     expect(screen.getByText("Updating routes...")).toBeVisible();
     await act(async () => rejectSelection(new Error("another private detail")));
     expect(await screen.findByText("Routes could not be prepared for this map.")).toBeVisible();
@@ -9187,7 +9187,7 @@ describe("MapPage", () => {
             config={config}
             preferences={preferences}
             csrfToken="csrf-map"
-            dateRange="last30Days"
+            dateRange="last-30-days"
             onDateRangeSelected={vi.fn()}
           />,
         );
@@ -9219,7 +9219,7 @@ describe("MapPage", () => {
           config={config}
           preferences={preferences}
           csrfToken="csrf-map"
-          dateRange="last30Days"
+          dateRange="last-30-days"
           onDateRangeSelected={vi.fn()}
         />
       );
@@ -9269,7 +9269,7 @@ describe("MapPage", () => {
         screen.queryByText("Routes could not be prepared for this map."),
       ).not.toBeInTheDocument();
       expect(JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body))).toEqual({
-        dateRangeEnum: "last30Days",
+        dateRangeEnum: "last-30-days",
         tz: "America/Denver",
       });
     },
@@ -9290,7 +9290,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -9321,7 +9321,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -9341,7 +9341,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -9382,7 +9382,7 @@ describe("MapPage", () => {
       config,
       preferences,
       csrfToken: "csrf-map",
-      dateRange: "last30Days" as const,
+      dateRange: "last-30-days" as const,
       onDateRangeSelected: vi.fn(),
     };
     const view = render(
@@ -9426,7 +9426,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -9452,7 +9452,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -9493,7 +9493,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -9557,7 +9557,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -9621,7 +9621,7 @@ describe("MapPage", () => {
         config={enabledConfig}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -9695,7 +9695,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -9718,7 +9718,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );
@@ -9742,7 +9742,7 @@ describe("MapPage", () => {
         config={config}
         preferences={preferences}
         csrfToken="csrf-map"
-        dateRange="last30Days"
+        dateRange="last-30-days"
         onDateRangeSelected={vi.fn()}
       />,
     );

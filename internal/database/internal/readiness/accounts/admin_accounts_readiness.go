@@ -36,7 +36,7 @@ SELECT $1<32 OR (
         AND pg_get_constraintdef(oid)='CHECK ((state = ANY (ARRAY[''active''::text, ''disabled''::text, ''deleting''::text, ''deleted''::text])))')
     AND NOT EXISTS (
         SELECT 1 FROM (VALUES
-            ('app.set_account_access(uuid,uuid,boolean,uuid,text)','e253a0d8b6f4478b7c9e294d6461549b',true),
+            ('app.set_account_access(uuid,uuid,boolean,uuid,text)','6ef8c35c8f780d99211cc9614df5ade6',true),
             ('app.lock_signin_principal(uuid,text)','e114ed634825510d6386e224d6e64382',true),
             ('app.require_active_job_account()','7a61da2d781e8c06b39e4332e327a88e',false)
         ) expected(signature,body_hash,api_execute)

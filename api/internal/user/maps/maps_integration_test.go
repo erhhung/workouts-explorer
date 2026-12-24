@@ -56,7 +56,7 @@ func TestMapSelectionSessionIsolationIntegration(t *testing.T) {
 		account_id,workout_id,route_input_revision,route_input_sha256,readiness_state,map_data_ready_at,
 		processing_state,applied_route_input_revision,applied_route_input_sha256,applied_rules_version,
 		applied_sampling_version,applied_path_policy_version,applied_generations,processing_finished_at)
-		VALUES($1,$2,1,decode(repeat('11',32),'hex'),'map_data_ready',transaction_timestamp(),
+		VALUES($1,$2,1,decode(repeat('11',32),'hex'),'map-data-ready',transaction_timestamp(),
 		'current',1,decode(repeat('11',32),'hex'),'coverage-experimental-v1',
 		'coverage-sampling-experimental-v1','coverage-path-policy-experimental-v82',
 		'[{"regionId":"geofabrik:test","generation":1}]',transaction_timestamp())`, accountID, fixture.Workouts[0]); err != nil {

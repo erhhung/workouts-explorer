@@ -42,11 +42,11 @@ func TestJobRegionalGenerationLabelsIntegration(t *testing.T) {
 	exec(`INSERT INTO app.workouts(id,account_id,source_id,source_file_id,workout_type_id,provider_id,content_sha256,
 		provider_label,started_at,ended_at,provider_duration) VALUES($1,$2,$3,$4,$5,'generation-label',decode(repeat('01',32),'hex'),
 		'Outdoor Run','2026-11-14Z','2026-11-14Z',0)`, workout, account, uuid.New(), uuid.New(), activity)
-	exec(`INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'coverage_update',20)`, parent, account)
+	exec(`INSERT INTO app.jobs(id,account_id,kind,priority) VALUES($1,$2,'coverage-update',20)`, parent, account)
 	exec(`INSERT INTO app.coverage_job_contexts(job_id,account_id,region_id,target_osm_generation,target_work_revision,
 		rules_version,sampling_version,path_policy_version,minimum_traversal_meters) VALUES($1,$2,'geofabrik:label-north',62,1,
 		'coverage-experimental-v1','coverage-sampling-experimental-v1','coverage-path-policy-experimental-v83',5)`, parent, account)
-	exec(`INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority) VALUES($1,$2,$3,'coverage_update_route',20)`, child, parent, account)
+	exec(`INSERT INTO app.jobs(id,parent_job_id,account_id,kind,priority) VALUES($1,$2,$3,'coverage-update-route',20)`, child, parent, account)
 	exec(`INSERT INTO app.coverage_route_job_contexts(job_id,account_id,workout_id,route_input_revision,route_input_sha256,target_generations)
 		VALUES($1,$2,$3,1,decode(repeat('01',32),'hex'),'[{"regionId":"geofabrik:label-north","generation":62},
 		{"regionId":"geofabrik:label-south","generation":65},{"regionId":"geofabrik:label-unknown","generation":70}]')`, child, account, workout)

@@ -39,7 +39,7 @@ func TestAdminOSMClearedProgressHistoryPostgreSQL(t *testing.T) {
 	server.Config.OSMUpdatesEnabled = true
 	handler := generated.Handler(server)
 	encodedID := func(id uuid.UUID) string { return strings.ToUpper(strings.ReplaceAll(id.String(), "-", "")) }
-	for _, scenario := range []string{"Ready", "Available", "No matching history"} {
+	for _, scenario := range []string{"ready", "available", "No matching history"} {
 		t.Run(scenario, func(t *testing.T) {
 			exec := func(sql string, args ...any) {
 				t.Helper()
@@ -48,10 +48,10 @@ func TestAdminOSMClearedProgressHistoryPostgreSQL(t *testing.T) {
 				}
 			}
 			region, previous, other, canceled := "geofabrik:history-"+uuid.NewString()[:8], uuid.New(), uuid.New(), uuid.New()
-			payload := map[string]any{"id": region, "provider": "geofabrik", "name": "History fixture", "available": true, "status": "Ready", "buildId": 42, "generation": 18}
+			payload := map[string]any{"id": region, "provider": "geofabrik", "name": "History fixture", "available": true, "status": "ready", "buildId": 42, "generation": 18}
 			operation, promoted := "reprocess", true
-			if scenario == "Available" {
-				payload["status"] = "Available"
+			if scenario == "available" {
+				payload["status"] = "available"
 				delete(payload, "buildId")
 				delete(payload, "generation")
 				operation, promoted = "delete", false
@@ -82,7 +82,7 @@ func TestAdminOSMClearedProgressHistoryPostgreSQL(t *testing.T) {
 				t.Fatal("region missing")
 				return osm.CatalogRegion{}
 			}
-			if value := read(); value.Update == nil || value.Update.ID != encodedID(canceled) || value.Status != "Canceled" {
+			if value := read(); value.Update == nil || value.Update.ID != encodedID(canceled) || value.Status != "canceled" {
 				t.Fatalf("uncleared cancellation did not remain the progress owner: %+v", value)
 			}
 			clear := apitestutil.CallEndpoint("POST", "/api/admin/osm/region-updates/"+encodedID(canceled)+"/commands", `{"action":"clear"}`, token, "")

@@ -19,7 +19,7 @@ CREATE TABLE osm_catalog.storage_gc (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     region_id text NOT NULL REFERENCES osm_catalog.regions (id),
     generation_id bigint NOT NULL REFERENCES osm_catalog.generations (id),
-    object_kind text NOT NULL CHECK (object_kind IN ('relation', 'build_schema')),
+    object_kind text NOT NULL CHECK (object_kind IN ('relation', 'build-schema')),
     schema_name name NOT NULL,
     object_name name,
     state text NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'dropping', 'dropped', 'failed')),
@@ -513,14 +513,14 @@ BEGIN
             (previous.region_id, previous.generation_id, 'relation', 'osm_canonical', previous.path_segments_relation),
             (previous.region_id, previous.generation_id, 'relation', 'osm_canonical', previous.localities_relation),
             (previous.region_id, previous.generation_id, 'relation', 'osm_canonical', previous.ways_relation),
-            (previous.region_id, previous.generation_id, 'build_schema', previous.build_schema, NULL)
+            (previous.region_id, previous.generation_id, 'build-schema', previous.build_schema, NULL)
         ON CONFLICT (object_kind, schema_name, object_name) DO NOTHING;
     END IF;
 
     INSERT INTO osm_catalog.storage_gc (
         region_id, generation_id, object_kind, schema_name, object_name
     )
-    VALUES (promote_region_id, promote_generation_id, 'build_schema', promote_schema_name, NULL)
+    VALUES (promote_region_id, promote_generation_id, 'build-schema', promote_schema_name, NULL)
     ON CONFLICT (object_kind, schema_name, object_name) DO NOTHING;
 
     INSERT INTO osm_catalog.region_storage (

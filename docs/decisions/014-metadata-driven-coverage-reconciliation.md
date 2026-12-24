@@ -1,9 +1,11 @@
 # ADR 0014: Metadata-driven coverage reconciliation
 
-- Status: Implemented and deployed at Helm revision 62; initialization and live unchanged-cycle
-  acceptance PASS
+- Status: Accepted; implemented and deployed
 - Owners: Product and engineering
-- Source contracts: APP feature in 029, complete runtime 30; separate OSM schema/minimum runtime 10
+
+This record defines reconciliation decisions and invariants. The
+[migration guide](../database-migrations.md) owns database compatibility; dated deployment and
+verification evidence belongs in [development progress](../development-progress.md).
 
 ## Motivation
 

@@ -764,7 +764,7 @@ func (r *CoverageRunner) clearReaderDetached(claim coverageClaim, slot uuid.UUID
 	defer cancel()
 	cleared, err := r.accountBool(ctx, claim.accountID, `SELECT app.clear_matcher_reader($1,$2,$3)`,
 		slot, r.workerID, claim.leaseID)
-	result := "not_found"
+	result := "not-found"
 	if cleared {
 		result = "cleared"
 	}
@@ -776,7 +776,7 @@ func (r *CoverageRunner) releaseSlotDetached(claim coverageClaim, slot uuid.UUID
 	ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
 	defer cancel()
 	released, err := r.accountBool(ctx, claim.accountID, `SELECT app.release_matcher_slot($1,$2,$3)`, slot, r.workerID, claim.leaseID)
-	result := "not_found"
+	result := "not-found"
 	if released {
 		result = "released"
 	}
