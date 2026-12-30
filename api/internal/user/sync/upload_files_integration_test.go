@@ -62,7 +62,8 @@ func TestUploadJobInventoryFilesIntegration(t *testing.T) {
 				}
 			}
 			exec(`INSERT INTO app.workout_upload_sessions(id,account_id,created_by,username_snapshot,file_count,max_concurrent_uploads,created_at,last_activity_at,expires_at)VALUES($1,$2,$3,'inventory-fixture',7,2,clock_timestamp()-interval '10 minutes',clock_timestamp()-interval '6 minutes',clock_timestamp()+CASE WHEN $4='abandoned' THEN interval '-1 second' ELSE interval '1 hour' END)`, session, account, principal, reason)
-			exec(`INSERT INTO app.jobs(id,account_id,kind,priority,parameters,progress_total)VALUES($1,$2,'manual-ingest',80,jsonb_build_object('uploadBatchId',upper(replace($3::uuid::text,'-',''))),7)`, parent, account, batch)
+			// A stale general-ingest writer must not replace the upload manifest's scope.
+			exec(`INSERT INTO app.jobs(id,account_id,kind,priority,parameters,progress_total)VALUES($1,$2,'manual-ingest',80,jsonb_build_object('uploadBatchId',upper(replace($3::uuid::text,'-',''))),3)`, parent, account, batch)
 			exec(`INSERT INTO app.job_progress(job_id,account_id)VALUES($1,$2)`, parent, account)
 			exec(`INSERT INTO app.workout_upload_batches(id,account_id,session_id,ordinal,provider_format,file_count,input_state,job_id)VALUES($1,$2,$3,1,'health-auto-export-json',7,'receiving',$4)`, batch, account, session, parent)
 			exec(`INSERT INTO app.workout_upload_files(id,account_id,session_id,batch_id,ordinal,filename,expected_bytes,received_bytes,transfer_state,accepted_at,checksum_sha256,processing_state,receive_token,receive_lease_expires_at)
@@ -74,6 +75,7 @@ func TestUploadJobInventoryFilesIntegration(t *testing.T) {
  CASE WHEN n=1 THEN 'succeeded' WHEN n=3 THEN 'failed' WHEN n=4 THEN 'processing' ELSE 'pending' END,
   CASE WHEN n=5 THEN gen_random_uuid() ELSE NULL END,CASE WHEN n=5 THEN clock_timestamp()+interval '15 minutes' ELSE NULL END FROM generate_series(1,7)n`, account, session, batch)
 			exec(`UPDATE app.workout_upload_files SET receive_attempt=2,failure_code='upload-interrupted',failure_summary='The file could not be transferred. Upload it again to retry.' WHERE batch_id=$1 AND ordinal=2`, batch)
+			exec(`UPDATE app.workout_upload_files SET processing_state='succeeded',processing_skipped=true,processed_at=clock_timestamp()WHERE batch_id=$1 AND ordinal=7`, batch)
 			if reason == "canceled" {
 				exec(`SELECT app.request_owned_upload_cancellation($1,$2)`, session, principal)
 			}
@@ -84,17 +86,22 @@ func TestUploadJobInventoryFilesIntegration(t *testing.T) {
 				t.Fatal(err)
 			}
 			base := "/api/jobs/" + apicore.CompactUUID(parent) + "/files"
+			var detail generated.JobDetail
+			progressResponse := call("/api/jobs/"+apicore.CompactUUID(parent), token)
+			if progressResponse.Code != 200 || json.Unmarshal(progressResponse.Body.Bytes(), &detail) != nil || detail.Progress.Total != 7 || detail.Progress.FilesSkipped != 1 || detail.Progress.FilesSucceeded != 1 {
+				t.Fatal("upload progress lost manifest denominator", progressResponse.Code, progressResponse.Body.String())
+			}
 			response := call(base+"?page=1&pageSize=25", token)
 			var list generated.JobFileList
 			if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &list) != nil || len(list.Items) != 7 || list.Pagination.TotalItems != 7 {
 				t.Fatal(response.Code, response.Body.String())
 			}
-			want := []string{"succeeded", "upload-failed", "processing-failed", "processing", "uploading", "upload-pending", "processing-pending"}
+			want := []string{"succeeded", "upload-failed", "processing-failed", "processing", "uploading", "upload-pending", "skipped"}
 			if reason == "canceled" {
-				want = []string{"succeeded", "upload-failed", "processing-failed", "processing-canceled", "upload-canceled", "upload-canceled", "processing-canceled"}
+				want = []string{"succeeded", "upload-failed", "processing-failed", "processing-canceled", "upload-canceled", "upload-canceled", "skipped"}
 			}
 			if reason == "abandoned" {
-				want = []string{"succeeded", "upload-failed", "processing-failed", "processing-canceled", "upload-failed", "upload-failed", "processing-canceled"}
+				want = []string{"succeeded", "upload-failed", "processing-failed", "processing-canceled", "upload-failed", "upload-failed", "skipped"}
 			}
 			failures := int64(2)
 			if reason == "abandoned" {

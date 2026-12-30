@@ -117,6 +117,7 @@ SQL
     for db in acceptance_benchmark acceptance_test osm acceptance_test_osm; do
       k exec deployment/acceptance-postgres -- psql -U postgres -d "$db" -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS postgis; CREATE EXTENSION IF NOT EXISTS pg_stat_statements; GRANT USAGE,CREATE ON SCHEMA public TO workouts_migration;'
     done
+    k exec deployment/acceptance-postgres -- psql -U postgres -d acceptance_test -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public;'
 
     k create secret generic workouts-explorer-database \
       --from-literal="migrationDatabaseUrl=postgresql://workouts_migration:$password@$host:5432/acceptance_benchmark?sslmode=disable" \

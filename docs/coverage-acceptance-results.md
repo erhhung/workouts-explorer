@@ -418,9 +418,11 @@ inferred benchmark or production pass.
 - **Profile benchmarking and visual matrix: accepted for Milestone 7.** Carry typical/stress
   benchmarks and profile-specific theme/color-vision review to Milestone 13 (verification/release
   readiness in the current sequence). Preserve the recorded stress year tile/viewport budget
-  failures and missing initial-map render measurements. Milestone 11 owns tablet-focused UI/UX and
-  device-specific visual review on iPad-sized devices and larger; iPhone-sized development is
-  excluded.
+  failures and missing initial-map render measurements. Milestone 11 owns UI/UX and device-specific
+  visual review across iPhone-sized screens, iPad-sized tablets and desktop browsers. The
+  [current full iPhone support policy](tablet-ui-acceptance.md#current-policy-full-iphone-support)
+  extends its accepted device scope beyond this historical decision's original tablet focus without
+  changing these benchmark measurements.
 - **Real-device and native-zoom checks: accepted for Milestone 7.** Carry iPad
   device/rotation/keyboard/browser-zoom validation to Milestone 11 and desktop native-zoom
   regression checks to Milestone 13. No unexecuted device matrix is relabeled as passed.

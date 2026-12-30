@@ -22,7 +22,7 @@ export interface Session {
   identity: IdentitySummary;
 }
 
-export interface Preferences {
+export interface AccountPreferences {
   dateFormat?: "mm/dd/yyyy" | "dd/mm/yyyy" | "yyyy/mm/dd";
   theme: "light" | "dark";
   units: "imperial" | "metric";
@@ -30,7 +30,6 @@ export interface Preferences {
   firstWeekday: "monday" | "sunday";
   clockFormat: "12h" | "24h";
   workoutColumns: WorkoutColumn[];
-  pageSize: number;
   customDateRangeLimit: number;
   recentCustomDateRanges: string[];
   coverageDiagnosticsEnabled: boolean;
@@ -40,10 +39,23 @@ export interface Preferences {
   dateRange?: DateRangePreference | null;
 }
 
+export interface ResolvedPreferences extends AccountPreferences {
+  pageSize: number;
+}
+
+// Existing table, query and dialog consumers receive resolved display preferences.
+export type Preferences = ResolvedPreferences;
+
+export type AccountPreferencesPatch = Partial<Omit<AccountPreferences, "initialized">> & {
+  pageSize?: never;
+};
+
 export type AdminPreferences = Pick<
-  Preferences,
-  "theme" | "units" | "timezone" | "clockFormat" | "dateFormat" | "pageSize" | "initialized"
+  AccountPreferences,
+  "theme" | "units" | "timezone" | "clockFormat" | "dateFormat" | "initialized"
 >;
+
+export type ResolvedAdminPreferences = AdminPreferences & { pageSize: number };
 
 export type DateRangeEnum =
   | "this-week"
@@ -215,6 +227,8 @@ export interface PublicConfig {
   baseMaps: BaseMapsConfig;
   passwordMinimumLength: number;
   pageSizeMaximum: number;
+  // Required by the API; optional here for older loading/test configuration fixtures.
+  defaultTableRowsPerPage?: number;
   features: {
     coverageMatcherDiagnostics: boolean;
     fileUploads?: boolean;
@@ -865,6 +879,7 @@ export interface JobFile {
     | "upload-pending"
     | "uploading"
     | "processing-pending"
+    | "skipped"
     | "upload-failed"
     | "processing-failed"
     | "upload-canceled"

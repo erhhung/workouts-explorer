@@ -18,6 +18,11 @@ import { FilterIcon } from "../../common/components/FilterIcon";
 import { useTabActive } from "../../common/components/RetainedTab";
 import { SortIndicator } from "../../common/components/SortIndicator";
 import { Tooltip } from "../../common/components/Tooltip";
+import {
+  PopupPointerOwnerContext,
+  popupHasForeignFocus,
+  usePopupOutsidePointer,
+} from "../../common/usePopupOutsidePointer";
 import { LONG_PRESS_DELAY } from "../../common/interaction";
 import {
   columnFilterEnabled,
@@ -38,52 +43,73 @@ function ComparisonSelect({
   disabled,
   pace,
   collisionBoundary,
+  onOutsidePointer,
 }: {
   value: WorkoutComparison;
   onChange: (value: WorkoutComparison) => void;
   disabled: boolean;
   pace: boolean;
   collisionBoundary: HTMLElement | null;
+  onOutsidePointer: (event: globalThis.PointerEvent) => void;
 }) {
+  const trigger = useRef<HTMLButtonElement>(null),
+    content = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const pointerOwner = usePopupOutsidePointer({
+    open,
+    trigger,
+    content,
+    onOutsidePointer,
+    onDismiss: () => setOpen(false),
+  });
   const choices: WorkoutComparison[] = pace
     ? ["lt", "lte", "gt", "gte"]
     : ["gt", "gte", "lt", "lte"];
   return (
-    <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger
-        className="range-trigger workout-filter-operator"
-        disabled={disabled}
-        aria-label="Comparison operator"
-      >
-        <span>{COMPARISONS[value]}</span>
-        <span aria-hidden="true">v</span>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          className="menu-content history-filter-menu workout-comparison-menu"
-          align="start"
-          sideOffset={4}
-          collisionPadding={16}
-          collisionBoundary={collisionBoundary}
+    <PopupPointerOwnerContext.Provider value={pointerOwner}>
+      <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
+        <DropdownMenu.Trigger
+          ref={trigger}
+          className="range-trigger workout-filter-operator"
+          disabled={disabled}
+          aria-label="Comparison operator"
         >
-          <DropdownMenu.RadioGroup
-            value={value}
-            onValueChange={(next) => onChange(next as WorkoutComparison)}
+          <span>{COMPARISONS[value]}</span>
+          <span aria-hidden="true">v</span>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            ref={content}
+            className="menu-content history-filter-menu workout-comparison-menu"
+            align="start"
+            sideOffset={4}
+            collisionPadding={16}
+            collisionBoundary={collisionBoundary}
+            onCloseAutoFocus={(event) => {
+              if (popupHasForeignFocus(pointerOwner)) event.preventDefault();
+            }}
           >
-            {choices.map((operator) => (
-              <DropdownMenu.RadioItem
-                key={operator}
-                value={operator}
-                className="history-filter-option"
-              >
-                {COMPARISONS[operator]}
-                <DropdownMenu.ItemIndicator aria-hidden="true">&#10003;</DropdownMenu.ItemIndicator>
-              </DropdownMenu.RadioItem>
-            ))}
-          </DropdownMenu.RadioGroup>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+            <DropdownMenu.RadioGroup
+              value={value}
+              onValueChange={(next) => onChange(next as WorkoutComparison)}
+            >
+              {choices.map((operator) => (
+                <DropdownMenu.RadioItem
+                  key={operator}
+                  value={operator}
+                  className="history-filter-option"
+                >
+                  {COMPARISONS[operator]}
+                  <DropdownMenu.ItemIndicator aria-hidden="true">
+                    &#10003;
+                  </DropdownMenu.ItemIndicator>
+                </DropdownMenu.RadioItem>
+              ))}
+            </DropdownMenu.RadioGroup>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    </PopupPointerOwnerContext.Provider>
   );
 }
 
@@ -117,6 +143,8 @@ export function WorkoutColumnFilter({
   const tabActive = useTabActive();
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const pointerSource = useRef<globalThis.PointerEvent | undefined>(undefined);
   const [anchorOffset, setAnchorOffset] = useState(11.2);
   const collisionBoundary =
     trigger.current?.closest<HTMLElement>("[data-app-scroll], .tab-workspace") ?? null;
@@ -203,196 +231,239 @@ export function WorkoutColumnFilter({
   useEffect(() => {
     if (!tabActive) cancelPress();
   }, [tabActive]);
+  const outsidePointer = (event: globalThis.PointerEvent) => {
+    pointerSource.current = event;
+    outside.current = true;
+    cancelPress();
+  };
+  const pointerOwner = usePopupOutsidePointer({
+    open: open && tabActive,
+    trigger,
+    content: popup,
+    onOutsidePointer: outsidePointer,
+    onDismiss: () => onOpenChange(false),
+  });
+  useEffect(() => {
+    if (!open || !tabActive) return;
+    pointerSource.current = undefined;
+    // Observe identity only; the shared hook exclusively owns outside dismissal/consumption.
+    const remember = (event: globalThis.PointerEvent) => {
+      pointerSource.current = event;
+    };
+    window.addEventListener("pointerdown", remember, true);
+    return () => window.removeEventListener("pointerdown", remember, true);
+  }, [open, tabActive]);
   return (
-    <Popover.Root open={open} onOpenChange={onOpenChange}>
-      <Tooltip
-        id={`${id}-help`}
-        content={HEADER_HELP}
-        portal
-        multiline
-        keyboardFocusOnly
-        dismissOnPointerDown
-        focusable={false}
-        enabled={!open && tabActive}
-        className="workout-column-help"
-      >
-        <Popover.Anchor asChild>
-          <button
-            ref={trigger}
-            type="button"
-            className="workout-column-trigger"
-            aria-haspopup="dialog"
-            aria-expanded={open}
-            aria-controls={open ? `${id}-panel` : undefined}
-            aria-describedby={open ? undefined : `${id}-help`}
-            aria-label={`${WORKOUT_COLUMN_LABELS[column]}${mobile ? " column" : ""}`}
-            aria-description={columnFilterEnabled(filters, column) ? "Filter enabled" : undefined}
-            onPointerDown={(event) => {
-              if (event.button !== 0) return;
-              cancelPress();
-              suppressClick.current = false;
-              event.currentTarget.focus({ preventScroll: true });
-              pressTimer.current = window.setTimeout(() => {
-                suppressClick.current = true;
-                openPickerRef.current();
-              }, LONG_PRESS_DELAY);
-            }}
-            onPointerLeave={cancelPress}
-            onMouseDown={(event) => {
-              if (suppressClick.current) event.preventDefault();
-            }}
-            onContextMenu={(event) => {
-              if (open || pressTimer.current !== undefined) event.preventDefault();
-            }}
-            onClick={() => {
-              if (!suppressClick.current) onSort();
-              suppressClick.current = false;
-            }}
-            onKeyDown={(event) => {
-              if (event.altKey || event.ctrlKey || event.metaKey) return;
-              if (event.key === " " || event.key === "ArrowDown") {
-                event.preventDefault();
-                suppressClick.current = false;
-                if (!event.repeat) openPicker();
-              } else if (event.key === "Tab" || event.key === "Escape" || event.key === "Enter") {
+    <PopupPointerOwnerContext.Provider value={pointerOwner}>
+      <Popover.Root open={open} onOpenChange={onOpenChange}>
+        <Tooltip
+          id={`${id}-help`}
+          content={HEADER_HELP}
+          portal
+          multiline
+          keyboardFocusOnly
+          dismissOnPointerDown
+          focusable={false}
+          enabled={!open && tabActive}
+          className="workout-column-help"
+        >
+          <Popover.Anchor asChild>
+            <button
+              ref={trigger}
+              type="button"
+              className="workout-column-trigger"
+              aria-haspopup="dialog"
+              aria-expanded={open}
+              aria-controls={open ? `${id}-panel` : undefined}
+              aria-describedby={open ? undefined : `${id}-help`}
+              aria-label={`${WORKOUT_COLUMN_LABELS[column]}${mobile ? " column" : ""}`}
+              aria-description={columnFilterEnabled(filters, column) ? "Filter enabled" : undefined}
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
                 cancelPress();
                 suppressClick.current = false;
-              }
-            }}
-          >
-            {columnFilterEnabled(filters, column) && (
-              <FilterIcon className="workout-filter-indicator" />
-            )}
-            <span className="column-label">{WORKOUT_COLUMN_LABELS[column]}</span>
-            {columnFilterEnabled(filters, column) && (
-              <span className="visually-hidden"> (filtered)</span>
-            )}
-            <SortIndicator direction={direction} />
-          </button>
-        </Popover.Anchor>
-      </Tooltip>
-      <Popover.Portal>
-        <Popover.Content
-          id={`${id}-panel`}
-          aria-labelledby={`${id}-heading`}
-          className={`menu-content checkbox-picker workout-column-menu${selection ? "" : " workout-numeric-menu"}`}
-          align="start"
-          side="bottom"
-          alignOffset={anchorOffset}
-          sideOffset={4 + anchorOffset}
-          collisionPadding={16}
-          collisionBoundary={collisionBoundary}
-          onInteractOutside={() => {
-            outside.current = true;
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            if (
-              !outside.current &&
-              focusPolicy.current.tabActive &&
-              focusPolicy.current.canRestoreFocus
-            )
-              trigger.current?.focus({ preventScroll: true });
-          }}
-        >
-          <CheckboxPickerHeading
-            action={
-              <CheckboxPickerHeadingAction
-                help={
-                  selection
-                    ? allChecked
-                      ? "Deselect all"
-                      : "Select all"
-                    : numeric.enabled
-                      ? "Disable filter"
-                      : "Enable filter"
-                }
-                label={
-                  selection ? (allChecked ? "None" : "All") : numeric.enabled ? "Disable" : "Enable"
-                }
-                onClick={() => {
-                  if (selection) setChecked(allChecked ? [] : options.map((item) => item.id));
-                  else setNumeric((previous) => ({ ...previous, enabled: !previous.enabled }));
-                }}
-              />
-            }
-          >
-            <span id={`${id}-heading`}>{title}</span>
-          </CheckboxPickerHeading>
-          {selection ? (
-            <CheckboxPickerOptions
-              options={options}
-              checked={checked}
-              onChange={setChecked}
-              adaptive={column === "type"}
-            />
-          ) : (
-            scale && (
-              <div className="workout-numeric-controls">
-                <ComparisonSelect
-                  collisionBoundary={collisionBoundary}
-                  value={numeric.operator}
-                  pace={column === "pace"}
-                  disabled={!numeric.enabled}
-                  onChange={(operator) => setNumeric((previous) => ({ ...previous, operator }))}
-                />
-                <span className="workout-slider-bound">{scale.format(scale.min)}</span>
-                <label className="workout-filter-slider">
-                  <span>{scale.format(Number(numeric.value) * scale.factor)}</span>
-                  <input
-                    type="range"
-                    min={scale.min}
-                    max={scale.max}
-                    step={scale.step}
-                    value={Number(numeric.value) * scale.factor}
-                    disabled={!numeric.enabled}
-                    aria-label={`${WORKOUT_COLUMN_LABELS[column]} threshold`}
-                    aria-valuetext={scale.format(Number(numeric.value) * scale.factor)}
-                    onChange={(event) => {
-                      const sliderValue = Number(event.currentTarget.value);
-                      const value = scale.toCanonical(sliderValue);
-                      const pace =
-                        column === "pace"
-                          ? {
-                              value: String(sliderValue),
-                              unit:
-                                preferences.units === "imperial"
-                                  ? ("s/mi" as const)
-                                  : ("s/km" as const),
-                            }
-                          : undefined;
-                      setNumeric((previous) => ({ ...previous, value, pace }));
-                    }}
-                  />
-                </label>
-                <span className="workout-slider-bound">{scale.format(scale.max)}</span>
-              </div>
-            )
-          )}
-          <CheckboxPickerActions>
-            <button type="button" className="secondary" onClick={() => onOpenChange(false)}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="primary"
-              disabled={column === "type" && !options.some((item) => checked.includes(item.id))}
+                event.currentTarget.focus({ preventScroll: true });
+                pressTimer.current = window.setTimeout(() => {
+                  suppressClick.current = true;
+                  openPickerRef.current();
+                }, LONG_PRESS_DELAY);
+              }}
+              onPointerLeave={cancelPress}
+              onMouseDown={(event) => {
+                if (suppressClick.current) event.preventDefault();
+              }}
+              onContextMenu={(event) => {
+                if (open || pressTimer.current !== undefined) event.preventDefault();
+              }}
               onClick={() => {
-                onApply(
-                  selection
-                    ? allChecked
-                      ? undefined
-                      : checked.filter((id) => options.some((item) => item.id === id))
-                    : numeric,
-                );
-                onOpenChange(false);
+                if (!suppressClick.current) onSort();
+                suppressClick.current = false;
+              }}
+              onKeyDown={(event) => {
+                if (event.altKey || event.ctrlKey || event.metaKey) return;
+                if (event.key === " " || event.key === "ArrowDown") {
+                  event.preventDefault();
+                  suppressClick.current = false;
+                  if (!event.repeat) openPicker();
+                } else if (event.key === "Tab" || event.key === "Escape" || event.key === "Enter") {
+                  cancelPress();
+                  suppressClick.current = false;
+                }
               }}
             >
-              Apply
+              {columnFilterEnabled(filters, column) && (
+                <FilterIcon className="workout-filter-indicator" />
+              )}
+              <span className="column-label">{WORKOUT_COLUMN_LABELS[column]}</span>
+              {columnFilterEnabled(filters, column) && (
+                <span className="visually-hidden"> (filtered)</span>
+              )}
+              <SortIndicator direction={direction} />
             </button>
-          </CheckboxPickerActions>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+          </Popover.Anchor>
+        </Tooltip>
+        <Popover.Portal>
+          <Popover.Content
+            ref={popup}
+            id={`${id}-panel`}
+            aria-labelledby={`${id}-heading`}
+            className={`menu-content checkbox-picker workout-column-menu${selection ? "" : " workout-numeric-menu"}`}
+            align="start"
+            side="bottom"
+            alignOffset={anchorOffset}
+            sideOffset={4 + anchorOffset}
+            collisionPadding={16}
+            collisionBoundary={collisionBoundary}
+            onInteractOutside={(event) => {
+              const source = event.detail.originalEvent;
+              if (source.type === "pointerdown" && source !== pointerSource.current) {
+                event.preventDefault();
+                return;
+              }
+              outside.current = true;
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (
+                !outside.current &&
+                focusPolicy.current.tabActive &&
+                focusPolicy.current.canRestoreFocus &&
+                !popupHasForeignFocus(pointerOwner)
+              )
+                trigger.current?.focus({ preventScroll: true });
+            }}
+          >
+            <CheckboxPickerHeading
+              action={
+                <CheckboxPickerHeadingAction
+                  help={
+                    selection
+                      ? allChecked
+                        ? "Deselect all"
+                        : "Select all"
+                      : numeric.enabled
+                        ? "Disable filter"
+                        : "Enable filter"
+                  }
+                  label={
+                    selection
+                      ? allChecked
+                        ? "None"
+                        : "All"
+                      : numeric.enabled
+                        ? "Disable"
+                        : "Enable"
+                  }
+                  onClick={() => {
+                    if (selection) setChecked(allChecked ? [] : options.map((item) => item.id));
+                    else setNumeric((previous) => ({ ...previous, enabled: !previous.enabled }));
+                  }}
+                />
+              }
+            >
+              <span id={`${id}-heading`}>{title}</span>
+            </CheckboxPickerHeading>
+            {selection ? (
+              <CheckboxPickerOptions
+                options={options}
+                checked={checked}
+                onChange={setChecked}
+                adaptive={column === "type"}
+              />
+            ) : (
+              scale && (
+                <div className="workout-numeric-controls">
+                  <ComparisonSelect
+                    collisionBoundary={collisionBoundary}
+                    onOutsidePointer={(event) => {
+                      if (event.target instanceof Node && !popup.current?.contains(event.target)) {
+                        outsidePointer(event);
+                        onOpenChange(false);
+                      }
+                    }}
+                    value={numeric.operator}
+                    pace={column === "pace"}
+                    disabled={!numeric.enabled}
+                    onChange={(operator) => setNumeric((previous) => ({ ...previous, operator }))}
+                  />
+                  <span className="workout-slider-bound">{scale.format(scale.min)}</span>
+                  <label className="workout-filter-slider">
+                    <span>{scale.format(Number(numeric.value) * scale.factor)}</span>
+                    <input
+                      type="range"
+                      min={scale.min}
+                      max={scale.max}
+                      step={scale.step}
+                      value={Number(numeric.value) * scale.factor}
+                      disabled={!numeric.enabled}
+                      aria-label={`${WORKOUT_COLUMN_LABELS[column]} threshold`}
+                      aria-valuetext={scale.format(Number(numeric.value) * scale.factor)}
+                      onChange={(event) => {
+                        const sliderValue = Number(event.currentTarget.value);
+                        const value = scale.toCanonical(sliderValue);
+                        const pace =
+                          column === "pace"
+                            ? {
+                                value: String(sliderValue),
+                                unit:
+                                  preferences.units === "imperial"
+                                    ? ("s/mi" as const)
+                                    : ("s/km" as const),
+                              }
+                            : undefined;
+                        setNumeric((previous) => ({ ...previous, value, pace }));
+                      }}
+                    />
+                  </label>
+                  <span className="workout-slider-bound">{scale.format(scale.max)}</span>
+                </div>
+              )
+            )}
+            <CheckboxPickerActions>
+              <button type="button" className="secondary" onClick={() => onOpenChange(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={column === "type" && !options.some((item) => checked.includes(item.id))}
+                onClick={() => {
+                  onApply(
+                    selection
+                      ? allChecked
+                        ? undefined
+                        : checked.filter((id) => options.some((item) => item.id === id))
+                      : numeric,
+                  );
+                  onOpenChange(false);
+                }}
+              >
+                Apply
+              </button>
+            </CheckboxPickerActions>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+    </PopupPointerOwnerContext.Provider>
   );
 }

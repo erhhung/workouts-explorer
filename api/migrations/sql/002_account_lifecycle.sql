@@ -97,7 +97,6 @@ CREATE TABLE app.preferences (
     first_weekday text NOT NULL DEFAULT 'monday' CHECK (first_weekday IN ('monday', 'sunday')),
     clock_format text NOT NULL DEFAULT '12h' CHECK (clock_format IN ('12h', '24h')),
     workout_columns TEXT[] NOT NULL DEFAULT ARRAY['date', 'type', 'duration', 'distance'],
-    page_size integer NOT NULL DEFAULT 25 CHECK (page_size >= 10),
     date_range text CHECK (
         date_range IS NULL
         OR length(date_range) <= 64

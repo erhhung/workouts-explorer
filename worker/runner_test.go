@@ -20,7 +20,7 @@ import (
 
 func TestJobLifecycleJSONLogging(t *testing.T) {
 	job := claimedJob{
-		id: uuid.New(), kind: "manual-ingest-source", owner: "ada-owner",
+		id: uuid.New(), uiJobID: uuid.New(), kind: "manual-ingest-source", owner: "ada-owner", attempt: 1, logAttemptKnown: true,
 		sourceName: "Morning Export", sourceType: "health-auto-export-local",
 	}
 	executionFailure := errors.New("database unavailable")
@@ -38,22 +38,24 @@ func TestJobLifecycleJSONLogging(t *testing.T) {
 		{name: "completed", outcome: jobOutcome{status: "succeeded"}, terminalMsg: "job processing completed", terminalLvl: "INFO", wantStatus: true},
 		{name: "partially completed", outcome: jobOutcome{status: "partially-succeeded"}, terminalMsg: "job processing completed", terminalLvl: "INFO", wantStatus: true},
 		{name: "connection failure persisted as success", outcome: jobOutcome{status: "succeeded"}, terminalMsg: "job processing completed", terminalLvl: "INFO", wantStatus: true},
-		{name: "failed", outcome: jobOutcome{status: "failed", failureCode: stringPointer("source-unavailable")}, terminalMsg: "job processing failed", terminalLvl: "ERROR", wantStatus: true, wantError: "job failed: source-unavailable"},
+		{name: "failed", outcome: jobOutcome{status: "failed", failureCode: stringPointer("source-unavailable")}, terminalMsg: "job processing failed", terminalLvl: "ERROR", wantStatus: true, wantError: "job failed"},
 		{name: "canceled", outcome: jobOutcome{status: "canceled"}, terminalMsg: "job processing canceled", terminalLvl: "INFO", wantStatus: true},
-		{name: "running", outcome: jobOutcome{status: "running"}, terminalMsg: "job processing outcome unavailable", terminalLvl: "WARN", wantStatus: true},
-		{name: "queued", outcome: jobOutcome{status: "queued"}, terminalMsg: "job processing outcome unavailable", terminalLvl: "WARN", wantStatus: true},
-		{name: "no row", outcomeErr: pgx.ErrNoRows, terminalMsg: "job processing outcome unavailable", terminalLvl: "WARN", wantError: "no rows in result set"},
-		{name: "query error", outcomeErr: errors.New("outcome query failed"), terminalMsg: "job processing outcome unavailable", terminalLvl: "WARN", wantError: "outcome query failed"},
+		{name: "running", outcome: jobOutcome{status: "running"}, terminalMsg: "job processing interrupted", terminalLvl: "WARN", wantStatus: true},
+		{name: "queued", outcome: jobOutcome{status: "queued"}, terminalMsg: "job processing interrupted", terminalLvl: "WARN", wantStatus: true},
+		{name: "no row", outcomeErr: pgx.ErrNoRows, terminalMsg: "job processing interrupted", terminalLvl: "WARN", wantError: "job metadata unavailable"},
+		{name: "query error", outcomeErr: errors.New("outcome query failed"), terminalMsg: "job processing interrupted", terminalLvl: "WARN", wantError: "worker operation failed"},
 		{name: "execution error", outcome: jobOutcome{status: "failed", failureCode: stringPointer("worker-error")}, execute: func(context.Context, claimedJob) (executionResult, error) {
 			return executionResult{ingest: &results}, executionFailure
-		}, terminalMsg: "job processing failed", terminalLvl: "ERROR", wantStatus: true, wantError: "database unavailable"},
+		}, terminalMsg: "job processing failed", terminalLvl: "ERROR", wantStatus: true, wantError: "worker operation failed"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var output bytes.Buffer
 			runner := &Runner{
 				logger: slog.New(slog.NewJSONHandler(&output, nil)),
 				outcomeReader: func(context.Context, claimedJob) (jobOutcome, error) {
-					return test.outcome, test.outcomeErr
+					outcome := test.outcome
+					outcome.attempt = job.attempt
+					return outcome, test.outcomeErr
 				},
 			}
 			execute := test.execute
@@ -81,9 +83,14 @@ func TestJobLifecycleJSONLogging(t *testing.T) {
 			}
 			for _, record := range []map[string]any{started, terminal} {
 				if record["job_id"] != job.id.String() || record["job_type"] != job.kind ||
-					record["owner"] != job.owner ||
-					record["source_name"] != job.sourceName || record["source_type"] != job.sourceType {
+					record["parent_id"] != strings.ToUpper(job.uiJobID.String()[:8]) ||
+					record["child_id"] != strings.ToUpper(job.id.String()[:8]) {
 					t.Fatalf("missing structured context: %v", record)
+				}
+				for _, key := range []string{"owner", "source_name", "source_type", "ui_job_id", "parent_job_id"} {
+					if _, ok := record[key]; ok {
+						t.Fatalf("private or redundant attribute %q: %v", key, record)
+					}
 				}
 				if _, ok := record["owner_name"]; ok {
 					t.Fatalf("record contains owner_name: %v", record)
@@ -101,7 +108,7 @@ func TestJobLifecycleJSONLogging(t *testing.T) {
 			}
 			if terminalHasResults {
 				resultObject, ok := terminalResults.(map[string]any)
-				if !ok || len(resultObject) != 4 || resultObject["files_processed"] != float64(3) ||
+				if !ok || len(resultObject) != 3 || resultObject["files_processed"] != float64(3) ||
 					resultObject["workouts_processed"] != float64(5) || resultObject["workouts_ingested"] != float64(4) {
 					t.Fatalf("results=%v", terminalResults)
 				}
@@ -118,7 +125,7 @@ func TestJobLifecycleJSONLogging(t *testing.T) {
 			if test.wantError != "" && terminal["error"] != test.wantError {
 				t.Fatalf("terminal error=%v, want %q", terminal["error"], test.wantError)
 			}
-			for _, secret := range []string{"/private/source/path", "config_envelope", "lease_token"} {
+			for _, secret := range []string{"/private/source/path", "config_envelope", "lease_token", job.owner, job.sourceName, "HealthAutoExport-2026-01-01.json"} {
 				if strings.Contains(output.String(), secret) {
 					t.Fatalf("logs contain secret %q", secret)
 				}
@@ -143,10 +150,10 @@ func TestConnectionCheckTerminalLogOmitsResults(t *testing.T) {
 	runner := &Runner{
 		logger: slog.New(slog.NewJSONHandler(&output, nil)),
 		outcomeReader: func(context.Context, claimedJob) (jobOutcome, error) {
-			return jobOutcome{status: "succeeded"}, nil
+			return jobOutcome{status: "succeeded", attempt: 1}, nil
 		},
 	}
-	job := claimedJob{id: uuid.New(), kind: "source-connection-check", owner: "owner", sourceName: "source", sourceType: "local"}
+	job := claimedJob{id: uuid.New(), kind: "source-connection-check", owner: "owner", sourceName: "source", sourceType: "local", attempt: 1, logAttemptKnown: true}
 	if err := runner.executeLogged(context.Background(), job, func(context.Context, claimedJob) (executionResult, error) {
 		return executionResult{}, nil
 	}); err != nil {
@@ -164,7 +171,7 @@ func TestCycleFailureLogsUnloggedErrors(t *testing.T) {
 	runner := &Runner{logger: slog.New(slog.NewJSONHandler(&output, nil))}
 	runner.logCycleFailure(context.Background(), errors.New("claim failed"))
 	record := decodeLogLine(t, strings.TrimSpace(output.String()))
-	if record["msg"] != "worker cycle failed" || record["error"] != "claim failed" {
+	if record["msg"] != "worker cycle failed" || record["error"] != "worker operation failed" {
 		t.Fatalf("cycle failure log=%v", record)
 	}
 }

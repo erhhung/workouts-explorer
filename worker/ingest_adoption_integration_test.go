@@ -52,6 +52,9 @@ func TestIngestAdoptionPostgreSQL(t *testing.T) {
 	if _, err := setup.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS postgis`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := setup.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public`); err != nil {
+		t.Fatal(err)
+	}
 	config.RuntimeParams["role"] = "workouts_migration"
 	sqlDB := stdlib.OpenDB(*config)
 	defer sqlDB.Close()
@@ -299,15 +302,15 @@ func TestIngestAdoptionPostgreSQL(t *testing.T) {
 					t.Fatal(err)
 				}
 				// Deletion has priority over source jobs. Finish the real deletion
-				// before checking cross-source suppression by its durable tombstone.
+				// before checking recreation through another source with a new UUID.
 				assertRanIngest(t, runner, ctx)
 				assertCountQuery(t, setup, 0, `SELECT count(*) FROM app.workouts WHERE id=$1`, workoutID)
 				third := insertAdoptionSource(t, setup, keys, accountID, incomingType, localRoot)
 				suppressed := enqueueAdoptionJob(t, setup, keys, third, incomingType)
 				assertRanIngest(t, runner, ctx)
 				assertCountQuery(t, setup, 0, `SELECT count(*) FROM app.workout_import_events WHERE job_id=$1 AND workout_id=$2`, suppressed.childID, workoutID)
-				assertCountQuery(t, setup, 1, `SELECT count(*) FROM app.job_progress WHERE job_id=$1 AND workouts_created_with_route=0 AND workouts_updated_with_route=0`, suppressed.childID)
-				assertCountQuery(t, setup, 0, `SELECT count(*) FROM app.workouts WHERE source_id=$1`, third.sourceID)
+				assertCountQuery(t, setup, 1, `SELECT count(*) FROM app.job_progress WHERE job_id=$1 AND workouts_created_with_route=1 AND workouts_updated_with_route=0`, suppressed.childID)
+				assertCountQuery(t, setup, 1, `SELECT count(*) FROM app.workouts WHERE source_id=$1 AND id<>$2`, third.sourceID, workoutID)
 				assertCountQuery(t, setup, 0, `SELECT count(*) FROM app.workouts WHERE id=$1`, workoutID)
 				assertCountQuery(t, setup, 1, `SELECT count(*) FROM app.workout_deletion_targets WHERE workout_id=$1 AND source_id=$2 AND state='completed'`, workoutID, incoming.sourceID)
 				assertEmptyStaging(t, staging)

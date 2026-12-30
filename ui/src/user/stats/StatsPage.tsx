@@ -33,6 +33,7 @@ import { SegmentedField } from "../../common/components/SegmentedField";
 import { SortIndicator } from "../../common/components/SortIndicator";
 import { TableCellValue } from "../../common/components/TableCellValue";
 import { TableViewport } from "../../common/components/TableViewport";
+import { TableRetryAction } from "../../common/components/TableRetryAction";
 import { Tooltip } from "../../common/components/Tooltip";
 import {
   captureContentScroll,
@@ -218,6 +219,40 @@ function usePagingScroll(value: unknown, pending: boolean, current: boolean) {
   };
 }
 
+function NewVisitsCount({
+  count,
+  label,
+  actionKey,
+  disabled,
+  onActivate,
+}: {
+  count: number;
+  label: string;
+  actionKey: string;
+  disabled: boolean;
+  onActivate: (trigger: HTMLButtonElement) => void;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const activate = () => {
+    if (!disabled && trigger.current) onActivate(trigger.current);
+  };
+  return (
+    <button
+      ref={trigger}
+      type="button"
+      className="table-cell-link"
+      disabled={disabled}
+      aria-label={label}
+      onClick={activate}
+    >
+      <TableCellValue
+        text={count.toLocaleString()}
+        touchAction={{ key: actionKey, onActivate: activate }}
+      />
+    </button>
+  );
+}
+
 function NewVisitsDialog({
   scope,
   group,
@@ -246,6 +281,7 @@ function NewVisitsDialog({
   onShowOnMap?: (target: StatsMapTarget) => void;
 }) {
   const searchId = useId();
+  const closeButton = useRef<HTMLButtonElement>(null);
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -311,6 +347,22 @@ function NewVisitsDialog({
   }, [data, page, count, result.current, result.pending]);
   const dateFormat = useDateFormat();
   const inRange = (date: string) => date >= scope.range.startDate && date <= scope.range.endDate;
+  const touchContext = JSON.stringify([scope, path, input, refresh, attempt, preferEnglish]);
+  const showWorkout = (workoutId: string) => {
+    if (updating || !onShowOnMap) return;
+    onClose();
+    onShowOnMap({ kind: "workout", workoutId });
+  };
+  const showEntity = (visit: NewCoverageVisit) => {
+    if (updating || !onShowOnMap) return;
+    onClose();
+    onShowOnMap({
+      kind: "entity",
+      entityId: visit.entityId,
+      entityKind: visit.entityKind,
+      name: preferredName(visit.name, visit.englishName, preferEnglish).text,
+    });
+  };
   const dateCell = (visit: NewCoverageVisit, previous: boolean) => {
     const date = previous ? visit.previousVisit : visit.newVisit;
     const workoutId = previous ? visit.previousVisitWorkoutId : visit.newVisitWorkoutId;
@@ -321,13 +373,15 @@ function NewVisitsDialog({
         className="table-cell-link"
         key={`${visit.entityId}:${workoutId}:${date}`}
         aria-disabled={updating}
-        onClick={() => {
-          if (updating) return;
-          onClose();
-          onShowOnMap({ kind: "workout", workoutId });
-        }}
+        onClick={() => showWorkout(workoutId)}
       >
-        <TableCellValue text={formatDateOnly(date, dateFormat)} />
+        <TableCellValue
+          text={formatDateOnly(date, dateFormat)}
+          touchAction={{
+            key: JSON.stringify([touchContext, visit.entityId, previous, workoutId, date]),
+            onActivate: () => showWorkout(workoutId),
+          }}
+        />
       </button>
     ) : (
       <TableCellValue text={formatDateOnly(date, dateFormat)} />
@@ -365,7 +419,7 @@ function NewVisitsDialog({
                 Named Coverage identities and the dates of their qualifying visits.
               </Dialog.Description>
             </div>
-            <Dialog.Close className="icon-button" aria-label="Close new visits">
+            <Dialog.Close ref={closeButton} className="icon-button" aria-label="Close new visits">
               &times;
             </Dialog.Close>
           </div>
@@ -377,7 +431,7 @@ function NewVisitsDialog({
             onChange={(event) => setInput(event.target.value)}
             placeholder="Search roads, paths, parks, cities, or regions"
           />
-          {result.error && (
+          {result.error && Boolean(data?.items.length) && (
             <div className="map-banner stats-visits-error" role="alert">
               <span>{result.error}</span>
               <button className="secondary" onClick={() => setAttempt((value) => value + 1)}>
@@ -395,12 +449,22 @@ function NewVisitsDialog({
             rowSample={<span className="table-cell-value">{"\u00a0"}</span>}
             message={
               result.error
-                ? undefined
+                ? data?.items.length
+                  ? undefined
+                  : result.error
                 : !data
                   ? "Loading new visits..."
                   : !data.items.length
                     ? tableEmptyMessage("visits", { search: input })
                     : undefined
+            }
+            messageAction={
+              result.error && !data?.items.length && !result.pending ? (
+                <TableRetryAction
+                  onRetry={() => setAttempt((value) => value + 1)}
+                  focusRef={closeButton}
+                />
+              ) : undefined
             }
           >
             <DataTable fixedRows className="stats-visits-table">
@@ -433,17 +497,7 @@ function NewVisitsDialog({
                               type="button"
                               className="table-cell-link"
                               aria-disabled={updating}
-                              onClick={() => {
-                                if (updating) return;
-                                onClose();
-                                onShowOnMap({
-                                  kind: "entity",
-                                  entityId: visit.entityId,
-                                  entityKind: visit.entityKind,
-                                  name: preferredName(visit.name, visit.englishName, preferEnglish)
-                                    .text,
-                                });
-                              }}
+                              onClick={() => showEntity(visit)}
                             >
                               <TableCellValue
                                 text={
@@ -453,6 +507,14 @@ function NewVisitsDialog({
                                   preferredName(visit.name, visit.englishName, preferEnglish)
                                     .alternate
                                 }
+                                touchAction={{
+                                  key: JSON.stringify([
+                                    touchContext,
+                                    visit.entityKind,
+                                    visit.entityId,
+                                  ]),
+                                  onActivate: () => showEntity(visit),
+                                }}
                               />
                             </button>
                           ) : (
@@ -744,6 +806,14 @@ export function StatsPage({
   const reportRowSlots = tableRowSlots(data?.pagination.totalItems, preferences.pageSize);
   const displayedGroup = data?.groupBy ?? current.groupBy;
   const reportError = prepareError || result.error;
+  const retryReport = () => {
+    if (prepareError) {
+      renewals.current = 0;
+      window.clearTimeout(renewalTimer.current);
+      renewalTimer.current = undefined;
+      setScopeAttempt((value) => value + 1);
+    } else setRefresh((value) => value + 1);
+  };
   const [visibleReportError, setVisibleReportError] = useState<string>();
   const reportRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -828,6 +898,19 @@ export function StatsPage({
       <NavigationPane
         title="Reports"
         label="Reports"
+        value={active.id}
+        items={STATS_REPORTS.map((report) => ({
+          value: report.id,
+          label: report.id === "new-coverage" ? "New coverage" : report.title,
+        }))}
+        onSelect={(id) => {
+          if (id === active.id) return;
+          const report = STATS_REPORTS.find((item) => item.id === id);
+          if (!report) return;
+          setDialog(undefined);
+          setPrepared(undefined);
+          onStateChange((old) => ({ ...old, activeReport: report.id }));
+        }}
         controls={
           <DateRangePicker
             range={dateRange}
@@ -836,23 +919,7 @@ export function StatsPage({
             onCustom={() => setCustomOpen(true)}
           />
         }
-      >
-        {STATS_REPORTS.map((report) => (
-          <button
-            key={report.id}
-            type="button"
-            aria-current={active.id === report.id ? "page" : undefined}
-            onClick={() => {
-              if (report.id === active.id) return;
-              setDialog(undefined);
-              setPrepared(undefined);
-              onStateChange((old) => ({ ...old, activeReport: report.id }));
-            }}
-          >
-            {report.id === "new-coverage" ? "New coverage" : report.title}
-          </button>
-        ))}
-      </NavigationPane>
+      />
       <div className="stats-report-viewport content-background">
         <ContentBackground />
         <section
@@ -918,18 +985,31 @@ export function StatsPage({
                 rowSample={<span className="table-cell-value">{"\u00a0"}</span>}
                 scrollLabel="New Coverage results"
                 message={
-                  !data
-                    ? prepareError || result.error
-                      ? "Report unavailable."
-                      : "Loading new coverage..."
-                    : !data.items.length
-                      ? tableEmptyMessage("coverage results")
-                      : undefined
+                  !data?.items.length && reportError
+                    ? reportError
+                    : !data
+                      ? prepareError || result.error
+                        ? "Report unavailable."
+                        : "Loading new coverage..."
+                      : !data.items.length
+                        ? tableEmptyMessage("coverage results")
+                        : undefined
+                }
+                messageAction={
+                  !data?.items.length &&
+                  reportError &&
+                  visibleReportError === reportError &&
+                  !preparing.current &&
+                  (!scope || !result.pending) ? (
+                    <TableRetryAction onRetry={retryReport} focusRef={heading} />
+                  ) : undefined
                 }
               >
                 <DataTable
                   fixedRows
                   className="stats-table"
+                  pinnedColumns={{ left: [0] }}
+                  fitContentColumns={[0]}
                   fixedColumnWidths={newCoverageTableWidths}
                 >
                   <thead>
@@ -979,22 +1059,29 @@ export function StatsPage({
                           return (
                             <td key={metric} className={count ? "table-action-cell" : undefined}>
                               {count ? (
-                                <button
-                                  type="button"
-                                  className="table-cell-link"
+                                <NewVisitsCount
+                                  count={count}
+                                  actionKey={JSON.stringify([
+                                    scopeKey,
+                                    scope,
+                                    path,
+                                    refresh,
+                                    displayedGroup,
+                                    bucket.bucketStart,
+                                    metric,
+                                    count,
+                                  ])}
                                   disabled={!scope || result.pending || !result.current}
-                                  aria-label={`${METRIC_LABELS[metric]} in ${statsBucketLabel(bucket.bucketStart, displayedGroup, preferences.dateFormat)}: ${count.toLocaleString()}`}
-                                  onClick={(event) =>
+                                  label={`${METRIC_LABELS[metric]} in ${statsBucketLabel(bucket.bucketStart, displayedGroup, preferences.dateFormat)}: ${count.toLocaleString()}`}
+                                  onActivate={(trigger) =>
                                     setDialog({
                                       bucket: bucket.bucketStart,
                                       metric,
                                       count,
-                                      trigger: event.currentTarget,
+                                      trigger,
                                     })
                                   }
-                                >
-                                  {count.toLocaleString()}
-                                </button>
+                                />
                               ) : (
                                 <span className="stats-zero">0</span>
                               )}
@@ -1020,24 +1107,16 @@ export function StatsPage({
                 />
               </TableFooter>
             </div>
-            {visibleReportError && visibleReportError === reportError && (
-              <div className="map-banner stats-report-feedback" role="alert">
-                <span>{visibleReportError}</span>
-                <button
-                  className="secondary"
-                  onClick={() => {
-                    if (prepareError) {
-                      renewals.current = 0;
-                      window.clearTimeout(renewalTimer.current);
-                      renewalTimer.current = undefined;
-                      setScopeAttempt((value) => value + 1);
-                    } else setRefresh((value) => value + 1);
-                  }}
-                >
-                  Retry
-                </button>
-              </div>
-            )}
+            {visibleReportError &&
+              visibleReportError === reportError &&
+              Boolean(data?.items.length) && (
+                <div className="map-banner stats-report-feedback" role="alert">
+                  <span>{visibleReportError}</span>
+                  <button className="secondary" onClick={retryReport}>
+                    Retry
+                  </button>
+                </div>
+              )}
           </div>
         </section>
       </div>

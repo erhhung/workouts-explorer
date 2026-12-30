@@ -1,10 +1,15 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { useState } from "react";
 import { NavigationPane } from "./NavigationPane";
 import { RetainedTab } from "./RetainedTab";
+import * as Popover from "@radix-ui/react-popover";
+import { useNavigationPanePopup } from "../navigationPanePopup";
+import { LabeledDropdown, LabeledDropdownItem } from "./LabeledDropdown";
 
 const key = "workouts:navigation-pane:collapsed";
+afterEach(() => vi.unstubAllGlobals());
 beforeEach(() => {
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: query.includes("min-width"),
@@ -24,6 +29,111 @@ function collapse(title = "Reports") {
   fireEvent.click(screen.getByRole("button", { name: `Collapse ${title} navigation` }));
   act(() => vi.advanceTimersByTime(300));
 }
+function phoneWidth(initialWide = false) {
+  let wide = initialWide;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    get matches() {
+      return query.includes("min-width") ? wide : query.includes("reduced-motion");
+    },
+    addEventListener(_type: string, listener: () => void) {
+      if (query.includes("min-width")) listeners.add(listener);
+    },
+    removeEventListener(_type: string, listener: () => void) {
+      listeners.delete(listener);
+    },
+  }));
+  return (next: boolean) => {
+    wide = next;
+    listeners.forEach((listener) => listener());
+  };
+}
+function SectionPane({ onSelect = vi.fn() }: { onSelect?: (value: string) => void }) {
+  const [value, setValue] = useState("consistency");
+  return (
+    <NavigationPane
+      title="Reports"
+      label="Reports"
+      controls={<button>Select date range</button>}
+      value={value}
+      items={[
+        { value: "consistency", label: "Consistency" },
+        { value: "unavailable", label: "Unavailable", disabled: true },
+        { value: "coverage", label: "New coverage" },
+      ]}
+      onSelect={(next) => {
+        onSelect(next);
+        setValue(next);
+      }}
+    />
+  );
+}
+
+test("phone sections replace the old heading and choices, keep controls mounted and restore the selected desktop pane", async () => {
+  const resize = phoneWidth();
+  const selected = vi.fn();
+  render(<SectionPane onSelect={selected} />);
+  const controls = screen.getByRole("button", { name: "Select date range" });
+  const trigger = screen.getByRole("button", { name: "Reports Consistency" });
+  expect(screen.queryByRole("heading", { name: "Reports" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Consistency" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Collapse Reports/ })).not.toBeInTheDocument();
+  await userEvent.click(trigger);
+  await userEvent.click(screen.getByRole("menuitem", { name: "New coverage" }));
+  await waitFor(() => expect(selected).toHaveBeenCalledExactlyOnceWith("coverage"));
+  expect(screen.getByRole("button", { name: /Reports New coverage/ })).toHaveAccessibleName(
+    "Reports New coverage",
+  );
+  act(() => resize(true));
+  const current = screen.getByRole("button", { name: "New coverage" });
+  expect(current).toHaveAttribute("aria-current", "page");
+  expect(current).toHaveFocus();
+  expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Select date range" })).toBe(controls);
+  act(() => resize(false));
+  expect(screen.getByRole("button", { name: /Reports New coverage/ })).toHaveFocus();
+  expect(screen.getByRole("button", { name: /Reports New coverage/ })).toHaveAccessibleName(
+    "Reports New coverage",
+  );
+  expect(screen.getByRole("button", { name: "Select date range" })).toBe(controls);
+});
+
+test("phone shortcuts use explicit enabled sections and preserve the saved collapsed rail through a popup resize", async () => {
+  const resize = phoneWidth();
+  localStorage.setItem(key, "true");
+  const selected = vi.fn();
+  render(<SectionPane onSelect={selected} />);
+  fireEvent.keyDown(document, { key: "ArrowDown", shiftKey: true });
+  expect(selected).toHaveBeenCalledExactlyOnceWith("coverage");
+  const trigger = screen.getByRole("button", { name: "Reports New coverage" });
+  await userEvent.click(trigger);
+  fireEvent.keyDown(document, { key: "ArrowUp", shiftKey: true });
+  expect(selected).toHaveBeenCalledOnce();
+  act(() => resize(true));
+  await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+  const rail = await screen.findByRole("button", { name: "Preview Reports navigation" });
+  await waitFor(() => expect(rail).toHaveFocus());
+  expect(screen.getByRole("complementary")).toHaveAttribute("data-open", "false");
+  expect(localStorage.getItem(key)).toBe("true");
+  act(() => resize(false));
+  expect(screen.getByRole("button", { name: "Reports New coverage" })).toHaveFocus();
+  expect(localStorage.getItem(key)).toBe("true");
+});
+
+test("automatic Map panes never become section pickers at phone widths", () => {
+  phoneWidth();
+  render(
+    <NavigationPane title="Workout Routes" autoCollapseCanvasWidth={696}>
+      <fieldset>
+        <legend>Workout routes</legend>
+        <button>Map control</button>
+      </fieldset>
+    </NavigationPane>,
+  );
+  expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Map control" })).toBeInTheDocument();
+  expect(screen.getByRole("complementary")).toHaveClass("navigation-pane--automatic");
+});
 test("defaults open and hides every original control only after the closing animation", () => {
   vi.useFakeTimers();
   render(<Pane />);
@@ -233,6 +343,132 @@ test("cross-window storage updates apply without remounting or changing menu sel
     "page",
   );
 });
+
+test("manual collapse closes a framed portal and invalidates a selected action awaiting focus release", async () => {
+  phoneWidth(true);
+  const selected = vi.fn();
+  render(
+    <>
+      <NavigationPane title="Reports">
+        <LabeledDropdown label="Period" value="Current" onReturnFocus={selected}>
+          <LabeledDropdownItem onSelect={selected}>Open editor</LabeledDropdownItem>
+        </LabeledDropdown>
+      </NavigationPane>
+      <input aria-label="Outside editor" />
+    </>,
+  );
+  const trigger = screen.getByRole("button", { name: "Period Current" });
+  await userEvent.click(trigger);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Open editor" }));
+  fireEvent.click(screen.getByRole("button", { name: "Collapse Reports navigation" }));
+  // Reveal before Radix's deferred close handoff: the old action/focus lease stays invalid.
+  fireEvent.click(screen.getByRole("button", { name: "Preview Reports navigation" }));
+  const outside = screen.getByRole("textbox", { name: "Outside editor" });
+  outside.focus();
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  expect(selected).not.toHaveBeenCalled();
+  expect(outside).toHaveFocus();
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  await userEvent.click(trigger);
+  await userEvent.click(screen.getByRole("menuitem", { name: "Open editor" }));
+  await waitFor(() => expect(selected).toHaveBeenCalledTimes(2));
+});
+
+test("registered non-framed portals own editor interaction and close on pane hiding without closing independent dialogs", async () => {
+  phoneWidth(true);
+  function Popup() {
+    const [open, setOpen] = useState(false);
+    const { visible, isVisible, popupRef } = useNavigationPanePopup<HTMLDivElement>(() =>
+      setOpen(false),
+    );
+    return (
+      <Popover.Root open={visible && open} onOpenChange={setOpen}>
+        <Popover.Trigger>Search choices</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content
+            ref={popupRef}
+            aria-label="Choice search"
+            onCloseAutoFocus={(event) => {
+              if (!isVisible()) event.preventDefault();
+            }}
+          >
+            <input aria-label="Choice query" />
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+    );
+  }
+  render(
+    <>
+      <NavigationPane title="Reports">
+        <Popup />
+      </NavigationPane>
+      <div role="dialog" aria-label="Independent editor">
+        <input aria-label="Dialog query" />
+      </div>
+    </>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Collapse Reports navigation" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Preview Reports navigation" }));
+  const trigger = screen.getByRole("button", { name: "Search choices" });
+  await userEvent.click(trigger);
+  // Registration, rather than an aria-controls lookup, owns this portaled editor.
+  trigger.removeAttribute("aria-controls");
+  const query = screen.getByRole("textbox", { name: "Choice query" });
+  await userEvent.type(query, "retained query");
+  expect(screen.getByRole("complementary")).toHaveAttribute("data-open", "true");
+  const dialogQuery = screen.getByRole("textbox", { name: "Dialog query" });
+  fireEvent.pointerDown(dialogQuery, { pointerType: "mouse" });
+  dialogQuery.focus();
+  expect(screen.getByRole("complementary")).toHaveAttribute("data-open", "false");
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choice search" })).toBeNull());
+  expect(dialogQuery).toHaveFocus();
+  expect(screen.getByRole("dialog", { name: "Independent editor" })).toBeInTheDocument();
+  await userEvent.type(dialogQuery, "native editing");
+  expect(dialogQuery).toHaveValue("native editing");
+  fireEvent.click(await screen.findByRole("button", { name: "Preview Reports navigation" }));
+  expect(screen.queryByRole("dialog", { name: "Choice search" })).toBeNull();
+});
+
+test.each([false, true])(
+  "a superseded framed dropdown cannot reclaim a fresh popup's focus or action (select new: %s)",
+  async (selectNew) => {
+    phoneWidth(true);
+    const selected = vi.fn();
+    const restored = vi.fn();
+    render(
+      <NavigationPane title="Reports">
+        <LabeledDropdown label="Period" value="Current" onReturnFocus={restored}>
+          <LabeledDropdownItem current onSelect={selected}>
+            Current
+          </LabeledDropdownItem>
+          <LabeledDropdownItem onSelect={selected}>Open editor</LabeledDropdownItem>
+        </LabeledDropdown>
+      </NavigationPane>,
+    );
+    const trigger = screen.getByRole("button", { name: "Period Current" });
+    await userEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open editor" }));
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Reports navigation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview Reports navigation" }));
+    fireEvent.keyDown(trigger, { key: "ArrowUp" });
+    const current = screen.getByRole("menuitem", { name: "Current" });
+    current.focus();
+    if (selectNew) fireEvent.click(current);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    if (selectNew) {
+      expect(selected).toHaveBeenCalledOnce();
+      expect(restored).toHaveBeenCalledOnce();
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+    } else {
+      expect(current).toHaveFocus();
+      expect(trigger).toHaveAttribute("aria-expanded", "true");
+      expect(selected).not.toHaveBeenCalled();
+      expect(restored).not.toHaveBeenCalled();
+    }
+  },
+);
 
 test("collapsed section shortcuts retain active-tab, editor and modal ownership without opening the pane", () => {
   vi.useFakeTimers();

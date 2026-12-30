@@ -8,6 +8,7 @@ import { chromium, expect } from "@playwright/test";
 import { checkCheckboxPickerTouch } from "./checkbox-picker-touch.mjs";
 const root = fileURLToPath(new URL("../../", import.meta.url)),
   output = process.env.UI_ACCEPTANCE_OUTPUT ?? path.join(root, "test-results/map-pane");
+// UI_MAP_PANE_VIEWPORT=1032x1290 runs the existing touch-tablet profile in both themes.
 await mkdir(output, { recursive: true });
 const source = await readFile(path.join(root, "src/user/map/MapPage.test.tsx"), "utf8");
 const fixture = new Function(
@@ -70,6 +71,7 @@ try {
         context = await browser.newContext({ viewport, hasTouch: touch, deviceScaleFactor: 2 }),
         page = await context.newPage(),
         errors = [];
+      let selectionRequests = 0;
       page.on("pageerror", (error) => errors.push(String(error)));
       await page.addInitScript(() =>
         localStorage.setItem("workouts:navigation-pane:collapsed", "true"),
@@ -80,8 +82,10 @@ try {
         assert.ok(
           ["https://map-pane.example.test", "https://tiles.example.test"].includes(u.origin),
         );
-        if (u.pathname === "/api/maps" && req.method() === "POST")
+        if (u.pathname === "/api/maps" && req.method() === "POST") {
+          selectionRequests++;
           return route.fulfill({ json: fixture.selection });
+        }
         if (u.pathname.startsWith("/api/maps/") && req.method() === "DELETE")
           return route.fulfill({ status: 204 });
         assert.equal(req.method(), "GET");
@@ -92,9 +96,9 @@ try {
         if (u.pathname.includes("/coverage/path/") && u.pathname.endsWith("/stats"))
           return route.fulfill({
             json: {
-              entityId: "E".repeat(32),
+              entityId: u.pathname.split("/").at(-2),
               entityKind: "path",
-              name: "Touch Road",
+              name: u.pathname.includes("D".repeat(32)) ? "Other Touch Road" : "Touch Road",
               localityName: "Fixture city",
               regionId: "fixture",
               regionName: "Fixture region",
@@ -183,6 +187,7 @@ try {
             referenceWidth: document
               .querySelector(".stats-page .navigation-pane")
               .getBoundingClientRect().width,
+            rootRem: parseFloat(getComputedStyle(document.documentElement).fontSize),
             resize: window.paneResizeCount,
             camera: window.paneMap && {
               center: window.paneMap.getCenter().toArray(),
@@ -257,7 +262,19 @@ try {
         0,
       );
       if (profile.width >= 744)
-        assert.ok(Math.abs(closed.pane.width - closed.referenceWidth) < 1, JSON.stringify(closed));
+        assert.ok(
+          Math.abs(closed.pane.width + 0.5 * closed.rootRem - closed.referenceWidth) < 1,
+          JSON.stringify(closed),
+        );
+      assert.ok(
+        Math.abs(
+          closed.railTitle.x +
+            closed.railTitle.width / 2 -
+            (closed.rail.x + closed.rail.width / 2) +
+            0.5,
+        ) < 0.5,
+        JSON.stringify(closed),
+      );
       assert.ok(
         Math.abs(
           closed.chevron.y + closed.chevron.height / 2 - closed.legend.y - closed.legend.height / 2,
@@ -424,7 +441,7 @@ try {
       if ((await pane.getAttribute("data-open")) === "false") {
         if (touch) await rail.tap();
         else {
-          await page.mouse.move(profile.width - 2, 2);
+          await page.mouse.move(page.viewportSize().width - 2, 2);
           await rail.hover();
         }
       }
@@ -472,9 +489,17 @@ try {
           .locator("[data-workout-id]")
           .first()
           .getAttribute("data-workout-id");
+        const firstWorkout = fixture.selection.workouts.find(({ id }) => id === routeID),
+          otherWorkout = seedRoutes.find(({ type }) => type.key !== firstWorkout.type.key),
+          routeIDs = [routeID, otherWorkout.id],
+          coordinates = [
+            [-105.2895, 39.9005],
+            [-105.286, 39.899],
+          ],
+          popup = page.locator(".map-route-popup");
         const install = async (coverage = false) => {
           await page.evaluate(
-            ({ coverage, id }) => {
+            ({ coverage, routeIDs, coordinates }) => {
               const map = window.paneMap,
                 layer = coverage ? "private-workout-coverage" : "private-workout-routes",
                 source = "fixture-touch-" + (coverage ? "coverage" : "raw");
@@ -483,24 +508,27 @@ try {
                 map.addSource(source, {
                   type: "geojson",
                   data: {
-                    type: "Feature",
-                    properties: coverage
-                      ? {
-                          entityId: "E".repeat(32),
-                          entityKind: "path",
-                          sourceEntityId: "E".repeat(32),
-                          sourceEntityKind: "path",
-                          name: "Touch Road",
-                        }
-                      : { workoutId: id, sortOrder: 1 },
-                    geometry: {
-                      type: "LineString",
-                      coordinates: [
-                        [-105.29, 39.9],
-                        [-105.2895, 39.9005],
-                        [-105.289, 39.901],
-                      ],
-                    },
+                    type: "FeatureCollection",
+                    features: coordinates.map(([lng, lat], index) => ({
+                      type: "Feature",
+                      properties: coverage
+                        ? {
+                            entityId: (index ? "D" : "E").repeat(32),
+                            entityKind: "path",
+                            sourceEntityId: (index ? "D" : "E").repeat(32),
+                            sourceEntityKind: "path",
+                            name: index ? "Other Touch Road" : "Touch Road",
+                          }
+                        : { workoutId: routeIDs[index], sortOrder: index + 1 },
+                      geometry: {
+                        type: "LineString",
+                        coordinates: [
+                          [lng - 0.0005, lat - 0.0005],
+                          [lng, lat],
+                          [lng + 0.0005, lat + 0.0005],
+                        ],
+                      },
+                    })),
                   },
                 });
               map.addLayer({
@@ -511,42 +539,119 @@ try {
               });
               map.jumpTo({ center: [-105.2895, 39.9005], zoom: 15.5 });
             },
-            { coverage, id: routeID },
+            { coverage, routeIDs, coordinates },
           );
           const layer = coverage ? "private-workout-coverage" : "private-workout-routes";
           await expect
             .poll(() =>
-              page.evaluate((layer) => {
-                const map = window.paneMap;
-                return (
-                  !map.isMoving() &&
-                  map.queryRenderedFeatures(map.project([-105.2895, 39.9005]), { layers: [layer] })
-                    .length > 0
-                );
-              }, layer),
+              page.evaluate(
+                ({ layer, coordinates }) => {
+                  const map = window.paneMap;
+                  return (
+                    !map.isMoving() &&
+                    coordinates.every(
+                      (coordinate) =>
+                        map.queryRenderedFeatures(map.project(coordinate), { layers: [layer] })
+                          .length > 0,
+                    )
+                  );
+                },
+                { layer, coordinates },
+              ),
             )
             .toBe(true);
-          return page.evaluate(() => {
+          return page.evaluate((coordinates) => {
             const map = window.paneMap,
-              point = map.project([-105.2895, 39.9005]),
               box = map.getCanvas().getBoundingClientRect();
-            return { x: box.left + point.x, y: box.top + point.y };
-          });
+            return coordinates.map((coordinate) => {
+              const point = map.project(coordinate);
+              return { x: box.left + point.x, y: box.top + point.y };
+            });
+          }, coordinates);
         };
-        const rawPoint = await install();
+        const [rawPoint, otherRawPoint] = await install();
         const camera = () =>
           page.evaluate(() => ({
             center: window.paneMap.getCenter().toArray(),
             zoom: window.paneMap.getZoom(),
           }));
-        const beforeTap = await camera();
+        const tapState = async () => ({
+          camera: await camera(),
+          focus: await page.evaluate(() => new URL(location.href).searchParams.get("workoutId")),
+          allRoutesChecked: await pane
+            .locator('input[aria-label="Select all workout routes"]')
+            .isChecked(),
+          selectionRequests,
+        });
+        const persist = async () => {
+          await expect(popup).toHaveCount(1);
+          await expect(popup).toBeVisible();
+          const original = await popup.elementHandle(),
+            started = await page.evaluate(() => performance.now());
+          // Real elapsed time and original-node identity catch expiry even if help is later reopened.
+          await page.waitForTimeout(10_500);
+          const elapsed = await page.evaluate((started) => performance.now() - started, started);
+          assert.ok(elapsed > 10_000, `Only ${elapsed} ms elapsed`);
+          assert.equal(await original.evaluate((node) => node.isConnected), true);
+          await expect(popup).toHaveCount(1);
+          await expect(popup).toBeVisible();
+          return elapsed;
+        };
+        const replace = async (point, text) => {
+          const original = await popup.elementHandle(),
+            before = await popup.boundingBox();
+          await page.touchscreen.tap(point.x, point.y);
+          await expect(popup).toHaveCount(1);
+          await expect(popup).toContainText(text);
+          assert.equal(await original.evaluate((node) => node.isConnected), false);
+          const after = await popup.boundingBox();
+          assert.ok(Math.abs(after.x - before.x) > 100, JSON.stringify({ before, after }));
+          assert.ok(Math.abs(after.y - before.y) > 50, JSON.stringify({ before, after }));
+          assert.ok(Math.abs(after.x + after.width / 2 - point.x) < 2);
+          assert.ok(Math.abs(after.y + after.height - (point.y - 16)) < 2);
+        };
+        const outsidePoint = await page.locator(".maplibregl-canvas").evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          return { x: box.x + box.width * 0.8, y: box.y + box.height * 0.75 };
+        });
+        const pan = async () => {
+          const before = await camera(),
+            gesture = await context.newCDPSession(page);
+          await gesture.send("Input.dispatchTouchEvent", {
+            type: "touchStart",
+            touchPoints: [outsidePoint],
+          });
+          for (let step = 1; step <= 6; step++) {
+            await gesture.send("Input.dispatchTouchEvent", {
+              type: "touchMove",
+              touchPoints: [{ x: outsidePoint.x - step * 12, y: outsidePoint.y - step * 4 }],
+            });
+            await page.waitForTimeout(30);
+          }
+          await gesture.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          await gesture.detach();
+          await expect(popup).toHaveCount(0);
+          await expect.poll(camera).not.toEqual(before);
+          await expect.poll(() => page.evaluate(() => window.paneMap.isMoving())).toBe(false);
+        };
+        const mousePreview = async (point, text) => {
+          await page.mouse.move(outsidePoint.x, outsidePoint.y);
+          await page.mouse.move(point.x, point.y);
+          await expect(popup).toContainText(text);
+          await expect(popup).toHaveCount(1);
+          await page.mouse.move(page.viewportSize().width + 10, page.viewportSize().height + 10);
+          await expect(popup).toHaveCount(0);
+          await expect(pane).toHaveAttribute("data-open", "false");
+        };
+        await mousePreview(rawPoint, firstWorkout.type.name);
+        const beforeTap = await tapState();
         await page.touchscreen.tap(rawPoint.x, rawPoint.y);
-        await expect(page.locator(".map-route-popup")).toBeVisible();
+        await expect(popup).toContainText(firstWorkout.type.name);
         assert.equal(
           await page.evaluate(() => new URL(location.href).searchParams.has("workoutId")),
           false,
         );
-        assert.deepEqual(await camera(), beforeTap);
+        assert.deepEqual(await tapState(), beforeTap);
         await expect(pane.locator(`[data-workout-id="${routeID}"]`)).toHaveClass(/is-hovered/);
         await expect
           .poll(() =>
@@ -562,21 +667,37 @@ try {
           ),
           "#c026ff",
         );
-        await expect(page.locator(".map-route-popup")).toHaveCount(0, { timeout: 6500 });
+        const rawPersistenceMs = await persist();
+        assert.deepEqual(await tapState(), beforeTap);
+        await replace(otherRawPoint, otherWorkout.type.name);
+        const rawReplacementPersistenceMs = await persist();
+        assert.deepEqual(await tapState(), beforeTap);
         await expect(pane.locator(`[data-workout-id="${routeID}"]`)).not.toHaveClass(/is-hovered/);
+        await page.touchscreen.tap(outsidePoint.x, outsidePoint.y);
+        await expect(popup).toHaveCount(0);
+        assert.deepEqual(await tapState(), beforeTap);
+        await page.touchscreen.tap(rawPoint.x, rawPoint.y);
+        await expect(popup).toBeVisible();
+        await pan();
+        const [holdPoint] = await install();
         const gesture = await context.newCDPSession(page);
         await gesture.send("Input.dispatchTouchEvent", {
           type: "touchStart",
-          touchPoints: [rawPoint],
+          touchPoints: [holdPoint],
         });
         await expect
           .poll(() => page.evaluate(() => new URL(location.href).searchParams.get("workoutId")))
           .toBe(routeID);
         await gesture.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         await gesture.detach();
+        await expect(
+          page.getByRole("button", { name: "Hold to isolate selected route" }),
+        ).toBeVisible();
+        await expect.poll(() => page.evaluate(() => window.paneMap.isMoving())).toBe(false);
         await rail.tap();
         await pane.getByRole("button", { name: "Coverage", exact: true }).tap();
-        const roadPoint = await install(true);
+        const [roadPoint, otherRoadPoint] = await install(true);
+        const beforeCoverageTap = await tapState();
         await page.touchscreen.tap(roadPoint.x, roadPoint.y);
         await expect(pane).toHaveAttribute("data-open", "false");
         await expect(page.locator(".map-route-popup")).toHaveCount(0);
@@ -584,12 +705,32 @@ try {
           "data-visible",
           "false",
         );
+        assert.deepEqual(await tapState(), beforeCoverageTap);
+        await mousePreview(roadPoint, "Touch Road");
         await page.touchscreen.tap(roadPoint.x, roadPoint.y);
         await expect(page.locator(".map-coverage-popup")).toContainText("Touch Road");
+        const coveragePersistenceMs = await persist();
+        assert.deepEqual(await tapState(), beforeCoverageTap);
+        await replace(otherRoadPoint, "Other Touch Road");
+        const coverageReplacementPersistenceMs = await persist();
+        assert.deepEqual(await tapState(), beforeCoverageTap);
+        await page.touchscreen.tap(outsidePoint.x, outsidePoint.y);
+        await expect(popup).toHaveCount(0);
+        assert.deepEqual(await tapState(), beforeCoverageTap);
+        await page.touchscreen.tap(roadPoint.x, roadPoint.y);
+        await expect(page.locator(".map-coverage-popup")).toContainText("Touch Road");
+        await pan();
         touchGestures = {
           quickTapPreview: true,
           quickTapDidNotFit: true,
-          previewExpired: true,
+          rawPersistenceMs,
+          rawReplacementPersistenceMs,
+          coveragePersistenceMs,
+          coverageReplacementPersistenceMs,
+          replacementsRepositioned: true,
+          outsideTapsDismissed: true,
+          pansDismissed: true,
+          mousePreviewsDismissedOnLeave: true,
           longHoldFocused: true,
           paneDismissTapConsumed: true,
           secondTapRoadInfo: true,

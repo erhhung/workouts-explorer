@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 import { App } from "../App";
 import { ADMIN_SESSION_EXPIRED_EVENT, SESSION_EXPIRED_EVENT, api } from "../common/api";
+import { BROWSER_TABLE_PAGE_SIZE_KEY } from "../common/browserTablePreferences";
 import { AdminUsers, validInvitationEmail } from "./accounts/AdminUsers";
 import { helmConfigurationFixture } from "./settings/helmConfiguration.testFixtures";
 
@@ -92,7 +93,6 @@ function setup(
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
           clockFormat: "12h",
           dateFormat: "mm/dd/yyyy",
-          pageSize: 25,
           initialized: true,
         }),
       );
@@ -136,6 +136,142 @@ function setup(
 }
 
 describe("administrator workspace", () => {
+  test("administrator tables use the shared browser/default size and react to cross-tab changes", async () => {
+    const entries = Array.from({ length: 80 }, (_, index) => ({
+      ...users.items[0],
+      id: index.toString(16).padStart(32, "0"),
+      username: `reader${String(index).padStart(2, "0")}`,
+    }));
+    setup("/admin/accounts/users", (path) => {
+      if (path === "/api/config") return json({ ...config, defaultTableRowsPerPage: 75 });
+      if (path === "/api/admin/directory") return json({ ...users, items: entries });
+      if (path === "/api/admin/me/preferences")
+        return json({
+          theme: "dark",
+          units: "metric",
+          timezone: "UTC",
+          clockFormat: "24h",
+          initialized: true,
+        });
+    });
+    const table = await screen.findByRole("table", {}, { timeout: 5000 });
+    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(76));
+    act(() => {
+      localStorage.setItem(BROWSER_TABLE_PAGE_SIZE_KEY, "25");
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: BROWSER_TABLE_PAGE_SIZE_KEY,
+          newValue: "25",
+          storageArea: localStorage,
+        }),
+      );
+    });
+    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(26));
+    await userEvent.click(screen.getByRole("button", { name: /Open account menu/ }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Preferences" }));
+    expect(screen.getByRole("combobox", { name: "Table rows per page" })).toHaveTextContent("25");
+  });
+
+  test("administrator signout retains an existing owner/browser page-size choice", async () => {
+    localStorage.setItem(BROWSER_TABLE_PAGE_SIZE_KEY, "50");
+    let signedOut = false;
+    setup("/admin/accounts/users", (path, init) => {
+      if (path === "/api/admin/session" && init?.method === "DELETE") {
+        signedOut = true;
+        return new Response(null, { status: 204 });
+      }
+      if (path === "/api/admin/session" && signedOut) return json({ title: "Unauthorized" }, 401);
+      return undefined;
+    });
+    await userEvent.click(await screen.findByRole("button", { name: /Open account menu/ }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Preferences" }));
+    expect(screen.getByRole("combobox", { name: "Table rows per page" })).toHaveTextContent("50");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: /Open account menu/ }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    await waitFor(() => expect(location.pathname).toBe("/login"));
+    expect(localStorage.getItem(BROWSER_TABLE_PAGE_SIZE_KEY)).toBe("50");
+  });
+
+  test.each([
+    ["accounts", "users", "Accounts", "Users"],
+    ["osm", "history", "OSM Maps", "Update history"],
+    ["operations", "announcements", "Operations", "Announcements"],
+    ["settings", "configuration", "Settings", "Helm configuration"],
+  ])(
+    "phone %s navigation exposes only the section picker and keeps the same route action",
+    async (tab, section, title, value) => {
+      vi.stubGlobal("matchMedia", () => ({
+        matches: false,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }));
+      try {
+        setup(`/admin/${tab}/${section}`);
+        const nav = await screen.findByRole("navigation", { name: `${title} sections` });
+        const picker = within(nav).getByRole("button", { name: `${title} ${value}` });
+        expect(within(nav).queryByRole("heading")).not.toBeInTheDocument();
+        expect(within(nav).getAllByRole("button")).toHaveLength(1);
+        await userEvent.click(picker);
+        expect(screen.getByRole("menuitem", { name: value })).toHaveAttribute(
+          "aria-current",
+          "page",
+        );
+        await userEvent.click(screen.getByRole("menuitem", { name: value }));
+        await waitFor(() => expect(picker).toHaveFocus());
+        expect(location.pathname).toBe(`/admin/${tab}/${section}`);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  test("phone admin section pickers retain OSM and nested Settings routes across primary tabs", async () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    try {
+      localStorage.setItem("workouts:navigation-pane:collapsed", "true");
+      setup("/admin/settings/application", (path) =>
+        path === "/api/admin/osm/regions"
+          ? json({
+              refreshEnabled: false,
+              updatesEnabled: true,
+              providers: [],
+              regions: [],
+              refresh: null,
+            })
+          : undefined,
+      );
+      const user = userEvent.setup();
+      const settings = await screen.findByRole("button", {
+        name: "Settings Application settings",
+      });
+      await user.click(settings);
+      await user.click(screen.getByRole("menuitem", { name: "Helm configuration" }));
+      await waitFor(() => expect(location.pathname).toBe("/admin/settings/configuration"));
+      const tabs = screen.getByRole("navigation", { name: "Administration" });
+      await user.click(within(tabs).getByRole("link", { name: "OSM Maps" }));
+      const osm = screen.getByRole("button", { name: "OSM Maps Regions" });
+      await user.click(osm);
+      await user.click(screen.getByRole("menuitem", { name: "Update history" }));
+      await waitFor(() => expect(location.pathname).toBe("/admin/osm/history"));
+      await user.click(within(tabs).getByRole("link", { name: "Settings" }));
+      expect(location.pathname).toBe("/admin/settings/configuration");
+      expect(
+        screen.getByRole("button", { name: "Settings Helm configuration" }),
+      ).toBeInTheDocument();
+      await user.click(within(tabs).getByRole("link", { name: "OSM Maps" }));
+      expect(location.pathname).toBe("/admin/osm/history");
+      expect(screen.getByRole("button", { name: "OSM Maps Update history" })).toBeInTheDocument();
+      expect(localStorage.getItem("workouts:navigation-pane:collapsed")).toBe("true");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   test.each([
     ["accounts", "users", "users"],
     ["operations", "announcements", "announcements"],
@@ -437,7 +573,6 @@ describe("administrator workspace", () => {
       timezone: "UTC",
       clockFormat: "12h",
       dateFormat: "mm/dd/yyyy",
-      pageSize: 25,
       initialized: true,
     };
     const { requests } = setup("/admin/operations/announcements", (path, init) => {
@@ -493,8 +628,9 @@ describe("administrator workspace", () => {
       timezone: "UTC",
       clockFormat: "24h",
       dateFormat: "yyyy/mm/dd",
-      pageSize: 50,
     });
+    expect(localStorage.getItem(BROWSER_TABLE_PAGE_SIZE_KEY)).toBe("50");
+    expect(preferences).not.toHaveProperty("pageSize");
     expect(new Headers(patch[1]?.headers).get("X-CSRF-Token")).toBe("admin-csrf");
     expect(
       requests.mock.calls.every(

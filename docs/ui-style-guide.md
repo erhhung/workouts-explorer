@@ -36,10 +36,14 @@ feature contracts, not in this guide.
 | Report sidebar, grouped table replacement and table-to-Map navigation | [StatsPage](../ui/src/user/stats/StatsPage.tsx) |
 | Administrator tab/category hierarchy | Reuse [StatsPage](../ui/src/user/stats/StatsPage.tsx) left navigation and shared shell/workspace behavior; feature contracts live in the [admin UI specification](admin-ui-spec.md) |
 | Collapsible navigation and automatic Map controls | [NavigationPane](../ui/src/common/components/NavigationPane.tsx) owns clipped reveal, rail and hover/touch preview; report/admin panes use saved pinned state, while Map uses width-driven automatic mode |
+| Phone section navigation when no left pane is shown | [SectionNavigationSelect](../ui/src/common/components/SectionNavigationSelect.tsx), shared through SidebarNavigation/NavigationPane; match the Date range picker and retain explicit section/routing state |
+| Framed caption/value/V dropdowns | [LabeledDropdown](../ui/src/common/components/LabeledDropdown.tsx), `LabeledDropdownItem` and `LabeledDropdownEditor`; shared by Date range, section navigation, Base map and task filters |
 | Editable application settings pages | [AdminApplicationSettings](../ui/src/admin/settings/AdminApplicationSettings.tsx): shared section caption, Preferences-width/padding/category headings, intrinsically aligned checkbox frames and delayed multiline help |
 | Timeline bar charts, outlier scales and report disclosures | [ConsistencyReport](../ui/src/user/stats/ConsistencyReport.tsx), [chart helpers](../ui/src/user/stats/consistency.ts) and the [Consistency contract](functional-spec.md#consistency-report) |
 | Session-owned tab retention, visibility and scroll ownership | [RetainedTab](../ui/src/common/components/RetainedTab.tsx) and the [workspace contract](functional-spec.md#feature-retain-tab-workspaces) |
 | Shared first/last, single-step and multi-page navigation | [PageNavigation](../ui/src/common/components/PageNavigation.tsx) |
+| Owner/admin header and compact active-tab navigation | [ResponsiveHeader](../ui/src/common/components/ResponsiveHeader.tsx) and the [responsive contract](functional-spec.md#feature-use-the-responsive-interface) |
+| Automatically collapsible Coverage legend and diagnostics | [MapCoverageOverlay](../ui/src/user/map/MapCoverageOverlay.tsx), following automatic Map navigation |
 | Guarded invisible keyboard accelerators and table ownership | [keyboardShortcuts](../ui/src/common/keyboardShortcuts.ts) and the [shortcut contract](functional-spec.md#feature-keyboard-shortcuts) |
 | Consistent tab content backgrounds and clipped decorative atmosphere | [ContentBackground](../ui/src/common/components/ContentBackground.tsx) and the shared content-background rule in the [product stylesheet](../ui/src/common/styles.css) |
 | Task filters, disclosures, progress and notifications | [DataSync](../ui/src/user/data-sync/DataSync.tsx) |
@@ -117,6 +121,12 @@ substituting the configured minimum. Login gates submission only on nonempty inp
 state: preserve raw credentials, apply no client format/length checks and show no field-error
 borders.
 
+Every editable username, password and password-confirmation field uses `autocapitalize="none"`,
+`autocorrect="off"` and `spellcheck="false"`, including recovery, administrator reset and source
+credentials. Shared credential fields retain these attributes when a password is revealed. Preserve
+existing autocomplete/password-manager hints and raw typed values; unrelated names and prose fields
+keep their normal editing defaults.
+
 - Use the bundled application font and established heading, body, table and numeric treatments. A
   sidebar section heading should look like the equivalent section heading elsewhere; report titles
   should use the existing title hierarchy.
@@ -143,11 +153,11 @@ borders.
 - On iOS, install the shared held-scroll release policy once for every tab's native vertical scroll
   surfaces, including nested lists, sidebars and dialogs. A drag held still for 250ms stops at
   release; short flicks and a drag resumed before release keep native momentum. Measure physical
-  touch-event timestamps so delayed delivery on a busy page does not shorten the hold. Preserve
-  scroll offsets and original overflow declarations after WebKit settles, and let a new gesture
-  interrupt that settling immediately. Keep taps, text editing/selection, horizontal/custom pans and
-  pinch zoom native; Map canvas and the existing Helm gesture owner retain their own motion
-  handling.
+  touch-event timestamps so delayed delivery on a busy page does not shorten the hold. Finger drift
+  under 5 CSS pixels does not restart the pause; movement of 5 pixels or more does. Preserve scroll
+  offsets and original overflow declarations after WebKit settles, and let a new gesture interrupt
+  that settling immediately. Keep taps, text editing/selection, horizontal/custom pans and pinch
+  zoom native; Map canvas and the existing Helm gesture owner retain their own motion handling.
 - Align owner-tab content's initial top inset with the Map/Stats control sidebars: Summary's Date
   range control and Data sync's first panels share that inset. Keep that same gap below Summary's
   control and between Data sync's primary panels, including selected-run, history and notification
@@ -202,6 +212,15 @@ borders.
 - Context-menu actions have no tooltip help, including disabled actions. Do not wrap them in shared
   tooltips or attach native title bubbles; use their labels and normal enabled/disabled styling to
   convey availability.
+- Ellipsis menus use the shared semantic surface: table is the default, while `surface="card"`
+  aligns card and non-table card-list action popups flush with the trigger's right edge. Keep table
+  insets, shared vertical offsets, side flipping, collision handling and focus ownership intact.
+- On iOS, menu triggers, option/action/group labels and sideways collapsed-strip captions suppress
+  native text selection and touch callouts, including the associated selection magnifier. Cover
+  their label descendants rather than suppressing an entire page or popup. Preserve selection and
+  copy/paste in editable/search fields and contenteditable regions, plus ordinary table/data text. A
+  read-only field used solely as a menu trigger follows the noneditable trigger policy; other
+  read-only data fields stay selectable.
 - Keep action labels stable while work is pending. Indicate busy state through disabled controls, a
   busy cursor and accessible busy semantics rather than replacing an action label with progress
   text.
@@ -320,6 +339,9 @@ borders.
   preferences 25/50/75/100 use a 25-row cap. Reuse the shared table-layout helpers and keep larger
   page records available inside the scrolling frame. Road Coverage headers have hard intrinsic
   minima including their sort-arrow lane; constrained layouts must not ellipsize those labels.
+  Summary explicitly leaves page fitting when its header and at least five complete rows cannot fit,
+  bounded by the actual workout total. In that mode the page scrolls and reserves the browser's full
+  rows-per-page choice, not the normal visible-row cap. Restore fitting when space returns.
 - Workout numeric-filter sliders use a native square thumb hit box matching the 2.25rem comparison
   control. Transparent borders enlarge that box while the painted padding box remains 1.5rem by 1rem
   with its existing color/outline. Native range keyboard, disabled and touch behavior remain intact;
@@ -367,6 +389,93 @@ borders.
   preserve genuine keyboard-only previews. OS/browser switching shortcuts must remain unconsumed and
   must not be mistaken for fresh focus-navigation intent. Standalone modifiers do not imply focus
   loss or dismiss an otherwise valid hover preview.
+
+## Framed Choice Dropdowns
+
+Use `LabeledDropdown` for the frame with an uppercase caption, selected value and orange V. Date
+range, Reports and every administrator section switcher, Base map and task-history filters share
+this implementation rather than mixing independent Select/Popover/Menu trigger lifecycles. Ordinary
+form `PreferenceSelect` controls retain their native editing/selection contract. The header's
+application-tab switcher is an intentional exception: repeat taps keep that menu open.
+
+- Tapping an already-open framed control toggles its popup closed once. Selection and genuine
+  outside interaction dismiss it. Preserve keyboard opening, typeahead/roving navigation, Escape,
+  focus return and same-current section actions without a close/reopen blink.
+- Pane visibility owns all descendant dropdown/Popover lifetimes throughout the app, including
+  body-portaled options. Use `useNavigationPanePopup` to register the portal and close it when its
+  pane logically hides or collapses, without waiting for the closing animation. This applies to
+  automatic Map previews, Stats Date range and administrator panes, not a Map-only exception. Cancel
+  pending holds, uncommitted drafts and deferred actions; reopening the pane starts with its
+  dropdowns closed. Do not restore focus to an inert/hidden trigger or pull it away from an outside
+  target, surviving rail, editor or newer popup. Independent dialogs retain their own lifetime.
+  Preserve committed selections and do not issue data mutations/refetches just to dismiss a pane
+  popup.
+- Dropdown and pane dismissal have separate boundaries. A pointer outside an owned dropdown but
+  still inside the visible pane dismisses only the dropdown; a map/header/outside-pane pointer
+  dismisses the preview as well. For modal body/document retargeting, use the actual pointer
+  coordinates and visible pane border box while retaining authoritative owned-portal targets.
+  Consume the dismissal activation so a control underneath is not also activated.
+- Automatic panes settle their measured strip/full-width geometry before enabling transitions or
+  revealing closing content. Narrow Map reloads start with the strip; wide hosts start open. Do not
+  animate an initial full pane into the strip, guess from device identity, or skip hidden-content
+  measurement. Retained-tab reveals remeasure before motion and preserve ordinary later previews.
+- Supply choices through `LabeledDropdownItem`, with `current`, `currentPage` or `radioValue` as
+  appropriate. Use semantic current/checked markers consistently, retain groups and disabled
+  choices, and defer routing/nested-editor actions until the popup releases its focus trap.
+- Use `LabeledDropdownEditor` for embedded text entry so menu typeahead does not take caret/editing
+  keys; Escape remains available. Preserve iOS field selection/copy/paste and native scrolling.
+- On touch-only capability profiles with actual touch input, paint the current checked choice using
+  the same accent/ink treatment as pointer hover only for single-choice menus whose selection
+  immediately dismisses the popup. This includes framed choices and form selects, not only Reports.
+  Apply-based multi-select pickers retain their checkbox/checkmark indicators without persistent
+  orange selected-row fills, including Workout log Type and Workout routes bulk type selection.
+  Preserve ordinary press/hover feedback, disabled states and keyboard modality; genuine
+  mouse/trackpad input on a hybrid device restores its established hover behavior.
+- Reuse trigger-width anchoring and available-height scrolling. Task filters may supply their shared
+  row anchor, nonmodal behavior and radio semantics; do not duplicate the positioning logic. Keep
+  post-close focus handoffs and retained route/filter/pin state in the owning adapter.
+
+Form `PreferenceSelect` labels share their styled control's toggle ownership. A completed label tap
+opens or closes once; prevent native label forwarding from reopening a just-dismissed popup. Keep
+the accessible label association, disabled/keyboard behavior and focus trap, with no transient label
+color or native tap-highlight flash. Do not suppress selection on editable fields or data values.
+
+### Shared Outside-Pointer Owner Guard
+
+All dropdown and popover owners use `usePopupOutsidePointer` with authoritative open, content,
+trigger and dismissal state. Capture the first outside press before card/action/hold handlers,
+consume only its activation and compatibility click, and dismiss explicitly. The next independent
+pointer or keyboard gesture works normally; primitive outside-dismissal callbacks alone are too late
+for this contract. Keep the original source-event identity so deferred notifications cannot replace
+a newer gesture's guard.
+
+Consolidated examples and their shared ownership entry points:
+
+| Popup Or Popover | Examples And Ownership |
+|---|---|
+| Framed choice menus | `LabeledDropdown`: Summary/Map/Stats Date range and recent ranges, Map Base map, compact Reports/admin sections, Data Sync Operation/Status |
+| Form selects | `PreferenceSelect`: Preferences Theme/Units/rows and other selects, TimeOfDayField parts, Source type, Announcement delivery/audience/importance/frequency |
+| Header menus | `ResponsiveHeader` application-tab selection and `AccountMenu` user/admin profile menus |
+| Combo menus | `ComboButton`: Manual sync Start sync/Upload files and Announcement primary/draft alternatives |
+| Calendar popovers | `DateInput`: custom ranges, bounded sync dates and Announcement expiration |
+| Map type selection | `WorkoutTypeSelection`: Workout routes bulk-checkbox picker and its draft Apply/Cancel flow |
+| Report type selection | `ConsistencyTypeFilter`: per-section workout-type pickers |
+| Table column filters | `WorkoutColumnFilter`: Type, weekday/date and numeric filters, including nested `ComparisonSelect` |
+| Audience selection | `AnnouncementAudiencePicker`: specific-user draft Save/Cancel; its read-only input is an activation trigger |
+| Row/card actions | `TableActionMenuRoot`/`TableActionMenuTrigger`/`TableActionMenuContent`: Workouts, Sources, Users, Regions and Announcements |
+| Prepared job menus | Data Sync individual and page-bulk actions, including pending-open eligibility preparation and cancellation |
+
+Providers and `usePopupPointerBranch` register owned portal branches; ID-linked submenus remain part
+of the owner. A nested child's outside gesture inside its parent closes the child without applying
+the parent; an outside-all gesture retires the appropriate ancestors. Newer independent dialogs,
+menus and overlays own their gestures and cancel obsolete pending menus without focus theft.
+Containing modals and nonmodal popovers must not be confused merely because both use `role=dialog`.
+
+Preserve native editable-field focus, selection, caret and scrolling when yielding an old popup;
+read-only chooser inputs remain triggers. Preserve completed-click select-label toggles and the
+header tab switcher's intentional keep-open exception. Do not apply the guard globally to modal
+dialog backdrops, Tooltips/InfoTips, aggregate previews, workout disclosures, Map overlays, job
+disclosures or tree expansion: these retain their independent interaction contracts.
 
 ## Centered State Messages
 
@@ -419,9 +528,18 @@ borders.
   block-sized trigger, and values without help retain the table's default action. This includes HTML
   table cells and semantic grid cells. Keep explicit `InfoTip` buttons' own pinning behavior and
   desktop mouse/keyboard actions intact.
-- Preserve native text selection: do not prevent pointer-down/up or context-menu defaults, disable
-  selection/callouts, or clear the user's selection. Holds, drags, cancellation and multiple
-  pointers cannot become tooltip taps or accidental row actions. Selection, outside press, Escape,
+- Actionable Road Coverage names and New Coverage counts/names/eligible visit dates supply the
+  shared `TableCellValue.touchAction` callback and a stable scope/snapshot/target key. First short
+  tap reveals full-text help; another completed short tap on that same still-pinned value closes
+  help and runs the existing action once. This is normal behavior, not a user opt-in or trial, and
+  has no fast inter-tap deadline or dependency on Safari `dblclick`. Unhelped values keep one-tap
+  activation; passive values keep their normal help toggle. Holds, drags, native selection and stale
+  or inert snapshots cannot activate. Never disable native value selection or clear a selection to
+  force the second-tap action.
+- Preserve native data selection: do not prevent pointer-down/up or context-menu defaults or clear
+  the user's data selection. The iOS noneditable menu/strip-label policy is an explicit exception;
+  it does not apply to ordinary data or editors. Holds, drags, cancellation and multiple pointers
+  cannot become tooltip taps or accidental row actions. Selection, outside press, Escape,
   scrolling/resizing, hidden/recycled anchors and context loss dismiss pinned cell help. Headers
   retain their sorting/filtering gestures.
 - Dismissible message frames share `dismissible-notice`: equal top/right/bottom inset around the
@@ -472,6 +590,7 @@ borders.
 | Announcements | Created | Status, actions |
 | Workout log | Date, Type, when enabled | Actions |
 | Road Coverage | Workouts, Road/Path/Park, City/County/Region | None |
+| New Coverage | Month/Year, fitted to complete rendered period labels | None |
 
 Users and Workout log fit all displayed values. Regions fit every other column's values while Name
 retains its consistent width. Announcements fit all values except Audience. All retain complete
@@ -507,10 +626,24 @@ Acknowledged job cancellation displays **Canceling** in both flat history status
 warning Run detail badge, then **Canceled** once terminal. Hide acknowledged cancel actions instead
 of showing a disabled button for a command initiated elsewhere. Manual upload's progress bar counts
 successfully processed plus failed files, including transfer failures, against the original
-selection total; canceled and unattempted files do not fill the bar. Files Processed includes
-completed read/parse failures as well as successes; failed transfers are excluded. Files Failed
-includes both kinds of failure and therefore overlaps with Files Processed. Progress counts
-processing attempts plus failed uploads, never read/parse failures twice.
+selection total, with verified file-level skips also completing their selected item; canceled and
+unattempted files do not fill the bar. Files Processed includes completed read/parse failures as
+well as successes; failed transfers are excluded. Files Failed includes both kinds of failure and
+therefore overlaps with Files Processed. Progress counts processing attempts plus failed uploads,
+never read/parse failures twice.
+
+For all ingest kinds, including Manual upload, Files Processed shows the attempted count followed by
+`(n skipped)`, including `(0 skipped)`. Reuse the Workouts Imported/Updated value composition:
+matching primary-count typography, baseline-aligned annotation, line height and optical offset. Task
+history keeps the compact `5 files | 4 new` format; skipped counts belong in Run detail. Choose
+singular item labels only for a count of one. Coverage and deletion Results collapse equal
+counts/totals to `14 routes` or `507 workouts`; incomplete values retain `6 of 25 routes` or
+`60 of 70 workouts`. For an incomplete value, the item label agrees with the total: `0 of 1 workout`
+and `1 of 2 workouts`. Use this same formatting in responsive history cards.
+
+Successful retry acceptance uses the selected run's badge and matching history status as feedback;
+do not show an additional acceptance notice, including when an existing retry is selected. Keep
+retry failures and partial bulk rejection actionable.
 
 Upload abandonment is a distinct terminal **Abandoned** label, using Canceled's neutral gray badge
 and muted gray history text in both themes. Give it its own status filter; do not label explicit
@@ -529,9 +662,17 @@ processing scope, excluding known file-level skips before parsing. Keep scanned/
 discovery diagnostics rather than the main bar. Distinguish an unknown scope from a known empty one;
 do not show "not yet known" after discovery has established that no files need processing.
 
-Run detail's top-level issue message uses equal 16px block margins, including **Historical run
-issue** on a superseded Coverage attempt. Retain that clear gap before its **No retry needed**
-notice; source-row and file-cell failure messages retain their existing compact composition.
+Coverage updates do not repeat aggregate parent failure summaries above Route runs, including
+**Historical run issue** on superseded attempts. Route runs stays expanded and retains each route's
+own error and diagnostics. Keep retry-availability notices and status badges. Other run types retain
+their top-level issue message with equal 16px block margins; source-row and file-cell failure
+messages retain their existing compact composition. For an already-current superseded attempt, keep
+the concise explanation and orange current-run link inside the same Retry availability frame: **No
+retry needed. All failed routes in this run now have up-to-date coverage from a later, successful
+run: CCC79D3D**. Pluralize when multiple successful runs are referenced and order their links by
+parent creation time, oldest first. Preserve the notice frame, orange links and concise wording; do
+not repeat a separate current-runs paragraph below that frame. Replacement work still pending must
+retain its distinct wording rather than claiming successful completion.
 
 Notification banners show actionable titles and messages, not internal lifecycle states or debugging
 copy. Source freshness uses **No recent workout data.** with its source-specific export message; do
@@ -586,6 +727,17 @@ workout count and smaller parenthesized route count share a 24px line box and ba
 with a shared 1px optical suffix lift matching the accepted glyph reference. Keep the suffix margin
 zero; do not repair either summary with a context-specific offset.
 
+The first Files/Events/Logs divider uses that same inset after the last visible completion message,
+progress bar, route outcome, notice frame or action button. Completion messages have equal
+inset-sized gaps above and below; the shared layout owns the spacing rather than nested paragraph
+margins or negative offsets. Run detail action buttons use **Retry** and **Cancel** with the same
+6rem minimum width. Context menus retain their descriptive action labels.
+
+Workout deletion uses the same inset-sized summary composition for its progress bar and terminal
+completion message. Success, cancellation and failure have plain status text below the bar;
+cancellation before any committed deletion has its own message. Detailed issue frames and the
+existing Events/Logs remain below the summary.
+
 The Automated sync Next run value keeps its time and time-zone badge in one non-wrapping group, with
 the badge immediately following AM/PM in 12-hour format or the time in 24-hour format. This whole
 group may wrap after the date onto a second line. Center the badge beside the time, then raise its
@@ -619,7 +771,9 @@ the balanced outer panels and native form state.
   within that total cannot move the controls. Keep the shared 16px gaps between this slot and both
   three-button groups; do not add per-dialog label padding. Road Coverage may reserve placeholder
   capacity while loading, but must release it when its displayed total becomes known, independently
-  of any preserved table-row capacity.
+  of any preserved table-row capacity. When the pager cannot fit one line, wrap its intact previous
+  and next button groups onto two rows, retaining button dimensions and a right-aligned
+  `Page X of Y` caption on the first row.
 - Pair stationary outlines with an opaque backing surface. A translucent fill must blend against its
   intended base, not neighboring content beneath it. Verify adjacent paint layers as well as the
   outline itself, especially at fractional device scales.
@@ -645,7 +799,9 @@ the balanced outer panels and native form state.
   heading, grouping controls and footer aligned. Take that reduction from Month/Year only, using
   compact right/trailing sort-lane space so the header stays readable even at its minimum; retain
   the standard left inset shared with Workout Log Date and Road Coverage Workouts, and keep both
-  visit columns' prior widths. Use the shared measured-column policy for this allocation.
+  visit columns' prior widths. Complete Month/Year labels form a hard floor; pin that identity
+  column while allowing visit columns to scroll. Use the shared measured-column policy rather than
+  shortening month names, hiding years or adding a separate header/body scroller.
 - Keep the final visible data-row divider when reserved empty space follows it. Use
   `useTableRowDividers` for native table scroll frames; never infer the painted edge from the last
   DOM child, because retained hidden rows change that identity. Only blend the final visible row's
@@ -680,6 +836,14 @@ the balanced outer panels and native form state.
 - Centered loading, empty and error copy uses the shared table-message typography, including
   messages in Road Coverage and New visits viewports. Do not introduce per-dialog font overrides or
   resize the frozen table to accommodate status text.
+- Shared empty-table read failures use `TableRetryAction` in `TableViewport.messageAction` or the
+  equivalent `TableMessageContent` composition for natural-height tables. Place the compact rounded
+  primary-orange Retry directly below centered failure text inside the table, with an expanded touch
+  hit area and normal keyboard focus. Keep checkbox/pager/footer units mounted; do not add a
+  duplicate Close action/divider when a dialog already has its X. Preserve callback budgets,
+  request/currentness identity, duplicate/stale activation guards and editor-safe focus handoff.
+  Retained-row notices, mutation errors, transfer recovery and other non-table workflows retain
+  their contextual behavior rather than being forced into an empty-table error.
 - Empty table wording uses the shared `tableEmptyMessage` helper: without a search or explicit
   filter, use "No [items] to display." Only a nonblank search uses "No [items] match this search."
   Active filters can use "match these filters." Whitespace-only search is blank. Keep loading and
@@ -687,6 +851,12 @@ the balanced outer panels and native form state.
 - Respect the rows-per-page preference and its configured maximum for report and dialog tables. Use
   the shared page controls, alignment, button widths and table-to-pagination spacing instead of a
   feature-specific extra gap.
+- Road Coverage keeps its table and complete footer composition mounted through initial loading,
+  ready, empty and retry/error states. The paging buttons and Page X of Y caption form one unit
+  directly after the optional unnamed-roads checkbox, not separately screen-bottom-anchored rows.
+  Measure the displayed initial caption rather than reserving unknown maximum-page digits. Prefer
+  the shared packed two-row layout when a symmetric caption lane cannot fit, keeping the caption
+  beside the Previous group before falling back to a separate caption row.
 - Page captions reserve both number slots from the applicable total page count: one digit for two
   pages, two for twelve, and so on. Current-page changes within that result scope must not move the
   preceding buttons. A scope change, such as toggling Show all regions, resizes the reservation to
@@ -702,6 +872,10 @@ the balanced outer panels and native form state.
   unnecessarily dim already displayed content. After an accepted partial result, hide surplus row
   slots rather than rebuilding the visible rows. Block obsolete row actions while the replacement is
   pending.
+- Summary table-filter outside dismissal owns its pointer activation before underlying workout or
+  Range totals cards. Dismiss without activating or starting a hold on the card below; the next
+  independent gesture works normally. Preserve native text editing, popup drafts/Apply/Cancel and
+  coordinate-free keyboard dismissal. Do not use a blanket timer that swallows unrelated taps.
 - Apply the same fetch-then-swap rule to selected detail panels and prepared action menus: retain
   accepted content until the complete replacement is ready, and do not reveal a popup whose choices
   are still being determined. Anchor a requested detail landing only after its final content is
@@ -710,6 +884,10 @@ the balanced outer panels and native form state.
   slightly larger, muted text centered horizontally and vertically in the visible reserved results
   area below the header, outside the table body. Keep it centered when the table scrolls
   horizontally; do not use a first-row message or fake result rows to maintain height.
+- When switching ranges from an accepted empty result, keep that empty surface in place until the
+  selected range's replacement is ready. Admit fresh rows and remove the message in the same render;
+  an empty replacement keeps the message. Revalidating cached rows must not flash into view, and
+  clearing a table also clears its reusable workout row pool. Query errors remain explicit.
 - Reserve a full page of row space when the result spans multiple pages. Previous and Next must stay
   in the same position on the last partial page too. A short unfiltered result can establish a
   shorter initial frame. Preserve document and internal table scroll during replacement.
@@ -797,6 +975,20 @@ controls, pager and standard outer insets, subject to the established visible-ro
 retain the full preferred rows-per-page count; scroll those rows inside the table when they do not
 all fit. Never reduce the API page size or discard rows to match the visible capacity. Retain the
 fitted frame on short final pages without adding a preferred-page-sized blank scroll region.
+
+Table rows per page is browser-local through `browserTablePreferences`, shared across owner/admin
+views and same-origin tabs. Resolve absent/invalid storage from the configured new-account default
+in public config, sourced from Helm `users.defaultPreferences.tableRowsPerPage`. Show only numeric
+choices 10/25/50/75/100 within the API ceiling, without an extra default/reset option. Mounting or
+an unrelated save must not turn an implicit default into a local override. Account DTOs and schema
+do not persist this presentation preference. Preserve explicit browser choices across logout,
+account switching, resize and cross-tab updates, including storage-failure fallback.
+
+Manual sync uses its panel-padding token for source/scope frame gaps, Specific date range to Start
+date, start input to End date, and the Start sync combo button's top/bottom insets. Preserve the
+separate compact reprocess-checkbox hit area. In Source runs, the badge's gap below the divider
+matches its right card inset, like the Run detail job-ID badge; avoid a relative optical offset that
+breaks those equal edge distances. Name/type wrapping and typography remain independent.
 
 Workout log reserves its full preferred visible ceiling even with zero or few workouts: ten slots
 for preference ten and 25 otherwise, further constrained by the existing page/footer fit. Keep empty
@@ -916,10 +1108,12 @@ rotation and dynamic font/viewport changes.
 
 ## State, Navigation And Background Refresh
 
-- Center the header's primary/admin tabs as a group on the full page, independently of the branding
-  and account control widths. Use equal flexible side tracks around the tab group's intrinsic width,
-  with symmetric safe-area insets. Side text may truncate within its own track but must not push,
-  overlap or resize the tabs. Preserve existing branding/profile breakpoints and touch targets.
+- Center the header's primary/admin navigation on the full page, independently of branding and
+  account widths, with symmetric safe-area insets. As width decreases, hide the full name, then the
+  product name, then replace side-by-side tabs with the centered active-tab dropdown using the
+  existing large tab text and orange V. Hide the logo next; hide the avatar only as a last resort.
+  Navigation stays accessible at every stage. Reuse the shared header rather than role-specific
+  breakpoint sequences, and preserve touch targets.
 - Stats, Accounts, OSM Maps, Operations and Settings share the same collapsible navigation pane.
   Preserve heading insets, selected-item treatment and mounted controls. A 300 ms width transition
   clips full-width navigation contents. Only pinned-state changes resize the reserved navigation
@@ -937,26 +1131,64 @@ rotation and dynamic font/viewport changes.
   Escape or leaving the active tab dismisses it without changing the saved preference. Portaled
   date-range menus retain ownership. Date range, report/category selection and retained content do
   not reset when a pane collapses.
+- Where phone width removes the left pane entirely, use the shared labeled section dropdown rather
+  than a heading above rows of buttons. Match Date range's frame, uppercase label, selected-value
+  typography and orange V. Reuse this for report and administrator sections, preserving grouped
+  choices, routing, shortcuts, focus and wider-screen pin preferences. Automatic Map controls remain
+  their pane/rail composition. Administrator section dropdowns use the same standard inset above,
+  below and on both sides; retain the wider-screen pane heading alignment separately.
+- When Date range precedes the phone section dropdown, use the surrounding pane's standard inset for
+  the gap between controls as well. Their top, bottom and side spacing should form one uniform stack
+  rather than retaining the wider report-navigation heading gap.
+- An open header tab switcher owns its visible trigger as well as its portaled options. Repeat taps
+  on the label or V keep the existing popup continuously open; do not dismiss/reopen it. Selection
+  and genuine outside taps dismiss it, while Escape and focus return stay available. Modal pointer
+  blocking can retarget a trigger tap to the body, so preserve ownership using the physical pointer
+  position when the target alone is insufficient. Its open iOS touch hit region may extend beyond
+  the visual label, bounded by the header and neighboring controls without changing intrinsic width.
+  Genuine outside dismissal must not reopen the trigger through a retargeted compatibility click; a
+  fresh gesture or keyboard action retains normal activation.
 - On touch, the outside activation that dismisses an unpinned preview belongs to dismissal only.
   Consume its pointer/touch/compatibility-click sequence even after the pane closes, so the content
   action, table tooltip or Map under that point cannot activate. The next gesture is normal. Real
   mouse presses, pinned panes, explicit keep-open holds and owned portaled menus retain their
   existing ownership. Use the shared activation consumer and clear pending value-tap ownership.
   Focus handoffs within the document must not release that consumer; only actual window blur does.
-- Map uses the same strip, typography, chevrons and 300ms clipped overlay transition in automatic
-  mode, with no manual collapse/pin control or saved preference. Collapse when the nominal canvas
-  beside the full 21rem pane is 696px wide or less (1032px total with the current root font), in any
-  device/orientation. Reserve only the strip; previews overlay the stable canvas without resize or
-  refit. Right chevrons are centered on the original Workout Routes legend, with sideways
-  `WORKOUT ROUTES` below. On wider hosts the pane remains open. Keep controls mounted/inert while
-  hidden, and retain hover/tap ownership through linked portaled menus, Show workout types and the
-  Custom date range dialog. Outside pointer movement/tap dismisses a preview; merely interacting
-  with its popup or returning from its dialog does not. The old narrow bottom-sheet control is
-  superseded by this shared pane. The automatic pane shell and its fixed-width content use
-  non-scrolling `overflow: clip`; only the route list owns vertical scrolling. Centering a
-  focused/deep-linked route must update that list's scrollTop directly, never call
-  ancestor-scrolling `scrollIntoView` on hidden pane content. The collapsed rail/title must remain
-  inside the pane after asynchronous route loading.
+- Map reuses the shared strip, typography, chevrons and 300ms clipped overlay transition in
+  automatic mode, with its feature-specific narrower rail and label-only optical adjustment. Do not
+  change shared report/admin rail geometry. It has no manual collapse/pin control or saved
+  preference. Collapse when the nominal canvas beside the full 21rem pane is 696px wide or less
+  (1032px total with the current root font), in any device/orientation. Reserve only the strip;
+  previews overlay the stable canvas without resize or refit. Right chevrons are centered on the
+  original Workout Routes legend, with sideways `WORKOUT ROUTES` below. On wider hosts the pane
+  remains open. Keep controls mounted/inert while hidden, and retain hover/tap ownership through
+  linked portaled menus, Show workout types and the Custom date range dialog. Outside pointer
+  movement/tap dismisses a preview; merely interacting with its popup or returning from its dialog
+  does not. The old narrow bottom-sheet control is superseded by this shared pane. The automatic
+  pane shell and its fixed-width content use non-scrolling `overflow: clip`; only the route list
+  owns vertical scrolling. Centering a focused/deep-linked route must update that list's scrollTop
+  directly, never call ancestor-scrolling `scrollIntoView` on hidden pane content. The collapsed
+  rail/title must remain inside the pane after asynchronous route loading.
+- Coverage legend and diagnostics follow Map navigation's automatic collapsed mode. Use square
+  orange double-chevron disclosures matching the zoom-in button's dimensions through the shared Map
+  control-size token, not the wider strip. Animate both width and height, respecting reduced motion.
+  Their outside-tap dismissal consumes the activation rather than also activating the Map. Keep
+  attribution's bottom and right insets equal. Activating an enabled Fit in an expanded compact
+  overlay starts its collapse before the camera action, so both animations run together. Collapse
+  even when the bounds already fit; do not wait for map movement or completion events. Wide/pinned
+  overlays stay open, and disabled Fit does not collapse them.
+- Coverage uses the same shared count palettes for legend and rendered roads/parks. Reverse both
+  range and focused sequences for resolved light base-map styles so hotter means darker; dark styles
+  retain the existing order. Fixed style aliases follow the style's appearance rather than app
+  chrome. Keep bucket thresholds, raw Routes colors and selection/blink semantics unchanged.
+- On short Map panes, reserve five complete route rows or the total when fewer exist. Hide Fit
+  routes, then Base map, then Date range until that budget fits; restore them in reverse. Measure
+  actual row/control geometry without shrinking typography or changing map/data state. Retain active
+  popup/editor ownership until dismissal, and do not orphan focus when a control hides.
+- The lower exact-road loading/detail frame mirrors the upper Updating routes frame's screen-edge
+  gap, including the app header and visual viewport. Match frame edges rather than notice centers so
+  wrapping and action height do not move the lower edge. Preserve the upper legend-center anchor,
+  safe-area clearance, shared notice ownership and cancel/retry behavior.
 - All administrator navigation headings share the same top inset, including the one-pixel caption
   alignment allowance. Do not make it conditional on the current report type: pinned headings and
   collapsed chevrons must stay level across Accounts, OSM Maps, Operations and Settings.
@@ -987,8 +1219,9 @@ rotation and dynamic font/viewport changes.
   fitting or changing checked routes. A 500ms hold uses the existing route-focus action once; its
   release cannot also preview or replay a click. Production Coverage taps show road information
   without route focus. Reuse the existing popup/cache/picking policy, bypass mouse dwell for a tap,
-  and expire the touch preview using the shared five-second help lifetime. New interaction,
-  pan/zoom, blur or context invalidation dismisses it. Drags, pinch and cancellation remain native.
+  and retain the touch preview without an auto-hide timer. A tap on another route replaces and
+  repositions the sole popup; an outside tap, pan/zoom, blur or context invalidation dismisses it.
+  Desktop hover still dismisses on pointer leave. Drags, pinch and cancellation remain native.
 - All entry points to the same identity highlight share one camera/detail/blink flow. Restore the
   previous owner-scoped camera when returning to Map and avoid fallback, all-routes or flight-arc
   detours while an explicit target is pending. Fit the authoritative target once; a cold map can
@@ -1016,6 +1249,18 @@ rotation and dynamic font/viewport changes.
   and user-safe errors, not raw private/internal diagnostics.
 
 ## Responsive Behavior, Motion And Review
+
+The current owner policy provides **full iPhone-sized UI/UX support** alongside desktop and
+iPad-sized screens, including touch, orientation, keyboard, zoom and accessibility in both themes.
+The owner has accepted iPhone-sized verification. Reuse shared responsive compositions, retaining
+**440 x 956 CSS pixels** as the primary iPhone portrait browser reference. The
+[acceptance guide](tablet-ui-acceptance.md#current-policy-full-iphone-support) and
+[development progress](development-progress.md) retain the recorded browser, native Simulator and
+owner-review evidence.
+
+Compact Summary uses a sortable header matching the wide table, short row-height collapsed cards and
+equal card gaps. Expanded details use **Start time** and **End time**, muted `n/a` values and no
+redundant outdoor/route footer. Preserve the same sorting behavior and shared visual language.
 
 Large Map route lists render a measured visible row window with a small overscan, retaining the full
 list scroll range, route identities, checked state and ARIA set positions. This prevents thousands

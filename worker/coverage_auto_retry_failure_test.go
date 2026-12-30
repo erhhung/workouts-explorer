@@ -115,7 +115,7 @@ func TestCoverageFailureTypedGraphLimitsAndSafeDetails(t *testing.T) {
 					}
 					var logs bytes.Buffer
 					runner := NewCoverageRunner(nil, nil, slog.New(slog.NewJSONHandler(&logs, nil)))
-					runner.logCoverageFailure(uuid.New(), coverageStageEvaluate, failure)
+					logCoverageFailureForTest(runner.logger, uuid.New(), coverageStageEvaluate, failure)
 					var record map[string]any
 					if err := json.Unmarshal(logs.Bytes(), &record); err != nil {
 						t.Fatal(err)
@@ -180,7 +180,7 @@ func TestCoverageFailureTypedParkingLimitsAndSafeDetails(t *testing.T) {
 						for _, metadata := range []coverageFailure{failure, {code: "coverage-route-too-large", limitField: test.enum, limitValue: value}} {
 							var logs bytes.Buffer
 							runner := NewCoverageRunner(nil, nil, slog.New(slog.NewJSONHandler(&logs, nil)))
-							runner.logCoverageFailure(uuid.New(), coverageStageEvaluate, metadata)
+							logCoverageFailureForTest(runner.logger, uuid.New(), coverageStageEvaluate, metadata)
 							var record map[string]any
 							if err := json.Unmarshal(logs.Bytes(), &record); err != nil {
 								t.Fatal(err)
@@ -194,7 +194,8 @@ func TestCoverageFailureTypedParkingLimitsAndSafeDetails(t *testing.T) {
 							}
 							for key := range record {
 								switch key {
-								case "time", "level", "msg", "job_id", "stage", "sqlstate", "failure_code", "limit_type", "limit_field", "limit":
+								case "time", "level", "msg", "job_id", "parent_id", "child_id", "job_type", "job_status", "duration_ms",
+									"stage", "sqlstate", "failure_code", "limit_type", "limit_field", "limit":
 								default:
 									t.Fatalf("unexpected failure log field: %s", key)
 								}
@@ -220,7 +221,7 @@ func TestCoverageFailureStructuredLogRedaction(t *testing.T) {
 		output.Reset()
 		err := coverageDatabaseFailure(errors.Join(io.EOF, &pgconn.PgError{Code: "42501", Message: "postgresql://private-host-canary/private-query-canary", Detail: "GPS-canary password-canary /private/source-canary"}))
 		failure := classifyCoverageFailure(context.Background(), stage, err)
-		runner.logCoverageFailure(uuid.New(), stage, failure)
+		logCoverageFailureForTest(runner.logger, uuid.New(), stage, failure)
 		var record map[string]any
 		if err := json.Unmarshal(output.Bytes(), &record); err != nil {
 			t.Fatal(err)
@@ -233,13 +234,13 @@ func TestCoverageFailureStructuredLogRedaction(t *testing.T) {
 		}
 	}
 	output.Reset()
-	runner.logCoverageFailure(uuid.New(), 255, coverageFailure{code: "private-code-canary", summary: "private-summary-canary", sqlState: "42501\nprivate-state-canary"})
+	logCoverageFailureForTest(runner.logger, uuid.New(), 255, coverageFailure{code: "private-code-canary", summary: "private-summary-canary", sqlState: "42501\nprivate-state-canary"})
 	if strings.Contains(output.String(), "canary") || !strings.Contains(output.String(), `"sqlstate":""`) {
 		t.Fatal("unvalidated failure metadata entered logs")
 	}
 	for _, field := range []string{"private-limit-canary", "parking_repair_state_bytes; SELECT 'private-SQL-canary'", "parking repair state bytes"} {
 		output.Reset()
-		runner.logCoverageFailure(uuid.New(), coverageStageEvaluate, coverageFailure{code: "coverage-route-too-large", limitField: field, limitValue: 2048})
+		logCoverageFailureForTest(runner.logger, uuid.New(), coverageStageEvaluate, coverageFailure{code: "coverage-route-too-large", limitField: field, limitValue: 2048})
 		if strings.Contains(output.String(), "canary") || strings.Contains(output.String(), `"limit"`) {
 			t.Fatal("failure metadata bypassed the limit enum")
 		}

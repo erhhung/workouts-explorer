@@ -170,13 +170,13 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 		t.Fatalf("custom date range defaults: %+v", initialPreferences)
 	}
 	if initialPreferences.Initialized || initialPreferences.CoverageDiagnosticsEnabled || initialPreferences.Theme != "dark" || initialPreferences.Units != "imperial" || initialPreferences.Timezone != "UTC" ||
-		initialPreferences.FirstWeekday != "monday" || initialPreferences.ClockFormat != "12h" || initialPreferences.PageSize != 25 ||
+		initialPreferences.FirstWeekday != "monday" || initialPreferences.ClockFormat != "12h" ||
 		len(initialPreferences.WorkoutColumns) != 4 || initialPreferences.WorkoutColumns[0] != "date" || initialPreferences.WorkoutColumns[1] != "type" ||
 		initialPreferences.WorkoutColumns[2] != "duration" || initialPreferences.WorkoutColumns[3] != "distance" {
 		t.Fatalf("new account preferences are not uninitialized defaults: %+v", initialPreferences)
 	}
 	initializeOnly := true
-	initialize := apitestutil.CallEndpoint(http.MethodPatch, "/api/me/preferences?initializeOnly=true", `{"theme":"dark","units":"imperial","timezone":"America/Denver","firstWeekday":"monday","clockFormat":"12h","workoutColumns":["date","type","duration","distance","calories"],"pageSize":25}`, userToken, "")
+	initialize := apitestutil.CallEndpoint(http.MethodPatch, "/api/me/preferences?initializeOnly=true", `{"theme":"dark","units":"imperial","timezone":"America/Denver","firstWeekday":"monday","clockFormat":"12h","workoutColumns":["date","type","duration","distance","calories"]}`, userToken, "")
 	server.UpdateMyPreferences(initialize.Recorder, initialize.Request, generated.UpdateMyPreferencesParams{InitializeOnly: &initializeOnly})
 	if initialize.Recorder.Code != http.StatusOK {
 		t.Fatalf("preference initialization: %d %s", initialize.Recorder.Code, initialize.Recorder.Body.String())
@@ -299,10 +299,18 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 		t.Fatalf("contract bearer malformed CSRF status=%d body=%s", contractBearer.Recorder.Code, contractBearer.Recorder.Body.String())
 	}
 
+	columnsSet := apitestutil.CallEndpoint(http.MethodPatch, "/api/me/preferences", `{"workoutColumns":["date","heart-rate","elevation-gain"]}`, userToken, "")
+	server.UpdateMyPreferences(columnsSet.Recorder, columnsSet.Request, generated.UpdateMyPreferencesParams{})
+	if columnsSet.Recorder.Code != http.StatusOK {
+		t.Fatalf("canonical workout columns: %d %s", columnsSet.Recorder.Code, columnsSet.Recorder.Body.String())
+	}
 	dateRangeSet := apitestutil.CallEndpoint(http.MethodPatch, "/api/me/preferences", `{"dateRange":"last-30-days"}`, userToken, "")
 	server.UpdateMyPreferences(dateRangeSet.Recorder, dateRangeSet.Request, generated.UpdateMyPreferencesParams{})
 	if dateRangeSet.Recorder.Code != http.StatusOK || !strings.Contains(dateRangeSet.Recorder.Body.String(), `"dateRange":"last-30-days"`) {
 		t.Fatalf("date-range set: %d %s", dateRangeSet.Recorder.Code, dateRangeSet.Recorder.Body.String())
+	}
+	if !strings.Contains(dateRangeSet.Recorder.Body.String(), `"workoutColumns":["date","heart-rate","elevation-gain"]`) {
+		t.Fatal("date-range patch changed canonical saved workout columns")
 	}
 	dateRangeClear := apitestutil.CallEndpoint(http.MethodPatch, "/api/me/preferences", `{"dateRange":null}`, userToken, "")
 	server.UpdateMyPreferences(dateRangeClear.Recorder, dateRangeClear.Request, generated.UpdateMyPreferencesParams{})
@@ -339,7 +347,7 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 			t.Fatalf("invalid history limit %s: %d", limit, invalid.Recorder.Code)
 		}
 	}
-	for _, invalidRange := range []string{"last-30-days", "2023-02-29/2023-03-01", "2026-03-02/2026-03-01"} {
+	for _, invalidRange := range []string{"last30Days", "2023-02-29/2023-03-01", "2026-03-02/2026-03-01"} {
 		invalid := apitestutil.CallEndpoint(http.MethodPatch, "/api/me/preferences", `{"dateRange":"`+invalidRange+`"}`, userToken, "")
 		server.UpdateMyPreferences(invalid.Recorder, invalid.Request, generated.UpdateMyPreferencesParams{})
 		if invalid.Recorder.Code != http.StatusBadRequest {
@@ -367,7 +375,7 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 	}
 	disjoint := apitestutil.ConcurrentPreferencePatches(t, server, adminDB, userAccountID, userToken,
 		`{"dateRange":"last-7-days"}`,
-		`{"theme":"light","pageSize":50,"workoutColumns":["date","duration"]}`,
+		`{"theme":"light","workoutColumns":["date","duration"]}`,
 	)
 	for index, response := range disjoint {
 		if response.Recorder.Code != http.StatusOK {
@@ -375,7 +383,7 @@ func TestAccountLifecycleIntegration(t *testing.T) {
 		}
 	}
 	preferences := apitestutil.GetPreferences(t, server, userToken)
-	if preferences.DateRange.MustGet() != "last-7-days" || preferences.Theme != "light" || preferences.PageSize != 50 || len(preferences.WorkoutColumns) != 2 || preferences.WorkoutColumns[0] != "date" || preferences.WorkoutColumns[1] != "duration" {
+	if preferences.DateRange.MustGet() != "last-7-days" || preferences.Theme != "light" || len(preferences.WorkoutColumns) != 2 || preferences.WorkoutColumns[0] != "date" || preferences.WorkoutColumns[1] != "duration" {
 		t.Fatalf("concurrent disjoint preference patches did not compose: %+v", preferences)
 	}
 	sameField := apitestutil.ConcurrentPreferencePatches(t, server, adminDB, userAccountID, userToken,

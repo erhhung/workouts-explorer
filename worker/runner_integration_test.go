@@ -103,19 +103,19 @@ func TestRunnerPostgreSQL(t *testing.T) {
 			t.Fatalf("worked=%t err=%v", worked, err)
 		}
 		assertWorkerState(t, setupDB, fixture, "connected", 1, "succeeded", 0)
-		if !strings.Contains(logs.String(), `"owner":"`+fixture.owner+`"`) ||
-			!strings.Contains(logs.String(), `"source_name":"`+fixture.sourceName+`"`) ||
-			!strings.Contains(logs.String(), `"source_type":"health-auto-export-local"`) ||
+		if !strings.Contains(logs.String(), `"parent_id":"`+strings.ToUpper(fixture.jobID.String()[:8])+`"`) ||
+			!strings.Contains(logs.String(), `"job_id":"`+fixture.jobID.String()+`"`) ||
 			!strings.Contains(logs.String(), `"msg":"job processing started"`) ||
 			!strings.Contains(logs.String(), `"msg":"job processing completed"`) ||
 			!strings.Contains(logs.String(), `"job_status":"succeeded"`) ||
-			strings.Contains(logs.String(), `"owner_name"`) || strings.Contains(logs.String(), `"source":`) ||
+			strings.Contains(logs.String(), `"owner"`) || strings.Contains(logs.String(), `"source_name"`) ||
+			strings.Contains(logs.String(), `"child_id"`) || strings.Contains(logs.String(), `"source_type"`) ||
 			strings.Contains(logs.String(), `"results"`) {
 			t.Fatalf("structured lifecycle context is incomplete: %s", logs.String())
 		}
 	})
 
-	t.Run("missing logging metadata does not abandon claim", func(t *testing.T) {
+	t.Run("missing owner metadata does not affect lifecycle logging", func(t *testing.T) {
 		fixture := insertConnectionFixture(t, setupDB, keys, root, validPath)
 		tx := beginWorkerTestAccount(t, setupDB, fixture.accountID)
 		var principalID uuid.UUID
@@ -137,11 +137,10 @@ func TestRunnerPostgreSQL(t *testing.T) {
 			t.Fatalf("worked=%t err=%v", worked, err)
 		}
 		assertWorkerState(t, setupDB, fixture, "connected", 1, "succeeded", 0)
-		if !strings.Contains(logs.String(), `"msg":"job logging context unavailable"`) ||
-			!strings.Contains(logs.String(), `"owner":"unknown owner"`) ||
-			!strings.Contains(logs.String(), `"source_name":"unknown source"`) ||
-			!strings.Contains(logs.String(), `"source_type":"unknown"`) {
-			t.Fatalf("missing metadata fallback was not logged safely: %s", logs.String())
+		if !strings.Contains(logs.String(), `"msg":"job processing completed"`) ||
+			!strings.Contains(logs.String(), `"parent_id":"`+strings.ToUpper(fixture.jobID.String()[:8])+`"`) ||
+			strings.Contains(logs.String(), `"owner"`) || strings.Contains(logs.String(), `"source_name"`) {
+			t.Fatalf("lifecycle logging depends on private owner/source metadata: %s", logs.String())
 		}
 	})
 
@@ -177,7 +176,8 @@ func TestRunnerPostgreSQL(t *testing.T) {
 				t.Fatal("worker log contains source path or snapshot envelope")
 			}
 			if !strings.Contains(logs.String(), `"msg":"job processing failed"`) ||
-				!strings.Contains(logs.String(), `"error":"job failed: source-unavailable"`) ||
+				!strings.Contains(logs.String(), `"failure_code":"source-unavailable"`) ||
+				!strings.Contains(logs.String(), `"error":"job failed"`) ||
 				!strings.Contains(logs.String(), `"job_status":"failed"`) {
 				t.Fatalf("terminal source failure was not logged as an error: %s", logs.String())
 			}
@@ -224,7 +224,7 @@ func TestRunnerPostgreSQL(t *testing.T) {
 			t.Fatalf("lease loss error=%v", err)
 		}
 		assertWorkerState(t, setupDB, fixture, "checking-connection", 1, "running", 1)
-		if !strings.Contains(logs.String(), `"msg":"job processing outcome unavailable"`) ||
+		if !strings.Contains(logs.String(), `"msg":"job processing interrupted"`) ||
 			!strings.Contains(logs.String(), `"job_status":"running"`) ||
 			strings.Contains(logs.String(), `"msg":"job processing completed"`) {
 			t.Fatalf("reclaimed job lifecycle was logged inaccurately: %s", logs.String())

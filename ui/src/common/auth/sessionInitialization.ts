@@ -1,6 +1,14 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { api, type AdminPreferences, type Preferences, type Profile, type Session } from "../api";
+import {
+  api,
+  type AccountPreferences,
+  type AccountPreferencesPatch,
+  type AdminPreferences,
+  type Profile,
+  type Session,
+} from "../api";
 import { browserTimeZone } from "../browserTimeZone";
+import { accountPreferencesOnly } from "../browserTablePreferences";
 import { DEFAULT_DATE_FORMAT } from "../date";
 
 export function useOwnerInitialization(session: Session | undefined) {
@@ -13,11 +21,11 @@ export function useOwnerInitialization(session: Session | undefined) {
     queryFn: async ({ signal }) => {
       const [profile, stored] = await Promise.all([
         api<Profile>("/api/me", { signal }),
-        api<Preferences>("/api/me/preferences", { signal }),
+        api<AccountPreferences>("/api/me/preferences", { signal }).then(accountPreferencesOnly),
       ]);
       const preferences = stored.initialized
         ? stored
-        : await api<Preferences>(
+        : await api<AccountPreferences>(
             "/api/me/preferences?initializeOnly=true",
             {
               method: "PATCH",
@@ -30,12 +38,11 @@ export function useOwnerInitialization(session: Session | undefined) {
                 clockFormat: stored.clockFormat,
                 dateFormat: stored.dateFormat ?? DEFAULT_DATE_FORMAT,
                 workoutColumns: stored.workoutColumns ?? [],
-                pageSize: stored.pageSize,
                 coverageDiagnosticsEnabled: false,
-              }),
+              } satisfies AccountPreferencesPatch),
             },
             session!.csrfToken,
-          );
+          ).then(accountPreferencesOnly);
       return { profile, preferences };
     },
   });
@@ -56,14 +63,16 @@ export function adminPreferencesQuery(session: Session) {
     queryKey: ["admin-preferences"],
     staleTime: Infinity,
     queryFn: async ({ signal }) => {
-      const stored = await api<AdminPreferences>("/api/admin/me/preferences", { signal });
+      const stored = await api<AdminPreferences>("/api/admin/me/preferences", { signal }).then(
+        accountPreferencesOnly,
+      );
       return stored.initialized
         ? stored
         : api<AdminPreferences>(
             "/api/admin/me/preferences?initializeOnly=true",
             { method: "PATCH", body: JSON.stringify({ timezone: browserTimeZone() }), signal },
             session.csrfToken,
-          );
+          ).then(accountPreferencesOnly);
     },
   });
 }

@@ -204,6 +204,7 @@ vi.mock("maplibre-gl", () => ({
         },
       );
       off = vi.fn();
+      fire = vi.fn((event: string, value: never) => this.handlers.get(event)?.(value));
       constructor(public options: unknown) {
         this.style = (options as { style: { layers?: Array<{ id: string }> } }).style;
         (options as { container: HTMLElement }).container.append(this.canvas);
@@ -561,7 +562,7 @@ function json(body: unknown, status = 200) {
       });
 }
 
-function mapTouchPoint(map: Record<string, any>, type: string, x = 50, y = 50) {
+function mapTouchPoint(target: Record<string, any> | HTMLElement, type: string, x = 50, y = 50) {
   const event = new MouseEvent(type, {
     bubbles: true,
     cancelable: true,
@@ -574,7 +575,7 @@ function mapTouchPoint(map: Record<string, any>, type: string, x = 50, y = 50) {
     pointerId: { value: 1 },
     isPrimary: { value: true },
   });
-  fireEvent(map.getCanvas(), event);
+  fireEvent(target instanceof HTMLElement ? target : target.getCanvas(), event);
 }
 
 function privateTemplate(template: string) {
@@ -587,6 +588,836 @@ function privateTemplate(template: string) {
     ),
   );
 }
+
+describe("automatic Map coverage overlays", () => {
+  async function mountFit(diagnostics: boolean, narrow = true, focused = true) {
+    const sizing = document.createElement("style");
+    sizing.textContent = ".navigation-pane--automatic .navigation-pane-content{width:335px}";
+    document.head.append(sizing);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("map-page") ? (narrow ? 956 : 1440) : 0;
+    });
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const path = String(input);
+      if (path === "/api/maps" && init?.method === "POST")
+        return Promise.resolve(
+          json({ ...selection, focusedWorkoutId: focused ? selection.workouts[0].id : null }),
+        );
+      if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
+      if (path.endsWith("/route/points")) return Promise.resolve(json(rawRoutePoints));
+      if (path.includes("/coverage-diagnostic-runs")) return Promise.resolve(json(diagnostic));
+      if (path.includes("/coverage-focus/"))
+        return Promise.resolve(json({ type: "FeatureCollection", features: [] }));
+      throw new Error(`Unexpected synthetic Fit request ${path}`);
+    });
+    const focusChanged = vi.fn();
+    const selectionChanged = vi.fn();
+    const view = render(
+      <MapPage
+        config={{ ...config, features: { coverageMatcherDiagnostics: true } }}
+        preferences={{ ...preferences, coverageDiagnosticsEnabled: diagnostics }}
+        csrfToken="csrf-map"
+        dateRange="last-30-days"
+        onDateRangeSelected={vi.fn()}
+        persistedFocusedWorkoutId={focused ? selection.workouts[0].id : undefined}
+        onFocusedWorkoutChange={focusChanged}
+        onWorkoutSelectionChange={selectionChanged}
+      />,
+    );
+    await screen.findByText("Running");
+    const pane = screen.getByRole("complementary", { name: "Map controls" });
+    if (narrow)
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Preview Workout Routes navigation" }),
+      );
+    fireEvent.click(within(pane).getByRole("button", { name: "Coverage" }));
+    const title = diagnostics ? "Coverage diagnostics" : "Road coverage";
+    const card = await screen.findByRole("region", {
+      name: diagnostics ? "Coverage diagnostic review" : "Coverage statistics",
+    });
+    if (narrow) {
+      const show = await screen.findByRole("button", { name: `Show ${title}` });
+      mapTouchPoint(show, "pointerdown");
+      mapTouchPoint(show, "pointerup");
+      fireEvent(show, new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+      fireEvent.click(show);
+    }
+    await within(card).findByRole("button", { name: "Fit" });
+    await act(async () => {});
+    return {
+      ...view,
+      fetch,
+      focusChanged,
+      selectionChanged,
+      pane,
+      card,
+      title,
+      map: mapInstances.at(-1)!,
+      cleanup: () => {
+        view.unmount();
+        sizing.remove();
+      },
+    };
+  }
+
+  test.each([
+    [false, true],
+    [true, true],
+    [false, false],
+    [true, false],
+  ])(
+    "Fit applies compact disclosure state before fitting, including repeated unchanged bounds (diagnostics: %s, narrow: %s)",
+    async (diagnostics, narrow) => {
+      const view = await mountFit(diagnostics, narrow);
+      try {
+        const fit = within(view.card).getByRole("button", { name: "Fit" });
+        expect(fit).toBeEnabled();
+        const requests = view.fetch.mock.calls.length;
+        const fits = view.map.fitBounds.mock.calls.length;
+        const paneOpen = view.pane.getAttribute("data-open");
+        const pinned = view.pane.getAttribute("data-pinned");
+        const atFit = vi.fn(() => {
+          expect(view.card).toHaveAttribute("data-open", narrow ? "false" : "true");
+          expect(view.card).toHaveAttribute("data-surface-open", narrow ? "false" : "true");
+        });
+        view.map.fitBounds.mockImplementation(atFit);
+        // The camera stub deliberately emits no movement or completion events.
+        fireEvent.click(fit);
+        expect(view.map.fitBounds).toHaveBeenCalledTimes(fits + 1);
+        expect(atFit).toHaveBeenCalledOnce();
+        const firstBounds = view.map.fitBounds.mock.calls.at(-1)[0];
+        expect(view.map.fitBounds).toHaveBeenLastCalledWith(firstBounds, {
+          padding: 48,
+          duration: 350,
+        });
+        if (narrow) {
+          const show = await screen.findByRole("button", { name: `Show ${view.title}` });
+          fireEvent.click(show);
+        }
+        fireEvent.click(within(view.card).getByRole("button", { name: "Fit" }));
+        expect(view.map.fitBounds).toHaveBeenCalledTimes(fits + 2);
+        expect(view.map.fitBounds.mock.calls.at(-1)[0]).toEqual(firstBounds);
+        expect(atFit).toHaveBeenCalledTimes(2);
+        expect(view.fetch).toHaveBeenCalledTimes(requests);
+        expect(view.focusChanged).not.toHaveBeenCalled();
+        expect(view.selectionChanged).not.toHaveBeenCalled();
+        expect(view.pane).toHaveAttribute("data-open", paneOpen!);
+        expect(view.pane).toHaveAttribute("data-pinned", pinned!);
+      } finally {
+        view.cleanup();
+      }
+    },
+  );
+
+  test("no focused-workout Fit remains disabled and cannot close the automatic Coverage disclosure", async () => {
+    const view = await mountFit(false, true, false);
+    try {
+      const fit = within(view.card).getByRole("button", { name: "Fit" });
+      expect(fit).toBeDisabled();
+      const requests = view.fetch.mock.calls.length;
+      const fits = view.map.fitBounds.mock.calls.length;
+      fireEvent.click(fit);
+      expect(view.card).toHaveAttribute("data-open", "true");
+      expect(view.map.fitBounds).toHaveBeenCalledTimes(fits);
+      expect(view.fetch).toHaveBeenCalledTimes(requests);
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  test.each([false, true])(
+    "follows the actual narrow pane, preserves controls and resets on resize/mode changes (diagnostics %s)",
+    async (diagnostics) => {
+      let width = 440;
+      const sizing = document.createElement("style");
+      sizing.textContent = ".navigation-pane--automatic .navigation-pane-content{width:335px}";
+      document.head.append(sizing);
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.classList.contains("map-page") ? width : 0;
+      });
+      const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+        const path = String(input);
+        if (path === "/api/maps" && init?.method === "POST")
+          return Promise.resolve(json(selection));
+        if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
+        if (path.endsWith("/route/points")) return Promise.resolve(json(rawRoutePoints));
+        if (path.includes("/coverage-diagnostic-runs")) return Promise.resolve(json(diagnostic));
+        if (path.includes("/coverage-focus/"))
+          return Promise.resolve(json({ type: "FeatureCollection", features: [] }));
+        throw new Error(`Unexpected synthetic overlay request ${path}`);
+      });
+      const view = render(
+        <MapPage
+          config={{ ...config, features: { coverageMatcherDiagnostics: true } }}
+          preferences={{ ...preferences, coverageDiagnosticsEnabled: diagnostics }}
+          csrfToken="csrf-map"
+          dateRange="last-30-days"
+          onDateRangeSelected={vi.fn()}
+          persistedFocusedWorkoutId={selection.workouts[0].id}
+          onFocusedWorkoutChange={vi.fn()}
+        />,
+      );
+      try {
+        await screen.findByText("Running");
+        const pane = screen.getByRole("complementary", { name: "Map controls" });
+        const mode = async (name: "Routes" | "Coverage") => {
+          if (pane.getAttribute("data-open") !== "true")
+            fireEvent.click(
+              await screen.findByRole("button", { name: "Preview Workout Routes navigation" }),
+            );
+          fireEvent.click(within(pane).getByRole("button", { name }));
+        };
+        await mode("Coverage");
+        const title = diagnostics ? "Coverage diagnostics" : "Road coverage";
+        const label = diagnostics ? "Coverage diagnostic review" : "Coverage statistics";
+        const card = screen.getByRole("region", { name: label });
+        const show = await screen.findByRole("button", { name: `Show ${title}` });
+        expect(card).toHaveAttribute("data-compact", "true");
+        expect(card).toHaveAttribute("data-open", "false");
+        const map = mapInstances.at(-1)!;
+        // Leaving the left preview consumes the first gesture, before the overlay can open.
+        mapTouchPoint(show, "pointerdown");
+        mapTouchPoint(show, "pointerup");
+        fireEvent(show, new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+        expect(pane).toHaveAttribute("data-open", "false");
+        expect(card).toHaveAttribute("data-open", "false");
+        await waitFor(() =>
+          expect(
+            within(card).getByText(diagnostics ? "Matched" : "26+ workouts"),
+          ).toBeInTheDocument(),
+        );
+        const requests = fetch.mock.calls.length;
+        const fits = map.fitBounds.mock.calls.length;
+        fireEvent.click(show);
+        expect(card).toHaveAttribute("data-open", "true");
+        expect(within(card).getByRole("button", { name: "Fit" })).toBeEnabled();
+        expect(
+          within(card).getByRole("button", { name: diagnostics ? "Rerun" : "Coverage by road..." }),
+        ).toBeEnabled();
+        mapTouchPoint(map, "pointerdown");
+        mapTouchPoint(map, "pointerup");
+        fireEvent(
+          map.getCanvas(),
+          new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+        );
+        expect(card).toHaveAttribute("data-open", "false");
+        expect(map.fitBounds).toHaveBeenCalledTimes(fits);
+        expect(fetch).toHaveBeenCalledTimes(requests);
+        width = 1440;
+        fireEvent.resize(window);
+        await waitFor(() => expect(card).toHaveAttribute("data-compact", "false"));
+        expect(card).toHaveAttribute("data-open", "true");
+        expect(within(card).getByRole("button", { name: "Fit" })).toBeEnabled();
+        width = 440;
+        fireEvent.resize(window);
+        await waitFor(() => expect(card).toHaveAttribute("data-open", "false"));
+        await screen.findByRole("button", { name: `Show ${title}` });
+        await mode("Routes");
+        expect(screen.queryByRole("region", { name: label })).not.toBeInTheDocument();
+        await mode("Coverage");
+        expect(await screen.findByRole("button", { name: `Show ${title}` })).toBeVisible();
+        expect(screen.getByRole("region", { name: label })).toHaveAttribute("data-open", "false");
+      } finally {
+        view.unmount();
+        sizing.remove();
+      }
+    },
+  );
+});
+
+describe("short-screen Map controls", () => {
+  async function mountShortMap(count = 8, loading = false, narrow = false) {
+    const layout = {
+      height: 600,
+      width: narrow ? 956 : 1440,
+      rowHeight: 40,
+      rowGap: 2,
+      fitHeight: 45,
+      baseHeight: 60,
+      dateHeight: 60,
+      measurable: true,
+    };
+    const sizing = document.createElement("style");
+    sizing.textContent = `
+      .navigation-pane--automatic .navigation-pane-content { width:335px }
+      .map-controls { row-gap:12px }
+      .map-workout-filter { padding-bottom:10px; border-bottom:1px solid }
+      .map-filter-options { margin-bottom:4px }
+      .map-route-list { row-gap:2px; margin:0 }
+    `;
+    document.head.append(sizing);
+    const workouts = Array.from({ length: count }, (_, index) => ({
+      ...selection.workouts[index % 2],
+      id: (index + 1).toString(16).padStart(32, "0").toUpperCase(),
+    }));
+    const current = { ...selection, workouts };
+    let resolveSelection!: (response: Response) => void;
+    const selectionReply = new Promise<Response>((resolve) => (resolveSelection = resolve));
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const path = String(input);
+      if (path === "/api/maps" && init?.method === "POST")
+        return loading ? selectionReply : Promise.resolve(json(current));
+      if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
+      if (path.endsWith("/route/points")) return Promise.resolve(json(rawRoutePoints));
+      throw new Error(`Unexpected short-screen request ${path}`);
+    });
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("map-page") ? layout.width : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (!layout.measurable || this.closest("[hidden]")) return new DOMRect();
+      const controls = this.closest<HTMLElement>(".map-controls");
+      if (!controls) return originalRect.call(this);
+      const hidden = Number(controls.dataset.hiddenControls ?? 0);
+      const above =
+        (hidden < 3 ? layout.dateHeight + 12 : 0) + (hidden < 2 ? layout.baseHeight + 12 : 0);
+      const below = hidden < 1 ? layout.fitHeight + 12 : 0;
+      const top = 16 + above;
+      const viewportTop = top + 60;
+      const viewportHeight = Math.max(0, layout.height - above - below - 75);
+      if (this === controls) return new DOMRect(16, 16, 303, layout.height);
+      if (this.dataset.mapHeightControl) {
+        const heights: Record<string, number> = {
+          fit: layout.fitHeight,
+          "base-map": layout.baseHeight,
+          "date-range": layout.dateHeight,
+        };
+        return new DOMRect(16, 16, 303, heights[this.dataset.mapHeightControl]);
+      }
+      if (this.classList.contains("map-workout-filter"))
+        return new DOMRect(16, top, 303, viewportHeight + 75);
+      if (this.classList.contains("map-filter-options"))
+        return new DOMRect(16, viewportTop, 303, viewportHeight);
+      if (this.classList.contains("map-route-list"))
+        return new DOMRect(
+          16,
+          viewportTop,
+          303,
+          count * (layout.rowHeight + layout.rowGap) - layout.rowGap,
+        );
+      if (this.matches(".map-route-list li"))
+        return new DOMRect(16, viewportTop, 303, layout.rowHeight);
+      return originalRect.call(this);
+    });
+    const observers = new Set<{ callback: () => void; targets: Set<Element> }>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        record;
+        constructor(callback: () => void) {
+          this.record = { callback, targets: new Set<Element>() };
+          observers.add(this.record);
+        }
+        observe(target: Element) {
+          this.record.targets.add(target);
+        }
+        unobserve(target: Element) {
+          this.record.targets.delete(target);
+        }
+        disconnect() {
+          observers.delete(this.record);
+        }
+      },
+    );
+    const props = {
+      config,
+      preferences: { ...preferences, coverageDiagnosticsEnabled: false },
+      csrfToken: "csrf-map",
+      dateRange: "last-30-days" as const,
+      onDateRangeSelected: vi.fn(),
+      onFocusedWorkoutChange: vi.fn(),
+      onWorkoutSelectionChange: vi.fn(),
+    };
+    const renderMap = (active = true) => (
+      <RetainedTab id="/map" active={active}>
+        <MapPage {...props} />
+      </RetainedTab>
+    );
+    const view = render(renderMap());
+    if (!loading && count) await screen.findAllByText("Running");
+    if (!loading && !count) await screen.findByText("No workouts in this date range.");
+    const controls = view.container.querySelector<HTMLElement>(".map-controls")!;
+    const viewport = controls.querySelector<HTMLElement>(".map-filter-options")!;
+    const resize = async (height: number, notify = "observer") => {
+      layout.height = height;
+      act(() => {
+        if (notify === "window") fireEvent.resize(window);
+        else
+          for (const observer of [...observers])
+            if (observer.targets.has(controls) || observer.targets.has(viewport))
+              observer.callback();
+      });
+      await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    };
+    const hidden = () => Number(controls.dataset.hiddenControls);
+    return {
+      ...view,
+      props,
+      layout,
+      controls,
+      viewport,
+      hidden,
+      resize,
+      fetch,
+      renderMap,
+      resolveSelection,
+      observers,
+      cleanup: () => {
+        view.unmount();
+        sizing.remove();
+      },
+    };
+  }
+
+  test("hides Fit, Base map, then Date range at full-row thresholds and restores in reverse", async () => {
+    const view = await mountShortMap();
+    try {
+      const map = mapInstances.at(-1)!;
+      const requests = view.fetch.mock.calls.length;
+      const fits = map.fitBounds.mock.calls.length;
+      const beforeRows = [...view.controls.querySelectorAll(".map-route-list li")];
+      view.viewport.scrollTop = 42;
+      // All-visible overhead = 75 + (45 + 12) + 2 * (60 + 12) = 276.
+      for (const [height, hidden] of [
+        [484, 0],
+        [483.5, 1],
+        [427, 1],
+        [426.5, 2],
+        [355, 2],
+        [354.5, 3],
+        [200, 3],
+        [355, 2],
+        [427, 1],
+        [484, 0],
+      ]) {
+        await view.resize(height);
+        expect(view.hidden()).toBe(hidden);
+        // A second notification after the list has grown must not restore a control too early.
+        await view.resize(height);
+        expect(view.hidden()).toBe(hidden);
+        const slots = view.controls.querySelectorAll<HTMLElement>("[data-map-height-control]");
+        expect([...slots].filter((slot) => slot.dataset.heightHidden === "true")).toHaveLength(
+          hidden,
+        );
+        for (const slot of slots)
+          expect(slot.hasAttribute("inert")).toBe(slot.dataset.heightHidden === "true");
+      }
+      expect(view.viewport.scrollTop).toBe(42);
+      expect([...view.controls.querySelectorAll(".map-route-list li")]).toEqual(beforeRows);
+      expect(view.fetch).toHaveBeenCalledTimes(requests);
+      expect(map.fitBounds).toHaveBeenCalledTimes(fits);
+      expect(view.props.onFocusedWorkoutChange).not.toHaveBeenCalled();
+      expect(view.props.onWorkoutSelectionChange).not.toHaveBeenCalled();
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  test.each([1, 2, 3, 4])("uses the actual %s routes instead of demanding five", async (count) => {
+    const view = await mountShortMap(count);
+    try {
+      const required = count * 40 + (count - 1) * 2;
+      await view.resize(276 + required);
+      expect(view.hidden()).toBe(0);
+      await view.resize(276 + required - 0.5);
+      expect(view.hidden()).toBe(1);
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  test("remeasures fractional row geometry after font changes without shrinking the rows", async () => {
+    const view = await mountShortMap();
+    const originalFonts = Object.getOwnPropertyDescriptor(document, "fonts");
+    const fonts = Object.assign(new EventTarget(), { ready: Promise.resolve() });
+    try {
+      Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+      // Reattach the active-pane listeners to the synthetic font owner.
+      view.rerender(view.renderMap(false));
+      view.rerender(view.renderMap());
+      await view.resize(484);
+      expect(view.hidden()).toBe(0);
+      view.layout.rowHeight = 42.25;
+      act(() => fonts.dispatchEvent(new Event("loadingdone")));
+      await waitFor(() => expect(view.hidden()).toBe(1));
+      expect(
+        view.controls.querySelector(".map-route-list li")?.getBoundingClientRect().height,
+      ).toBe(42.25);
+      await view.resize(495.25);
+      expect(view.hidden()).toBe(0);
+      await view.resize(495);
+      expect(view.hidden()).toBe(1);
+    } finally {
+      view.cleanup();
+      if (originalFonts) Object.defineProperty(document, "fonts", originalFonts);
+      else Reflect.deleteProperty(document, "fonts");
+    }
+  });
+
+  test("uses row capacity rather than virtual-list spacer height and preserves the scrolled window", async () => {
+    const view = await mountShortMap(125);
+    try {
+      expect(view.controls.querySelectorAll(".map-route-list li").length).toBeLessThan(125);
+      view.viewport.scrollTop = 1000;
+      fireEvent.scroll(view.viewport);
+      await view.resize(484);
+      expect(view.hidden()).toBe(0);
+      await view.resize(483.5);
+      expect(view.hidden()).toBe(1);
+      expect(view.viewport.scrollTop).toBe(1000);
+      expect(view.controls.querySelectorAll(".map-route-list li").length).toBeLessThan(125);
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  test.each([false, true])(
+    "retains controls for empty/loading content (loading: %s)",
+    async (loading) => {
+      const view = await mountShortMap(0, loading);
+      try {
+        await view.resize(100);
+        expect(view.hidden()).toBe(0);
+        expect(screen.getByRole("button", { name: "Select base map" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Select date range" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Fit routes" })).toBeInTheDocument();
+        if (loading) {
+          await act(async () => view.resolveSelection(json(selection)));
+          await view.resize(100);
+          expect(view.hidden()).toBe(3);
+        }
+      } finally {
+        view.cleanup();
+      }
+    },
+  );
+
+  test("measures collapsed previews at their full width and remeasures retained tabs on activation", async () => {
+    const view = await mountShortMap(8, false, true);
+    try {
+      const pane = view.container.querySelector<HTMLElement>(".navigation-pane")!;
+      const slot = view.container.querySelector<HTMLElement>(".navigation-pane-slot")!;
+      expect(slot).toHaveAttribute("data-pinned", "false");
+      await view.resize(354.5);
+      expect(view.hidden()).toBe(3);
+      expect(pane).toHaveAttribute("data-open", "false");
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Preview Workout Routes navigation" }),
+      );
+      expect(pane).toHaveAttribute("data-open", "true");
+      expect(slot).toHaveAttribute("data-pinned", "false");
+      expect(view.hidden()).toBe(3);
+      view.rerender(view.renderMap(false));
+      view.layout.measurable = false;
+      await view.resize(600);
+      expect(view.hidden()).toBe(3);
+      view.layout.measurable = true;
+      view.rerender(view.renderMap());
+      expect(view.hidden()).toBe(0);
+      expect(slot).toHaveAttribute("data-pinned", "false");
+      await view.resize(426.5, "window");
+      expect(view.hidden()).toBe(2);
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  test.each(["Select base map", "Select date range"])(
+    "%s closes with the preview on outside dismissal and reopens closed without changing Map state",
+    async (name) => {
+      const view = await mountShortMap(8, false, true);
+      try {
+        const pane = screen.getByRole("complementary", { name: "Map controls" });
+        const show = async () => {
+          fireEvent.click(
+            await screen.findByRole("button", { name: "Preview Workout Routes navigation" }),
+          );
+        };
+        await show();
+        const base = screen.getByRole("button", { name: "Select base map" });
+        await userEvent.click(base);
+        await userEvent.click(screen.getByRole("menuitem", { name: "Road" }));
+        await waitFor(() => expect(base).toHaveTextContent("Road"));
+        const trigger = screen.getByRole("button", { name });
+        await userEvent.click(trigger);
+        const popup = screen.getByRole("menu");
+        expect(pane.contains(popup)).toBe(false);
+        const map = mapInstances.at(-1)!;
+        const requests = view.fetch.mock.calls.length;
+        const styles = map.setStyle.mock.calls.length;
+        const fits = map.fitBounds.mock.calls.length;
+        const rows = [...view.controls.querySelectorAll(".map-route-list li")];
+        // The first physical touch belongs to pane dismissal; the next remains usable.
+        mapTouchPoint(map, "pointerdown");
+        mapTouchPoint(map, "pointerup");
+        fireEvent.click(map.getCanvas(), { detail: 1 });
+        expect(pane).toHaveAttribute("data-open", "false");
+        await waitFor(() => expect(popup.isConnected).toBe(false));
+        map.getCanvas().focus();
+        mapTouchPoint(map, "pointerdown");
+        mapTouchPoint(map, "pointerup");
+        fireEvent.click(map.getCanvas(), { detail: 1 });
+        expect(map.getCanvas()).toHaveFocus();
+        await show();
+        expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+        expect(trigger).toHaveAttribute("aria-expanded", "false");
+        expect(base).toHaveTextContent("Road");
+        expect(screen.getByRole("button", { name: "Select date range" })).toHaveTextContent(
+          "Last 30 days",
+        );
+        expect([...view.controls.querySelectorAll(".map-route-list li")]).toEqual(rows);
+        expect(view.fetch).toHaveBeenCalledTimes(requests);
+        expect(map.setStyle).toHaveBeenCalledTimes(styles);
+        expect(map.fitBounds).toHaveBeenCalledTimes(fits);
+        expect(view.props.onDateRangeSelected).not.toHaveBeenCalled();
+        expect(view.props.onFocusedWorkoutChange).not.toHaveBeenCalled();
+        expect(view.props.onWorkoutSelectionChange).not.toHaveBeenCalled();
+      } finally {
+        view.cleanup();
+      }
+    },
+  );
+
+  test.each(["resize", "tab hide"])(
+    "pane %s closes framed portals and does not restore them on reveal",
+    async (reason) => {
+      const view = await mountShortMap();
+      try {
+        const trigger = screen.getByRole("button", { name: "Select date range" });
+        await userEvent.click(trigger);
+        expect(screen.getByRole("menu")).toBeInTheDocument();
+        if (reason === "resize") {
+          view.layout.width = 440;
+          fireEvent.resize(window);
+        } else view.rerender(view.renderMap(false));
+        await waitFor(() => expect(screen.queryByRole("menu", { hidden: true })).toBeNull());
+        if (reason === "resize") {
+          await waitFor(() =>
+            expect(
+              screen.getByRole("button", { name: "Preview Workout Routes navigation" }),
+            ).toHaveFocus(),
+          );
+          view.layout.width = 1440;
+          fireEvent.resize(window);
+        } else view.rerender(view.renderMap());
+        expect(screen.getByRole("button", { name: "Select date range" })).toBe(trigger);
+        expect(trigger).toHaveAttribute("aria-expanded", "false");
+        expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      } finally {
+        view.cleanup();
+      }
+    },
+  );
+
+  test.each(["outside", "resize", "tab hide"])(
+    "workout-type popup follows pane %s without applying drafts or changing Map state",
+    async (reason) => {
+      const view = await mountShortMap(8, false, reason === "outside");
+      try {
+        const pane = screen.getByRole("complementary", { name: "Map controls" });
+        const showPreview = async () => {
+          fireEvent.click(
+            await screen.findByRole("button", { name: "Preview Workout Routes navigation" }),
+          );
+        };
+        if (reason === "outside") await showPreview();
+        const trigger = screen.getByRole("checkbox", { name: "Select all workout routes" });
+        const routes = within(pane).getAllByRole("checkbox", { name: /^Show / });
+        expect(routes.every((route) => (route as HTMLInputElement).checked)).toBe(true);
+        fireEvent.keyDown(trigger, { key: "ArrowDown" });
+        const popup = screen.getByRole("dialog", { name: "Show workout types" });
+        expect(pane).not.toContainElement(popup);
+        trigger.removeAttribute("aria-controls");
+        await userEvent.click(within(popup).getAllByRole("checkbox")[0]);
+        expect(pane).toHaveAttribute("data-open", "true");
+        expect(routes.every((route) => (route as HTMLInputElement).checked)).toBe(true);
+        const map = mapInstances.at(-1)!;
+        const requests = view.fetch.mock.calls.length;
+        const styles = map.setStyle.mock.calls.length;
+        const fits = map.fitBounds.mock.calls.length;
+        if (reason === "outside") {
+          for (let id = 0; id < 2; id++) {
+            mapTouchPoint(map, "pointerdown");
+            mapTouchPoint(map, "pointerup");
+            fireEvent.click(map.getCanvas(), { detail: 1 });
+          }
+          map.getCanvas().focus();
+        } else if (reason === "resize") {
+          view.layout.width = 440;
+          fireEvent.resize(window);
+        } else view.rerender(view.renderMap(false));
+        await waitFor(() => expect(popup.isConnected).toBe(false));
+        expect(trigger).toHaveAttribute("aria-expanded", "false");
+        if (reason === "outside") {
+          expect(map.getCanvas()).toHaveFocus();
+          await showPreview();
+        } else if (reason === "resize") {
+          await waitFor(() =>
+            expect(
+              screen.getByRole("button", { name: "Preview Workout Routes navigation" }),
+            ).toHaveFocus(),
+          );
+          view.layout.width = 1440;
+          fireEvent.resize(window);
+        } else view.rerender(view.renderMap());
+        expect(screen.queryByRole("dialog", { name: "Show workout types" })).toBeNull();
+        expect(screen.getByRole("checkbox", { name: "Select all workout routes" })).toBe(trigger);
+        expect(within(pane).getAllByRole("checkbox", { name: /^Show / })).toEqual(routes);
+        expect(routes.every((route) => (route as HTMLInputElement).checked)).toBe(true);
+        fireEvent.keyDown(trigger, { key: "ArrowDown" });
+        const reopened = screen.getByRole("dialog", { name: "Show workout types" });
+        for (const option of within(reopened).getAllByRole("checkbox"))
+          expect(option).toBeChecked();
+        await userEvent.click(within(reopened).getByRole("button", { name: "Cancel" }));
+        await waitFor(() => expect(trigger).toHaveFocus());
+        expect(view.fetch).toHaveBeenCalledTimes(requests);
+        expect(map.setStyle).toHaveBeenCalledTimes(styles);
+        expect(map.fitBounds).toHaveBeenCalledTimes(fits);
+        expect(view.props.onDateRangeSelected).not.toHaveBeenCalled();
+        expect(view.props.onFocusedWorkoutChange).not.toHaveBeenCalled();
+        expect(view.props.onWorkoutSelectionChange).not.toHaveBeenCalled();
+      } finally {
+        view.cleanup();
+      }
+    },
+  );
+
+  test("pane dismissal invalidates a deferred Custom action, while a fresh action keeps its editor alive", async () => {
+    const view = await mountShortMap(8, false, true);
+    try {
+      const show = async () => {
+        fireEvent.click(
+          await screen.findByRole("button", { name: "Preview Workout Routes navigation" }),
+        );
+      };
+      await show();
+      const trigger = screen.getByRole("button", { name: "Select date range" });
+      await userEvent.click(trigger);
+      fireEvent.click(screen.getByRole("menuitem", { name: /^Custom/ }));
+      const map = mapInstances.at(-1)!;
+      mapTouchPoint(map, "pointerdown");
+      mapTouchPoint(map, "pointerup");
+      fireEvent.click(map.getCanvas(), { detail: 1 });
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      await show();
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+      await userEvent.click(trigger);
+      await userEvent.click(screen.getByRole("menuitem", { name: /^Custom/ }));
+      const dialog = await screen.findByRole("dialog", { name: "Custom date range" });
+      const editor = within(dialog).getByLabelText("Start date");
+      await userEvent.type(editor, "2026-03-15");
+      expect(editor).toHaveFocus();
+      await view.resize(200);
+      mapTouchPoint(map, "pointerdown");
+      mapTouchPoint(map, "pointerup");
+      expect(dialog).toBeInTheDocument();
+      expect(editor).toHaveFocus();
+      expect(screen.getByRole("complementary", { hidden: true })).toHaveAttribute(
+        "data-open",
+        "true",
+      );
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      expect(view.props.onDateRangeSelected).not.toHaveBeenCalled();
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  test.each(["Select base map", "Select date range"])(
+    "keeps %s attached while open, then hides after normal dismissal without stealing outside focus",
+    async (name) => {
+      const view = await mountShortMap();
+      try {
+        const trigger = screen.getByRole("button", { name });
+        await userEvent.click(trigger);
+        expect(screen.getByRole("menu")).toBeInTheDocument();
+        await view.resize(200);
+        expect(view.hidden()).toBe(name === "Select base map" ? 1 : 2);
+        expect(trigger.closest("[data-map-height-control]")).not.toHaveAttribute("aria-hidden");
+        expect(screen.getByRole("menu")).toBeInTheDocument();
+        await userEvent.keyboard("{Escape}");
+        await waitFor(() => expect(view.hidden()).toBe(3));
+        expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+        expect(trigger).not.toHaveFocus();
+        expect(document.activeElement?.closest("[data-height-hidden='true']")).toBeNull();
+
+        await view.resize(600);
+        const map = mapInstances.at(-1)!;
+        map.getCanvas().focus();
+        await view.resize(200);
+        expect(map.getCanvas()).toHaveFocus();
+      } finally {
+        view.cleanup();
+      }
+    },
+  );
+
+  test("hands a focused Fit control to the surviving route toolbar without focusing a route", async () => {
+    const view = await mountShortMap();
+    try {
+      screen.getByRole("button", { name: "Fit routes" }).focus();
+      await view.resize(483.5);
+      expect(document.activeElement?.closest(".map-route-toolbar")).not.toBeNull();
+      expect(view.props.onFocusedWorkoutChange).not.toHaveBeenCalled();
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  test("retains a manual base-map choice and the controlled date value through hide/restore", async () => {
+    const view = await mountShortMap();
+    try {
+      const date = screen.getByRole("button", { name: "Select date range" });
+      const base = screen.getByRole("button", { name: "Select base map" });
+      await userEvent.click(base);
+      await userEvent.click(screen.getByRole("menuitem", { name: "Road" }));
+      expect(base).toHaveTextContent("Road");
+      const map = mapInstances.at(-1)!;
+      const styles = map.setStyle.mock.calls.length;
+      const requests = view.fetch.mock.calls.length;
+      await view.resize(200);
+      expect(view.hidden()).toBe(3);
+      await view.resize(600);
+      expect(screen.getByRole("button", { name: "Select base map" })).toBe(base);
+      expect(base).toHaveTextContent("Road");
+      expect(screen.getByRole("button", { name: "Select date range" })).toBe(date);
+      expect(date).toHaveTextContent("Last 30 days");
+      expect(map.setStyle).toHaveBeenCalledTimes(styles);
+      expect(view.fetch).toHaveBeenCalledTimes(requests);
+      expect(view.props.onDateRangeSelected).not.toHaveBeenCalled();
+    } finally {
+      view.cleanup();
+    }
+  });
+
+  test("keeps the Date range trigger for its custom dialog and restores focus safely on dismissal", async () => {
+    const view = await mountShortMap();
+    try {
+      await userEvent.click(screen.getByRole("button", { name: "Select date range" }));
+      await userEvent.click(screen.getByRole("menuitem", { name: "Custom..." }));
+      await screen.findByRole("dialog", { name: "Custom date range" });
+      await view.resize(200);
+      expect(view.hidden()).toBe(2);
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(view.hidden()).toBe(3));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(document.activeElement?.closest("[data-height-hidden='true']")).toBeNull();
+      expect(view.props.onDateRangeSelected).not.toHaveBeenCalled();
+    } finally {
+      view.cleanup();
+    }
+  });
+});
 
 describe("Coverage cell values", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -1388,6 +2219,7 @@ describe("exact coverage identity intent", () => {
   async function mountDetail(
     polling = false,
     initial: Partial<Parameters<typeof MapPage>[0]> = {},
+    withShell = false,
   ) {
     let activeSelection = selection;
     const requests: Array<{
@@ -1423,11 +2255,13 @@ describe("exact coverage identity intent", () => {
     });
     function Harness({
       overrides = initial,
+      active = true,
     }: {
       overrides?: Partial<Parameters<typeof MapPage>[0]>;
+      active?: boolean;
     }) {
       const [cache, setCache] = useState<RoadCoverageCache>();
-      return (
+      const page = (
         <MapPage
           config={config}
           preferences={{ ...preferences, coverageDiagnosticsEnabled: false }}
@@ -1441,6 +2275,16 @@ describe("exact coverage identity intent", () => {
           }}
           {...overrides}
         />
+      );
+      return withShell ? (
+        <div className="shell">
+          <header className="app-header" />
+          <RetainedTab id="/map" active={active}>
+            {page}
+          </RetainedTab>
+        </div>
+      ) : (
+        page
       );
     }
     const view = render(<Harness />);
@@ -1487,6 +2331,7 @@ describe("exact coverage identity intent", () => {
       },
       context: (overrides: Partial<Parameters<typeof MapPage>[0]>) =>
         view.rerender(<Harness overrides={overrides} />),
+      activity: (active: boolean) => view.rerender(<Harness active={active} />),
     };
   }
 
@@ -1656,6 +2501,151 @@ describe("exact coverage identity intent", () => {
     await act(async () => next.requests[0].resolve(json(detail)));
     expect(next.map.fitBounds).toHaveBeenCalledTimes(1);
     expect(next.map.fitBounds.mock.calls[0][1]).toMatchObject({ linear: true });
+  });
+
+  describe("Road Coverage name touch actions", () => {
+    async function mountNameTouches() {
+      const view = await mountDetail();
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.classList.contains("table-cell-value") ? 100 : 0;
+      });
+      vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.classList.contains("table-cell-value") ? 200 : 0;
+      });
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(80, 80, 200, 60),
+      );
+      const original = document.createRange.bind(document);
+      vi.spyOn(document, "createRange").mockImplementation(() => {
+        const range = original();
+        range.getClientRects = () => [new DOMRect(100, 100, 50, 18)] as unknown as DOMRectList;
+        return range;
+      });
+      await view.open();
+      const tap = (target: HTMLElement, detail = 1, x = 110, y = 110) => {
+        mapTouchPoint(target, "pointerdown", x, y);
+        mapTouchPoint(target, "pointerup", x, y);
+        fireEvent.click(target, { clientX: x, clientY: y, detail });
+      };
+      return { ...view, tap };
+    }
+
+    test.each([entity, park])(
+      "two completed name taps show $entityKind exactly once through the exact-detail/blink route",
+      async (target) => {
+        const view = await mountNameTouches();
+        const value = screen
+          .getByRole("button", { name: target.name! })
+          .querySelector<HTMLElement>(".table-cell-value")!;
+        const fits = view.map.fitBounds.mock.calls.length;
+        view.tap(value);
+        expect(screen.getByRole("tooltip", { name: target.name! })).toHaveClass(
+          "is-open",
+          "is-pinned",
+        );
+        expect(view.requests).toHaveLength(0);
+        expect(view.map.fitBounds).toHaveBeenCalledTimes(fits);
+        expect(screen.getByRole("dialog", { name: "Road Coverage" })).toBeVisible();
+        // Native click detail can be two, but no dblclick event is needed for activation.
+        view.tap(value, 2);
+        expect(view.requests).toHaveLength(1);
+        expect(view.requests[0].path).toBe(
+          `/api/maps/${selection.id}/coverage/${target.entityKind}/${target.entityId}?generation=7`,
+        );
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+        expect(document.querySelector(".is-pinned")).not.toBeInTheDocument();
+        expect(view.map.getCanvas()).toHaveFocus();
+        expect(view.map.fitBounds).toHaveBeenCalledTimes(fits);
+        const exact = { ...detail, ...target };
+        await act(async () => view.requests[0].resolve(json(exact)));
+        expect(view.map.getSource(highlightSource).data.geometry).toEqual(exact.geometry);
+        expect(view.map.fitBounds).toHaveBeenCalledTimes(fits + 1);
+        expect(view.map.fitBounds).toHaveBeenLastCalledWith(
+          [
+            [-105.205, 39.995],
+            [-105.195, 40.005],
+          ],
+          { padding: 48, duration: 350, linear: true },
+        );
+        expect(view.map.getLayer(highlightLayer).paint["line-opacity"]).toBe(1);
+        await view.open();
+        const next = screen
+          .getByRole("button", { name: target.name! })
+          .querySelector<HTMLElement>(".table-cell-value")!;
+        view.tap(next);
+        expect(view.map.fitBounds).toHaveBeenCalledTimes(fits + 1);
+        view.tap(next);
+        expect(view.requests).toHaveLength(1);
+        expect(view.lists).toHaveLength(1);
+        expect(view.map.fitBounds).toHaveBeenCalledTimes(fits + 2);
+        expect(view.map.getLayer(highlightLayer).paint["line-opacity"]).toBe(1);
+      },
+    );
+
+    test("delegated name padding activates the right entity after row-slot sorting", async () => {
+      const view = await mountNameTouches();
+      const oldButton = screen.getByRole("button", { name: "Exact Road" });
+      view.tap(oldButton.closest("td")!, 1, 160, 128);
+      fireEvent.click(screen.getByRole("button", { name: "Road/Path/Park" }));
+      fireEvent.click(screen.getByRole("button", { name: "Road/Path/Park" }));
+      expect(oldButton.isConnected).toBe(false);
+      expect(document.querySelector(".is-pinned")).not.toBeInTheDocument();
+      const cell = screen.getByRole("button", { name: "Exact Park" }).closest("td")!;
+      view.tap(cell, 1, 160, 128);
+      expect(view.requests).toHaveLength(0);
+      view.tap(cell, 1, 160, 128);
+      expect(view.requests).toHaveLength(1);
+      expect(view.requests[0].path).toContain(`/coverage/park/${park.entityId}?`);
+    });
+
+    test("a pending map snapshot cannot use its still-pinned name action", async () => {
+      const view = await mountNameTouches();
+      const value = screen
+        .getByRole("button", { name: "Exact Road" })
+        .querySelector<HTMLElement>(".table-cell-value")!;
+      view.tap(value);
+      // Keep the replacement map request pending while accepted table rows remain displayed.
+      vi.mocked(globalThis.fetch).mockImplementation((input, init) => {
+        if (String(input) === "/api/maps" && init?.method === "POST") return new Promise(() => {});
+        if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
+        throw new Error(`Unexpected request while pending: ${String(input)}`);
+      });
+      view.context({ dateRange: "last-7-days" });
+      await screen.findByText("Updating routes...");
+      view.tap(value);
+      expect(view.requests).toHaveLength(0);
+      expect(screen.getByRole("dialog", { name: "Road Coverage" })).toBeVisible();
+      expect(view.map.getSource(highlightSource)).toBeUndefined();
+    });
+
+    test("native name selection during repeated taps is preserved instead of showing the entity", async () => {
+      const view = await mountNameTouches();
+      const value = screen
+        .getByRole("button", { name: "Exact Road" })
+        .querySelector<HTMLElement>(".table-cell-value")!;
+      const selection = document.getSelection()!;
+      try {
+        view.tap(value);
+        mapTouchPoint(value, "pointerdown", 110, 110);
+        const range = document.createRange();
+        range.selectNodeContents(value);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        fireEvent(document, new Event("selectionchange"));
+        mapTouchPoint(value, "pointerup", 110, 110);
+        fireEvent.click(value, { clientX: 110, clientY: 110, detail: 2 });
+        expect(view.requests).toHaveLength(0);
+        expect(selection.toString()).toBe("Exact Road");
+        expect(document.querySelector(".is-pinned")).not.toBeInTheDocument();
+        expect(screen.getByRole("dialog", { name: "Road Coverage" })).toBeVisible();
+      } finally {
+        selection.removeAllRanges();
+      }
+    });
   });
 
   test("dismisses and focuses immediately, shows cancellable loading, and waits for exact geometry and fit bounds", async () => {
@@ -2078,6 +3068,257 @@ describe("exact coverage identity intent", () => {
     act(() => fireEvent.resize(window));
   });
 
+  describe("coverage detail notice placement", () => {
+    let restoreFonts: (() => void) | undefined;
+    afterEach(() => {
+      restoreFonts?.();
+      restoreFonts = undefined;
+    });
+
+    function placement() {
+      const geometry = {
+        stageTop: 76,
+        stageBottom: 900,
+        cardHeight: 188,
+        upperHeight: 48,
+        lowerHeight: 48,
+        hidden: false,
+        unmeasurableReference: false,
+      };
+      vi.stubGlobal("innerHeight", 1000);
+      const viewport = Object.assign(new EventTarget(), { offsetTop: 0, height: 1000 });
+      vi.stubGlobal("visualViewport", viewport);
+      let fontsReady!: () => void;
+      const fonts = Object.assign(new EventTarget(), {
+        ready: new Promise<void>((resolve) => (fontsReady = resolve)),
+      });
+      const originalFonts = Object.getOwnPropertyDescriptor(document, "fonts");
+      Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+      restoreFonts = () => {
+        if (originalFonts) Object.defineProperty(document, "fonts", originalFonts);
+        else Reflect.deleteProperty(document, "fonts");
+      };
+      const observers: Array<{
+        callback: () => void;
+        targets: Set<Element>;
+        disconnected: boolean;
+      }> = [];
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          record;
+          constructor(callback: () => void) {
+            this.record = { callback, targets: new Set<Element>(), disconnected: false };
+            observers.push(this.record);
+          }
+          observe(target: Element) {
+            this.record.targets.add(target);
+          }
+          unobserve(target: Element) {
+            this.record.targets.delete(target);
+          }
+          disconnect() {
+            this.record.disconnected = true;
+          }
+        },
+      );
+      const references: HTMLElement[] = [];
+      let upperMarkup: string | undefined;
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (geometry.hidden || this.closest("[hidden]")) return new DOMRect();
+        const { stageTop, stageBottom, cardHeight, upperHeight } = geometry;
+        if (this.classList.contains("coverage-overview-card"))
+          return new DOMRect(356, stageTop + 16, 400, cardHeight);
+        if (this.classList.contains("map-banner")) {
+          if (this.classList.contains("map-banner--coverage-detail"))
+            return new DOMRect(500, 600, 400, geometry.lowerHeight);
+          if (this.hasAttribute("aria-hidden")) {
+            references.push(this);
+            if (geometry.unmeasurableReference) return new DOMRect();
+          }
+          const stage = this.closest<HTMLElement>(".map-stage")!;
+          const anchor = parseFloat(stage.style.getPropertyValue("--feedback-anchor")) || 96;
+          return new DOMRect(500, stageTop + anchor - upperHeight / 2, 400, upperHeight);
+        }
+        if (this.classList.contains("map-stage")) {
+          const upper = this.querySelector<HTMLElement>(".map-banner:not([aria-hidden])");
+          if (upper?.textContent === "Updating routes...\u00d7") upperMarkup = upper.innerHTML;
+        }
+        return new DOMRect(336, stageTop, 1104, stageBottom - stageTop);
+      });
+      const resized = (target: Element) => {
+        for (const observer of [...observers])
+          if (!observer.disconnected && observer.targets.has(target)) observer.callback();
+      };
+      return {
+        geometry,
+        viewport,
+        fonts,
+        fontsReady,
+        observers,
+        references,
+        resized,
+        upperMarkup: () => upperMarkup,
+      };
+    }
+
+    function expectEdges(stage: HTMLElement, gap: number, bottomOffset: number) {
+      expect(stage.style.getPropertyValue("--coverage-detail-edge-gap")).toBe(`${gap}px`);
+      expect(stage.style.getPropertyValue("--feedback-screen-bottom-offset")).toBe(
+        `${bottomOffset}px`,
+      );
+      expect(document.querySelectorAll(".map-banner")).toHaveLength(1);
+      expect(screen.queryByText("Updating routes...")).not.toBeInTheDocument();
+      expect(screen.getAllByRole("status")).toHaveLength(1);
+    }
+
+    test.each([48, 128])(
+      "mirrors viewport edges with a %spx lower frame, not stage centers or lower text height",
+      async (lowerHeight) => {
+        const layout = placement();
+        layout.geometry.lowerHeight = lowerHeight;
+        const view = await mountDetail(false, {}, true);
+        const stage = document.querySelector<HTMLElement>(".map-stage")!;
+        expect(stage.style.getPropertyValue("--feedback-anchor")).toBe("110px");
+        await view.choose();
+        // Upper top = 76 + 110 - 48 / 2 = 162. Stage ends 100px before the screen.
+        expectEdges(stage, 162, -100);
+        expect(stage.style.getPropertyValue("--feedback-anchor")).toBe("110px");
+        expect(layout.upperMarkup()).toBeDefined();
+        for (const reference of layout.references) {
+          expect(reference.innerHTML).toBe(layout.upperMarkup());
+          expect(reference).toHaveAttribute("aria-hidden", "true");
+          expect(reference.inert).toBe(true);
+          expect(reference).not.toHaveAttribute("role");
+          expect(reference).not.toHaveAttribute("aria-live");
+          expect(reference.isConnected).toBe(false);
+        }
+        const write = vi.spyOn(stage.style, "setProperty");
+        fireEvent.resize(window);
+        expect(write).not.toHaveBeenCalled();
+        await act(async () => view.requests[0].reject(new Error("synthetic failure")));
+        expect(screen.getByRole("button", { name: "Retry" })).toBeVisible();
+        expectEdges(stage, 162, -100);
+        view.unmount();
+      },
+    );
+
+    test("remeasures legend collapse, header/root movement, viewport and loaded fonts", async () => {
+      const layout = placement();
+      const view = await mountDetail(false, {}, true);
+      await view.choose();
+      const stage = document.querySelector<HTMLElement>(".map-stage")!;
+      const card = document.querySelector(".coverage-overview-card")!;
+      layout.geometry.cardHeight = 44;
+      act(() => layout.resized(card));
+      expect(stage.style.getPropertyValue("--feedback-anchor")).toBe("38px");
+      expectEdges(stage, 90, -100);
+      layout.geometry.stageTop = 112;
+      layout.geometry.stageBottom = 940;
+      act(() => layout.resized(document.querySelector(".app-header")!));
+      expectEdges(stage, 126, -60);
+      layout.geometry.stageTop = 120;
+      act(() => layout.resized(document.querySelector(".shell")!));
+      expectEdges(stage, 134, -60);
+      layout.geometry.upperHeight = 80;
+      act(() => layout.fonts.dispatchEvent(new Event("loadingdone")));
+      expectEdges(stage, 118, -60);
+      layout.geometry.upperHeight = 88;
+      await act(async () => layout.fontsReady());
+      expectEdges(stage, 114, -60);
+      layout.viewport.offsetTop = 20;
+      layout.viewport.height = 800;
+      act(() => layout.viewport.dispatchEvent(new Event("resize")));
+      expectEdges(stage, 94, 120);
+      layout.viewport.offsetTop = 30;
+      act(() => layout.viewport.dispatchEvent(new Event("scroll")));
+      expectEdges(stage, 84, 110);
+      view.unmount();
+    });
+
+    test("uses the normal upper fallback when the legend cannot be measured and retains valid hidden measurements", async () => {
+      const layout = placement();
+      layout.geometry.cardHeight = 0;
+      // Also exercise browsers without VisualViewport.
+      vi.stubGlobal("visualViewport", undefined);
+      const view = await mountDetail(false, {}, true);
+      await view.choose();
+      const stage = document.querySelector<HTMLElement>(".map-stage")!;
+      expect(stage.style.getPropertyValue("--feedback-anchor")).toBe("");
+      expectEdges(stage, 148, -100);
+      layout.geometry.cardHeight = 220;
+      fireEvent.resize(window);
+      expect(stage.style.getPropertyValue("--feedback-anchor")).toBe("126px");
+      expectEdges(stage, 178, -100);
+      layout.geometry.hidden = true;
+      layout.geometry.stageTop = 0;
+      fireEvent.resize(window);
+      expectEdges(stage, 178, -100);
+      expect(stage.style.getPropertyValue("--feedback-anchor")).toBe("126px");
+      layout.geometry.hidden = false;
+      layout.geometry.stageTop = 100;
+      layout.geometry.unmeasurableReference = true;
+      fireEvent.resize(window);
+      expectEdges(stage, 178, -100);
+      expect(layout.references.at(-1)?.isConnected).toBe(false);
+      layout.geometry.unmeasurableReference = false;
+      fireEvent.resize(window);
+      expectEdges(stage, 202, -100);
+      view.unmount();
+    });
+
+    test("pauses retained tabs, remeasures on reveal and ignores callbacks after teardown", async () => {
+      const layout = placement();
+      const view = await mountDetail(false, {}, true);
+      await view.choose();
+      const stage = document.querySelector<HTMLElement>(".map-stage")!;
+      const feedback = layout.observers
+        .filter(
+          (observer) => !observer.disconnected && observer.targets.has(document.documentElement),
+        )
+        .at(-1)!;
+      expect(feedback).toBeDefined();
+      view.activity(false);
+      expect(feedback.disconnected).toBe(true);
+      const before = layout.references.length;
+      layout.geometry.stageTop = 100;
+      act(() => {
+        fireEvent.resize(window);
+        fireEvent.scroll(window);
+        layout.fonts.dispatchEvent(new Event("loadingdone"));
+        layout.viewport.dispatchEvent(new Event("resize"));
+        feedback.callback();
+      });
+      expect(layout.references).toHaveLength(before);
+      expect(stage.style.getPropertyValue("--feedback-anchor")).toBe("110px");
+      expect(stage.style.getPropertyValue("--coverage-detail-edge-gap")).toBe("162px");
+      view.activity(true);
+      expectEdges(stage, 186, -100);
+      const current = layout.observers
+        .filter(
+          (observer) => !observer.disconnected && observer.targets.has(document.documentElement),
+        )
+        .at(-1)!;
+      const afterReveal = layout.references.length;
+      view.unmount();
+      expect(current.disconnected).toBe(true);
+      await act(async () => {
+        layout.fontsReady();
+        fireEvent.resize(window);
+        fireEvent.scroll(window);
+        layout.fonts.dispatchEvent(new Event("loadingdone"));
+        layout.viewport.dispatchEvent(new Event("resize"));
+        layout.viewport.dispatchEvent(new Event("scroll"));
+        current.callback();
+      });
+      expect(layout.references).toHaveLength(afterReveal);
+      expect(stage.style.getPropertyValue("--coverage-detail-edge-gap")).toBe("186px");
+      expect(document.querySelector(".map-banner")).not.toBeInTheDocument();
+    });
+  });
+
   test("bounds exact detail to eight LRU entries with a fixed five-minute TTL", () => {
     const now = vi.spyOn(Date, "now").mockReturnValue(0);
     const cache = new CoverageDetailCache();
@@ -2103,6 +3344,385 @@ describe("exact coverage identity intent", () => {
     cache.set("oversized", { ...detail, name: "a".repeat(8 * 1024 * 1024) });
     expect(cache.get("oversized")).toBeUndefined();
     expect(cache.get("next")).toBeDefined();
+  });
+});
+
+describe("Coverage palette and resolved base-map appearance", () => {
+  const darkRange = ["#d95d0b", "#ed7d0c", "#f59e0b", "#f7b928", "#f9d64a", "#fff176"];
+  const darkFocus = ["#ff008c", "#ff5fb4", "#ff8bc8", "#ffaad2", "#ffc9e1", "#ffd8f0"];
+  const bucketLabels = [
+    "1 workout",
+    "2 workouts",
+    "3-5 workouts",
+    "6-10 workouts",
+    "11-25 workouts",
+    "26+ workouts",
+  ];
+  const fixedFamily = (appearance: Preferences["theme"]) => ({
+    ...baseMaps.families[0],
+    id: `fixed-${appearance}`,
+    label: `Fixed ${appearance}`,
+    styles: {
+      light: baseMaps.families[0].styles[appearance],
+      dark: baseMaps.families[0].styles[appearance],
+    },
+  });
+  const paletteConfig = {
+    ...config,
+    baseMaps: {
+      ...baseMaps,
+      families: [...baseMaps.families, fixedFamily("light"), fixedFamily("dark")],
+    },
+  };
+  const focusGeometry = {
+    type: "FeatureCollection",
+    features: ["path", "park"].flatMap((sourceEntityKind) =>
+      [1, 2, 3, 4, 5, 6].map((countBucket) => ({
+        type: "Feature",
+        properties: { sourceEntityKind, countBucket },
+        geometry: rawRoute.geometry,
+      })),
+    ),
+  };
+
+  async function mountPalette(theme: Preferences["theme"], focused: boolean, familyId = "outdoor") {
+    const focusedId = focused ? selection.workouts[0].id : undefined;
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const path = String(input);
+      if (path === "/api/maps" && init?.method === "POST")
+        return Promise.resolve(json({ ...selection, focusedWorkoutId: focusedId ?? null }));
+      if (path.includes("/coverage-focus/")) return Promise.resolve(json(focusGeometry));
+      if (path.endsWith("/route/points")) return Promise.resolve(json(rawRoutePoints));
+      if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
+      throw new Error(`Unexpected palette request: ${path}`);
+    });
+    const props = {
+      config: paletteConfig,
+      preferences: { ...preferences, theme, coverageDiagnosticsEnabled: false },
+      csrfToken: "csrf-map",
+      dateRange: "last-30-days" as const,
+      onDateRangeSelected: vi.fn(),
+      persistedFocusedWorkoutId: focusedId,
+      onFocusedWorkoutChange: vi.fn(),
+      entryBaseMapState: { overrideFamilyId: familyId, automaticFamilyId: "outdoor" },
+    };
+    const view = render(<MapPage {...props} />);
+    await screen.findByRole("checkbox", { name: /Show Running/ });
+    fireEvent.click(screen.getByRole("button", { name: "Coverage" }));
+    await screen.findByLabelText("Coverage workout count legend");
+    const map = mapInstances.at(-1)!;
+    if (focused)
+      await waitFor(() =>
+        expect(map.getSource("private-workout-coverage-focus").setData).toHaveBeenCalledWith(
+          focusGeometry,
+        ),
+      );
+    return { ...view, map, props, fetch };
+  }
+
+  function expectPalette(map: Record<string, any>, appearance: Preferences["theme"]) {
+    const range = appearance === "dark" ? darkRange : [...darkRange].reverse();
+    const focus = appearance === "dark" ? darkFocus : [...darkFocus].reverse();
+    const legend = screen.getByLabelText("Coverage workout count legend");
+    expect([...legend.children].map((row) => row.lastElementChild?.textContent)).toEqual(
+      bucketLabels,
+    );
+    for (const [index, row] of [...legend.children].entries()) {
+      const swatches = row.querySelector(".coverage-swatch-pair")!.children;
+      expect(swatches[0]).toHaveStyle({ background: range[index] });
+      expect(swatches[1]).toHaveStyle({ background: focus[index] });
+    }
+    for (const [layerId, colors] of [
+      ["private-workout-coverage", range],
+      ["private-workout-coverage-parks", range],
+      ["private-workout-coverage-focus", focus],
+      ["private-workout-coverage-parks-focus", focus],
+    ] as const) {
+      const expression = map.getLayer(layerId).paint["line-color"];
+      expect(expression).toEqual([
+        "match",
+        ["get", "countBucket"],
+        ...colors.flatMap((color, index) => [index + 1, color]),
+        colors[0],
+      ]);
+      expect(map.getLayer(layerId).paint["line-opacity"]).toBe(0.9);
+    }
+  }
+
+  test.each([
+    ["light", false],
+    ["dark", false],
+    ["light", true],
+    ["dark", true],
+  ] as const)(
+    "keeps every legend bucket and road/park painter in sync through %s theme changes (focused: %s)",
+    async (theme, focused) => {
+      const view = await mountPalette(theme, focused);
+      expectPalette(view.map, theme);
+      const requests = view.fetch.mock.calls.length;
+      const fits = view.map.fitBounds.mock.calls.length;
+      const focusSource = view.map.getSource("private-workout-coverage-focus");
+      const dataUpdates = focusSource.setData.mock.calls.length;
+      const rawColors = JSON.stringify(
+        view.map.getLayer("private-workout-routes").paint["line-color"],
+      );
+      const markerColors = JSON.stringify(
+        view.map.getLayer("private-workout-route-markers").paint["circle-color"],
+      );
+      const other = theme === "light" ? "dark" : "light";
+      view.rerender(
+        <MapPage {...view.props} preferences={{ ...view.props.preferences, theme: other }} />,
+      );
+      expectPalette(view.map, other);
+      view.rerender(<MapPage {...view.props} />);
+      expectPalette(view.map, theme);
+      expect(view.fetch).toHaveBeenCalledTimes(requests);
+      expect(view.map.fitBounds).toHaveBeenCalledTimes(fits);
+      expect(view.map.getSource("private-workout-coverage-focus")).toBe(focusSource);
+      expect(focusSource.setData).toHaveBeenCalledTimes(dataUpdates);
+      expect(JSON.stringify(view.map.getLayer("private-workout-routes").paint["line-color"])).toBe(
+        rawColors,
+      );
+      expect(
+        JSON.stringify(view.map.getLayer("private-workout-route-markers").paint["circle-color"]),
+      ).toBe(markerColors);
+      expect(view.props.onFocusedWorkoutChange).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each(["light", "dark"] as const)(
+    "uses fixed %s map colors regardless of chrome, then repaints a different fixed style without data reads",
+    async (appearance) => {
+      const theme = appearance === "light" ? "dark" : "light";
+      const view = await mountPalette(theme, true, `fixed-${appearance}`);
+      expectPalette(view.map, appearance);
+      const requests = view.fetch.mock.calls.length;
+      view.rerender(
+        <MapPage {...view.props} preferences={{ ...view.props.preferences, theme: appearance }} />,
+      );
+      expectPalette(view.map, appearance);
+      const styles = view.map.setStyle.mock.calls.length;
+      // Change the fixed family's style URLs without changing its identity or app theme.
+      const updatedConfig = {
+        ...paletteConfig,
+        baseMaps: {
+          ...paletteConfig.baseMaps,
+          families: paletteConfig.baseMaps.families.map((family) =>
+            family.id === `fixed-${appearance}`
+              ? { ...family, styles: fixedFamily(theme).styles }
+              : family,
+          ),
+        },
+      };
+      view.rerender(<MapPage {...view.props} config={updatedConfig} />);
+      expectPalette(view.map, theme);
+      expect(view.map.setStyle).toHaveBeenCalledTimes(styles + 1);
+      expect(view.fetch).toHaveBeenCalledTimes(requests);
+
+      // Exercise private source/layer restoration as well as retained-layer repaint.
+      for (const id of [...view.map.layers.keys()])
+        if (id.startsWith("private-workout-coverage")) view.map.layers.delete(id);
+      view.map.sources.delete("private-workout-coverage");
+      view.map.sources.delete("private-workout-coverage-focus");
+      act(() => view.map.handlers.get("style.load")?.());
+      expectPalette(view.map, theme);
+      expect(view.map.getSource("private-workout-coverage-focus").data).toEqual(focusGeometry);
+      expect(view.map.getSource("private-workout-coverage").tiles).toEqual([
+        privateTemplate(selection.coverageTileUrl),
+      ]);
+      expect(view.fetch).toHaveBeenCalledTimes(requests);
+    },
+  );
+
+  test("uses the latest resolved palette when style loads finish after multiple appearance changes", async () => {
+    const view = await mountPalette("dark", true);
+    const requests = view.fetch.mock.calls.length;
+    mapBehavior.emitSetStyleLoad = false;
+    view.rerender(
+      <MapPage {...view.props} preferences={{ ...view.props.preferences, theme: "light" }} />,
+    );
+    view.rerender(<MapPage {...view.props} />);
+    view.rerender(
+      <MapPage {...view.props} preferences={{ ...view.props.preferences, theme: "light" }} />,
+    );
+    act(() => view.map.handlers.get("style.load")?.());
+    expectPalette(view.map, "light");
+    expect(view.fetch).toHaveBeenCalledTimes(requests);
+  });
+
+  test("leaves raw Routes activity paints byte-equivalent through theme and fixed-style changes", async () => {
+    const view = await mountPalette("dark", false);
+    fireEvent.click(screen.getByRole("button", { name: "Routes" }));
+    const rawPaint = () =>
+      JSON.stringify(
+        [
+          "private-workout-routes",
+          "private-workout-route-markers",
+          "private-workout-route-hover",
+          "private-workout-route-marker-hover",
+        ].map((id) => view.map.getLayer(id).paint),
+      );
+    const before = rawPaint();
+    const requests = view.fetch.mock.calls.length;
+    view.rerender(
+      <MapPage {...view.props} preferences={{ ...view.props.preferences, theme: "light" }} />,
+    );
+    expect(rawPaint()).toBe(before);
+    await userEvent.click(screen.getByRole("button", { name: "Select base map" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Fixed dark" }));
+    expect(rawPaint()).toBe(before);
+    expect(view.map.getLayer("private-workout-routes").layout.visibility).toBe("visible");
+    expect(view.map.getLayer("private-workout-coverage").layout.visibility).toBe("none");
+    expect(view.fetch).toHaveBeenCalledTimes(requests);
+    expect(screen.queryByLabelText("Coverage workout count legend")).not.toBeInTheDocument();
+  });
+});
+
+describe("public provider sprite preparation", () => {
+  const lightURL = "https://api.maptiler.com/maps/streets-v4/style.json?key=fixture";
+  const darkURL = lightURL.replace("streets-v4/", "streets-v4-dark/");
+  function providerStyle(dark = false) {
+    return {
+      version: 8,
+      sources: {
+        maptiler_planet_v4: {
+          type: "vector",
+          url: "https://api.maptiler.com/tiles/v4/tiles.json?key=fixture",
+        },
+      },
+      sprite: `https://api.maptiler.com/sprites/general-${dark ? "dark" : "light"}/sprite`,
+      layers: [
+        {
+          id: "Shopping",
+          type: "symbol",
+          source: "maptiler_planet_v4",
+          "source-layer": "poi_shopping",
+          layout: { "icon-image": ["coalesce", ["image", ["get", "subclass"]], ["image", "dot"]] },
+        },
+      ],
+    };
+  }
+  const catalog = { dot: { width: 1, height: 1, x: 0, y: 0, pixelRatio: 1 } };
+  async function mountProvider(fail = false) {
+    const pending: Array<{ resolve: (response: Response) => void; signal: AbortSignal }> = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const path = String(input);
+      if (path === "/api/maps" && init?.method === "POST") return Promise.resolve(json(selection));
+      if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
+      if (path === lightURL) return Promise.resolve(json(providerStyle()));
+      if (path === darkURL) return Promise.resolve(json(providerStyle(true)));
+      if (path.includes("/sprites/")) {
+        if (fail) return Promise.resolve(json({}, 503));
+        if (path.includes("general-dark")) return Promise.resolve(json(catalog));
+        return new Promise((resolve) =>
+          pending.push({ resolve, signal: init!.signal as AbortSignal }),
+        );
+      }
+      throw new Error("Unexpected synthetic provider request");
+    });
+    const renderMap = (theme: Preferences["theme"] = "light", active = true) => (
+      <RetainedTab id="/map" active={active}>
+        <MapPage
+          config={{
+            ...config,
+            baseMaps: {
+              ...baseMaps,
+              families: baseMaps.families.map((family) => ({
+                ...family,
+                styles: { light: lightURL, dark: darkURL },
+              })),
+            },
+          }}
+          preferences={{ ...preferences, theme, coverageDiagnosticsEnabled: false }}
+          csrfToken="csrf-map"
+          dateRange="last-30-days"
+          onDateRangeSelected={vi.fn()}
+        />
+      </RetainedTab>
+    );
+    const view = render(renderMap());
+    await screen.findByRole("checkbox", { name: /Show Running/ });
+    return { ...view, pending, renderMap, map: mapInstances.at(-1)! };
+  }
+
+  test("a newer theme wins over delayed catalogs and still composes private-layer preservation", async () => {
+    const view = await mountProvider();
+    await waitFor(() => expect(view.pending).toHaveLength(1));
+    expect(view.map.setStyle).not.toHaveBeenCalled();
+    view.rerender(view.renderMap("dark"));
+    await waitFor(() => expect(view.map.setStyle).toHaveBeenCalledOnce());
+    expect(view.pending[0].signal.aborted).toBe(true);
+    const [prepared, options] = view.map.setStyle.mock.calls[0];
+    expect(prepared.sprite[0].url).toContain("general-dark");
+    expect(prepared.layers[0].layout["icon-image"][0]).toBe("case");
+    const previous = {
+      version: 8,
+      sources: Object.fromEntries(view.map.sources),
+      layers: [...view.map.layers.values()],
+    };
+    const merged = options.transformStyle(previous, prepared);
+    expect(merged.sources["private-workout-routes"]).toBe(
+      previous.sources["private-workout-routes"],
+    );
+    expect(merged.sources["private-workout-coverage"]).toBe(
+      previous.sources["private-workout-coverage"],
+    );
+    expect(merged.layers.map((layer: { id: string }) => layer.id)).toContain(
+      "private-workout-routes",
+    );
+    await act(async () => view.pending[0].resolve(json(catalog)));
+    expect(view.map.setStyle).toHaveBeenCalledOnce();
+    expect(view.map.fire).not.toHaveBeenCalled();
+    expect(location.search).not.toContain("workoutId");
+    view.unmount();
+  });
+
+  test.each(["unmount", "hidden tab"])(
+    "aborts preparation on %s and cannot install a late style",
+    async (dismissal) => {
+      const view = await mountProvider();
+      await waitFor(() => expect(view.pending).toHaveLength(1));
+      if (dismissal === "unmount") view.unmount();
+      else view.rerender(view.renderMap("light", false));
+      expect(view.pending[0].signal.aborted).toBe(true);
+      await act(async () => view.pending[0].resolve(json(catalog)));
+      expect(view.map.setStyle).not.toHaveBeenCalled();
+      if (dismissal === "hidden tab") {
+        view.rerender(view.renderMap());
+        await waitFor(() => expect(view.pending).toHaveLength(2));
+        await act(async () => view.pending[1].resolve(json(catalog)));
+        expect(view.map.setStyle).toHaveBeenCalledOnce();
+      }
+      view.unmount();
+    },
+  );
+
+  test("a rejected sprite load reaches the map error and visible base-map warning", async () => {
+    const view = await mountProvider(true);
+    await waitFor(() => expect(view.map.fire).toHaveBeenCalled());
+    expect(view.map.fire.mock.calls[0][0]).toBe("error");
+    expect(view.map.fire.mock.calls[0][1].error.message).toContain("HTTP 503");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "The public base map could not be loaded.",
+    );
+    view.unmount();
+  });
+
+  test("a runtime sprite PNG failure remains visible after the prepared style loads", async () => {
+    const view = await mountProvider();
+    await waitFor(() => expect(view.pending).toHaveLength(1));
+    await act(async () => view.pending[0].resolve(json(catalog)));
+    expect(view.map.setStyle).toHaveBeenCalledOnce();
+    act(() =>
+      view.map.handlers.get("error")?.({
+        error: { status: 503, url: "https://api.maptiler.com/sprites/general-light/sprite.png" },
+      }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "The public base map could not be loaded.",
+    );
+    expect(view.map.setStyle).toHaveBeenCalledTimes(2);
+    view.unmount();
   });
 });
 
@@ -2226,8 +3846,79 @@ describe("coverage hover stats", () => {
     return { ...view, map, stats, fetch, move, leave, advance, refresh };
   }
 
-  test("a coverage tap explicitly shows road info with hover disabled and never focuses a route", async () => {
-    const view = await mountHover();
+  test("coverage taps persist beyond the old timeout, replace and reposition road info, and dismiss outside", async () => {
+    const otherID = "D".repeat(32);
+    const view = await mountHover((path) =>
+      Promise.resolve(
+        json(
+          path.includes(otherID) ? { ...entity, entityId: otherID, name: "Other Road" } : entity,
+        ),
+      ),
+    );
+    view.move();
+    const fits = view.map.fitBounds.mock.calls.length;
+    const posts = () =>
+      view.fetch.mock.calls.filter(
+        ([path, init]) => path === "/api/maps" && init?.method === "POST",
+      );
+    const initialPosts = posts().length;
+    const previous = document.documentElement.dataset.hoverInput;
+    document.documentElement.dataset.hoverInput = "none";
+    try {
+      mapTouchPoint(view.map, "pointerdown");
+      mapTouchPoint(view.map, "pointerup");
+      await view.advance(1);
+      const first = popupInstances[0];
+      expect(view.stats).toHaveLength(1);
+      expect(first.content).toHaveTextContent("Hover Road");
+      expect(first.setLngLat).toHaveBeenLastCalledWith(view.map.unproject([50, 50]));
+      await view.advance(10_000);
+      view.leave();
+      expect(first.remove).not.toHaveBeenCalled();
+      expect(location.search).not.toContain("workoutId");
+
+      view.move(otherID);
+      mapTouchPoint(view.map, "pointerdown", 80, 90);
+      mapTouchPoint(view.map, "pointerup", 80, 90);
+      await view.advance(1);
+      const second = popupInstances[1];
+      expect(first.remove).toHaveBeenCalledOnce();
+      expect(second.content).toHaveTextContent("Other Road");
+      expect(second.setLngLat).toHaveBeenLastCalledWith(view.map.unproject([80, 90]));
+      await view.advance(10_000);
+      expect(second.remove).not.toHaveBeenCalled();
+      expect(popupInstances.filter((popup) => !popup.remove.mock.calls.length)).toEqual([second]);
+      expect(view.map.fitBounds).toHaveBeenCalledTimes(fits);
+      expect(posts()).toHaveLength(initialPosts);
+      expect(view.map.getSource("private-workout-coverage-highlight")).toBeUndefined();
+      expect(location.search).not.toContain("workoutId");
+
+      view.map.queryRenderedFeatures.mockReturnValue([]);
+      mapTouchPoint(view.map, "pointerdown", 120, 130);
+      mapTouchPoint(view.map, "pointerup", 120, 130);
+      await view.advance(10_000);
+      expect(second.remove).toHaveBeenCalledOnce();
+      expect(popupInstances).toHaveLength(2);
+
+      view.move();
+      mapTouchPoint(view.map, "pointerdown");
+      await view.advance(500);
+      mapTouchPoint(view.map, "pointerup");
+      expect(location.search).not.toContain("workoutId");
+      expect(popupInstances).toHaveLength(2);
+    } finally {
+      view.unmount();
+      if (previous === undefined) delete document.documentElement.dataset.hoverInput;
+      else document.documentElement.dataset.hoverInput = previous;
+    }
+  });
+
+  test("does not reopen a dismissed touch popup when its Coverage lookup finishes late", async () => {
+    let resolve!: (response: Response) => void;
+    const pending = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    const view = await mountHover(() => pending);
     view.move();
     const previous = document.documentElement.dataset.hoverInput;
     document.documentElement.dataset.hoverInput = "none";
@@ -2236,19 +3927,57 @@ describe("coverage hover stats", () => {
       mapTouchPoint(view.map, "pointerup");
       await view.advance(1);
       expect(view.stats).toHaveLength(1);
-      expect(popupInstances.at(-1)?.content).toHaveTextContent("Hover Road");
-      expect(location.search).not.toContain("workoutId");
+      mapTouchPoint(document.body, "pointerdown");
+      await act(async () => resolve(json(entity)));
+      await view.advance(10_000);
+      expect(popupInstances).toHaveLength(0);
+      view.unmount();
       mapTouchPoint(view.map, "pointerdown");
-      await view.advance(500);
       mapTouchPoint(view.map, "pointerup");
-      expect(location.search).not.toContain("workoutId");
-      expect(popupInstances).toHaveLength(1);
+      await view.advance(10_000);
+      expect(popupInstances).toHaveLength(0);
+      expect(view.stats).toHaveLength(1);
     } finally {
       view.unmount();
       if (previous === undefined) delete document.documentElement.dataset.hoverInput;
       else document.documentElement.dataset.hoverInput = previous;
     }
   });
+
+  test.each(["Escape", "pan", "selection change", "unmount"])(
+    "cleans up persistent Coverage tap help on %s",
+    async (dismissal) => {
+      const view = await mountHover();
+      view.move();
+      const previous = document.documentElement.dataset.hoverInput;
+      document.documentElement.dataset.hoverInput = "none";
+      try {
+        mapTouchPoint(view.map, "pointerdown");
+        mapTouchPoint(view.map, "pointerup");
+        await view.advance(1);
+        const popup = popupInstances[0];
+        expect(popup.remove).not.toHaveBeenCalled();
+        if (dismissal === "Escape") fireEvent.keyDown(window, { key: "Escape" });
+        else if (dismissal === "pan") act(() => view.map.handlers.get("movestart")?.());
+        else if (dismissal === "selection change")
+          await view.refresh({ ...selection, id: "D".repeat(32) });
+        else view.unmount();
+        expect(popup.remove).toHaveBeenCalledOnce();
+        await view.advance(10_000);
+        expect(popupInstances).toHaveLength(1);
+        view.unmount();
+        mapTouchPoint(view.map, "pointerdown");
+        mapTouchPoint(view.map, "pointerup");
+        await view.advance(10_000);
+        expect(popupInstances).toHaveLength(1);
+        expect(view.stats).toHaveLength(1);
+      } finally {
+        view.unmount();
+        if (previous === undefined) delete document.documentElement.dataset.hoverInput;
+        else document.documentElement.dataset.hoverInput = previous;
+      }
+    },
+  );
 
   test.each([
     [false, "DaTong 1st Road", "大同一路"],
@@ -4624,6 +6353,36 @@ describe("direction marker camera readiness", () => {
 });
 
 describe("MapPage", () => {
+  function coverageFooter(dialog: HTMLElement) {
+    const navigation = within(dialog).getByRole("navigation", { name: "Road coverage pages" }),
+      footer = navigation.closest("footer")!,
+      frame = dialog.querySelector(".table-viewport")!,
+      checkbox = within(dialog).getByRole("checkbox", { name: "Show unnamed roads and paths" });
+    expect(frame.nextElementSibling).toBe(footer);
+    expect(footer).toHaveClass("table-footer--full-navigation");
+    expect(checkbox.closest("label")!.nextElementSibling).toBe(navigation);
+    expect(navigation.parentElement).toBe(footer);
+    return navigation;
+  }
+
+  function coverageRetry(dialog: HTMLElement) {
+    const status = within(dialog).getByRole("status"),
+      retry = within(status).getByRole("button", { name: "Retry" }),
+      navigation = coverageFooter(dialog),
+      footer = navigation.closest("footer")!;
+    expect(retry).toHaveClass("primary", "table-retry-action");
+    expect(status.closest(".table-viewport")).toBe(dialog.querySelector(".table-viewport"));
+    expect(
+      status.querySelector(".table-message-content > span")?.nextElementSibling,
+    ).toContainElement(retry);
+    expect(footer.children).toHaveLength(2);
+    expect(footer.querySelector("button:not(.pagination-button)")).toBeNull();
+    expect(dialog.querySelector(".dialog-actions")).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Close" })).toBeNull();
+    expect(within(dialog).getAllByRole("button", { name: /^Close/ })).toHaveLength(1);
+    return retry;
+  }
+
   test("configurable base-map initials update the dropdown without overriding permanent keys", async () => {
     const choices = {
       ...baseMaps,
@@ -7523,11 +9282,24 @@ describe("MapPage", () => {
           : "Road coverage could not be loaded.",
       );
       expect(cacheChanged).not.toHaveBeenCalled();
-      expect(within(dialog).queryByRole("table")).not.toBeInTheDocument();
-      expect(within(dialog).queryByRole("searchbox")).not.toBeInTheDocument();
-      await userEvent.click(within(dialog).getByRole("button", { name: "Retry" }));
+      expect(within(dialog).getByRole("table")).toBeVisible();
+      expect(within(dialog).getByRole("searchbox")).toBeVisible();
+      expect(dialog.querySelector("[data-table-scroll]")).toHaveAttribute("aria-busy", "false");
+      const navigation = coverageFooter(dialog);
+      expect(navigation).toHaveTextContent("Page 1 of 1");
+      for (const button of within(navigation).getAllByRole("button")) expect(button).toBeDisabled();
+      const retry = coverageRetry(dialog);
+      if (failure === "incomplete") await userEvent.click(retry);
+      else {
+        act(() => retry.focus());
+        await userEvent.keyboard(failure === 503 ? "{Enter}" : " ");
+      }
       await waitFor(() => expect(coverageRequests).toBe(2));
       await waitFor(() => expect(cacheChanged).toHaveBeenCalledTimes(1));
+      expect(coverageFooter(dialog)).toBe(navigation);
+      expect(within(dialog).getByRole("button", { name: "Close Road Coverage" })).toHaveFocus();
+      expect(within(dialog).queryByRole("button", { name: "Retry" })).toBeNull();
+      expect(within(dialog).getByRole("status")).toHaveTextContent("No roads, paths, or parks");
       expect(cacheChanged).toHaveBeenCalledWith({
         key: JSON.stringify([
           selection.range.startDate,
@@ -7546,6 +9318,89 @@ describe("MapPage", () => {
       expect(coverageRequests).toBe(2);
     },
   );
+
+  test.each(
+    ["initial", "retry"].flatMap((phase) =>
+      ["close", "scope refresh"].map((change) => ({ phase, change })),
+    ),
+  )("ignores a late Road Coverage $phase failure after $change", async ({ phase, change }) => {
+    const pending: Array<{
+      path: string;
+      signal: AbortSignal;
+      resolve: (response: Response) => void;
+    }> = [];
+    let activeSelection = selection;
+    const cacheChanged = vi.fn();
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const path = String(input);
+      if (path === "/api/maps" && init?.method === "POST")
+        return Promise.resolve(json(activeSelection));
+      if (path.includes("/coverage/paths?"))
+        return new Promise((resolve) =>
+          pending.push({ path, signal: init!.signal as AbortSignal, resolve }),
+        );
+      if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(
+      <MapPage
+        config={config}
+        preferences={{ ...preferences, coverageDiagnosticsEnabled: false }}
+        csrfToken="csrf-map"
+        dateRange="last-30-days"
+        onDateRangeSelected={vi.fn()}
+        onRoadCoverageCacheChange={cacheChanged}
+      />,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Coverage" }));
+    await userEvent.click(screen.getByRole("button", { name: "Coverage by road..." }));
+    const original = screen.getByRole("dialog", { name: "Road Coverage" });
+    expect(within(original).queryByRole("button", { name: "Retry" })).toBeNull();
+    if (phase === "retry") {
+      await act(async () => pending[0].resolve(json({ title: "Failed" }, 503)));
+      await userEvent.click(coverageRetry(original));
+    }
+    const stale = pending.at(-1)!,
+      expectedRequests = pending.length + 1;
+    if (change === "close") {
+      await userEvent.click(within(original).getByRole("button", { name: "Close Road Coverage" }));
+      await userEvent.click(screen.getByRole("button", { name: "Coverage by road..." }));
+    } else {
+      activeSelection = { ...selection, id: "9".repeat(32), dataGeneration: 8 };
+      await act(async () =>
+        mapInstances.at(-1)!.handlers.get("error")?.({
+          error: {
+            status: 404,
+            url: `${window.location.origin}${selection.routeTileUrl.replace("{z}/{x}/{y}", "12/654/1583")}`,
+          },
+        }),
+      );
+    }
+    await waitFor(() => expect(pending).toHaveLength(expectedRequests));
+    expect(stale.signal.aborted).toBe(true);
+    const dialog = screen.getByRole("dialog", { name: "Road Coverage" }),
+      navigation = coverageFooter(dialog),
+      frame = dialog.querySelector(".table-viewport")!;
+    await act(async () => stale.resolve(json({ title: "Bulk limit" }, 422)));
+    expect(cacheChanged).not.toHaveBeenCalled();
+    expect(frame.querySelector("[data-table-scroll]")).toHaveAttribute("aria-busy", "true");
+    expect(within(dialog).queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(within(dialog).queryByText(/Road coverage (could not|exceeds)/)).toBeNull();
+    await act(async () =>
+      pending.at(-1)!.resolve(
+        json({
+          items: [],
+          pagination: { page: 1, pageSize: 50000, totalItems: 0, totalPages: 0 },
+        }),
+      ),
+    );
+    expect(cacheChanged).toHaveBeenCalledOnce();
+    expect(within(dialog).getByRole("status")).toHaveTextContent("No roads, paths, or parks");
+    expect(within(dialog).queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(coverageFooter(dialog)).toBe(navigation);
+    expect(dialog.querySelector(".table-viewport")).toBe(frame);
+    expect(pending).toHaveLength(expectedRequests);
+  });
 
   test("refreshes a stale map selection and resumes Road Coverage loading after a 404", async () => {
     const productionPreferences = { ...preferences, coverageDiagnosticsEnabled: false };
@@ -7914,10 +9769,134 @@ describe("MapPage", () => {
     },
   );
 
-  test.each([false, true])(
-    "reserves Road Coverage loading capacity and freezes early search (typing: %s)",
-    async (typing) => {
-      const productionPreferences = { ...preferences, coverageDiagnosticsEnabled: false };
+  test("retains one attached Road Coverage footer through failure, retry, partial pages and empty search", async () => {
+    const pending: Array<(response: Response) => void> = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const path = String(input);
+      if (path === "/api/maps" && init?.method === "POST") return Promise.resolve(json(selection));
+      if (path.includes("/coverage/paths?")) return new Promise((resolve) => pending.push(resolve));
+      if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(
+      <MapPage
+        config={config}
+        preferences={{ ...preferences, pageSize: 10, coverageDiagnosticsEnabled: false }}
+        csrfToken="csrf-map"
+        dateRange="last-30-days"
+        onDateRangeSelected={vi.fn()}
+      />,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Coverage" }));
+    await userEvent.click(screen.getByRole("button", { name: "Coverage by road..." }));
+    const dialog = screen.getByRole("dialog", { name: "Road Coverage" }),
+      navigation = coverageFooter(dialog),
+      frame = dialog.querySelector<HTMLElement>(".table-viewport")!,
+      scroll = frame.querySelector("[data-table-scroll]")!;
+    expect(frame.style.getPropertyValue("--table-viewport-rows")).toBe("10");
+    expect(within(dialog).queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(await within(dialog).findByText("Loading coverage...")).toBeVisible();
+    await act(async () => pending[0](json({ title: "Failed" }, 503)));
+    expect(within(dialog).getByRole("status")).toHaveTextContent(
+      "Road coverage could not be loaded.",
+    );
+    expect(coverageFooter(dialog)).toBe(navigation);
+    expect(dialog.querySelector(".table-viewport")).toBe(frame);
+    expect(scroll).toHaveAttribute("aria-busy", "false");
+    const retry = coverageRetry(dialog);
+    act(() => retry.focus());
+    act(() => {
+      fireEvent.click(retry);
+      fireEvent.click(retry);
+    });
+    expect(pending).toHaveLength(2);
+    expect(retry).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Close Road Coverage" })).toHaveFocus();
+    expect(coverageFooter(dialog)).toBe(navigation);
+    expect(scroll).toHaveAttribute("aria-busy", "true");
+    expect(within(dialog).queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(await within(dialog).findByText("Loading coverage...")).toBeVisible();
+    const items = Array.from({ length: 12 }, (_, index) => ({
+      entityId: (index + 1).toString(16).padStart(32, "0").toUpperCase(),
+      entityKind: "path",
+      broadClass: "road",
+      name: index === 11 ? null : `Footer Road ${index}`,
+      localityName: "Fixture City",
+      regionId: "fixture:region",
+      rangeWorkoutCount: 12 - index,
+      rangeFirstDate: "2026-08-05",
+      rangeLatestDate: "2026-08-05",
+      rangeFirstWorkoutId: selection.workouts[0].id,
+      rangeLatestWorkoutId: selection.workouts[0].id,
+      allTimeWorkoutCount: 12 - index,
+      allTimeFirstDate: "2026-08-05",
+      allTimeLatestDate: "2026-08-05",
+      allTimeFirstWorkoutId: selection.workouts[0].id,
+      allTimeLatestWorkoutId: selection.workouts[0].id,
+      bounds: selection.bounds,
+    }));
+    await act(async () =>
+      pending[1](
+        json({
+          items,
+          pagination: { page: 1, pageSize: 50000, totalItems: items.length, totalPages: 1 },
+        }),
+      ),
+    );
+    expect(scroll).toHaveAttribute("aria-busy", "false");
+    expect(within(dialog).queryByRole("button", { name: "Retry" })).toBeNull();
+    await userEvent.click(within(navigation).getByRole("button", { name: "Last page" }));
+    expect(navigation).toHaveTextContent("Page 2 of 2");
+    expect(scroll.querySelectorAll("tbody tr:not([hidden])")).toHaveLength(1);
+    expect(scroll.querySelectorAll("tbody tr[hidden]")).toHaveLength(9);
+    expect(frame.style.getPropertyValue("--table-viewport-rows")).toBe("10");
+    expect(coverageFooter(dialog)).toBe(navigation);
+    const unnamed = within(dialog).getByRole("checkbox", { name: "Show unnamed roads and paths" });
+    await userEvent.click(unnamed);
+    expect(unnamed).toBeChecked();
+    expect(navigation).toHaveTextContent("Page 1 of 2");
+    await userEvent.click(within(navigation).getByRole("button", { name: "Last page" }));
+    expect(scroll.querySelectorAll("tbody tr:not([hidden])")).toHaveLength(2);
+    expect(scroll.querySelectorAll("tbody tr[hidden]")).toHaveLength(8);
+    expect(coverageFooter(dialog)).toBe(navigation);
+    fireEvent.change(within(dialog).getByRole("searchbox"), { target: { value: "no such road" } });
+    await within(dialog).findByText("No roads, paths, or parks match this search.");
+    expect(navigation).toHaveTextContent("Page 1 of 1");
+    expect(coverageFooter(dialog)).toBe(navigation);
+    expect(frame.style.getPropertyValue("--table-viewport-rows")).toBe("10");
+    for (const button of within(navigation).getAllByRole("button")) expect(button).toBeDisabled();
+    expect(pending).toHaveLength(2);
+  });
+
+  test.each([
+    { typing: false, theme: "light" as const },
+    { typing: true, theme: "dark" as const },
+  ])(
+    "keeps the Road Coverage pager attached through initial loading ($theme, typing: $typing)",
+    async ({ typing, theme }) => {
+      const productionPreferences = { ...preferences, theme, coverageDiagnosticsEnabled: false };
+      let available = 262;
+      const bounds = HTMLElement.prototype.getBoundingClientRect,
+        computed = window.getComputedStyle.bind(window);
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (this.matches(".pagination-group")) return new DOMRect(0, 0, 151, 30);
+        if (this.matches(".pagination-position"))
+          return new DOMRect(
+            0,
+            0,
+            56 + 12 * (this.dataset.widthSample?.match(/\d+/)?.[0].length ?? 1),
+            30,
+          );
+        if (this.matches(".pagination-controls")) return new DOMRect(0, 0, available, 30);
+        return bounds.call(this);
+      });
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element) =>
+        element.matches(".pagination-controls")
+          ? ({ columnGap: "16px" } as CSSStyleDeclaration)
+          : computed(element),
+      );
       let resolveCoverage!: (response: Response) => void;
       const deferredCoverage = new Promise<Response>((resolve) => {
         resolveCoverage = resolve;
@@ -7945,6 +9924,11 @@ describe("MapPage", () => {
       await userEvent.click(screen.getByRole("button", { name: "Coverage by road..." }));
       const dialog = await screen.findByRole("dialog", { name: "Road Coverage" });
       const frame = dialog.querySelector<HTMLElement>(".data-table-scroll")!;
+      const navigation = coverageFooter(dialog),
+        controls = navigation.querySelector(".pagination-controls")!;
+      expect(navigation).toHaveTextContent("Page 1 of 1");
+      expect(frame).toHaveAttribute("aria-busy", "true");
+      for (const button of within(navigation).getAllByRole("button")) expect(button).toBeDisabled();
       expect(
         frame
           .closest<HTMLElement>(".table-viewport")!
@@ -7953,13 +9937,25 @@ describe("MapPage", () => {
       expect(await within(dialog).findByRole("status", {}, { timeout: 1500 })).toHaveTextContent(
         "Loading coverage...",
       );
+      for (const [width, layout] of [
+        [262, "compact"],
+        [317, "compact"],
+        [334, "stacked"],
+        [600, undefined],
+        [262, "compact"],
+      ] as const) {
+        available = width;
+        act(() => fireEvent.resize(window));
+        expect(controls.getAttribute("data-layout")).toBe(layout ?? null);
+        expect(coverageFooter(dialog)).toBe(navigation);
+      }
       if (typing)
         fireEvent.change(within(dialog).getByRole("searchbox"), { target: { value: "Example" } });
       expect(
         within(dialog)
           .getByRole("navigation", { name: "Road coverage pages" })
           .querySelector(".pagination-position"),
-      ).toHaveAttribute("data-width-sample", "Page 2000 of 2000");
+      ).toHaveAttribute("data-width-sample", "Page 1 of 1");
       resolveCoverage(
         json({
           pagination: { page: 1, pageSize: 50000, totalItems: 1, totalPages: 1 },
@@ -7988,6 +9984,9 @@ describe("MapPage", () => {
         }),
       );
       expect(await within(dialog).findByRole("button", { name: "Example Park" })).toBeVisible();
+      expect(coverageFooter(dialog)).toBe(navigation);
+      expect(controls).toHaveAttribute("data-layout", "compact");
+      expect(frame).toHaveAttribute("aria-busy", "false");
       expect(
         within(dialog)
           .getByRole("navigation", { name: "Road coverage pages" })
@@ -8795,11 +10794,15 @@ describe("MapPage", () => {
     expect(popupInstances[0].options).toMatchObject({ anchor: "bottom", offset: 16 });
     expect(popupInstances[0].content.children).toHaveLength(4);
     expect(popupInstances[0].content).toHaveTextContent("8/8/20266:00 - 7:45");
+    fireEvent.mouseLeave(map.getCanvas());
+    expect(popupInstances[0].remove).toHaveBeenCalledOnce();
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(popupInstances).toHaveLength(1);
     vi.useRealTimers();
   });
 
-  test("a raw-route tap previews immediately and expires, while a hold focuses exactly once", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+  test("raw-route taps persist, replace and reposition workout info until an outside tap, while holds focus once", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       const path = String(input);
       if (path === "/api/maps" && init?.method === "POST") return Promise.resolve(json(selection));
       if (path.endsWith("/route/points")) return Promise.resolve(json(rawRoutePoints));
@@ -8817,6 +10820,11 @@ describe("MapPage", () => {
     );
     await screen.findByRole("checkbox", { name: /Show Running/ });
     const map = mapInstances.at(-1)!;
+    const fits = map.fitBounds.mock.calls.length;
+    const posts = () =>
+      fetch.mock.calls.filter(([path, init]) => path === "/api/maps" && init?.method === "POST");
+    const initialPosts = posts().length;
+    const checkedRoutes = screen.getAllByRole("checkbox", { name: /Show (Running|Hiking)/ });
     map.queryRenderedFeatures.mockReturnValue([
       { properties: { workoutId: selection.workouts[0].id, sortOrder: 1 } },
     ]);
@@ -8828,15 +10836,49 @@ describe("MapPage", () => {
       mapTouchPoint(map, "pointerup");
       await act(async () => vi.advanceTimersByTimeAsync(1));
       const row = screen.getByRole("button", { name: /Running.*8\/8\/2026/ }).closest("li");
+      const otherRow = screen.getByRole("button", { name: /Hiking.*8\/1\/2026/ }).closest("li");
+      const first = popupInstances[0];
       expect(row).toHaveClass("is-hovered");
-      expect(popupInstances.at(-1)?.content).toHaveTextContent("Running8.25 km");
+      expect(first.content).toHaveTextContent("Running8.25 km");
+      expect(first.setLngLat).toHaveBeenLastCalledWith(map.unproject([50, 50]));
       act(() =>
         map.handlers.get("click")?.({ point: { x: 50, y: 50 }, lngLat: { lng: 0, lat: 0 } }),
       );
       expect(location.search).not.toContain("workoutId");
-      await act(async () => vi.advanceTimersByTimeAsync(5000));
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      fireEvent.mouseLeave(map.getCanvas());
+      expect(row).toHaveClass("is-hovered");
+      expect(first.remove).not.toHaveBeenCalled();
+
+      map.queryRenderedFeatures.mockReturnValue([
+        { properties: { workoutId: selection.workouts[1].id, sortOrder: 2 } },
+      ]);
+      mapTouchPoint(map, "pointerdown", 80, 90);
+      mapTouchPoint(map, "pointerup", 80, 90);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      const second = popupInstances[1];
       expect(row).not.toHaveClass("is-hovered");
-      expect(popupInstances[0].remove).toHaveBeenCalled();
+      expect(otherRow).toHaveClass("is-hovered");
+      expect(first.remove).toHaveBeenCalledOnce();
+      expect(second.content).toHaveTextContent("Hiking");
+      expect(second.setLngLat).toHaveBeenLastCalledWith(map.unproject([80, 90]));
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(second.remove).not.toHaveBeenCalled();
+      expect(popupInstances.filter((popup) => !popup.remove.mock.calls.length)).toEqual([second]);
+      expect(location.search).not.toContain("workoutId");
+      expect(map.fitBounds).toHaveBeenCalledTimes(fits);
+      expect(posts()).toHaveLength(initialPosts);
+      for (const checkbox of checkedRoutes) expect(checkbox).toBeChecked();
+
+      mapTouchPoint(document.body, "pointerdown");
+      expect(otherRow).not.toHaveClass("is-hovered");
+      expect(second.remove).toHaveBeenCalledOnce();
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(popupInstances).toHaveLength(2);
+
+      map.queryRenderedFeatures.mockReturnValue([
+        { properties: { workoutId: selection.workouts[0].id, sortOrder: 1 } },
+      ]);
       const replace = vi.spyOn(history, "replaceState");
       mapTouchPoint(map, "pointerdown");
       await act(async () => vi.advanceTimersByTimeAsync(500));
@@ -8857,6 +10899,69 @@ describe("MapPage", () => {
       else document.documentElement.dataset.hoverInput = previous;
     }
   });
+
+  test.each(["Escape", "pan", "Coverage mode", "unmount", "unmount before reveal"])(
+    "cleans up persistent raw-route tap help on %s",
+    async (dismissal) => {
+      vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+        const path = String(input);
+        if (path === "/api/maps" && init?.method === "POST")
+          return Promise.resolve(json(selection));
+        if (path.endsWith("/route/points")) return Promise.resolve(json(rawRoutePoints));
+        if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
+        throw new Error(`Unexpected touch request ${path}`);
+      });
+      const view = render(
+        <MapPage
+          config={config}
+          preferences={{ ...preferences, coverageDiagnosticsEnabled: false }}
+          csrfToken="csrf-map"
+          dateRange="last-30-days"
+          onDateRangeSelected={vi.fn()}
+        />,
+      );
+      await screen.findByRole("checkbox", { name: /Show Running/ });
+      const map = mapInstances.at(-1)!;
+      map.queryRenderedFeatures.mockReturnValue([
+        { properties: { workoutId: selection.workouts[0].id, sortOrder: 1 } },
+      ]);
+      vi.useFakeTimers();
+      const previous = document.documentElement.dataset.hoverInput;
+      document.documentElement.dataset.hoverInput = "none";
+      try {
+        mapTouchPoint(map, "pointerdown");
+        mapTouchPoint(map, "pointerup");
+        if (dismissal === "unmount before reveal") {
+          expect(popupInstances).toHaveLength(0);
+          view.unmount();
+        } else {
+          await act(async () => vi.advanceTimersByTimeAsync(1));
+          const popup = popupInstances[0];
+          expect(popup.remove).not.toHaveBeenCalled();
+          if (dismissal === "Escape") fireEvent.keyDown(window, { key: "Escape" });
+          else if (dismissal === "pan") act(() => map.handlers.get("movestart")?.());
+          else if (dismissal === "Coverage mode")
+            fireEvent.click(screen.getByRole("button", { name: "Coverage" }));
+          else view.unmount();
+          expect(popup.remove).toHaveBeenCalledOnce();
+          if (dismissal !== "unmount")
+            expect(
+              screen.getByRole("button", { name: /Running.*8\/8\/2026/ }).closest("li"),
+            ).not.toHaveClass("is-hovered");
+        }
+        view.unmount();
+        mapTouchPoint(map, "pointerdown");
+        mapTouchPoint(map, "pointerup");
+        await act(async () => vi.advanceTimersByTimeAsync(10_000));
+        expect(popupInstances).toHaveLength(dismissal === "unmount before reveal" ? 0 : 1);
+        expect(location.search).not.toContain("workoutId");
+      } finally {
+        view.unmount();
+        if (previous === undefined) delete document.documentElement.dataset.hoverInput;
+        else document.documentElement.dataset.hoverInput = previous;
+      }
+    },
+  );
 
   test("keeps direction markers above recreated magenta layers when changing focused routes", async () => {
     let selectionCount = 0;

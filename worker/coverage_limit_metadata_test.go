@@ -130,7 +130,7 @@ func TestCoverageLimitInventoryHasSafeLogMetadata(t *testing.T) {
 					}
 					var output bytes.Buffer
 					r := NewCoverageRunner(nil, nil, slog.New(slog.NewJSONHandler(&output, nil)))
-					r.logCoverageFailure(uuid.New(), coverageStageEvaluate, failure)
+					logCoverageFailureForTest(r.logger, uuid.New(), coverageStageEvaluate, failure)
 					var record map[string]any
 					if err := json.Unmarshal(output.Bytes(), &record); err != nil {
 						t.Fatal(err)
@@ -158,7 +158,7 @@ func TestCoverageLimitUnknownFieldsOnlyLogSafeFamily(t *testing.T) {
 		failure := classifyCoverageFailure(context.Background(), coverageStageEvaluate, limitCause(family, "private-query GPS secret canary", 16))
 		var output bytes.Buffer
 		r := NewCoverageRunner(nil, nil, slog.New(slog.NewJSONHandler(&output, nil)))
-		r.logCoverageFailure(uuid.New(), coverageStageEvaluate, failure)
+		logCoverageFailureForTest(r.logger, uuid.New(), coverageStageEvaluate, failure)
 		var record map[string]any
 		_ = json.Unmarshal(output.Bytes(), &record)
 		if record["limit_type"] != family || record["limit_field"] != nil || record["limit"] != nil || strings.Contains(output.String(), "canary") {

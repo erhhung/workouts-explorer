@@ -26,7 +26,7 @@ SELECT $1 < 31 OR (
         ('app.raw_route_mvt(integer,integer,integer,json)','bytea','plpgsql','s',true,false,'u',false,0,
             ARRAY['search_path=pg_catalog, app, public','jit=off'],false,true,'f92b4cb5358376574736869fa030b4fa'),
         ('app.coverage_mvt(integer,integer,integer,json)','bytea','plpgsql','s',true,false,'u',false,1,
-            ARRAY['search_path=pg_catalog, app, public','jit=off','work_mem=32MB'],false,true,'4cc6fd1ed6116ee36900efa9a55d4f26')
+            ARRAY['search_path=pg_catalog, app, public','jit=off','work_mem=32MB'],false,true,'2e6f7923f57c8d96e129ad9861d820a9')
     )
     SELECT (SELECT schema_version >= 31 AND minimum_runtime_version >= 31 AND minimum_runtime_version <= $1
         AND migration_baseline = 27 FROM app.schema_metadata WHERE singleton)

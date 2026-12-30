@@ -18,8 +18,13 @@ import { PageNavigation } from "../../common/components/PageNavigation";
 import { useTabActive } from "../../common/components/RetainedTab";
 import { SearchField } from "../../common/components/SearchField";
 import { SortIndicator } from "../../common/components/SortIndicator";
-import { TableActionMenuContent } from "../../common/components/TableActionMenuContent";
+import {
+  TableActionMenuContent,
+  TableActionMenuRoot,
+  TableActionMenuTrigger,
+} from "../../common/components/TableActionMenuContent";
 import { TableViewport } from "../../common/components/TableViewport";
+import { TableRetryAction } from "../../common/components/TableRetryAction";
 import { TextAction } from "../../common/components/TextAction";
 import { Tooltip, dismissActivePortalTooltip } from "../../common/components/Tooltip";
 import { useKeyboardShortcut } from "../../common/keyboardShortcuts";
@@ -293,14 +298,14 @@ function RegionActions({
   const downloaded =
     region.downloadedBytes !== null || region.downloadedAt !== null || region.generation !== null;
   return (
-    <DropdownMenu.Root open={open && enabled} onOpenChange={setOpen}>
-      <DropdownMenu.Trigger
+    <TableActionMenuRoot open={open && enabled} onOpenChange={setOpen}>
+      <TableActionMenuTrigger
         className="data-table-action-trigger"
         aria-label={`Actions for ${region.name}`}
         disabled={!enabled}
       >
         <span aria-hidden="true">...</span>
-      </DropdownMenu.Trigger>
+      </TableActionMenuTrigger>
       <DropdownMenu.Portal>
         <TableActionMenuContent>
           <DropdownMenu.Item onSelect={onBoundaries}>View boundaries</DropdownMenu.Item>
@@ -368,7 +373,7 @@ function RegionActions({
           )}
         </TableActionMenuContent>
       </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    </TableActionMenuRoot>
   );
 }
 
@@ -722,11 +727,20 @@ export function AdminOSMRegions({
         message={
           query.isPending
             ? "Loading regions..."
-            : !query.data && query.isError
+            : !regions.length && query.isError
               ? "Regions are unavailable."
               : !rows.length
                 ? tableEmptyMessage("regions", { search })
                 : undefined
+        }
+        messageAction={
+          query.isError && !regions.length && !query.isFetching ? (
+            <TableRetryAction
+              onRetry={() => query.refetch()}
+              retryKey={query.error}
+              focusRef={heading}
+            />
+          ) : undefined
         }
       >
         <DataTable
@@ -955,12 +969,12 @@ export function AdminOSMRegions({
           onPage={setPage}
         />
       </TableFooter>
-      {(refresh.isError || query.isError) && (
+      {(refresh.isError || (query.isError && regions.length > 0)) && (
         <div className="error-summary" role="alert">
           {refresh.isError
             ? "Catalog refresh could not be started. Try again."
             : "Regions could not be refreshed."}
-          {query.isError && (
+          {query.isError && regions.length > 0 && (
             <button className="text-action" onClick={() => void query.refetch()}>
               Retry
             </button>

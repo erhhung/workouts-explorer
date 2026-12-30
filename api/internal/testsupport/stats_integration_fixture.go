@@ -48,7 +48,7 @@ func SeedStatsVisits(t *testing.T, ctx context.Context, db *pgxpool.Pool, accoun
 				name = nil
 			}
 			if history.kind == "park" {
-				tags = fmt.Sprintf(`{"workouts:park_id":%q,"workouts:park_name":%q,"workouts:park_normalized_name":"new park","workouts:park_kind":"local-park"}`, entity.String(), history.name)
+				tags = fmt.Sprintf(`{"workouts:park_id":%q,"workouts:park_name":%q,"workouts:park_normalized_name":"new park","workouts:park_kind":"local_park"}`, entity.String(), history.name)
 			} else if history.kind == "education" {
 				tags = fmt.Sprintf(`{"workouts:education_id":%q,"workouts:education_name":%q}`, entity.String(), history.name)
 			}
@@ -61,7 +61,7 @@ func SeedStatsVisits(t *testing.T, ctx context.Context, db *pgxpool.Pool, accoun
 		}
 		if history.kind == "park" {
 			exec(`INSERT INTO app.coverage_parks(account_id,park_id,name,normalized_name,park_kind,locality_relation_id,locality_relation_version,locality_name)
-				VALUES($1,$2,'New Park','new park','local-park',101,1,'Fixture Town')`, account, entity)
+				VALUES($1,$2,'New Park','new park','local_park',101,1,'Fixture Town')`, account, entity)
 		}
 		for _, date := range history.dates {
 			workout := uuid.Must(uuid.NewV7())

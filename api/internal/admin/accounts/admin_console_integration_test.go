@@ -121,7 +121,7 @@ func TestAdminConsolePreferencesPostgreSQL(t *testing.T) {
 	if updated.Code != 200 || !strings.Contains(updated.Body.String(), `"fullName":"Riley Admin"`) {
 		t.Fatal(updated.Code, updated.Body.String())
 	}
-	saved := call("PATCH", "/api/admin/me/preferences?initializeOnly=true", `{"theme":"light","units":"metric","timezone":"America/Denver","clockFormat":"24h","dateFormat":"dd/mm/yyyy","pageSize":50}`, adminToken, "admin-console-csrf", "")
+	saved := call("PATCH", "/api/admin/me/preferences?initializeOnly=true", `{"theme":"light","units":"metric","timezone":"America/Denver","clockFormat":"24h","dateFormat":"dd/mm/yyyy"}`, adminToken, "admin-console-csrf", "")
 	if saved.Code != 200 {
 		t.Fatal(saved.Code, saved.Body.String())
 	}
@@ -130,7 +130,7 @@ func TestAdminConsolePreferencesPostgreSQL(t *testing.T) {
 	if err = json.Unmarshal(saved.Body.Bytes(), &prefs); err != nil {
 		t.Fatal(err)
 	}
-	if prefs.Initialized == nil || !*prefs.Initialized || prefs.Theme != "light" || prefs.Units != "metric" || prefs.Timezone != "America/Denver" || prefs.ClockFormat != "24h" || prefs.DateFormat != "dd/mm/yyyy" || prefs.PageSize != 50 {
+	if prefs.Initialized == nil || !*prefs.Initialized || prefs.Theme != "light" || prefs.Units != "metric" || prefs.Timezone != "America/Denver" || prefs.ClockFormat != "24h" || prefs.DateFormat != "dd/mm/yyyy" {
 		t.Fatalf("admin settings not persisted: %+v", prefs)
 	}
 	ignored := call("PATCH", "/api/admin/me/preferences?initializeOnly=true", `{"theme":"dark","timezone":"Asia/Tokyo"}`, adminToken, "admin-console-csrf", "")

@@ -38,8 +38,15 @@ baseline for the upload slice; M11 remains closed.
   accommodates `HealthAutoExport-YYYY-MM-DD.json` in full.
 - Direct writes to the final scratch pathname are allowed. Database readiness, not file existence,
   admits worker processing, after the complete file has been written and durably closed.
-- Reprocess uploaded files/workouts regardless of previous import. Existing identity, deletion
-  suppression, input-currentness and valid downstream reuse rules remain enforced.
+- Apply the same missing-workout rule to browser uploads, manual sync and automated sync. A file
+  becomes eligible again when any previously imported workout is missing. Completed deletion does
+  not permanently block reimport; pending deletion remains fenced until cleanup finishes. Existing
+  identity, ownership, input-currentness and valid downstream reuse rules remain enforced.
+- After transfer checksum verification, reuse a complete prior receipt for the same account, format,
+  bytes and workout membership. Skip parsing only while all referenced workouts remain available
+  under live owners. Partial, missing, historical-unknown or changed-content evidence requires
+  parsing. A multi-owner file needs proof for its complete input, not one surviving owner group.
+  Skips remain successful file outcomes and do not invent unchanged-workout counts.
 - Cancellation covers the whole upload session, all provider batches and active ingest descendants.
   Once registered, the dialog dismisses Cancel after durable API acknowledgement. Before
   registration, neutral Cancel closes locally. If the initial red Cancel and its one retry both
@@ -156,6 +163,10 @@ reaches 25%, cancel the animation and immediately snap to a whole-row scroll off
 reveals it while retaining the following-row preview. For the final file, clamp to the end of the
 table. Manual scrolling still interrupts auto-follow, and reduced motion reveals the row
 immediately. Preserve all file states across viewport changes; do not sort rows while transfers run.
+Resume following the latest started ordinal after ten seconds without manual input or scrolling,
+including momentum scrolling. A held touch or scrollbar gesture keeps following paused until
+release. Status updates do not shorten that pause, and resumption does not require another progress
+event. Cancel pending timers when the dialog closes.
 
 ### Footer
 

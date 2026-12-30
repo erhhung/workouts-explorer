@@ -12,6 +12,7 @@ export function HeaderBrandLink({
   return (
     <a
       className="wordmark"
+      aria-label="Workouts Explorer"
       href={home}
       onClick={(event) => {
         if (event.shiftKey && event.button === 0) {

@@ -1,5 +1,6 @@
-import { type RefObject, useLayoutEffect } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
 import { DIALOG_PIXEL_ALIGNMENT_EVENT } from "../../common/dialogPixelAlignment";
+import { createManualScrollPause } from "../../common/manualScrollPause";
 
 function progressScrollTarget(viewport: HTMLElement, current: number, total?: number) {
   const start = viewport.scrollTop;
@@ -66,6 +67,9 @@ export function useOSMProgressFollow(
   total: number | undefined,
   state: string | undefined,
 ) {
+  const latest = useRef({ current, total });
+  latest.current = { current, total };
+  const refresh = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     if (!jobId) return;
     let active = true,
@@ -76,25 +80,16 @@ export function useOSMProgressFollow(
       sizeSignature = "";
     let cancelScroll: (() => void) | undefined;
     let destination: number | undefined;
-    let manuallyInterrupted = false;
+    let manual: ReturnType<typeof createManualScrollPause> | undefined;
     const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     const stopScroll = () => {
       cancelScroll?.();
       cancelScroll = undefined;
       destination = undefined;
     };
-    const interrupt = (event: Event) => {
-      if (
-        event instanceof KeyboardEvent &&
-        !["ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown", " "].includes(event.key)
-      )
-        return;
-      manuallyInterrupted = true;
-      stopScroll();
-    };
     const detachInput = () => {
-      for (const event of ["wheel", "touchstart", "pointerdown", "keydown"])
-        observed?.removeEventListener(event, interrupt);
+      manual?.dispose();
+      manual = undefined;
     };
     const reduceMotion = () => {
       if (!motion?.matches || !observed || destination === undefined) return;
@@ -107,7 +102,7 @@ export function useOSMProgressFollow(
       return `${observed?.clientWidth}:${observed?.clientHeight}:${table?.getBoundingClientRect().width}:${table?.getBoundingClientRect().height}`;
     };
     const update = () => {
-      if (!active || manuallyInterrupted) return;
+      if (!active || manual?.paused) return;
       const viewport = scroll.current;
       if (!viewport) {
         schedule();
@@ -119,8 +114,7 @@ export function useOSMProgressFollow(
         observer?.disconnect();
         dialog?.removeEventListener(DIALOG_PIXEL_ALIGNMENT_EVENT, schedule);
         observed = viewport;
-        for (const event of ["wheel", "touchstart", "pointerdown", "keydown"])
-          observed.addEventListener(event, interrupt, { passive: true });
+        manual = createManualScrollPause(observed, stopScroll, schedule);
         dialog = viewport.closest<HTMLElement>('[role="dialog"]');
         sizeSignature = sizes();
         observer?.observe(viewport);
@@ -143,8 +137,12 @@ export function useOSMProgressFollow(
         }
         return;
       }
-      const target = progressScrollTarget(viewport, current, total);
-      if (current <= 20 || motion?.matches || Math.abs(target - viewport.scrollTop) < 0.5) {
+      const target = progressScrollTarget(viewport, latest.current.current, latest.current.total);
+      if (
+        latest.current.current <= 20 ||
+        motion?.matches ||
+        Math.abs(target - viewport.scrollTop) < 0.5
+      ) {
         stopScroll();
         viewport.scrollTop = target;
       } else if (destination === undefined || Math.abs(destination - target) >= 0.5) {
@@ -170,6 +168,7 @@ export function useOSMProgressFollow(
               schedule();
             }
           });
+    refresh.current = schedule;
     window.addEventListener("resize", schedule);
     motion?.addEventListener("change", reduceMotion);
     document.fonts?.addEventListener("loadingdone", schedule);
@@ -177,6 +176,7 @@ export function useOSMProgressFollow(
     schedule();
     return () => {
       active = false;
+      refresh.current = null;
       if (frame !== undefined) cancelAnimationFrame(frame);
       stopScroll();
       detachInput();
@@ -186,5 +186,8 @@ export function useOSMProgressFollow(
       window.removeEventListener("resize", schedule);
       document.fonts?.removeEventListener("loadingdone", schedule);
     };
-  }, [scroll, jobId, current, total, state]);
+  }, [scroll, jobId]);
+  useLayoutEffect(() => {
+    refresh.current?.();
+  }, [current, total, state]);
 }

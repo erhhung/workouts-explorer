@@ -20,12 +20,20 @@ import (
 )
 
 const uploadFileProgressSelect = `CASE WHEN j.parameters ? 'uploadBatchId' THEN (SELECT file_count FROM app.workout_upload_batches WHERE job_id=j.id) ELSE COALESCE(p.files_discovered,0) END,
- CASE WHEN j.parameters ? 'uploadBatchId' THEN 0 ELSE COALESCE(p.files_skipped,0) END,
- CASE WHEN j.parameters ? 'uploadBatchId' THEN (SELECT count(*) FROM app.workout_upload_files WHERE batch_id=(j.parameters->>'uploadBatchId')::uuid AND processing_state='succeeded') ELSE COALESCE(p.files_succeeded,0) END,
+ CASE WHEN j.parameters ? 'uploadBatchId' THEN (SELECT count(*) FROM app.workout_upload_files WHERE batch_id=(j.parameters->>'uploadBatchId')::uuid AND processing_skipped) ELSE COALESCE(p.files_skipped,0) END,
+ CASE WHEN j.parameters ? 'uploadBatchId' THEN (SELECT count(*) FROM app.workout_upload_files WHERE batch_id=(j.parameters->>'uploadBatchId')::uuid AND processing_state='succeeded' AND NOT processing_skipped) ELSE COALESCE(p.files_succeeded,0) END,
  CASE WHEN j.parameters ? 'uploadBatchId' THEN (SELECT count(*) FROM app.workout_upload_files WHERE batch_id=(j.parameters->>'uploadBatchId')::uuid AND (processing_state='failed' OR transfer_state='failed')) ELSE COALESCE(p.files_failed,0) END,
  CASE WHEN j.parameters ? 'uploadBatchId' THEN (SELECT count(*) FROM app.workout_upload_files WHERE batch_id=(j.parameters->>'uploadBatchId')::uuid AND transfer_state='failed') ELSE NULL::bigint END,`
 
-const JobDetailSelect = `SELECT j.id,j.parent_job_id,CASE WHEN j.parameters ? 'uploadBatchId' OR c.upload_file_id IS NOT NULL THEN 'manual-upload' ELSE j.kind END,j.status,j.attempt,j.progress_current,COALESCE(j.progress_total,0),
+const jobProgressSelect = `CASE WHEN j.parameters ? 'uploadBatchId' THEN
+ (SELECT count(*) FROM app.workout_upload_files WHERE batch_id=(j.parameters->>'uploadBatchId')::uuid
+   AND (transfer_state='failed' OR processing_state IN ('succeeded','failed')))
+ ELSE COALESCE(j.progress_current,0) END,
+ CASE WHEN j.parameters ? 'uploadBatchId' THEN
+ (SELECT file_count FROM app.workout_upload_batches WHERE job_id=j.id)
+ ELSE COALESCE(j.progress_total,0) END,`
+
+const JobDetailSelect = `SELECT j.id,j.parent_job_id,CASE WHEN j.parameters ? 'uploadBatchId' OR c.upload_file_id IS NOT NULL THEN 'manual-upload' ELSE j.kind END,j.status,j.attempt,` + jobProgressSelect + `
 	COALESCE(j.cancel_requested_at,app.read_owned_upload_job_cancellation(j.id),app.read_owned_workout_deletion_cancellation(j.id)),j.started_at,j.terminal_at,j.failure_code,j.failure_summary,j.retry_of_job_id,j.created_at,j.updated_at,
 	` + uploadFileProgressSelect + `
 	COALESCE(p.workouts_created,0),COALESCE(p.workouts_updated,0),COALESCE(p.workouts_unchanged,0),COALESCE(p.workouts_rejected,0),
@@ -100,7 +108,7 @@ func (s *Handlers) ListJobs(w http.ResponseWriter, r *http.Request, params gener
 	history := s.Config.TaskHistorySettings()
 	rows, err := tx.Query(r.Context(), `WITH history AS MATERIALIZED (
 		SELECT * FROM app.read_upload_aware_job_history($1,$2,$3,$4,$5,$6,$7)
-		) SELECT j.id,CASE WHEN j.parameters ? 'uploadBatchId' THEN 'manual-upload' ELSE COALESCE(j.kind,'') END,COALESCE(j.status,''),COALESCE(j.progress_current,0),COALESCE(j.progress_total,0),
+		) SELECT j.id,CASE WHEN j.parameters ? 'uploadBatchId' THEN 'manual-upload' ELSE COALESCE(j.kind,'') END,COALESCE(j.status,''),`+jobProgressSelect+`
 		j.started_at,j.terminal_at,j.created_at,j.updated_at,COALESCE(j.cancel_requested_at,app.read_owned_upload_job_cancellation(j.id),app.read_owned_workout_deletion_cancellation(j.id)) IS NOT NULL,
 		`+uploadFileProgressSelect+`
 		COALESCE(p.workouts_created,0),COALESCE(p.workouts_updated,0),COALESCE(p.workouts_unchanged,0),COALESCE(p.workouts_rejected,0),

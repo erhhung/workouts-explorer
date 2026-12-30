@@ -88,7 +88,7 @@ const RuntimeCoverageDisplayReadinessSQL = `
 		AND NOT EXISTS (
 			SELECT 1 FROM (VALUES
 				('app.rebuild_coverage_display_precomputations(uuid)','plpgsql','v',false,0,'void',
-					ARRAY['search_path=pg_catalog, app, public'],'204fdae739494201d0dedc12cce6210a'),
+					ARRAY['search_path=pg_catalog, app, public'],'1ef9ebb19bb0b3827f985aa3da7f1e70'),
 				('app.flush_coverage_display_precomputations(uuid)','plpgsql','v',false,0,'void',
 					ARRAY['search_path=pg_catalog, app'],'1a724480f69901dc05a310b9603e489f'),
 				('app.mark_coverage_display_dirty()','plpgsql','v',false,0,'trigger',
@@ -239,11 +239,11 @@ const RuntimeCanonicalCoverageDisplayReadinessSQL = `
 				'TABLE(source_kind text, source_id uuid)',ARRAY['search_path=pg_catalog, app'],true,false,'04862cedaf0cbdcd472a57f867081996'),
 			('app.map_selection_coverage_entity_detail(uuid,uuid,uuid,bigint,text,uuid)','sql','s',true,false,'u',true,0,
 				'TABLE(entity_id uuid, entity_kind text, broad_class text, name text, locality_name text, region_id text, region_name text, range_workout_count bigint, range_first_date date, range_first_workout_id uuid, range_latest_date date, range_latest_workout_id uuid, all_time_workout_count bigint, all_time_first_date date, all_time_first_workout_id uuid, all_time_latest_date date, all_time_latest_workout_id uuid, minimum_longitude double precision, minimum_latitude double precision, maximum_longitude double precision, maximum_latitude double precision, geometry jsonb, fit_minimum_longitude double precision, fit_minimum_latitude double precision, fit_maximum_longitude double precision, fit_maximum_latitude double precision)',
-				ARRAY['search_path=pg_catalog, app, public','jit=off'],true,false,'9cdadc18e2706ea6da98c72b7f22bd15'),
+				ARRAY['search_path=pg_catalog, app, public','jit=off'],true,false,'29775b50472a67cf7fb225aebfce1242'),
 			('app.coverage_mvt(integer,integer,integer,json)','plpgsql','s',true,false,'u',false,1,'bytea',
-				ARRAY['search_path=pg_catalog, app, public','jit=off','work_mem=32MB'],false,true,'4cc6fd1ed6116ee36900efa9a55d4f26'),
+				ARRAY['search_path=pg_catalog, app, public','jit=off','work_mem=32MB'],false,true,'2e6f7923f57c8d96e129ad9861d820a9'),
 			('app.map_selection_coverage_focus(uuid,uuid,uuid,bigint,uuid)','plpgsql','s',true,false,'u',false,0,'jsonb',
-				ARRAY['search_path=pg_catalog, app, public','jit=off'],true,false,'c69d4aa7957ab1c80a03ea0e42adcd04')
+				ARRAY['search_path=pg_catalog, app, public','jit=off'],true,false,'07762f78b628f88e47e1c0609b7075bd')
 		)
 		SELECT (SELECT schema_version>=30 AND minimum_runtime_version>=30 AND migration_baseline=27
 			FROM app.schema_metadata WHERE singleton)

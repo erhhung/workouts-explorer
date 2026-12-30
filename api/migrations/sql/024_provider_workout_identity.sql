@@ -252,7 +252,7 @@ BEGIN
      WHERE source.id = target_source_id AND source.account_id = app.current_account_id();
     IF NOT FOUND THEN RETURN false; END IF;
     RETURN EXISTS (SELECT 1 FROM app.workout_deletion_targets target
-        WHERE target.account_id = app.current_account_id() AND
+        WHERE target.account_id = app.current_account_id() AND target.state='pending' AND
           ((target_provider_id IS NOT NULL AND target.provider_namespace = namespace_value AND target.provider_id = target_provider_id) OR
            (target_provider_id IS NULL AND target.source_id = target_source_id AND target.provider_id IS NULL
             AND target.fallback_fingerprint_version = target_fallback_fingerprint_version AND target.fallback_sha256 = target_fallback_sha256)));

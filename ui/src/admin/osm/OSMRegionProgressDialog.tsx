@@ -4,6 +4,7 @@ import { api } from "../../common/api";
 import { DataTable, TableDialogContent } from "../../common/components/DataTable";
 import * as Dialog from "../../common/components/Dialog";
 import { TableViewport } from "../../common/components/TableViewport";
+import { TableRetryAction } from "../../common/components/TableRetryAction";
 import { Tooltip } from "../../common/components/Tooltip";
 import { CircleXIcon } from "../../common/components/CircleXIcon";
 import { formatEnglishDate } from "../../common/date";
@@ -328,7 +329,7 @@ export function OSMRegionProgressDialog({
               />
             </div>
           )}
-          {query.isError && (
+          {query.isError && Boolean(job?.steps?.length) && (
             <p className="osm-update-read-error" role="alert">
               Progress could not be refreshed.{" "}
               <button className="text-action" onClick={() => void query.refetch()}>
@@ -350,9 +351,20 @@ export function OSMRegionProgressDialog({
             message={
               query.isPending
                 ? "Loading updater progress..."
-                : job && !job.steps?.length
-                  ? tableEmptyMessage("update tasks")
-                  : undefined
+                : query.isError && !job?.steps?.length
+                  ? "Progress could not be refreshed."
+                  : job && !job.steps?.length
+                    ? tableEmptyMessage("update tasks")
+                    : undefined
+            }
+            messageAction={
+              query.isError && !job?.steps?.length && !query.isFetching ? (
+                <TableRetryAction
+                  onRetry={() => query.refetch()}
+                  retryKey={query.error}
+                  focusRef={close}
+                />
+              ) : undefined
             }
           >
             <DataTable className="osm-update-progress-table" aria-label="Region update tasks">

@@ -34,6 +34,18 @@ function form(minimum = 12) {
   );
 }
 
+test("administrator reset keeps both password entries keyboard-safe", () => {
+  form();
+  for (const label of ["New password", "Confirm password"]) {
+    const input = screen.getByLabelText(label);
+    expect(input).toHaveAttribute("autocapitalize", "none");
+    expect(input).toHaveAttribute("autocorrect", "off");
+    expect(input).toHaveAttribute("spellcheck", "false");
+    expect(input).toHaveAttribute("type", "password");
+    expect(input).toHaveAttribute("autocomplete", "new-password");
+  }
+});
+
 test("live password policy and matching confirmation gate Reset without marking empty fields", async () => {
   const user = userEvent.setup();
   form();

@@ -4405,7 +4405,7 @@ func TestParkOwnedUnnamedCoverageReads(t *testing.T) {
 		($1,$4,101,1,'Test City',NULL,NULL,'footway')`, account, unnamedParkPath, namedParkPath, unnamedOutsidePath); err != nil {
 		t.Fatal(err)
 	}
-	parkTags := fmt.Sprintf(`{"workouts:park_id":"%s","workouts:park_kind":"local-park","workouts:park_name":"Fixture Park","workouts:park_normalized_name":"fixture park"}`, parkID)
+	parkTags := fmt.Sprintf(`{"workouts:park_id":"%s","workouts:park_kind":"local_park","workouts:park_name":"Fixture Park","workouts:park_normalized_name":"fixture park"}`, parkID)
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.path_segments(account_id,region_id,generation_id,physical_segment_id,
 		logical_path_id,derivation_version,locality_relation_id,source_way_id,source_way_version,name,normalized_name,
 		highway,broad_class,tags,segment_meters,geom) VALUES
@@ -4590,8 +4590,8 @@ func TestRegionalParkCoveragePathContext(t *testing.T) {
 		($1,$5,202,1,'Marin County','North San Pedro Road','north san pedro road','road')`, account, outsidePath, unnamedPath, cityPath, statePath); err != nil {
 		t.Fatal(err)
 	}
-	parkTags := fmt.Sprintf(`{"workouts:park_id":"%s","workouts:park_kind":"national-park","workouts:park_name":"Yosemite National Park","workouts:park_normalized_name":"yosemite national park","workouts:park_source_type":"relation","workouts:park_source_id":1643367,"workouts:park_source_version":42}`, parkID)
-	stateParkTags := fmt.Sprintf(`{"workouts:park_id":"%s","workouts:park_kind":"state-park","workouts:park_name":"China Camp State Park","workouts:park_normalized_name":"china camp state park","workouts:park_source_type":"relation","workouts:park_source_id":181735,"workouts:park_source_version":36}`, stateParkID)
+	parkTags := fmt.Sprintf(`{"workouts:park_id":"%s","workouts:park_kind":"national_park","workouts:park_name":"Yosemite National Park","workouts:park_normalized_name":"yosemite national park","workouts:park_source_type":"relation","workouts:park_source_id":1643367,"workouts:park_source_version":42}`, parkID)
+	stateParkTags := fmt.Sprintf(`{"workouts:park_id":"%s","workouts:park_kind":"state_park","workouts:park_name":"China Camp State Park","workouts:park_normalized_name":"china camp state park","workouts:park_source_type":"relation","workouts:park_source_id":181735,"workouts:park_source_version":36}`, stateParkID)
 	if _, err := tx.Exec(db.ctx, `INSERT INTO app.path_segments(account_id,region_id,generation_id,physical_segment_id,
 		logical_path_id,derivation_version,locality_relation_id,source_way_id,source_way_version,name,normalized_name,
 		highway,broad_class,tags,segment_meters,geom) VALUES
@@ -4629,7 +4629,7 @@ func TestRegionalParkCoveragePathContext(t *testing.T) {
 		&parkKind, &localityID, &localityVersion, &localityName); err != nil {
 		t.Fatal(err)
 	}
-	if parkKind != "national-park" || localityID != nil || localityVersion != nil || localityName != nil {
+	if parkKind != "national_park" || localityID != nil || localityVersion != nil || localityName != nil {
 		t.Fatalf("national park persistence kind/locality=%q/%v/%v/%v", parkKind, localityID, localityVersion, localityName)
 	}
 	if err := db.migration.QueryRow(db.ctx, `SELECT park_kind,locality_relation_id,locality_relation_version,locality_name
@@ -4637,7 +4637,7 @@ func TestRegionalParkCoveragePathContext(t *testing.T) {
 		&parkKind, &localityID, &localityVersion, &localityName); err != nil {
 		t.Fatal(err)
 	}
-	if parkKind != "state-park" || localityID != nil || localityVersion != nil || localityName != nil {
+	if parkKind != "state_park" || localityID != nil || localityVersion != nil || localityName != nil {
 		t.Fatalf("state park persistence kind/locality=%q/%v/%v/%v", parkKind, localityID, localityVersion, localityName)
 	}
 
@@ -4797,7 +4797,7 @@ func TestEducationCoverageIdentityReads(t *testing.T) {
 		{uuid.New(), pathA, "service", strings.TrimSuffix(educationTags, "}") + `,"service":"parking_aisle"}`, "LINESTRING(-122.0013 37,-122.0015 37.0002)"},
 		{uuid.New(), pathA, "footway", strings.TrimSuffix(educationTags, "}") + `,"amenity":"parking"}`, "LINESTRING(-122.0016 37,-122.0018 37.0002)"},
 		{uuid.New(), excludedPath, "footway", strings.TrimSuffix(educationTags, "}") + fmt.Sprintf(
-			`,"workouts:park_id":"%s","workouts:park_kind":"local-park","workouts:park_name":"Excluded Park","workouts:park_normalized_name":"excluded park"}`, uuid.New()),
+			`,"workouts:park_id":"%s","workouts:park_kind":"local_park","workouts:park_name":"Excluded Park","workouts:park_normalized_name":"excluded park"}`, uuid.New()),
 			"LINESTRING(-122.0019 37,-122.0021 37.0002)"},
 	}
 	for i, segment := range segments {
@@ -4983,11 +4983,11 @@ func TestCoverageFacilityKindsReads(t *testing.T) {
 	// Education kinds come from osm/batches/validate.sql; park kinds also have a CHECK
 	// constraint in migration 018. Named roads and regional park paths stay paths.
 	for _, kind := range []string{"school", "college", "university", "education",
-		"local-park", "nature-reserve", "protected-area", "state-park", "national-park"} {
+		"local_park", "nature_reserve", "protected_area", "state_park", "national_park"} {
 		t.Run(kind, func(t *testing.T) {
 			db := openTestDatabases(t)
 			education := slices.Contains([]string{"school", "college", "university", "education"}, kind)
-			regional := kind == "state-park" || kind == "national-park"
+			regional := kind == "state_park" || kind == "national_park"
 			account, facility := uuid.Must(uuid.NewV7()), uuid.New()
 			requester := accountRequester(t, db, account)
 			facilityName := "Fixture " + strings.ReplaceAll(kind, "_", " ")

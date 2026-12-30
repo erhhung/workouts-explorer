@@ -23,12 +23,19 @@ import { DataTable, TableCaption, TableEmptyMessage } from "../../common/compone
 import * as Dialog from "../../common/components/Dialog";
 import { PreferenceSelect } from "../../common/components/PreferenceSelect";
 import { SortIndicator } from "../../common/components/SortIndicator";
-import { TableActionMenuContent } from "../../common/components/TableActionMenuContent";
+import {
+  TableActionMenuContent,
+  TableActionMenuRoot,
+  TableActionMenuTrigger,
+} from "../../common/components/TableActionMenuContent";
 import { TableCellValue } from "../../common/components/TableCellValue";
+import { TableMessageContent } from "../../common/components/TableViewport";
+import { TableRetryAction } from "../../common/components/TableRetryAction";
 import { TextAction } from "../../common/components/TextAction";
 import { TimeOfDayField } from "../../common/components/TimeOfDayField";
 import { dismissActivePortalTooltip, InfoTip } from "../../common/components/Tooltip";
 import { autoSyncIntervalLabel } from "../../common/formatters";
+import { credentialInputProps } from "../../common/auth/credentialInput";
 import { useTableRowDividers } from "../../common/useTableRowDividers";
 
 const TYPES: Array<{ value: SourceType; label: string }> = [
@@ -107,15 +114,15 @@ function SourceActions({
     if (!enabled) setOpen(false);
   }, [enabled]);
   return (
-    <DropdownMenu.Root open={open && enabled} onOpenChange={setOpen}>
-      <DropdownMenu.Trigger
+    <TableActionMenuRoot open={open && enabled} onOpenChange={setOpen}>
+      <TableActionMenuTrigger
         ref={trigger}
         className="data-table-action-trigger"
         aria-label={`Actions for ${source.displayName}`}
         disabled={!enabled}
       >
         <span aria-hidden="true">...</span>
-      </DropdownMenu.Trigger>
+      </TableActionMenuTrigger>
       <DropdownMenu.Portal>
         <TableActionMenuContent className="dialog-menu-content">
           <DropdownMenu.Item onSelect={() => onEdit(source, trigger.current)}>
@@ -130,7 +137,7 @@ function SourceActions({
           </DropdownMenu.Item>
         </TableActionMenuContent>
       </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    </TableActionMenuRoot>
   );
 }
 
@@ -464,6 +471,7 @@ export function DataSourcesDialog({
       "data-lpignore": credential ? "true" : undefined,
       "data-bwignore": credential ? "true" : undefined,
       spellCheck: false,
+      ...(secret ? credentialInputProps : {}),
       required:
         name === "path" ? draft.type === "health-auto-export-local" : !secret || !draft.source,
       disabled: busy,
@@ -653,15 +661,29 @@ export function DataSourcesDialog({
                   </DataTable>
                   {!items.length && (
                     <TableEmptyMessage>
-                      {list.isPending
-                        ? "Loading sources..."
-                        : list.isError
-                          ? "Sources are unavailable."
-                          : "No data sources configured."}
+                      {list.isPending ? (
+                        "Loading sources..."
+                      ) : list.isError ? (
+                        <TableMessageContent
+                          action={
+                            !list.isFetching ? (
+                              <TableRetryAction
+                                onRetry={() => list.refetch()}
+                                retryKey={list.error}
+                                focusRef={addRef}
+                              />
+                            ) : undefined
+                          }
+                        >
+                          Sources are unavailable.
+                        </TableMessageContent>
+                      ) : (
+                        "No data sources configured."
+                      )}
                     </TableEmptyMessage>
                   )}
                 </div>
-                {list.isError && (
+                {list.isError && items.length > 0 && (
                   <div className="query-error" role="alert">
                     <span>Sources could not be refreshed.</span>
                     <button type="button" className="secondary" onClick={() => void list.refetch()}>

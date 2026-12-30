@@ -33,6 +33,10 @@ func MatchContext(ctx context.Context, observations []Observation, supplied [][]
 }
 
 func matchContext(ctx context.Context, observations []Observation, supplied [][]Candidate, graph Graph, rules Rules, parkingStateLimit, parkingStateByteLimit int) (Result, error) {
+	return matchContextWithDiagnostics(ctx, observations, supplied, graph, rules, parkingStateLimit, parkingStateByteLimit, nil)
+}
+
+func matchContextWithDiagnostics(ctx context.Context, observations []Observation, supplied [][]Candidate, graph Graph, rules Rules, parkingStateLimit, parkingStateByteLimit int, diagnostics *EvaluationDiagnostics) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
@@ -51,7 +55,9 @@ func matchContext(ctx context.Context, observations []Observation, supplied [][]
 		}
 		return result, nil
 	}
+	diagnostics.Enter(EvaluationGraphCompile)
 	g := compileGraphContext(ctx, graph)
+	diagnostics.Enter(EvaluationPathDecode)
 	candidates := make([][]Candidate, len(observations))
 	for i := range observations {
 		if err := ctx.Err(); err != nil {
@@ -94,16 +100,19 @@ func matchContext(ctx context.Context, observations []Observation, supplied [][]
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
+	diagnostics.Enter(EvaluationRepairAccessory)
 	repairRawSupportedAccessoryShortcuts(&result, observations, g, 50, 25, 0.5, 10, rules.PositiveLengthEpsilonMeters)
 	bridgePlausibleAccessoryTraversals(&result, observations, g, 25, 32, rules.PositiveLengthEpsilonMeters)
 	bridgePlausibleDrivewayTraversals(&result, observations, g, 40, 32, rules.PositiveLengthEpsilonMeters)
 	bridgePlausibleParkingAisleTraversals(&result, observations, g, 200, 64, rules.PositiveLengthEpsilonMeters)
 	extendRawSupportedParkingAisles(&result, observations, g, 200, rules.PositiveLengthEpsilonMeters)
 	bridgeDisconnectedRoadPathParkingAisles(&result, observations, g, 200, rules.PositiveLengthEpsilonMeters)
+	diagnostics.Enter(EvaluationRepairRoad)
 	repairRawSupportedRoadShortcuts(&result, observations, g, 80, 60, 0.85, 10, 20, rules.PositiveLengthEpsilonMeters)
 	bridgeRawSupportedRoadContinuity(&result, observations, g, 80, 60, 32, 0.85, 10, 20, rules.PositiveLengthEpsilonMeters)
 	removeUnsupportedRoadOutAndBacks(&result, observations, g, 100, 15, rules.PositiveLengthEpsilonMeters)
 	g.cancelTraversalBoundaryBacktracks(&result, rules.PositiveLengthEpsilonMeters)
+	diagnostics.Enter(EvaluationRepairPath)
 	replaceShortExcursionsBetweenSameClass(&result, observations, g, 75, 500, 64, rules.PositiveLengthEpsilonMeters)
 	replaceShortPortionExcursions(&result, g, 30, 250, rules.PositiveLengthEpsilonMeters)
 	replaceBoundaryShortExcursions(&result, g, 30, 250, rules.PositiveLengthEpsilonMeters)
@@ -116,11 +125,13 @@ func matchContext(ctx context.Context, observations []Observation, supplied [][]
 	replaceOverlappingRoadReversalWithPath(&result, observations, g, 150, 100, 60, 15, rules.PositiveLengthEpsilonMeters)
 	repairDisconnectedRoadPortionGaps(&result, observations, g, 40, rules.PositiveLengthEpsilonMeters)
 	repairDisconnectedRoadExcursions(&result, observations, g, 40, 5, rules.PositiveLengthEpsilonMeters)
+	diagnostics.Enter(EvaluationRepairParking)
 	for range 2 {
 		if err := repairRawSupportedParallelParkingRoutesWithLimits(&result, observations, g, 120, 20, 30, rules.PositiveLengthEpsilonMeters, parkingStateLimit, parkingStateByteLimit); err != nil {
 			return Result{}, err
 		}
 	}
+	diagnostics.Enter(EvaluationRepairEndpoints)
 	replaceTraversalTailWithRawSupportedSameRoad(&result, observations, g, 150, 10, 15, rules.PositiveLengthEpsilonMeters)
 	extendRawSupportedRoadDeadEnds(&result, observations, g, 150, 60, 15, rules.PositiveLengthEpsilonMeters)
 	extendRawSupportedRoadOutAndBackChains(&result, observations, g, 150, 3, 15, rules.PositiveLengthEpsilonMeters)

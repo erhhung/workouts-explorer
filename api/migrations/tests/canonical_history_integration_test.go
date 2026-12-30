@@ -171,6 +171,7 @@ func TestCanonicalHistoryPostgreSQL(t *testing.T) {
 	}
 	base, baseOwner, template, _ := newDB(t, "")
 	execute(t, baseOwner, "CREATE EXTENSION postgis")
+	execute(t, baseOwner, "CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public")
 	validateUnchanged(t, base, baseOwner, false)
 	var ledgerAbsent bool
 	if err := base.QueryRowContext(ctx, `SELECT to_regclass('public.goose_db_version') IS NULL`).Scan(&ledgerAbsent); err != nil || !ledgerAbsent {

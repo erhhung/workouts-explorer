@@ -1,4 +1,4 @@
-import { type ReactNode, type Ref, useCallback, useLayoutEffect, useRef } from "react";
+import { type ReactNode, type Ref, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { Pagination } from "../api";
 import { useKeyboardShortcut } from "../keyboardShortcuts";
 
@@ -59,6 +59,8 @@ export function PageNavigation({
   const captionPages = Math.max(last, reserveTotalPages ?? 1);
   const inFlight = useRef(false);
   const navigation = useRef<HTMLElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
+  const [stacked, setStacked] = useState(false);
   const attach = useCallback(
     (node: HTMLElement | null) => {
       navigation.current = node;
@@ -70,6 +72,50 @@ export function PageNavigation({
   useLayoutEffect(() => {
     if (!busy) inFlight.current = false;
   }, [busy, page, last]);
+  useLayoutEffect(() => {
+    const element = controls.current!;
+    let alive = true;
+    const measure = () => {
+      if (!alive) return;
+      const groups = element.querySelectorAll<HTMLElement>(".pagination-group");
+      const caption = element.querySelector<HTMLElement>(".pagination-position")!;
+      const previousWidth = groups[0].getBoundingClientRect().width;
+      const nextWidth = groups[1].getBoundingClientRect().width;
+      const captionWidth = caption.getBoundingClientRect().width;
+      const gap = parseFloat(getComputedStyle(element).columnGap) || 0;
+      if (!previousWidth || !nextWidth || !captionWidth) return;
+      const required = previousWidth + nextWidth + captionWidth + 2 * gap;
+      // Retain the inline intrinsic width in every mode so wrapping cannot latch
+      // a shrink-to-fit footer into its compact layout after its host grows.
+      element.style.setProperty("--pagination-inline-width", `${required}px`);
+      const available = element.getBoundingClientRect().width;
+      if (available <= 0) return;
+      if (required <= available) delete element.dataset.layout;
+      else
+        element.dataset.layout =
+          Math.max(previousWidth, nextWidth) + 2 * (captionWidth + gap) <= available
+            ? "stacked"
+            : Math.max(previousWidth, nextWidth) + captionWidth + gap <= available
+              ? "compact"
+              : "caption-row";
+      setStacked(Boolean(element.dataset.layout));
+    };
+    measure();
+    const observer =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    observer?.observe(navigation.current!);
+    observer?.observe(element);
+    for (const child of element.children) observer?.observe(child);
+    window.addEventListener("resize", measure);
+    document.fonts?.addEventListener("loadingdone", measure);
+    void document.fonts?.ready.then(measure);
+    return () => {
+      alive = false;
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      document.fonts?.removeEventListener("loadingdone", measure);
+    };
+  }, [captionPages]);
   function changePage(target: number) {
     if (busy || unavailable || inFlight.current) return;
     const next = Math.max(1, Math.min(last, target));
@@ -89,6 +135,7 @@ export function PageNavigation({
   );
   const button = (name: string, step: Step, target: number, forward = false) => (
     <button
+      key={name}
       type="button"
       className="secondary pagination-button"
       aria-label={name}
@@ -103,11 +150,19 @@ export function PageNavigation({
   return (
     <nav className={`pagination ${className}`.trim()} aria-label={label} ref={attach}>
       {children}
-      <div className="pagination-controls">
+      <div className="pagination-controls" ref={controls}>
         <div className="pagination-group">
-          {button("First page", "first", 1)}
-          {button("Back 5 pages", "jump", page - 5)}
-          {button("Previous", "previous", page - 1)}
+          {stacked
+            ? [
+                button("Previous", "previous", page - 1),
+                button("Back 5 pages", "jump", page - 5),
+                button("First page", "first", 1),
+              ]
+            : [
+                button("First page", "first", 1),
+                button("Back 5 pages", "jump", page - 5),
+                button("Previous", "previous", page - 1),
+              ]}
         </div>
         <span
           className="pagination-position"

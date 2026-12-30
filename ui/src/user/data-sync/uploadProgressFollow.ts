@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { createManualScrollPause } from "../../common/manualScrollPause";
 
 export const UPLOAD_SCROLL_DURATION = 500;
 
@@ -17,7 +18,6 @@ export function uploadScrollTarget(
 export function createUploadProgressFollow(viewport: HTMLElement, total: number) {
   let index = -1,
     fraction = 0,
-    interrupted = false,
     disposed = false;
   let animation: number | undefined,
     destination: number | undefined,
@@ -44,7 +44,7 @@ export function createUploadProgressFollow(viewport: HTMLElement, total: number)
     );
   };
   const follow = () => {
-    if (disposed || interrupted) return;
+    if (disposed || manual.paused) return;
     const next = target();
     if (next === undefined) return;
     if (motion?.matches || fraction >= 0.25 || snappedIndex === index) {
@@ -59,7 +59,7 @@ export function createUploadProgressFollow(viewport: HTMLElement, total: number)
     const start = viewport.scrollTop,
       began = performance.now();
     const update = (now: number) => {
-      if (disposed || interrupted) return;
+      if (disposed || manual.paused) return;
       const progress = Math.min(1, Math.max(0, (now - began) / UPLOAD_SCROLL_DURATION));
       const eased = progress < 0.5 ? 2 * progress * progress : 1 - (-2 * progress + 2) ** 2 / 2;
       viewport.scrollTop = start + (next - start) * eased;
@@ -71,24 +71,15 @@ export function createUploadProgressFollow(viewport: HTMLElement, total: number)
     };
     animation = requestAnimationFrame(update);
   };
-  const interrupt = (event: Event) => {
-    // Opening status help is not a manual scroll; swipes still interrupt on touchmove.
-    if (
+  const manual = createManualScrollPause(
+    viewport,
+    stop,
+    follow,
+    (event) =>
       ["pointerdown", "touchstart"].includes(event.type) &&
       event.target instanceof Element &&
-      event.target.closest(".upload-file-status-help")
-    )
-      return;
-    if (
-      event instanceof KeyboardEvent &&
-      !["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)
-    )
-      return;
-    interrupted = true;
-    stop();
-  };
-  for (const type of ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"])
-    viewport.addEventListener(type, interrupt, { passive: true });
+      !!event.target.closest(".upload-file-status-help"),
+  );
   const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(follow);
   observer?.observe(viewport);
   if (viewport.firstElementChild) observer?.observe(viewport.firstElementChild);
@@ -105,11 +96,10 @@ export function createUploadProgressFollow(viewport: HTMLElement, total: number)
     },
     dispose() {
       disposed = true;
+      manual.dispose();
       stop();
       observer?.disconnect();
       motion?.removeEventListener?.("change", follow);
-      for (const type of ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"])
-        viewport.removeEventListener(type, interrupt);
     },
   };
 }

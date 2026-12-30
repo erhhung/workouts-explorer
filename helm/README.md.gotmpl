@@ -36,6 +36,10 @@ Have the following ready:
 - A Kubernetes cluster, `kubectl`, and Helm 3.
 - Two reachable PostgreSQL databases with PostGIS: one for application data and one for
   OpenStreetMap data.
+- Enable `btree_gist` in the application database's `public` schema before migrations:
+  `CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public;`. This trusted extension needs
+  database `CREATE` privilege, not superuser. Use a database bootstrap login if the migration login
+  lacks that privilege.
 - Database logins with the required permissions. See the
   [database setup reference](../docs/database-migrations.md).
 - A registry containing compatible `workouts-api`, `workouts-ui`, `workouts-worker`, and

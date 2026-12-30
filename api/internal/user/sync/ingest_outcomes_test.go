@@ -75,20 +75,20 @@ func TestIngestPresentationStatus(t *testing.T) {
 }
 
 func TestIngestNotificationProjectionPreservesEvidence(t *testing.T) {
-	const genericPartial = "Data sync partially completed. One or more sources could not finish. Successfully imported data has been kept. You can retry this sync."
-	const filePartial = "Data sync partially completed. Some source files could not be processed. Successfully imported data has been kept. You can retry this sync."
-	const failed = "Data sync could not be completed. Check the source details, then retry this sync."
+	const genericPartial = "One or more sources encountered errors during sync. Review the sync task for details."
+	const filePartial = "One or more sources encountered errors during sync. Review the sync task for details."
+	const failed = "Data sync could not be completed. Verify the source configuration, then try again."
 	for _, test := range []struct {
 		name, notificationType, kind, status string
 		created, updated                     int64
 		fileOnly                             bool
 		severity, title, message             string
 	}{
-		{"historical file failure", "ingest-terminal", "manual-ingest", "failed", 516, 0, true, "warning", "Data sync partially completed", filePartial},
-		{"historical source failure", "ingest-terminal", "scheduled-ingest", "failed", 0, 33, false, "warning", "Data sync partially completed", genericPartial},
+		{"historical file failure", "ingest-terminal", "manual-ingest", "failed", 516, 0, true, "warning", "Data sync completed with errors", filePartial},
+		{"historical source failure", "ingest-terminal", "scheduled-ingest", "failed", 0, 33, false, "warning", "Data sync completed with errors", genericPartial},
 		{"historical empty partial", "ingest-terminal", "manual-ingest", "partially-succeeded", 0, 0, true, "error", "Data sync failed", failed},
-		{"current partial", "ingest-terminal", "manual-ingest", "partially-succeeded", 1, 0, true, "info", "Stored title", "Stored message"},
-		{"current failed", "ingest-terminal", "manual-ingest", "failed", 0, 0, true, "info", "Stored title", "Stored message"},
+		{"current partial", "ingest-terminal", "manual-ingest", "partially-succeeded", 1, 0, true, "warning", "Data sync completed with errors", genericPartial},
+		{"current failed", "ingest-terminal", "manual-ingest", "failed", 0, 0, true, "error", "Data sync failed", failed},
 		{"successful empty", "ingest-terminal", "manual-ingest", "succeeded", 0, 0, false, "info", "Stored title", "Stored message"},
 		{"canceled with imports", "ingest-terminal", "manual-ingest", "canceled", 1, 0, true, "info", "Stored title", "Stored message"},
 		{"source connection failure", "source-connection-failed", "manual-ingest", "failed", 1, 0, true, "info", "Stored title", "Stored message"},

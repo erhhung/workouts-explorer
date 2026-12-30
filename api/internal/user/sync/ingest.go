@@ -152,7 +152,7 @@ func (s *Handlers) enqueueIngest(ctx context.Context, tx pgx.Tx, accountID uuid.
 		return ingestEnqueueResult{}, errEarlierIngestActive
 	}
 
-	parentKind, childKind := input.Trigger+"_ingest", input.Trigger+"_ingest_source"
+	parentKind, childKind := input.Trigger+"-ingest", input.Trigger+"-ingest-source"
 	key := IngestEnqueueKey(sources, input)
 	parentID := uuid.Must(uuid.NewV7())
 	parentParameters, err := IngestParentParameters(input.SourceIDs, input.DateRange)

@@ -415,7 +415,7 @@ func coverageEntityStatsRow(t *testing.T, db testDatabases, f coverageDisplayFix
 		 AND member.source_id=COALESCE(NULLIF(segment.tags->>'workouts:education_id','')::uuid,match.logical_path_id)
 		 AND NOT(segment.highway='service' AND COALESCE(segment.tags->>'service','') IN ('driveway','parking_aisle'))
 		 AND segment.tags->>'amenity' IS DISTINCT FROM 'parking'
-		 AND (path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state-park','national-park') OR NOT(segment.tags ? 'workouts:park_id'))))) available),
+		 AND (path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state_park','national_park') OR NOT(segment.tags ? 'workouts:park_id'))))) available),
 	expected_detail AS (SELECT actual.* FROM actual,geometry_available WHERE available),
 	shipped AS MATERIALIZED (SELECT `+coverageEntityStatsColumns+` FROM app.map_selection_coverage_entity_detail($1,$2,$3,$4,$5,$6)),
 	differences AS (

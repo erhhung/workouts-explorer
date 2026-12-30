@@ -249,8 +249,15 @@ func (f *coverageAutoRetryFixture) finishClassified(stage coverageFailureStage, 
 		defer cancel()
 	}
 	failure := classifyCoverageFailure(ctx, stage, cause)
-	if err := runner.failClassifiedDetached(coverageClaim{jobID: f.children[0], accountID: f.account, leaseID: lease}, time.Now(), stage, failure); err != nil {
+	claim := coverageClaim{jobID: f.children[0], parentID: f.parent, accountID: f.account, leaseID: lease}
+	runner.loadJobLogContext(f.ctx, &claim)
+	if err := runner.executeLogged(f.ctx, claim, func(_ context.Context, claim coverageClaim) error {
+		return runner.failClassifiedDetached(claim, time.Now(), stage, failure)
+	}); err != nil {
 		f.t.Fatal("persist classified synthetic failure")
+	}
+	if strings.Count(logs.String(), "\n") != 2 || strings.Count(logs.String(), `"msg":"job processing failed"`) != 1 {
+		f.t.Fatal("classified failure did not emit exactly one lifecycle pair")
 	}
 	if strings.Contains(logs.String(), "canary") || strings.Contains(logs.String(), "postgresql://") || strings.Contains(logs.String(), `"error"`) ||
 		!strings.Contains(logs.String(), `"stage":"`+stage.String()+`"`) || !strings.Contains(logs.String(), `"sqlstate":"`+failure.sqlState+`"`) {

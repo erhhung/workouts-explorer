@@ -1,8 +1,13 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Preferences, Profile } from "../api";
 import { buildInfo } from "../buildInfo";
 import { formatEnglishDate } from "../date";
+import {
+  PopupPointerOwnerContext,
+  popupHasForeignFocus,
+  usePopupOutsidePointer,
+} from "../usePopupOutsidePointer";
 import * as Dialog from "./Dialog";
 import { Mark } from "./Mark";
 
@@ -29,6 +34,14 @@ export function AccountMenu({
   onSignout: () => void;
   signingOut: boolean;
 }) {
+  const [open, setOpen] = useState(false);
+  const content = useRef<HTMLDivElement>(null);
+  const pointerOwner = usePopupOutsidePointer({
+    open,
+    trigger: triggerRef,
+    content,
+    onDismiss: () => setOpen(false),
+  });
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [previousName, setPreviousName] = useState(profile.fullName);
   const [avatarRevision, setAvatarRevision] = useState(0);
@@ -43,47 +56,57 @@ export function AccountMenu({
     Array.from((profile.fullName.trim() || profile.username).normalize("NFC"))[0] ?? "?";
   const initial = Array.from(first.toUpperCase())[0];
   return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger
-        ref={triggerRef}
-        className="avatar-trigger"
-        aria-label={`Open account menu for ${profile.fullName}`}
-      >
-        <span className="avatar">
-          <span className={`avatar-visual${avatarFailed ? "" : " avatar-visual--image"}`}>
-            {!avatarFailed && <img src={avatar} alt="" onError={() => setAvatarFailed(true)} />}
-            <span>{initial}</span>
+    <PopupPointerOwnerContext.Provider value={pointerOwner}>
+      <DropdownMenu.Root open={open} onOpenChange={setOpen}>
+        <DropdownMenu.Trigger
+          ref={triggerRef}
+          className="avatar-trigger"
+          aria-label={`Open account menu for ${profile.fullName}`}
+        >
+          <span className="avatar">
+            <span className={`avatar-visual${avatarFailed ? "" : " avatar-visual--image"}`}>
+              {!avatarFailed && <img src={avatar} alt="" onError={() => setAvatarFailed(true)} />}
+              <span>{initial}</span>
+            </span>
           </span>
-        </span>
-        <span className="avatar-name">{profile.fullName}</span>
-        <span className="menu-chevron" aria-hidden="true">
-          v
-        </span>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu-content" align="end" sideOffset={10}>
-          <DropdownMenu.Label className="account-menu-label">
-            @{profile.username}
-          </DropdownMenu.Label>
-          <DropdownMenu.Separator />
-          <DropdownMenu.Item onSelect={onPreferences}>Preferences</DropdownMenu.Item>
-          {onDataSources && (
-            <DropdownMenu.Item onSelect={onDataSources}>Data Sources</DropdownMenu.Item>
-          )}
-          {onResetPassword && (
-            <DropdownMenu.Item onSelect={onResetPassword}>Reset password</DropdownMenu.Item>
-          )}
-          <DropdownMenu.Item onSelect={onSwitchTheme}>
-            Switch to {theme === "dark" ? "light" : "dark"} theme
-          </DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={onAbout}>About Workouts Explorer</DropdownMenu.Item>
-          <DropdownMenu.Separator />
-          <DropdownMenu.Item className="danger-item" disabled={signingOut} onSelect={onSignout}>
-            {signingOut ? "Signing out..." : "Sign out"}
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+          <span className="avatar-name">{profile.fullName}</span>
+          <span className="menu-chevron" aria-hidden="true">
+            v
+          </span>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            ref={content}
+            className="menu-content"
+            align="end"
+            sideOffset={10}
+            onCloseAutoFocus={(event) => {
+              if (popupHasForeignFocus(pointerOwner)) event.preventDefault();
+            }}
+          >
+            <DropdownMenu.Label className="account-menu-label">
+              @{profile.username}
+            </DropdownMenu.Label>
+            <DropdownMenu.Separator />
+            <DropdownMenu.Item onSelect={onPreferences}>Preferences</DropdownMenu.Item>
+            {onDataSources && (
+              <DropdownMenu.Item onSelect={onDataSources}>Data Sources</DropdownMenu.Item>
+            )}
+            {onResetPassword && (
+              <DropdownMenu.Item onSelect={onResetPassword}>Reset password</DropdownMenu.Item>
+            )}
+            <DropdownMenu.Item onSelect={onSwitchTheme}>
+              Switch to {theme === "dark" ? "light" : "dark"} theme
+            </DropdownMenu.Item>
+            <DropdownMenu.Item onSelect={onAbout}>About Workouts Explorer</DropdownMenu.Item>
+            <DropdownMenu.Separator />
+            <DropdownMenu.Item className="danger-item" disabled={signingOut} onSelect={onSignout}>
+              {signingOut ? "Signing out..." : "Sign out"}
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    </PopupPointerOwnerContext.Provider>
   );
 }
 

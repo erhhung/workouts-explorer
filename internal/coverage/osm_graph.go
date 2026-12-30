@@ -45,6 +45,7 @@ func expandOSMGraph(ctx context.Context, topology osmTopology, segments map[uuid
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	options.Diagnostics.Graph(0, len(segments), 0)
 	if len(segments) > options.MaxGraphEdges {
 		return &OSMEvaluationLimitError{Field: "graph edge", Limit: options.MaxGraphEdges}
 	}
@@ -53,6 +54,10 @@ func expandOSMGraph(ctx context.Context, topology osmTopology, segments map[uuid
 	bestDistance := make(map[uuid.UUID]float64)
 	adjacency := make(map[uuid.UUID][]osmExpansionEdge)
 	queue := &osmExpansionQueue{}
+	layers := 0
+	if options.Diagnostics != nil {
+		defer func() { options.Diagnostics.Graph(len(bestDistance), len(segments), layers) }()
+	}
 	for _, segment := range segments {
 		if g.canceled(&checks) {
 			return ctx.Err()
@@ -64,7 +69,6 @@ func expandOSMGraph(ctx context.Context, topology osmTopology, segments map[uuid
 			}
 		}
 	}
-	layers := 0
 	for {
 		if len(bestDistance) > options.MaxGraphNodes {
 			return &OSMEvaluationLimitError{Field: "graph node", Limit: options.MaxGraphNodes}
@@ -119,6 +123,7 @@ func expandOSMGraph(ctx context.Context, topology osmTopology, segments map[uuid
 			for _, node := range frontier[start:end] {
 				adjacency[node] = nil
 			}
+			options.Diagnostics.Graph(len(bestDistance), len(segments), layers)
 			err := visitOSMIncidentEdges(ctx, topology, frontier[start:end], func(edge osm.MatcherIncidentEdge) error {
 				if g.canceled(&checks) {
 					return ctx.Err()
@@ -156,7 +161,7 @@ func expandOSMGraph(ctx context.Context, topology osmTopology, segments map[uuid
 				segments[segment.id] = segment
 				adjacency[edge.RequestedNodeID] = append(adjacency[edge.RequestedNodeID], osmExpansionEdge{other, segment.length})
 				return nil
-			})
+			}, options.Diagnostics)
 			if err != nil {
 				return err
 			}
@@ -173,13 +178,22 @@ func expandOSMGraph(ctx context.Context, topology osmTopology, segments map[uuid
 
 // Incident rows include both endpoints and already-loaded edges. Split overflowing
 // replies instead of treating those rows as newly admitted physical graph edges.
-func visitOSMIncidentEdges(ctx context.Context, topology osmTopology, nodes []uuid.UUID, visit func(osm.MatcherIncidentEdge) error) error {
+func visitOSMIncidentEdges(ctx context.Context, topology osmTopology, nodes []uuid.UUID, visit func(osm.MatcherIncidentEdge) error, observers ...*EvaluationDiagnostics) error {
+	var diagnostics *EvaluationDiagnostics
+	if len(observers) > 0 {
+		diagnostics = observers[0]
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	diagnostics.Read(EvaluationIncidentRead)
 	rows, err := topology.IncidentEdges(ctx, nodes, osm.MaxMatcherIncidentEdges)
+	diagnostics.IncidentRows(len(rows))
 	if stopped := ctx.Err(); stopped != nil {
 		return stopped
+	}
+	if err == nil {
+		diagnostics.Enter(EvaluationGraphExpand)
 	}
 	if err == nil && len(rows) > osm.MaxMatcherIncidentEdges {
 		return fmt.Errorf("OSM incident reply exceeded its declared row bound")
@@ -190,10 +204,10 @@ func visitOSMIncidentEdges(ctx context.Context, topology osmTopology, nodes []uu
 		}
 		rows = nil
 		middle := len(nodes) / 2
-		if err = visitOSMIncidentEdges(ctx, topology, nodes[:middle], visit); err != nil {
+		if err = visitOSMIncidentEdges(ctx, topology, nodes[:middle], visit, diagnostics); err != nil {
 			return err
 		}
-		return visitOSMIncidentEdges(ctx, topology, nodes[middle:], visit)
+		return visitOSMIncidentEdges(ctx, topology, nodes[middle:], visit, diagnostics)
 	}
 	requested := make(map[uuid.UUID]bool, len(nodes))
 	for _, node := range nodes {

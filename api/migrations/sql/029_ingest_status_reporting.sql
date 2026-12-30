@@ -18,8 +18,8 @@ BEGIN
     END IF;
     SELECT severity, title, message INTO notification_severity, notification_title, notification_message FROM (VALUES
         ('succeeded', 'info', 'Data sync completed', 'Your requested data sync completed successfully.'),
-        ('partially-succeeded', 'warning', 'Data sync partially completed', 'Data sync partially completed. One or more sources could not finish. Successfully imported data has been kept. You can retry this sync.'),
-        ('failed', 'error', 'Data sync failed', 'Data sync could not be completed. Check the source details, then retry this sync.'),
+        ('partially-succeeded', 'warning', 'Data sync completed with errors', 'One or more sources encountered errors during sync. Review the sync task for details.'),
+        ('failed', 'error', 'Data sync failed', 'Data sync could not be completed. Verify the source configuration, then try again.'),
         ('canceled', 'info', 'Data sync canceled', 'Your requested data sync was canceled.')
     ) policy(status, severity, title, message) WHERE status = NEW.status;
     IF NEW.status IN ('partially-succeeded', 'failed') THEN
@@ -33,9 +33,9 @@ BEGIN
            AND child.status IN ('failed', 'canceled');
         IF file_only_failure THEN
             notification_message := CASE WHEN NEW.status = 'partially-succeeded' THEN
-                'Data sync partially completed. Some source files could not be processed. Successfully imported data has been kept. You can retry this sync.'
+                'One or more sources encountered errors during sync. Review the sync task for details.'
             ELSE
-                'Data sync could not be completed because source files could not be processed. You can retry this sync.' END;
+                'Data sync could not be completed. Verify the source configuration, then try again.' END;
         END IF;
     END IF;
     INSERT INTO app.notifications(id, account_id, type, severity, condition_key, subject_type, subject_id, job_id, title, message)
@@ -423,6 +423,12 @@ $function$;
 ALTER TABLE app.source_files
     ADD COLUMN observed_identity text,
     ADD COLUMN ownership_blocked_epoch bigint CHECK (ownership_blocked_epoch >= 0),
+    ADD COLUMN expected_workouts integer,
+    ADD COLUMN input_workouts integer,
+    ADD CONSTRAINT source_files_expected_workouts_check
+        CHECK(expected_workouts IS NULL OR(expected_workouts>=0 AND state='succeeded')),
+    ADD CONSTRAINT source_files_input_workouts_check
+        CHECK(input_workouts IS NULL OR(input_workouts>=expected_workouts AND expected_workouts IS NOT NULL AND state='succeeded')),
     ADD CONSTRAINT source_files_success_receipt CHECK (
         (observed_identity IS NULL AND ownership_blocked_epoch IS NULL) OR
         (state = 'succeeded' AND observed_identity IS NOT NULL AND length(observed_identity) BETWEEN 1 AND 512));
@@ -562,6 +568,32 @@ $function$;
 CREATE TRIGGER source_files_receipt_before_write BEFORE INSERT OR UPDATE ON app.source_files
 FOR EACH ROW EXECUTE FUNCTION app.stamp_ingest_source_file_receipt();
 
+CREATE INDEX workout_import_events_file_membership_idx ON app.workout_import_events(account_id,source_file_id,workout_id);
+-- Historical NULL counts require revalidation: surviving events cannot prove
+-- the original membership after deletion has removed some import events.
+-- +goose StatementBegin
+CREATE FUNCTION app.ingest_file_workouts_available(target_file uuid)RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
+    SELECT COALESCE((SELECT file.expected_workouts IS NOT NULL AND file.expected_workouts=(
+        SELECT count(DISTINCT event.workout_id)FROM app.workout_import_events event
+        JOIN app.workouts workout ON workout.id=event.workout_id AND workout.account_id=event.account_id
+        WHERE event.account_id=file.account_id AND event.source_file_id=file.id
+          AND workout.deletion_requested_at IS NULL)
+        FROM app.source_files file WHERE file.id=target_file AND file.account_id=app.current_account_id()
+          AND file.state='succeeded'),false)
+$function$;
+-- +goose StatementEnd
+GRANT CREATE ON SCHEMA app TO workouts_security_owner;
+ALTER FUNCTION app.ingest_file_workouts_available(uuid)OWNER TO workouts_security_owner;
+REVOKE CREATE ON SCHEMA app FROM workouts_security_owner;
+REVOKE ALL ON FUNCTION app.ingest_file_workouts_available(uuid)FROM PUBLIC,workouts_api,workouts_worker,workouts_coverage_worker,workouts_tiles;
+GRANT SELECT(expected_workouts)ON app.source_files TO workouts_security_owner;
+GRANT UPDATE(expected_workouts)ON app.source_files TO workouts_worker;
+GRANT SELECT(input_workouts)ON app.source_files TO workouts_security_owner;
+GRANT UPDATE(input_workouts)ON app.source_files TO workouts_worker;
+CREATE INDEX source_files_reusable_checksum_idx ON app.source_files(account_id,checksum_sha256,size_bytes)
+    WHERE state='succeeded'AND input_workouts IS NOT NULL;
+
 -- Full replacement retains 027's exact private capability runtime lookup. The
 -- four-argument fence (including 028's nonlocking generation check) is untouched.
 -- +goose StatementBegin
@@ -650,6 +682,7 @@ BEGIN
             JOIN app.source_files file ON file.job_id = ancestor.id AND file.account_id = target_account
                 AND file.source_id = target_source AND file.relative_name = candidate.name AND file.state = 'succeeded'
                 AND file.checksum_sha256 IS NOT NULL AND file.size_bytes = candidate.size
+                AND app.ingest_file_workouts_available(file.id)
             -- The trusted receipt survives private manifest retention and later
             -- inventory replacement. Historical NULL receipts instead require
             -- the current inventory to prove this exact successful file.
@@ -665,6 +698,10 @@ BEGIN
         ) THEN 'skip'
         WHEN effective_force THEN 'process'
         WHEN inventory.successful_checksum IS NOT NULL AND inventory.observed_identity = candidate.identity
+            AND EXISTS(SELECT 1 FROM app.source_files receipt WHERE receipt.account_id=target_account
+                AND receipt.source_id=target_source AND receipt.job_id=inventory.successful_job_id
+                AND receipt.relative_name=candidate.name AND receipt.checksum_sha256=inventory.successful_checksum
+                AND app.ingest_file_workouts_available(receipt.id))
             AND (inventory.ownership_blocked_epoch IS NULL OR inventory.ownership_blocked_epoch = current_epoch) THEN 'skip'
         ELSE 'process' END
     FROM (SELECT input.*,COALESCE(input.observed_identity,

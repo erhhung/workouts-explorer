@@ -71,6 +71,9 @@ func TestDeferredAccountGenerationPostgreSQL(t *testing.T) {
 			if _, err := bootstrap.Exec(ctx, `CREATE EXTENSION postgis`); err != nil {
 				t.Fatal(err)
 			}
+			if _, err := bootstrap.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public`); err != nil {
+				t.Fatal(err)
+			}
 			if err := bootstrap.QueryRow(ctx, `SELECT postgis_lib_version()`).Scan(&version); err != nil || version != "3.6.4" {
 				t.Fatalf("requires PostGIS 3.6.4, got %q: %v", version, err)
 			}

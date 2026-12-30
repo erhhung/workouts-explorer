@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { ComboButton } from "./ComboButton";
@@ -47,3 +47,52 @@ test("a disabled default action leaves alternatives accessible and only submit a
   expect(action).toHaveBeenCalledWith("draft");
   expect(submit).not.toHaveBeenCalled();
 });
+
+test.each(["touch", "pen", "mouse"])(
+  "an open menu owns the first %s press on its primary submit action",
+  async (kind) => {
+    const action = vi.fn();
+    const submit = vi.fn((event) => event.preventDefault());
+    render(
+      <form onSubmit={submit}>
+        <ComboButton
+          label="Post"
+          value="post"
+          type="submit"
+          menuLabel="Save options"
+          alternatives={[{ label: "Save as draft", value: "draft" }]}
+          onAction={action}
+        />
+      </form>,
+    );
+    const primary = screen.getByRole("button", { name: "Post" });
+    const trigger = screen.getByRole("button", { name: "Save options" });
+    await userEvent.click(trigger);
+    const point = (type: string, id: number) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        clientX: 10,
+        clientY: 10,
+      });
+      Object.defineProperties(event, {
+        pointerType: { value: kind },
+        pointerId: { value: id },
+        isPrimary: { value: true },
+      });
+      fireEvent(primary, event);
+    };
+    point("pointerdown", 1);
+    point("pointerup", 1);
+    fireEvent.click(primary, { detail: 1 });
+    expect(action).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    point("pointerdown", 2);
+    point("pointerup", 2);
+    fireEvent.click(primary, { detail: 1 });
+    expect(action).toHaveBeenCalledExactlyOnceWith("post");
+    expect(submit).toHaveBeenCalledOnce();
+  },
+);

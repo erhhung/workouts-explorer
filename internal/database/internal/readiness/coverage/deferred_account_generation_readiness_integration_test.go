@@ -59,6 +59,9 @@ func TestDeferredGenerationReadinessPostgreSQL(t *testing.T) {
 	if _, err := bootstrap.Exec(ctx, `CREATE EXTENSION postgis`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := bootstrap.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public`); err != nil {
+		t.Fatal(err)
+	}
 	config.User, config.Password = "workouts_migration", ""
 	delete(config.RuntimeParams, "role")
 	sqlDB := stdlib.OpenDB(*config)

@@ -46,6 +46,9 @@ func TestCoverageOriginCleanupPostgreSQL(t *testing.T) {
 	if _, err := admin.Exec(ctx, `CREATE EXTENSION postgis`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := admin.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public`); err != nil {
+		t.Fatal(err)
+	}
 	migration := cfg.Copy()
 	migration.RuntimeParams["role"] = "workouts_migration"
 	sqlDB := stdlib.OpenDB(*migration)

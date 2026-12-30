@@ -40,8 +40,8 @@ gigabytes of source archives.
 - Independent personal accounts with private workouts, routes, sources, notifications and
   diagnostics.
 - Saved preferences for appearance, units, time zone and workout-history display.
-- Light and dark themes, with keyboard, pointer and touch interaction for desktop and iPad-sized
-  tablet browsers.
+- Full UI/UX support for desktop, iPad-sized and iPhone-sized browser screens in light and dark
+  themes, including keyboard, pointer, touch, orientation, zoom and accessibility.
 - A separate administrative identity and workspace, independent of personal workout use.
 
 ### Data Sources And Synchronization
@@ -126,6 +126,12 @@ management without becoming a way to browse personal fitness history.
 
 ## Product Direction
 
+Desktop, iPad-sized and iPhone-sized screens receive full UI/UX support. The owner has accepted
+iPhone-sized verification, including touch, orientation, keyboard, zoom and accessibility. Shared
+responsive compositions retain **440 x 956 CSS pixels** as the primary iPhone portrait browser
+reference. The [acceptance guide](tablet-ui-acceptance.md#current-policy-full-iphone-support) and
+[development progress](development-progress.md) retain the recorded verification evidence.
+
 Contextual tab help, a dedicated OSM Update history view and broader operational/audit consoles are
 separate additions to the available workflows. Public image/chart distribution, published guides and
 an optional bundled database are also intended capabilities rather than current installation
@@ -139,7 +145,7 @@ prerequisites. The [implementation plan](implementation-plan.md) owns their deli
 - Multiple or delegated administrator roles and administrator impersonation of personal accounts.
 - External identity-provider sign-in.
 - Fitness-provider adapters beyond Health Auto Export.
-- Native mobile applications or a phone-first interface.
+- Native mobile applications.
 - Live workout recording and workout editing beyond deletion.
 - Route planning, social networking, goals, challenges and competitive features.
 - In-app Apple authentication or two-factor setup.

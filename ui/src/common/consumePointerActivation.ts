@@ -1,7 +1,10 @@
 let pending: (() => void) | undefined;
+const sources = new WeakMap<PointerEvent, () => void>();
 export const POINTER_ACTIVATION_CONSUMED = "pointeractivationconsumed";
 
 export function consumePointerActivation(event: PointerEvent) {
+  const existing = sources.get(event);
+  if (existing) return existing;
   pending?.();
   const view = (event.target as Node | null)?.ownerDocument?.defaultView ?? window;
   let active = true;
@@ -26,6 +29,7 @@ export function consumePointerActivation(event: PointerEvent) {
   };
   let timer = setTimeout(dispose, 10000);
   pending = dispose;
+  sources.set(event, dispose);
   swallow(event);
   view.dispatchEvent(new Event(POINTER_ACTIVATION_CONSUMED));
   // These window-capture listeners outlive the pane and precede document-level value-tap owners.

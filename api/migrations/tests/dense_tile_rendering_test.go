@@ -50,6 +50,8 @@ func TestDenseTileCurrentContract(t *testing.T) {
 	canonicalForbid(t, coverage, "segment.geom", "match.geom", "ST_LineSubstring", "ST_LineLocatePoint")
 	// Approved source includes v85, purge/supersession, account-email/diagnostic,
 	// bounded deletion, job-scoped Coverage audit and safe cancellation folds.
+	// Migration 031 also provisions additive tenant/spatial raw-route indexes.
+	// The 002 foundation stores no account-level table page size.
 	hash := sha256.New()
 	for _, file := range migrationFiles[:31] {
 		raw, err := migrations.Files.ReadFile(file)
@@ -59,7 +61,7 @@ func TestDenseTileCurrentContract(t *testing.T) {
 		fmt.Fprintln(hash, file)
 		hash.Write(raw)
 	}
-	const expected = "cd67780ccc390e8db4eb4a83cec6854f9d8cbc820abc8057f5c3b68915a46b6c"
+	const expected = "52a4fb774394bdef5b0a249f46c3c57414e033b14795b791c798befe42fde896"
 	if got := fmt.Sprintf("%x", hash.Sum(nil)); got != expected {
 		t.Fatalf("approved 001-031 (including lifecycle/source 002/003 and history visibility 029 folds) changed: %s", got)
 	}

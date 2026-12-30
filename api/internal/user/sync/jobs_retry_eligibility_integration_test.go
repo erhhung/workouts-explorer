@@ -66,7 +66,7 @@ func TestCoverageRetryEligibilityPostgreSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = setup.Exec(ctx, `SET statement_timeout='30s';CREATE EXTENSION postgis;SET statement_timeout='5s'`)
+	_, err = setup.Exec(ctx, `SET statement_timeout='30s';CREATE EXTENSION postgis;CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public;SET statement_timeout='5s'`)
 	setup.Release()
 	if err != nil {
 		t.Fatal(err)

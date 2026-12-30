@@ -360,7 +360,9 @@
 .map-page {
   --navigation-open-width: 21rem;
   --navigation-heading-height: 1.17rem;
-  --navigation-rail-width: calc(var(--navigation-heading-height) + 2 * var(--space-4) + 2px);
+  --navigation-rail-width: calc(
+    var(--navigation-heading-height) + 2 * var(--space-4) + 2px - 0.5rem
+  );
   --navigation-layout-width: var(--navigation-open-width);
   min-width: 0;
   height: calc(100dvh - 4.75rem);
@@ -373,6 +375,9 @@
 .map-page:has(> .navigation-pane-slot[data-pinned="false"]) {
   --navigation-layout-width: var(--navigation-rail-width);
 }
+.map-page .navigation-pane-rail-title {
+  left: calc(50% - 0.5px);
+}
 .map-page > .navigation-pane-slot {
   width: var(--navigation-layout-width);
 }
@@ -382,6 +387,15 @@
 .map-page .navigation-pane-content > .map-controls {
   height: 100%;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+.map-page .map-controls[data-hidden-controls="1"] {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.map-page .map-controls[data-hidden-controls="2"] {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.map-page .map-controls[data-hidden-controls="3"] {
+  grid-template-rows: minmax(0, 1fr);
 }
 .map-page .range-trigger {
   width: 100%;
@@ -414,6 +428,9 @@
 .map-stage .map-attribution a[href] * {
   -webkit-touch-callout: default;
 }
+.map-page > .map-stage > .map-attribution {
+  bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+}
 .map-stage > .map-canvas.maplibregl-map {
   position: absolute;
   inset: 0;
@@ -439,8 +456,14 @@
 .map-banner--coverage-detail {
   z-index: 7;
   top: auto;
-  bottom: max(var(--feedback-anchor, 6rem), env(safe-area-inset-bottom));
-  transform: translate(-50%, 50%);
+  bottom: calc(
+    var(--feedback-screen-bottom-offset, 0px) +
+      max(
+        var(--coverage-detail-edge-gap, var(--feedback-anchor, 6rem)),
+        env(safe-area-inset-bottom)
+      )
+  );
+  transform: translateX(-50%);
 }
 .map-banner-dismiss {
   flex: 0 0 auto;
@@ -538,6 +561,70 @@
 .coverage-overview-card .coverage-diagnostic-fit {
   width: 4.25rem;
 }
+.map-coverage-overlay {
+  --map-coverage-expanded-width: 269px;
+  --map-coverage-height-gap: 5.5rem;
+  width: min(var(--map-coverage-expanded-width), var(--map-coverage-available-width, 100vw));
+  max-height: var(--map-coverage-available-height, calc(100% - 5.5rem));
+  overflow: clip;
+  padding: 0;
+}
+.coverage-diagnostic-card.map-coverage-overlay {
+  --map-coverage-expanded-width: 23rem;
+}
+.map-coverage-overlay-content {
+  width: calc(
+    min(var(--map-coverage-expanded-width), var(--map-coverage-available-width, 100vw)) - 2px
+  );
+  max-height: calc(var(--map-coverage-available-height, 100dvh) - 2px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3);
+}
+.map-coverage-overlay-content[data-visible="false"] {
+  visibility: hidden;
+}
+.map-coverage-overlay[data-compact="true"] {
+  height: min(var(--map-coverage-expanded-height), var(--map-coverage-available-height, 100dvh));
+  transition:
+    width 0.3s ease,
+    height 0.3s ease;
+}
+.map-coverage-overlay[data-compact="true"][data-surface-open="false"] {
+  width: var(--map-control-size);
+  height: var(--map-control-size);
+}
+.map-coverage-overlay-trigger {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: inherit;
+  padding: 0;
+  color: var(--accent);
+  background: transparent;
+  cursor: pointer;
+}
+.map-coverage-overlay-trigger[hidden] {
+  display: none;
+}
+.map-coverage-overlay-trigger svg {
+  width: 1.15rem;
+  height: 1rem;
+}
+:root[data-input-modality="keyboard"] .map-coverage-overlay-trigger:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-coverage-overlay[data-compact="true"] {
+    transition: none;
+  }
+}
 .road-coverage-table {
   --table-cell-min-height: 0px;
   min-width: 92rem;
@@ -592,23 +679,6 @@
   font-size: 0.8rem;
   white-space: nowrap;
   cursor: pointer;
-}
-.table-dialog.road-coverage-error-dialog {
-  --road-coverage-error-inset: var(--space-5);
-  display: block;
-  width: min(30rem, calc(100vw - 2rem));
-  max-height: min(46rem, var(--dialog-available-height, calc(100dvh - 2rem)));
-  overflow: hidden;
-  padding: 0;
-}
-.table-dialog.road-coverage-error-dialog .dialog-heading {
-  padding: var(--road-coverage-error-inset);
-}
-.road-coverage-error-dialog .dialog-actions {
-  padding-inline: var(--road-coverage-error-inset);
-}
-.road-coverage-error-dialog .dialog-actions button {
-  min-width: 6.5rem;
 }
 .coverage-diagnostic-card header {
   display: flex;
@@ -902,9 +972,20 @@
   font-size: 0.7rem;
 }
 .map-controls {
+  position: relative;
   min-height: 0;
   display: grid;
   gap: var(--space-3);
+}
+.map-height-control {
+  min-width: 0;
+}
+.map-height-control[data-height-hidden="true"] {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 .map-workout-filter {
   position: relative;
@@ -1099,13 +1180,19 @@
 .mobile-workout-filters {
   display: flex;
   overflow-x: auto;
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: var(--table-heading-weight);
 }
 .mobile-workout-filters > div {
   flex: 0 0 auto;
+}
+.mobile-workout-filters > [data-sorted] {
+  color: var(--accent-strong);
 }
 .mobile-workout-filters .workout-column-trigger {
   display: flex;
@@ -1113,8 +1200,16 @@
   min-height: 2.75rem;
   border: 0;
   padding: var(--space-2) var(--space-3);
+  color: inherit;
   background: transparent;
   cursor: pointer;
+}
+.mobile-workout-filters .workout-column-trigger:not(:disabled):is(:hover, :active) {
+  color: var(--text);
+  background: var(--surface-soft);
+}
+.mobile-workout-filters > [data-sorted] .workout-column-trigger:not(:disabled):is(:hover, :active) {
+  color: var(--accent-strong);
 }
 .workout-log-viewport {
   display: none;
@@ -1158,6 +1253,7 @@
   text-align: center;
 }
 .map-fit-button {
+  width: 100%;
   min-height: 2.8rem;
 }
 .map-route-list {
@@ -1598,6 +1694,9 @@
   grid-row: 3;
   align-self: start;
 }
+.aggregate-card-with-routes small:not(.aggregate-routed-label) {
+  white-space: nowrap;
+}
 .aggregate-card-with-routes .aggregate-routed-label {
   grid-column: 2;
   justify-content: flex-end;
@@ -1862,17 +1961,19 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: stretch;
+  /* Match the table's 44px action, 4px cell insets and single row divider. */
+  height: calc(2.75rem + 0.5rem - 1px);
 }
 .mobile-workout-summary > button:first-child {
   min-width: 0;
-  min-height: 4.25rem;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(3.75rem, 0.65fr) auto;
   align-items: center;
   gap: var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
-  padding: var(--space-3);
+  padding: var(--space-1) var(--space-3);
   color: var(--text);
   text-align: left;
   background: transparent;
@@ -1882,7 +1983,7 @@
 }
 .mobile-workout-summary .data-table-action-trigger {
   align-self: center;
-  margin-right: var(--space-1);
+  margin-right: calc(var(--space-1) - 1px);
 }
 .mobile-workout.is-expanded .mobile-workout-summary {
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
@@ -1895,8 +1996,7 @@
   overflow: visible;
 }
 .mobile-workout-summary > button:first-child strong,
-.mobile-workout-details dd,
-.mobile-workout-details p {
+.mobile-workout-details dd {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -1957,11 +2057,6 @@
 .mobile-workout-details .tooltip-content {
   right: 0;
   left: auto;
-}
-.mobile-workout-details p {
-  margin-top: var(--space-4);
-  color: var(--text-muted);
-  font-size: 0.75rem;
 }
 .workout-filtered-count {
   margin-inline-end: auto;
@@ -2093,18 +2188,10 @@
 .sync-operational-grid,
 .detail-region,
 .history-section,
-.sync-inline-error,
-.mobile-back {
+.sync-inline-error {
   position: relative;
   width: min(100%, 90rem);
   margin-inline: auto;
-}
-.mobile-back {
-  min-height: 2.75rem;
-  display: inline-flex;
-  align-items: center;
-  margin-bottom: var(--space-2);
-  font-size: 0.86rem;
 }
 .sync-operational-grid {
   display: grid;
@@ -2160,7 +2247,7 @@
 }
 .manual-card form {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--sync-card-padding);
   margin-top: var(--space-5);
 }
 .manual-card fieldset {
@@ -2187,7 +2274,11 @@
 }
 .sync-source-options {
   display: grid;
-  gap: var(--space-5);
+}
+.sync-source-options,
+.sync-radio-options,
+.sync-date-fields {
+  gap: var(--sync-card-padding);
 }
 .sync-source-options,
 .sync-radio-options {
@@ -2251,7 +2342,7 @@
 .manual-card form > .primary,
 .manual-card form > .combo-button {
   justify-self: center;
-  margin-top: 0.35rem;
+  margin-top: 0;
 }
 .sync-source-guidance {
   border-left: 3px solid var(--status-success-text);
@@ -2275,8 +2366,7 @@
   justify-self: start;
   max-width: 100%;
   /* Offset the form gap while preserving the checkbox's hit area. */
-  margin-block: calc(var(--space-2) - var(--space-5))
-    calc(var(--sync-card-padding) - var(--space-5));
+  margin-block: calc(var(--space-2) - var(--sync-card-padding)) 0;
   padding-top: var(--space-1);
 }
 .manual-reprocess-option {
@@ -2345,14 +2435,22 @@
 .schedule-details dt {
   position: relative;
   width: 100%;
-  min-height: 2.75rem;
   display: flex;
   align-items: center;
   gap: 0.05rem;
-  margin-block: -0.9rem -0.65rem;
 }
 .schedule-details .info-tip {
-  position: static;
+  position: relative;
+  flex: 0 0 2rem;
+  height: 0;
+}
+.schedule-details .info-tip > button {
+  position: absolute;
+  top: 0;
+  transform: translateY(-50%);
+}
+.schedule-details .info-tip > button > span {
+  transform: translateY(-1px);
 }
 .next-run-value {
   display: inline;
@@ -2532,8 +2630,22 @@
 .result-counts dd {
   font-size: 1.15rem;
   font-weight: 650;
+  line-height: 1.5rem;
 }
-.sync-workout-count {
+:is(.schedule-details, .job-metadata, .result-counts, .freshness-list dl) > div {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 2;
+  row-gap: var(--space-1);
+}
+:is(.schedule-details, .job-metadata, .result-counts, .freshness-list dl) dt {
+  align-self: end;
+}
+:is(.schedule-details, .job-metadata, .result-counts, .freshness-list dl) dd {
+  margin-top: 0;
+}
+.sync-workout-count,
+.sync-file-count {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -2545,15 +2657,26 @@
   transform: translateY(-1px);
 }
 .ingest-run-summary,
-.coverage-run-summary {
+.coverage-run-summary,
+.deletion-run-summary {
   display: flex;
   flex-direction: column;
   gap: var(--sync-card-padding);
   margin-block: var(--space-4);
   min-width: 0;
 }
-:is(.ingest-run-summary, .coverage-run-summary)
+:is(.ingest-run-summary, .coverage-run-summary, .deletion-run-summary)
   > :is(.sync-progress, .result-counts, .sync-no-data) {
+  margin: 0;
+}
+.deletion-run-summary {
+  margin-block: var(--sync-card-padding);
+}
+.ingest-run-summary > .sync-no-data {
+  display: grid;
+  gap: var(--space-2);
+}
+.ingest-run-summary > .sync-no-data > p {
   margin: 0;
 }
 .sync-no-data {
@@ -2576,7 +2699,7 @@
 }
 .source-runs {
   margin-top: var(--space-6);
-  margin-bottom: -2rem;
+  margin-bottom: 0;
 }
 .source-runs h3 {
   font-size: 0.85rem;
@@ -2586,12 +2709,18 @@
 .source-run {
   display: grid;
   border-top: 1px solid var(--border);
-  padding-block: var(--space-4);
+  padding-block: var(--sync-card-padding) var(--source-run-end-inset, var(--space-4));
+}
+.source-runs > .source-run:last-child {
+  --source-run-end-inset: 0px;
+}
+.source-runs > .source-run:last-child > :last-child {
+  margin-bottom: 0;
 }
 .coverage-route-run {
   --coverage-detail-font-size: 0.76rem;
   --coverage-detail-line-height: 1.2;
-  padding-block: var(--sync-card-padding);
+  padding-block: var(--sync-card-padding) var(--source-run-end-inset, var(--sync-card-padding));
 }
 .source-run-heading {
   min-width: 0;
@@ -2599,6 +2728,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+}
+.source-run-heading > .status-badge {
+  align-self: flex-start;
 }
 .source-run-heading > div {
   min-width: 0;
@@ -2711,30 +2843,13 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-3);
-  margin-top: var(--space-6);
-}
-.job-actions .primary {
-  margin-top: 0.5rem;
-  margin-bottom: -0.75rem;
-}
-.job-detail-card--deletion > .job-actions {
   margin-top: var(--sync-card-padding);
 }
-.job-detail-card--deletion > .sync-progress {
-  margin-bottom: 0;
-}
-.job-detail-card--deletion > .artifact-group {
-  margin-top: var(--sync-card-padding);
-}
-.job-detail-card--deletion > .failure-copy {
-  margin-bottom: 0;
-}
-.job-detail-card--deletion > .job-actions > button {
+.job-actions > button {
   min-width: 6rem;
   margin: 0;
 }
 .danger-button {
-  margin-bottom: -0.75rem;
   color: var(--error);
   border-color: var(--error);
 }
@@ -2923,8 +3038,12 @@
   flex: 0 0 6rem;
 }
 .artifact-group {
-  margin-top: var(--space-8);
+  margin-top: var(--sync-card-padding);
   border-top: 1px solid var(--border-strong);
+}
+/* The separator owns its inset; preceding content must not add a second gap. */
+.job-detail-card > :has(+ .artifact-group) {
+  margin-bottom: 0;
 }
 .artifact-disclosure {
   border-bottom: 1px solid var(--border);
@@ -3153,6 +3272,7 @@
 .history-card-actions {
   display: flex;
   justify-content: flex-end;
+  margin-bottom: -3px;
 }
 .sync-history-cards > article {
   display: grid;
@@ -3162,7 +3282,7 @@
   padding: var(--space-3);
   background: var(--canvas-deep);
 }
-.sync-history-cards article > div:first-child {
+.history-card-heading {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -3178,6 +3298,17 @@
   gap: var(--space-3);
   margin: 0;
 }
+.sync-history-cards .history-card-started {
+  display: block;
+  min-width: 0;
+}
+.history-card-started dt,
+.history-card-status > .sync-status {
+  display: none;
+}
+.sync-history-cards .history-card-started dd {
+  margin: 0;
+}
 .sync-history-cards .detail-link {
   justify-self: start;
   padding-inline: 0;
@@ -3187,12 +3318,59 @@
   .artifact-failures-filter {
     flex-basis: 100%;
   }
-  .schedule-details {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .schedule-details > div:nth-child(even) .tooltip-content {
     right: auto;
     left: 0;
+  }
+}
+
+@media (width < 46.5rem) {
+  .result-counts--ingest {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.75fr);
+  }
+  .result-counts--coverage {
+    grid-template-columns: minmax(0, 1.12fr) repeat(2, minmax(0, 0.94fr));
+  }
+  :is(.result-counts--ingest, .result-counts--coverage) dt {
+    overflow-wrap: anywhere;
+  }
+  .sync-history-cards > .history-job-card {
+    position: relative;
+    gap: var(--space-2);
+  }
+  .history-card-heading > .history-action-control {
+    position: absolute;
+    right: var(--space-1);
+    bottom: var(--space-1);
+  }
+  .history-card-actions {
+    /* Include the card border so page and card menus share their center line. */
+    padding-right: calc(var(--space-1) + 1px);
+  }
+  .history-card-started dt {
+    display: block;
+  }
+  .history-card-status {
+    display: flex;
+    flex: 0 0 auto;
+  }
+  .history-card-status > .sync-status-text {
+    display: none;
+  }
+  .history-card-status > .sync-status {
+    display: inline-flex;
+  }
+  .sync-history-cards .history-card-started dd {
+    margin-top: var(--space-1);
+  }
+  .sync-history-cards :is(dd, time) {
+    color: var(--text);
+    font-size: 0.82rem;
+  }
+  .sync-history-cards .history-card-fields {
+    /* Reserve the 44px action and its 4px inset within the existing 12px padding. */
+    min-height: calc(2.75rem - var(--space-2));
+    padding-right: calc(2.75rem - var(--space-2));
   }
 }
 
@@ -3218,6 +3396,12 @@
   }
   .coverage-overview-card {
     max-height: calc(100% - 2rem);
+  }
+  .map-coverage-overlay {
+    --map-coverage-height-gap: 2rem;
+  }
+  .coverage-diagnostic-card.map-coverage-overlay {
+    --map-coverage-expanded-width: 24rem;
   }
   .summary-page {
     padding-inline: max(var(--content-inline-inset), env(safe-area-inset-left))
@@ -3263,9 +3447,6 @@
     padding-inline: max(var(--content-inline-inset), env(safe-area-inset-left))
       max(var(--content-inline-inset), env(safe-area-inset-right));
   }
-  .mobile-back {
-    display: none;
-  }
   .history-section {
     --sync-card-padding: var(--space-5);
   }
@@ -3287,7 +3468,7 @@
   }
   .coverage-route-run {
     padding-bottom: calc(
-      var(--sync-card-padding) +
+      var(--source-run-end-inset, var(--sync-card-padding)) +
         max(
           0px,
           (var(--coverage-region-rows) - 3) * var(--coverage-detail-font-size) *

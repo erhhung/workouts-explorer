@@ -1,4 +1,87 @@
-# Tablet UI Acceptance
+# iPhone And iPad UI Acceptance
+
+## Current Policy: Full iPhone Support
+
+The product provides **full UI/UX support for iPhone-sized screens**, alongside desktop and
+iPad-sized browsers, including touch, orientation, keyboard, zoom and accessibility. On 12/29/2026,
+the owner completed and accepted iPhone-sized UI/UX verification through Helm 632. This extends
+Milestone 11's accepted device scope and supersedes the earlier phone exclusion and limited-support
+policy.
+
+The primary phone portrait browser reference remains **440 x 956 CSS pixels**. Later checks also
+cover 390px-wide phones and the native Simulator's 440 x 796 CSS pixel page with browser chrome. The
+[implementation follow-ups](development-progress.md#iphone-uiux-support) record the deployed changes
+and browser/native checks through Helm 632. Browser fixtures, scripted Simulator probes and owner
+review retain their recorded methods and device labels.
+
+### Initial Phone Follow-Up Evidence
+
+The following focused checks record the earlier implementation through Helm 621. Chromium covers the
+440 x 956 reference plus tablet-width and desktop layouts in both themes. Native iPhone 17 Pro Max
+Simulator Safari on iOS 26.1 verifies the published controls at its actual 440 x 796 CSS pixel page
+size with browser chrome.
+
+- [x] Owner/admin header reduces in order: hide full name, hide product name, replace side-by-side
+  tabs with a horizontally centered active-tab dropdown retaining large tab text and an orange V,
+  hide logo, then hide avatar only as a last resort. Reserve the widest label's width so switching
+  tabs does not resize the control. Open menus also reserve a checkmark lane on every option, so
+  their width is independent of selection and the checkmark stays beyond the widest label.
+  Navigation remains accessible throughout.
+- [x] Where phone width removes a left section pane entirely, use the shared Date range-style
+  labeled dropdown for Stats Reports and every administrator tab. Wider panes/rails and their
+  saved preference, section selection, shortcuts and focus behavior remain intact.
+- [x] Summary's compact sortable header matches the wide table; collapsed cards stay at short row
+  height with equal gaps. Details use Start time/End time labels and muted `n/a`, without a redundant
+  outdoor/route footer.
+- [x] Shared paging wraps intact previous/next button groups onto two rows when needed, with
+  right-aligned Page X of Y on the first row and unchanged button dimensions. Wrapped previous
+  controls use single-step, five-page, boundary order, aligned above matching next magnitudes;
+  single-row order is unchanged.
+- [x] Map Coverage legend/diagnostics follow automatic collapsed navigation with square orange
+  double-chevron disclosures matching the zoom-in button, width/height animation and reduced-motion
+  handling. Outside dismissal
+  consumes the activation; attribution has equal bottom/right insets.
+- [x] Automated sync retains two-column fields. Phone result grids keep the 440px Files processed
+  example and Routes processed label on one line at parent and applicable per-source levels.
+  Always-open history cards use Summary-matched field text, Started labels, filled status badges
+  and bottom-right ellipses aligned with the bulk menu.
+- [x] Follow-up geometry: Map's rail alone is 0.5rem narrower with its label shifted 1px left;
+  shared report/admin rails and chevron rules are retained. Help glyphs sit 1px higher with normal
+  4px field gaps; mixed wrapped labels bottom-align above aligned values. Ingest's first track has
+  more room from the third. Workout ellipses shift 1px right; card menus are flush and table menus
+  keep their inset.
+- [x] Held-scroll recognition retains the 250ms pause and now uses a 5px movement reset threshold.
+  Regression tests cover bounded drift, threshold crossing and resumed dragging. A trusted native
+  trace verifies the existing brake; native-page scripted probes verify the updated boundary.
+- [x] Multiple successful superseding Coverage run links use oldest-first parent creation chronology,
+  retaining the existing notice frame, wording and orange links.
+- [x] New Coverage pins complete Month/Year labels while visit columns scroll; native Safari verifies
+  full month names/year values, grouping and stationary header/body identity cells.
+- [x] Only the card-list bulk-action gap is reduced by 3px in total, measuring 5px at the default
+  root size; ordinary card gaps remain 8px and table-header geometry is unchanged. Lower exact-road
+  feedback mirrors the upper notice's screen-edge gap despite different notice heights.
+- [x] Targeted iOS menu/strip labels suppress selection/callouts; the switcher has bounded edge-touch
+  ownership and rejects retargeted outside activation. The owner confirms the targeted blink,
+  selection and loupe issues are gone. Editable fields and data remain selectable.
+
+The latest owner decision declines app-wide loupe suppression because native table/card/error
+selection and copying must remain available. Keep the targeted UI-label exception only; residual
+native loupe behavior on other surfaces is not a new implementation task. Helm 620's full UI suite
+passes 2,141 tests. Native confirmation is owner-reported plus computed-style/geometry checks; the
+inspector target changed before the final raw gesture trace could be retained.
+
+The final native reload confirms a borderless tab dropdown, equal 12px tab/avatar-to-V gaps, and
+single-step/five-page/boundary paging columns aligned between rows. Data Sync has no redundant Back
+to Summary link. Helm 616 replaces the initial strip-sized Map disclosure with a 44px square
+matching the zoom controls in both Chromium and native Safari. Attribution retains equal
+right/bottom insets. The latest native review confirms fixed switcher width, Reports/Date range
+frame parity, the live `2 (1717 skipped)` parent/source example, and matching 5px outer history
+action insets. Administrator navigation is covered by both-theme fixtures rather than a native
+authenticated administrator session. The latest follow-up is verified at Helm 617, with 2,102
+passing UI tests. Native owner menus stay 153.48px wide across short/wide selections, the Map rail
+is 43px, parent/source labels and values align, and workout/task card menu right edges match their
+triggers. Native scripted policy probes are recorded separately from the physical gesture trace and
+do not replace broader physical-device qualification.
 
 ## Full Owner Acceptance: 12/15/2026
 
@@ -24,8 +107,9 @@ results not separately recorded remain qualification notes, not inferred passes 
 The owner's full acceptance closes the milestone on the reviewed scope and available evidence. The
 unreconciled synthetic Map highlight assertion remains a non-blocking automation follow-up, as
 recorded in the earlier Map journey acceptance. M12 adds manual uploads/contextual help; M13
-verification, M14 publication and M15 production hardening remain separate milestones; phone-focused
-work remains out of scope.
+verification, M14 publication and M15 production hardening remain separate milestones. Phone layouts
+were outside that original review; the later full iPhone support acceptance above extends the
+milestone's current device scope.
 
 The [closeout record](development-progress.md#milestone-11-closeout) is authoritative for current
 status. Earlier audits and rollout notes below retain their historical evidence and limitations;
@@ -140,8 +224,8 @@ The remaining M11 work is primarily qualification and evidence reconciliation:
   in progress under the current plan.
 
 Full ingest/load/resource benchmarks, broad security/failure-recovery qualification and desktop
-native-zoom certification belong to M13; publication and production hardening belong to M14/M15. No
-iPhone qualification is required for M11.
+native-zoom certification belong to M13; publication and production hardening belong to M14/M15.
+This historical audit predates the full iPhone support acceptance recorded above.
 
 ## Explicit Map Touch And Dismiss-Only Pane Gestures
 
@@ -458,7 +542,7 @@ source/layer identities. These checks do not establish physical-device keyboard 
 
 Milestone 11 is complete under the full owner acceptance above. This document retains its reference
 sizes, journey order and evidence requirements. The
-[milestone plan](implementation-plan.md#milestone-11-tablet-focused-uiux) and
+[milestone plan](implementation-plan.md#milestone-11-iphone-and-ipad-uiux) and
 [responsive contract](functional-spec.md#feature-use-the-responsive-interface) own acceptance;
 implementations reuse the [UI style guide](ui-style-guide.md).
 
@@ -480,7 +564,9 @@ recording the actual device and iPadOS/Safari version during physical-device rev
 
 Retain the older 768 × 1024 iPad profile at DPR 2 and a 1440 × 1000 desktop profile at DPR 1 as
 regressions. This produces 28 tablet cases and two desktop theme cases per initial browser run.
-Phone-specific development remains outside the milestone.
+These tablet/desktop counts describe the original reference run. The
+[current full iPhone support policy](#current-policy-full-iphone-support) adds the accepted phone
+scope and its separately recorded checks without changing the original matrix or results.
 
 ## Journey Order
 

@@ -682,16 +682,16 @@ func newCoverageDisplayFixture(t *testing.T, db testDatabases) coverageDisplayFi
 	}{
 		{0, "footway", education},
 		{1, "path", education},
-		{2, "footway", parkTags(0, "local-park", "Fixture Local Park", false)},
+		{2, "footway", parkTags(0, "local_park", "Fixture Local Park", false)},
 		{3, "residential", "{}"},
-		{3, "service", strings.TrimSuffix(parkTags(1, "state-park", "Excluded Regional Context", false), "}") + `,"service":"driveway"}`},
+		{3, "service", strings.TrimSuffix(parkTags(1, "state_park", "Excluded Regional Context", false), "}") + `,"service":"driveway"}`},
 		{4, "footway", `{"workouts:education_id":"","workouts:education_name":"Empty Key Campus"}`},
 		{4, "footway", `{"workouts:education_id":null}`},
-		{2, "footway", parkTags(2, "local-park", "Noncanonical Park", true)},
-		{2, "footway", parkTags(4, "local-park", "Bounds Only Park", false)},
-		{3, "footway", strings.TrimSuffix(parkTags(1, "national-park", "Z Excluded Context", false), "}") + `,"amenity":"parking"}`},
-		{3, "service", strings.TrimSuffix(parkTags(1, "state-park", "Y Excluded Context", false), "}") + `,"service":"parking_aisle"}`},
-		{0, "footway", strings.TrimSuffix(education, "}") + "," + strings.TrimPrefix(parkTags(0, "local-park", "Fixture Local Park", false), "{")},
+		{2, "footway", parkTags(2, "local_park", "Noncanonical Park", true)},
+		{2, "footway", parkTags(4, "local_park", "Bounds Only Park", false)},
+		{3, "footway", strings.TrimSuffix(parkTags(1, "national_park", "Z Excluded Context", false), "}") + `,"amenity":"parking"}`},
+		{3, "service", strings.TrimSuffix(parkTags(1, "state_park", "Y Excluded Context", false), "}") + `,"service":"parking_aisle"}`},
+		{0, "footway", strings.TrimSuffix(education, "}") + "," + strings.TrimPrefix(parkTags(0, "local_park", "Fixture Local Park", false), "{")},
 		{5, "footway", "{}"},
 	}
 	for i, segment := range segments {
@@ -724,7 +724,7 @@ func newCoverageDisplayFixture(t *testing.T, db testDatabases) coverageDisplayFi
 		f.account, f.workouts[0], f.parks[0], f.parks[4])
 	coverageDisplayExec(t, db, tx, `INSERT INTO app.coverage_parks(account_id,park_id,name,normalized_name,park_kind,
 		locality_relation_id,locality_relation_version,locality_name)
-		VALUES($1,$2,'Attribution Only Park','attribution only park','local-park',101,1,'Fixture Town')`, f.account, f.parks[3])
+		VALUES($1,$2,'Attribution Only Park','attribution only park','local_park',101,1,'Fixture Town')`, f.account, f.parks[3])
 	coverageDisplayExec(t, db, tx, `INSERT INTO app.workout_park_attributions(account_id,workout_id,park_id,first_traversed_at,visit_date)
 		VALUES($1,$2,$3,'2026-01-10T08:00:00Z','1999-01-01')`, f.account, f.workouts[0], f.parks[3])
 	coverageDisplayExec(t, db, tx, `INSERT INTO app.sessions(id,principal_id,credential_kind,credential_verifier,expires_at)
@@ -757,7 +757,7 @@ func coverageDisplayProjectionParity(t *testing.T, db testDatabases, f coverageD
 			  OR (segment.tags->>'service'='driveway' AND NULLIF(btrim(segment.tags->>'name'),'') IS NOT NULL
 				AND lower(btrim(COALESCE(segment.tags->>'access','')))='private'))
 			 AND segment.tags->>'amenity' IS DISTINCT FROM 'parking')) AND path.logical_path_id IS NOT NULL
-			 AND (path.name IS NOT NULL OR match.display_class='parking-aisle' OR segment.tags->>'workouts:park_kind' IN ('state-park','national-park')
+			 AND (path.name IS NOT NULL OR match.display_class='parking-aisle' OR segment.tags->>'workouts:park_kind' IN ('state_park','national_park')
 				OR NOT(segment.tags ? 'workouts:park_id')))
 			OR segment.tags->>'workouts:park_id' IS NOT NULL)
 	), expected AS (
@@ -779,7 +779,7 @@ func coverageDisplayProjectionParity(t *testing.T, db testDatabases, f coverageD
 	for _, oracle := range []struct{ table, query string }{
 		{"workout_path_display_partials", `SELECT account_id,workout_id,
 			COALESCE(NULLIF(tags->>'workouts:education_id','')::uuid,logical_path_id) entity_id,logical_path_id,
-			(display_class='parking-aisle' OR tags->>'workouts:park_kind' IN ('state-park','national-park') OR NOT(tags ? 'workouts:park_id')) IS TRUE qualifies_without_name,
+			(display_class='parking-aisle' OR tags->>'workouts:park_kind' IN ('state_park','national_park') OR NOT(tags ? 'workouts:park_id')) IS TRUE qualifies_without_name,
 			min(region_id) region_id,bool_or(tags ? 'workouts:education_id') education_key_present,
 			min(tags->>'workouts:education_name') education_name,
 			ST_XMin(ST_Extent(geom)::box2d) minimum_longitude,ST_YMin(ST_Extent(geom)::box2d) minimum_latitude,
@@ -792,7 +792,7 @@ func coverageDisplayProjectionParity(t *testing.T, db testDatabases, f coverageD
 		{"workout_path_display_context", `SELECT account_id,workout_id,
 			COALESCE(NULLIF(tags->>'workouts:education_id','')::uuid,logical_path_id) entity_id,
 			min(tags->>'workouts:park_name') locality_name FROM evidence
-			WHERE tags->>'workouts:park_kind' IN ('state-park','national-park') AND NULLIF(tags->>'workouts:park_name','') IS NOT NULL
+			WHERE tags->>'workouts:park_kind' IN ('state_park','national_park') AND NULLIF(tags->>'workouts:park_name','') IS NOT NULL
 			GROUP BY account_id,workout_id,entity_id`},
 		{"workout_park_display_bounds", `SELECT account_id,workout_id,(tags->>'workouts:park_id')::uuid park_id,
 			min(region_id) FILTER(WHERE tags->>'workouts:park_id'=((tags->>'workouts:park_id')::uuid)::text) region_id,

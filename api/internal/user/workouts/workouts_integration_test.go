@@ -288,19 +288,17 @@ func TestWorkoutOwnerReadsIntegration(t *testing.T) {
 	if tooLarge.Code != http.StatusBadRequest {
 		t.Fatalf("page max status=%d body=%s", tooLarge.Code, tooLarge.Body.String())
 	}
-	prefTx := apitestutil.IntegrationAccountTransaction(t, adminDB, accountID)
-	defer prefTx.Rollback(ctx)
-	if _, err := prefTx.Exec(ctx, `UPDATE app.preferences SET page_size=250 WHERE account_id=$1`, accountID); err != nil {
-		t.Fatal(err)
-	}
-	if err := prefTx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	clamped := apitestutil.RouteOwnerRead(handler, "/api/workouts?startDate=2026-03-07&endDate=2026-03-09", bearer)
+	settings := server.Config.UserSettings()
+	settings.DefaultPreferences.TableRowsPerPage = 100
+	server.Config.Users = &settings
+	server.Config.PageSizeMaximum = 50
+	clamped := apitestutil.RouteOwnerRead(generated.Handler(server), "/api/workouts?startDate=2026-03-07&endDate=2026-03-09", bearer)
 	var clampedList generated.WorkoutList
-	if err := json.Unmarshal(clamped.Body.Bytes(), &clampedList); err != nil || clampedList.Pagination.PageSize != 100 {
+	if err := json.Unmarshal(clamped.Body.Bytes(), &clampedList); err != nil || clampedList.Pagination.PageSize != 50 {
 		t.Fatalf("default page size was not server-bounded: %#v err=%v", clampedList.Pagination, err)
 	}
+	server.Config.Users = nil
+	server.Config.PageSizeMaximum = 100
 
 	summary := apitestutil.RouteOwnerRead(handler, "/api/summary?startDate=2026-03-07&endDate=2026-03-09", bearer)
 	if summary.Code != http.StatusOK {

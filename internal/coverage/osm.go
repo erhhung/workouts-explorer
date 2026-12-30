@@ -35,6 +35,7 @@ type OSMEvaluationOptions struct {
 	MovementMode                  MovementMode
 	Sampling                      SamplingRules
 	RoadGeometry                  RoadGeometryRules
+	Diagnostics                   *EvaluationDiagnostics `json:"-"`
 }
 
 // OSMEvaluationLimitError identifies deterministic graph-expansion limits.
@@ -85,6 +86,7 @@ func MatchOSM(ctx context.Context, topology osmTopology, input []GeographicObser
 		return Result{RulesVersion: rules.Version, MinimumTraversalMeters: rules.MinTraversalLengthMeters}, OSMEvaluationStats{}, nil
 	}
 	inputCount := len(input)
+	options.Diagnostics.Enter(EvaluationSampling)
 	input = SampleGeographicObservations(input, options.Sampling, rules)
 	if err := ctx.Err(); err != nil {
 		return Result{}, OSMEvaluationStats{}, err
@@ -93,6 +95,7 @@ func MatchOSM(ctx context.Context, topology osmTopology, input []GeographicObser
 		options.MaxGraphNodes < 1 || options.MaxGraphEdges < 1 || !options.RoadGeometry.valid() {
 		return Result{}, OSMEvaluationStats{}, fmt.Errorf("invalid OSM evaluation bounds")
 	}
+	options.Diagnostics.Enter(EvaluationCandidatesProcess)
 	origin := input[0]
 	observations := make([]Observation, len(input))
 	supplied := make([][]Candidate, len(input))
@@ -134,10 +137,13 @@ func MatchOSM(ctx context.Context, topology osmTopology, input []GeographicObser
 		if queryLimit > 256 {
 			queryLimit = 256
 		}
+		options.Diagnostics.Read(EvaluationCandidatesRead)
 		candidates, err := topology.Candidates(ctx, query, queryLimit)
+		options.Diagnostics.Candidates(len(candidates))
 		if err != nil {
 			return Result{}, stats, err
 		}
+		options.Diagnostics.Enter(EvaluationCandidatesProcess)
 		stats.CandidateCount += len(candidates)
 		if policy.sharedAccessPolicy() && options.ResidentialContextGenerations != nil {
 			copied := append([]osm.MatcherCandidate(nil), candidates...)
@@ -242,9 +248,11 @@ func MatchOSM(ctx context.Context, topology osmTopology, input []GeographicObser
 		}
 	}
 
+	options.Diagnostics.Enter(EvaluationGraphExpand)
 	if err := expandOSMGraph(ctx, topology, physical, policy, options, rules.MaxNetworkDistanceMeters, &stats); err != nil {
 		return Result{}, stats, err
 	}
+	options.Diagnostics.Enter(EvaluationGraphBuild)
 	for id, inferred := range roadsideSegments {
 		if segment, exists := physical[id]; inferred && exists {
 			segment.transitionOnly, segment.accessoryConnector = true, true
@@ -286,7 +294,7 @@ func MatchOSM(ctx context.Context, topology osmTopology, input []GeographicObser
 			graph.Segments = append(graph.Segments, segment.directed(origin, false))
 		}
 	}
-	result, err := MatchContext(ctx, observations, supplied, graph, rules)
+	result, err := matchContextWithDiagnostics(ctx, observations, supplied, graph, rules, maxParkingRepairStates, maxParkingRepairStateBytes, options.Diagnostics)
 	return result, stats, err
 }
 

@@ -5,7 +5,7 @@ CREATE TABLE app.coverage_parks (
     name text NOT NULL CHECK (length(name) BETWEEN 1 AND 4096),
     english_name text CHECK(english_name IS NULL OR length(english_name) BETWEEN 1 AND 4096),
     normalized_name text NOT NULL CHECK (length(normalized_name) BETWEEN 1 AND 4096),
-    park_kind text NOT NULL CHECK (park_kind IN ('local-park', 'nature-reserve', 'protected-area', 'state-park', 'national-park')),
+    park_kind text NOT NULL CHECK (park_kind IN ('local_park', 'nature_reserve', 'protected_area', 'state_park', 'national_park')),
     locality_relation_id bigint,
     locality_relation_version integer,
     locality_name text,
@@ -26,7 +26,7 @@ CREATE TABLE app.coverage_parks (
         )
     ),
     CHECK (
-        park_kind IN ('state-park', 'national-park')
+        park_kind IN ('state_park', 'national_park')
         OR locality_relation_id IS NOT NULL
     )
 );
@@ -202,10 +202,10 @@ BEGIN
     INSERT INTO app.coverage_parks(account_id, park_id, name, normalized_name, park_kind, locality_relation_id,
         locality_relation_version, locality_name)
     VALUES(NEW.account_id, (segment.tags->> 'workouts:park_id')::uuid, segment.tags->> 'workouts:park_name',
-        segment.tags->> 'workouts:park_normalized_name', COALESCE(segment.tags->> 'workouts:park_kind', 'local-park'),
-        CASE WHEN segment.tags->> 'workouts:park_kind' IN ('state-park', 'national-park') THEN NULL ELSE segment.locality_relation_id END,
-        CASE WHEN segment.tags->> 'workouts:park_kind' IN ('state-park', 'national-park') THEN NULL ELSE segment.locality_relation_version END,
-        CASE WHEN segment.tags->> 'workouts:park_kind' IN ('state-park', 'national-park') THEN NULL ELSE segment.locality_name END)
+        segment.tags->> 'workouts:park_normalized_name', COALESCE(segment.tags->> 'workouts:park_kind', 'local_park'),
+        CASE WHEN segment.tags->> 'workouts:park_kind' IN ('state_park', 'national_park') THEN NULL ELSE segment.locality_relation_id END,
+        CASE WHEN segment.tags->> 'workouts:park_kind' IN ('state_park', 'national_park') THEN NULL ELSE segment.locality_relation_version END,
+        CASE WHEN segment.tags->> 'workouts:park_kind' IN ('state_park', 'national_park') THEN NULL ELSE segment.locality_name END)
     ON CONFLICT (account_id, park_id) DO UPDATE SET name = EXCLUDED.name, normalized_name = EXCLUDED.normalized_name,
         park_kind = EXCLUDED.park_kind, locality_relation_id = EXCLUDED.locality_relation_id,
         locality_relation_version = EXCLUDED.locality_relation_version, locality_name = EXCLUDED.locality_name,

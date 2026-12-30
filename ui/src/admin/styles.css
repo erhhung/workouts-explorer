@@ -67,7 +67,12 @@
   margin-top: 0;
 }
 .admin-page .stats-sidebar {
-  --navigation-pane-top-inset: calc(var(--space-5) + 1px);
+  --navigation-pane-top-inset: var(--space-4);
+}
+@media (min-width: 46.5rem) {
+  .admin-page .stats-sidebar {
+    --navigation-pane-top-inset: calc(var(--space-5) + 1px);
+  }
 }
 .admin-page .stats-report-nav h2,
 .admin-page .navigation-pane-heading {
@@ -78,9 +83,16 @@
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
 }
-.admin-content--storage {
+.stats-report.admin-content--storage {
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+.admin-content--storage > .tab-workspace[data-app-tab="/admin/osm/storage"] {
+  padding: var(--report-heading-gap) max(var(--content-inline-inset), env(safe-area-inset-right))
+    var(--stats-section-gap) max(var(--content-inline-inset), env(safe-area-inset-left));
+  container-type: inline-size;
 }
 .osm-storage-page {
   position: relative;

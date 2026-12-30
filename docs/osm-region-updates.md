@@ -19,6 +19,16 @@ validated. A failure after the atomic partition swap retains the valid activated
 finalization retryable. The administrator's new generation number and Ready status wait until all
 required work and the successful executor outcome have been confirmed.
 
+## OSM Enum Convention
+
+Region processing uses **snake_case** for OSM enum values, preserving OSM source-data conventions
+instead of the application's default **kebab-case** standard. Producers, validators and Coverage
+consumers share values such as `local_park`, `national_park`, `nature_reserve` and `single_house`,
+including application-owned `workouts:*` tags and their stored copies. Region job states and stage
+identifiers follow their separate application contracts. See the
+[OSM overview](../osm/README.md#osm-enum-convention) and
+[rebuild contract](osm-resumable-rebuild.md#osm-enum-convention).
+
 ## How An Update Runs
 
 1. **Download region** or **Reprocess region** adds a request to the update queue. The status

@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { createContext, useContext } from "react";
-import type { AdminPreferences, Preferences } from "../common/api";
+import type { AccountPreferences, AdminPreferences, ResolvedAdminPreferences } from "../common/api";
 import { DateFormatProvider } from "../common/components/DateFormat";
 
-const defaults: AdminPreferences = {
+const defaults: ResolvedAdminPreferences = {
   theme: "dark",
   units: "imperial",
   timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
@@ -12,7 +12,7 @@ const defaults: AdminPreferences = {
   pageSize: 25,
   initialized: false,
 };
-const Context = createContext<AdminPreferences>(defaults);
+const Context = createContext<ResolvedAdminPreferences>(defaults);
 export function useAdminPreferences() {
   return useContext(Context);
 }
@@ -20,7 +20,7 @@ export function AdminPreferencesProvider({
   value,
   children,
 }: {
-  value: AdminPreferences;
+  value: ResolvedAdminPreferences;
   children: ReactNode;
 }) {
   return (
@@ -29,9 +29,9 @@ export function AdminPreferencesProvider({
     </Context.Provider>
   );
 }
-export function adminPreferenceShape(value: AdminPreferences): Preferences {
+export function adminPreferenceShape(value: AdminPreferences): AccountPreferences {
   return {
-    ...value,
+    ...pickAdminPreferences(value),
     firstWeekday: "monday",
     workoutColumns: [],
     customDateRangeLimit: 5,
@@ -39,7 +39,7 @@ export function adminPreferenceShape(value: AdminPreferences): Preferences {
     coverageDiagnosticsEnabled: false,
   };
 }
-export function pickAdminPreferences(value: Preferences): AdminPreferences {
-  const { theme, units, timezone, clockFormat, dateFormat, pageSize, initialized } = value;
-  return { theme, units, timezone, clockFormat, dateFormat, pageSize, initialized };
+export function pickAdminPreferences(value: AdminPreferences): AdminPreferences {
+  const { theme, units, timezone, clockFormat, dateFormat, initialized } = value;
+  return { theme, units, timezone, clockFormat, dateFormat, initialized };
 }

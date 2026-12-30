@@ -11,6 +11,11 @@ import { FilterIcon } from "../../common/components/FilterIcon";
 import { DisclosureChevron } from "../../common/components/DisclosureChevron";
 import { Tooltip } from "../../common/components/Tooltip";
 import { LONG_PRESS_DELAY } from "../../common/interaction";
+import {
+  PopupPointerOwnerContext,
+  popupHasForeignFocus,
+  usePopupOutsidePointer,
+} from "../../common/usePopupOutsidePointer";
 
 export type ConsistencyOpenPicker = { id: string; dismiss: () => void };
 
@@ -39,6 +44,7 @@ export function ConsistencyTypeFilter({
 }) {
   const button = useRef<HTMLButtonElement>(null),
     anchor = useRef<HTMLSpanElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
   const aboveOffset = useRef(14);
   const popupAnchor = useRef({
     contextElement: undefined as Element | undefined,
@@ -138,163 +144,183 @@ export function ConsistencyTypeFilter({
       window.removeEventListener("scroll", cancel, true);
     };
   }, []);
+  const pointerOwner = usePopupOutsidePointer({
+    open: open && expanded && active,
+    content: popup,
+    trigger: button,
+    onOutsidePointer: () => {
+      outside.current = true;
+      dismissHeaderClick.current = false;
+      consumed.current = false;
+      cancelPress();
+    },
+    onDismiss: () => changeOpen(false),
+  });
   return (
-    <Popover.Root open={open && expanded && active} onOpenChange={changeOpen}>
-      <Popover.Anchor virtualRef={popupAnchor} />
-      <button
-        ref={button}
-        type="button"
-        className="consistency-disclosure"
-        aria-expanded={expanded}
-        aria-controls={`${id}-body`}
-        aria-keyshortcuts={expanded ? "ArrowDown" : undefined}
-        onPointerDown={(event) => {
-          dismissHeaderClick.current = activePicker.current !== undefined;
-          if (dismissHeaderClick.current) {
-            consumed.current = false;
+    <PopupPointerOwnerContext.Provider value={pointerOwner}>
+      <Popover.Root open={open && expanded && active} onOpenChange={changeOpen}>
+        <Popover.Anchor virtualRef={popupAnchor} />
+        <button
+          ref={button}
+          type="button"
+          className="consistency-disclosure"
+          aria-expanded={expanded}
+          aria-controls={`${id}-body`}
+          aria-keyshortcuts={expanded ? "ArrowDown" : undefined}
+          onPointerDown={(event) => {
+            dismissHeaderClick.current = activePicker.current !== undefined;
+            if (dismissHeaderClick.current) {
+              consumed.current = false;
+              cancelPress();
+              return;
+            }
+            if (!anchor.current?.contains(event.target as Node)) consumed.current = false;
+          }}
+          onMouseDown={(event) => {
+            if (consumed.current) event.preventDefault();
+          }}
+          onClick={(event) => {
             cancelPress();
-            return;
-          }
-          if (!anchor.current?.contains(event.target as Node)) consumed.current = false;
-        }}
-        onMouseDown={(event) => {
-          if (consumed.current) event.preventDefault();
-        }}
-        onClick={(event) => {
-          cancelPress();
-          if (consumed.current) {
-            event.preventDefault();
-            consumed.current = false;
-            return;
-          }
-          if (dismissHeaderClick.current || activePicker.current) {
-            event.preventDefault();
-            dismissHeaderClick.current = false;
-            activePicker.current?.dismiss();
-            changeOpen(false);
-            return;
-          }
-          onToggle();
-        }}
-        onKeyDown={(event) => {
-          if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing)
-            return;
-          if (event.key === "ArrowDown" && expanded && active) {
-            event.preventDefault();
-            consumed.current = false;
-            if (!event.repeat) show.current();
-          } else if (["Tab", "Escape", "Enter", " "].includes(event.key)) {
-            cancelPress();
-            consumed.current = false;
-            dismissHeaderClick.current = false;
-          }
-        }}
-      >
-        <Tooltip
-          content="Click and hold to select workout types"
-          portal
-          focusable={false}
-          keyboardFocusOnly
-          dismissOnPointerDown
-          enabled={expanded && active && !open}
-          className="consistency-title-help"
-        >
-          <span
-            ref={(node) => {
-              anchor.current = node;
-              popupAnchor.current.contextElement = node ?? undefined;
-            }}
-            className="consistency-filter-title"
-            onPointerDown={(event) => {
-              if (event.button !== 0 || !expanded || !active || activePicker.current) return;
+            if (consumed.current) {
+              event.preventDefault();
+              consumed.current = false;
+              return;
+            }
+            if (dismissHeaderClick.current || activePicker.current) {
+              event.preventDefault();
+              dismissHeaderClick.current = false;
+              activePicker.current?.dismiss();
+              changeOpen(false);
+              return;
+            }
+            onToggle();
+          }}
+          onKeyDown={(event) => {
+            if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing)
+              return;
+            if (event.key === "ArrowDown" && expanded && active) {
+              event.preventDefault();
+              consumed.current = false;
+              if (!event.repeat) show.current();
+            } else if (["Tab", "Escape", "Enter", " "].includes(event.key)) {
               cancelPress();
               consumed.current = false;
-              button.current?.focus({ preventScroll: true });
-              timer.current = window.setTimeout(() => {
-                consumed.current = true;
-                show.current();
-              }, LONG_PRESS_DELAY);
-            }}
-            onPointerLeave={cancelPress}
-            onContextMenu={(event) => {
-              if (timer.current !== undefined || open || consumed.current) event.preventDefault();
-            }}
-          >
-            <span>{title}</span>
-            {selected !== undefined && (
-              <>
-                <FilterIcon className="consistency-filter-indicator" />
-                <span className="visually-hidden"> (filtered)</span>
-              </>
-            )}
-          </span>
-        </Tooltip>
-        <DisclosureChevron open={expanded} />
-      </button>
-      <Popover.Portal>
-        <Popover.Content
-          id={`${id}-types`}
-          className="menu-content checkbox-picker checkbox-picker--fit-content consistency-type-menu"
-          style={{ "--consistency-filter-max-width": `${availableWidth}px` } as CSSProperties}
-          aria-labelledby={`${id}-types-heading`}
-          align="start"
-          side="bottom"
-          sideOffset={0}
-          collisionPadding={16}
-          collisionBoundary={
-            button.current?.closest<HTMLElement>("[data-app-scroll], .tab-workspace") ?? undefined
-          }
-          onInteractOutside={() => {
-            outside.current = true;
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            if (activePicker.current && activePicker.current.id !== id) return;
-            if (!outside.current && current.current.active && current.current.expanded)
-              button.current?.focus({ preventScroll: true });
+              dismissHeaderClick.current = false;
+            }
           }}
         >
-          <CheckboxPickerHeading
-            action={
-              options.length ? (
-                <CheckboxPickerHeadingAction
-                  label={allChecked ? "None" : "All"}
-                  help={allChecked ? "Deselect all" : "Select all"}
-                  onClick={() => setChecked(allChecked ? [] : options.map((item) => item.id))}
-                />
-              ) : undefined
-            }
+          <Tooltip
+            content="Click and hold to select workout types"
+            portal
+            focusable={false}
+            keyboardFocusOnly
+            dismissOnPointerDown
+            enabled={expanded && active && !open}
+            className="consistency-title-help"
           >
-            <span id={`${id}-types-heading`}>Aggregate by workout types</span>
-          </CheckboxPickerHeading>
-          <CheckboxPickerOptions
-            options={options}
-            checked={checked}
-            onChange={setChecked}
-            adaptive
-          />
-          <CheckboxPickerActions>
-            <button type="button" className="secondary" onClick={() => changeOpen(false)}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="primary"
-              disabled={!options.some((item) => checked.includes(item.id))}
-              onClick={() => {
-                onApply(
-                  allChecked
-                    ? undefined
-                    : options.filter((item) => checked.includes(item.id)).map((item) => item.id),
-                );
-                changeOpen(false);
+            <span
+              ref={(node) => {
+                anchor.current = node;
+                popupAnchor.current.contextElement = node ?? undefined;
+              }}
+              className="consistency-filter-title"
+              onPointerDown={(event) => {
+                if (event.button !== 0 || !expanded || !active || activePicker.current) return;
+                cancelPress();
+                consumed.current = false;
+                button.current?.focus({ preventScroll: true });
+                timer.current = window.setTimeout(() => {
+                  consumed.current = true;
+                  show.current();
+                }, LONG_PRESS_DELAY);
+              }}
+              onPointerLeave={cancelPress}
+              onContextMenu={(event) => {
+                if (timer.current !== undefined || open || consumed.current) event.preventDefault();
               }}
             >
-              Apply
-            </button>
-          </CheckboxPickerActions>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+              <span>{title}</span>
+              {selected !== undefined && (
+                <>
+                  <FilterIcon className="consistency-filter-indicator" />
+                  <span className="visually-hidden"> (filtered)</span>
+                </>
+              )}
+            </span>
+          </Tooltip>
+          <DisclosureChevron open={expanded} />
+        </button>
+        <Popover.Portal>
+          <Popover.Content
+            ref={popup}
+            id={`${id}-types`}
+            className="menu-content checkbox-picker checkbox-picker--fit-content consistency-type-menu"
+            style={{ "--consistency-filter-max-width": `${availableWidth}px` } as CSSProperties}
+            aria-labelledby={`${id}-types-heading`}
+            align="start"
+            side="bottom"
+            sideOffset={0}
+            collisionPadding={16}
+            collisionBoundary={
+              button.current?.closest<HTMLElement>("[data-app-scroll], .tab-workspace") ?? undefined
+            }
+            onInteractOutside={() => {
+              outside.current = true;
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (activePicker.current && activePicker.current.id !== id) return;
+              if (
+                !outside.current &&
+                current.current.active &&
+                current.current.expanded &&
+                !popupHasForeignFocus(pointerOwner)
+              )
+                button.current?.focus({ preventScroll: true });
+            }}
+          >
+            <CheckboxPickerHeading
+              action={
+                options.length ? (
+                  <CheckboxPickerHeadingAction
+                    label={allChecked ? "None" : "All"}
+                    help={allChecked ? "Deselect all" : "Select all"}
+                    onClick={() => setChecked(allChecked ? [] : options.map((item) => item.id))}
+                  />
+                ) : undefined
+              }
+            >
+              <span id={`${id}-types-heading`}>Aggregate by workout types</span>
+            </CheckboxPickerHeading>
+            <CheckboxPickerOptions
+              options={options}
+              checked={checked}
+              onChange={setChecked}
+              adaptive
+            />
+            <CheckboxPickerActions>
+              <button type="button" className="secondary" onClick={() => changeOpen(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={!options.some((item) => checked.includes(item.id))}
+                onClick={() => {
+                  onApply(
+                    allChecked
+                      ? undefined
+                      : options.filter((item) => checked.includes(item.id)).map((item) => item.id),
+                  );
+                  changeOpen(false);
+                }}
+              >
+                Apply
+              </button>
+            </CheckboxPickerActions>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+    </PopupPointerOwnerContext.Provider>
   );
 }

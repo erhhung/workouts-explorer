@@ -8,8 +8,13 @@ import { PageNavigation } from "../../common/components/PageNavigation";
 import { useTabActive } from "../../common/components/RetainedTab";
 import { SearchField } from "../../common/components/SearchField";
 import { SortIndicator } from "../../common/components/SortIndicator";
-import { TableActionMenuContent } from "../../common/components/TableActionMenuContent";
+import {
+  TableActionMenuContent,
+  TableActionMenuRoot,
+  TableActionMenuTrigger,
+} from "../../common/components/TableActionMenuContent";
 import { TableViewport } from "../../common/components/TableViewport";
+import { TableRetryAction } from "../../common/components/TableRetryAction";
 import { TextAction } from "../../common/components/TextAction";
 import { Tooltip } from "../../common/components/Tooltip";
 import { tableEmptyMessage } from "../../common/tableMessages";
@@ -58,6 +63,7 @@ export function AdminAnnouncements({
     [deleteError, setDeleteError] = useState(""),
     [openMenu, setOpenMenu] = useState<string | null>(null),
     [error, setError] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
   const create = useRef<HTMLButtonElement>(null),
     scroll = useRef<HTMLDivElement>(null),
     focus = useRef<HTMLElement | null>(null),
@@ -130,12 +136,15 @@ export function AdminAnnouncements({
     (focus.current?.isConnected ? focus.current : create.current)?.focus({ preventScroll: true });
   };
   const disabled = command.isPending || query.isPending || query.isPlaceholderData;
+  useEffect(() => {
+    setOpenMenu(null);
+  }, [active, disabled, session.id, search, page, prefs.pageSize, sort]);
   return (
     <section
       className="data-table-section data-table-section--narrow announcements-section page-centered"
       data-paging-region
     >
-      <TableCaption title="Announcements" id={headingId}>
+      <TableCaption title="Announcements" id={headingId} headingRef={heading}>
         <TextAction
           ref={create}
           onClick={() => {
@@ -162,7 +171,7 @@ export function AdminAnnouncements({
           {error}
         </p>
       )}
-      {query.isError && (
+      {query.isError && items.length > 0 && (
         <div className="stats-report-feedback" role="alert">
           Announcements could not be refreshed.
           <button className="secondary" onClick={() => void query.refetch()}>
@@ -184,11 +193,20 @@ export function AdminAnnouncements({
         message={
           query.isPending
             ? "Loading announcements..."
-            : !query.data && query.isError
+            : !items.length && query.isError
               ? "Announcements are unavailable."
               : !items.length
                 ? tableEmptyMessage("announcements", { search })
                 : undefined
+        }
+        messageAction={
+          query.isError && !items.length && !query.isFetching ? (
+            <TableRetryAction
+              onRetry={() => query.refetch()}
+              retryKey={query.error}
+              focusRef={heading}
+            />
+          ) : undefined
         }
       >
         <DataTable
@@ -307,17 +325,17 @@ export function AdminAnnouncements({
                     </span>
                   </td>
                   <td className="data-table-actions-cell">
-                    <DropdownMenu.Root
-                      open={openMenu === item.id}
+                    <TableActionMenuRoot
+                      open={active && !disabled && openMenu === item.id}
                       onOpenChange={(open) => setOpenMenu(open ? item.id : null)}
                     >
-                      <DropdownMenu.Trigger
+                      <TableActionMenuTrigger
                         className="data-table-action-trigger"
                         aria-label={`Actions for announcement ${announcementTime(item.createdAt, prefs)}`}
                         disabled={disabled}
                       >
                         <span aria-hidden="true">...</span>
-                      </DropdownMenu.Trigger>
+                      </TableActionMenuTrigger>
                       <DropdownMenu.Portal>
                         <TableActionMenuContent>
                           <DropdownMenu.Item
@@ -367,7 +385,7 @@ export function AdminAnnouncements({
                           </DropdownMenu.Item>
                         </TableActionMenuContent>
                       </DropdownMenu.Portal>
-                    </DropdownMenu.Root>
+                    </TableActionMenuRoot>
                   </td>
                 </tr>
               );

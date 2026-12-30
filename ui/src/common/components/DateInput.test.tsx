@@ -1,13 +1,156 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { describe, expect, test, vi } from "vitest";
 import { DateFormatProvider } from "./DateFormat";
 import { DateInput } from "./DateInput";
+import * as Dialog from "./Dialog";
 const pickerInput = (input: HTMLElement) =>
   input.closest(".date-input-control")!.querySelector<HTMLInputElement>("[data-date-canonical]")!;
 
 describe("shared date input", () => {
+  function pointer(target: HTMLElement, type: string, kind: string, id = 1) {
+    const event = new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    });
+    Object.defineProperties(event, {
+      pointerType: { value: kind },
+      pointerId: { value: id },
+      isPrimary: { value: true },
+    });
+    fireEvent(target, event);
+    return event;
+  }
+
+  test.each(["mouse", "touch", "pen"])(
+    "outside %s dismissal blocks the underlying hold, submit and retargeted click, then allows a fresh press",
+    async (kind) => {
+      const submit = vi.fn((event) => event.preventDefault()),
+        pressed = vi.fn(),
+        held = vi.fn(),
+        changed = vi.fn();
+      let timer: number | undefined;
+      render(
+        <form onSubmit={submit}>
+          <DateInput aria-label="Date" defaultValue="2026-11-27" onChange={changed} />
+          <button
+            type="submit"
+            onPointerDown={() => {
+              pressed();
+              timer = window.setTimeout(held, 500);
+            }}
+            onPointerUp={() => window.clearTimeout(timer)}
+          >
+            Save date
+          </button>
+        </form>,
+      );
+      const field = screen.getByRole("combobox", { name: "Date" }),
+        trigger = screen.getByRole("button", { name: "Show calendar picker" }),
+        save = screen.getByRole("button", { name: "Save date" });
+      await userEvent.click(trigger);
+      vi.useFakeTimers();
+      try {
+        expect(pointer(save, "pointerdown", kind).defaultPrevented).toBe(true);
+        act(() => vi.advanceTimersByTime(501));
+        pointer(save, "pointerup", kind);
+        fireEvent.mouseDown(trigger);
+        fireEvent.mouseUp(trigger);
+        fireEvent.click(trigger, { detail: 1 });
+        expect(screen.queryByRole("grid")).toBeNull();
+        expect(pressed).not.toHaveBeenCalled();
+        expect(held).not.toHaveBeenCalled();
+        expect(submit).not.toHaveBeenCalled();
+        expect(changed).not.toHaveBeenCalled();
+        expect(field).toHaveValue("11/27/2026");
+        expect(pointer(save, "pointerdown", kind, 2).defaultPrevented).toBe(false);
+        pointer(save, "pointerup", kind, 2);
+        fireEvent.click(save, { detail: 1 });
+        expect(pressed).toHaveBeenCalledOnce();
+        expect(submit).toHaveBeenCalledOnce();
+        expect(held).not.toHaveBeenCalled();
+      } finally {
+        window.clearTimeout(timer);
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  test("the open calendar leaves its native date text and external label editable and selectable", async () => {
+    render(
+      <>
+        <label htmlFor="date">Date</label>
+        <DateInput id="date" defaultValue="2026-11-27" />
+      </>,
+    );
+    const field = screen.getByRole("combobox", { name: "Date" }) as HTMLInputElement;
+    await userEvent.click(screen.getByRole("button", { name: "Show calendar picker" }));
+    expect(pointer(field, "pointerdown", "touch").defaultPrevented).toBe(false);
+    pointer(field, "pointerup", "touch");
+    await userEvent.click(screen.getByText("Date", { selector: "label" }));
+    expect(field).toHaveFocus();
+    field.setSelectionRange(0, 2);
+    expect(field.selectionStart).toBe(0);
+    expect(field.selectionEnd).toBe(2);
+    expect(fireEvent.copy(field)).toBe(true);
+    await userEvent.keyboard("{Control>}a{/Control}11/28/2026");
+    expect(field).toHaveValue("11/28/2026");
+    expect(pickerInput(field)).toHaveValue("2026-11-28");
+  });
+
+  test("a true outside editor retains its native focus and selection while dismissing the calendar", async () => {
+    render(
+      <>
+        <DateInput aria-label="Date" />
+        <input aria-label="Notes" defaultValue="Native notes" />
+      </>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Show calendar picker" }));
+    const notes = screen.getByRole("textbox", { name: "Notes" }) as HTMLInputElement;
+    await userEvent.click(notes);
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(notes).toHaveFocus();
+    notes.setSelectionRange(0, 6);
+    expect(notes.selectionStart).toBe(0);
+    expect(notes.selectionEnd).toBe(6);
+    await userEvent.keyboard("Edited");
+    expect(notes).toHaveValue("Edited notes");
+  });
+
+  test("an independent newer modal owns its controls rather than the older calendar", async () => {
+    const action = vi.fn();
+    const tree = (modal: boolean) => (
+      <>
+        <DateInput aria-label="Date" />
+        <Dialog.Root open={modal}>
+          <Dialog.Portal>
+            <Dialog.Overlay />
+            <Dialog.Content
+              aria-describedby={undefined}
+              onOpenAutoFocus={(event) => event.preventDefault()}
+            >
+              <Dialog.Title>Independent editor</Dialog.Title>
+              <button onClick={action}>Independent action</button>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </>
+    );
+    const view = render(tree(false));
+    await userEvent.click(screen.getByRole("button", { name: "Show calendar picker" }));
+    view.rerender(tree(true));
+    const target = screen.getByRole("button", { name: "Independent action" });
+    expect(pointer(target, "pointerdown", "pen").defaultPrevented).toBe(false);
+    pointer(target, "pointerup", "pen");
+    fireEvent.click(target, { detail: 1 });
+    await waitFor(() => expect(action).toHaveBeenCalledOnce());
+    expect(screen.getByRole("dialog", { name: "Independent editor" })).toBeInTheDocument();
+  });
+
   test.each([
     [
       "monday",

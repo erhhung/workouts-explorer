@@ -27,9 +27,11 @@ These user-approved rules apply to schema/runtime 26 and later:
   payload is authoritative, including changed header, aggregates and route points. Earlier
   source/file/job provenance stays intact. Ambiguous identities or legacy duplicates fail closed
   without silent merges.
-- Workout deletion tombstones prevent resurrection through a replacement source. ID-less fallback
-  fingerprints stay conservative and source-local; they are not automatically adopted across sources
-  or matched by date/GPS similarity.
+- Pending workout-deletion targets fence imports until cleanup completes. Completed deletion permits
+  a later import to recreate the workout with a new UUID, including through a replacement source.
+  Files with missing workouts become eligible again for manual upload, manual sync and automated
+  sync. ID-less fallback fingerprints stay conservative and source-local; they are not automatically
+  adopted across sources or matched by date/GPS similarity.
 
 Source deletion disables synchronization and clears active credentials, but retains workouts and a
 soft source tombstone (`deleted_at`), not a NULL workout source. The source-update API still cannot

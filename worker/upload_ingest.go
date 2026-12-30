@@ -86,8 +86,9 @@ func (r *Runner) readUploadedSourceFile(ctx context.Context, file sourceFile) (p
 	if len(filtered) != len(mask) {
 		return parsedSourceFile{}, &ingestFailure{"source-file-invalid", "Uploaded identities changed after dispatch."}
 	}
+	inputWorkouts := len(document.Workouts)
 	document.Workouts = filtered
-	return parsedSourceFile{sourceFile: file, checksum: hash, document: document}, nil
+	return parsedSourceFile{sourceFile: file, checksum: hash, document: document, inputWorkouts: &inputWorkouts}, nil
 }
 
 type UploadIngestDispatcher struct {
@@ -129,6 +130,13 @@ func (r *UploadIngestDispatcher) RunOnce(ctx context.Context) (bool, error) {
 	}
 	if err != nil {
 		return false, err
+	}
+	var reused bool
+	if err := r.db.QueryRow(ctx, `SELECT app.reuse_workout_upload_input($1,$2)`, input.file, token).Scan(&reused); err != nil {
+		return true, err
+	}
+	if reused {
+		return true, nil
 	}
 	storage, err := workoutuploads.OpenStorage(r.root)
 	if err != nil {

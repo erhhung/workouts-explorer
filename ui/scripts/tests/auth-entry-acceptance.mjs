@@ -121,6 +121,11 @@ try {
             titleExtent: heading.scrollWidth,
             fields: [...document.querySelectorAll("form input")].map((input) => ({
               name: input.name,
+              type: input.type,
+              autoComplete: input.getAttribute("autocomplete"),
+              autoCapitalize: input.getAttribute("autocapitalize"),
+              autoCorrect: input.getAttribute("autocorrect"),
+              spellCheck: input.getAttribute("spellcheck"),
               rect: input.getBoundingClientRect().toJSON(),
             })),
             button: {
@@ -134,8 +139,19 @@ try {
         assert.equal(value.titleLines, 1, JSON.stringify(value));
         assert.ok(value.titleExtent <= value.titleWidth + 1, JSON.stringify(value));
         assert.equal(value.button.justify, "center");
-        for (const field of value.fields)
+        for (const field of value.fields) {
           assert.ok(Math.abs(field.rect.width - value.fields[0].rect.width) < 1);
+          if (
+            field.type === "password" ||
+            field.autoComplete
+              ?.split(/\s+/)
+              .some((token) => ["username", "current-password", "new-password"].includes(token))
+          ) {
+            assert.equal(field.autoCapitalize, "none", field.name);
+            assert.equal(field.autoCorrect, "off", field.name);
+            assert.equal(field.spellCheck, "false", field.name);
+          }
+        }
         return value;
       };
       try {

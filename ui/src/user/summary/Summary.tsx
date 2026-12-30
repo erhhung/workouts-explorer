@@ -39,8 +39,14 @@ import { FittedAggregateValue } from "../../common/components/FittedAggregateVal
 import { NoticeDismissButton } from "../../common/components/NoticeDismissButton";
 import { PageNavigation } from "../../common/components/PageNavigation";
 import { useTabActive } from "../../common/components/RetainedTab";
-import { TableActionMenuContent } from "../../common/components/TableActionMenuContent";
+import {
+  TableActionMenuContent,
+  TableActionMenuRoot,
+  TableActionMenuTrigger,
+  type TableActionMenuSurface,
+} from "../../common/components/TableActionMenuContent";
 import { TableViewport } from "../../common/components/TableViewport";
+import { TableRetryAction } from "../../common/components/TableRetryAction";
 import { TextAction } from "../../common/components/TextAction";
 import {
   AUTO_HIDE_TOOLTIP_MS,
@@ -400,10 +406,14 @@ function workoutMetricValue(
 function DateTimeValue({
   value,
   focusableHelp = true,
+  compactUnavailable = false,
 }: {
   value: LocalInstant;
   focusableHelp?: boolean;
+  compactUnavailable?: boolean;
 }) {
+  if (compactUnavailable && value.dateTime === "Unavailable")
+    return <span className="data-table-na">n/a</span>;
   return (
     <span className={`workout-date${value.unavailable ? " unavailable" : ""}`}>
       <span className="weekday-badge" aria-hidden="true">
@@ -496,6 +506,7 @@ function QueryError({ message, retry }: { message: string; retry: () => void }) 
 
 function WorkoutActions({
   workout,
+  surface = "table",
   enabled = true,
   onShowOnMap,
   onViewProvenance,
@@ -504,6 +515,7 @@ function WorkoutActions({
   onDelete,
 }: {
   workout: Workout;
+  surface?: TableActionMenuSurface;
   enabled?: boolean;
   onShowOnMap?: (workoutId: string) => void;
   onViewProvenance: (workout: Workout, returnFocus: HTMLButtonElement | null) => void;
@@ -517,17 +529,17 @@ function WorkoutActions({
     if (!enabled) setOpen(false);
   }, [enabled]);
   return (
-    <DropdownMenu.Root open={open && enabled} onOpenChange={setOpen}>
-      <DropdownMenu.Trigger
+    <TableActionMenuRoot open={open && enabled} onOpenChange={setOpen}>
+      <TableActionMenuTrigger
         ref={triggerRef}
         className="data-table-action-trigger"
         disabled={!enabled}
         aria-label={`Actions for ${workout.type.displayName} on ${workout.localStartDate ?? "unknown date"}`}
       >
         <span aria-hidden="true">...</span>
-      </DropdownMenu.Trigger>
+      </TableActionMenuTrigger>
       <DropdownMenu.Portal>
-        <TableActionMenuContent>
+        <TableActionMenuContent surface={surface}>
           {workout.routePointCount >= 2 && onShowOnMap && (
             <DropdownMenu.Item onSelect={() => onShowOnMap(workout.id)}>
               View on map
@@ -556,7 +568,7 @@ function WorkoutActions({
           </DropdownMenu.Item>
         </TableActionMenuContent>
       </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    </TableActionMenuRoot>
   );
 }
 
@@ -1257,6 +1269,7 @@ function AggregateCard({
 function WorkoutTable({
   data,
   loading = false,
+  failure,
   busy,
   filters,
   onFilter,
@@ -1273,6 +1286,7 @@ function WorkoutTable({
 }: {
   data?: WorkoutList;
   loading?: boolean;
+  failure?: { retry: () => unknown; pending: boolean; key: unknown };
   busy: boolean;
   filters: ColumnFilters;
   onFilter: (column: WorkoutColumn, filter: string[] | NumericFilter | undefined) => void;
@@ -1299,7 +1313,8 @@ function WorkoutTable({
     Array.isArray(preferences.workoutColumns) ? preferences.workoutColumns : [],
   );
   const workouts = data?.items ?? [];
-  if (workouts.length > 0)
+  if (data && workouts.length === 0) rowPool.current = [];
+  else if (workouts.length > 0)
     rowPool.current = workouts.concat(rowPool.current.slice(workouts.length));
   const rows = workouts.length > 0 ? rowPool.current : [];
   const filteredColumns = CANONICAL_COLUMNS.filter((column) => selectedColumns.has(column));
@@ -1350,12 +1365,22 @@ function WorkoutTable({
     <>
       <div className="mobile-workout-filters" aria-label="Workout columns">
         {columns.map((column) => (
-          <div key={column}>{header(column, "mobile")}</div>
+          <div key={column} data-sorted={sort.field === column || undefined}>
+            {header(column, "mobile")}
+          </div>
         ))}
       </div>
       <div className="workout-log-viewport">
         <TableViewport
           fitPageRows
+          pageFitFallback={{
+            // Empty feedback still needs a body slot; pending requests keep the accepted total.
+            minimumRows: Math.min(5, Math.max(1, data?.pagination.totalItems ?? 5)),
+            rowSlots: Math.max(
+              1,
+              Math.min(preferences.pageSize, data?.pagination.totalItems ?? preferences.pageSize),
+            ),
+          }}
           stickyHeader
           scrollLabel="Workout log rows"
           className={`data-table-scroll${loading ? " is-loading" : ""}`}
@@ -1364,12 +1389,23 @@ function WorkoutTable({
           rowClassName="data-table-row-measure"
           rowSample={<span className="data-table-row-sample">Sample workout</span>}
           message={
-            !loading && data && workouts.length === 0
-              ? unfilteredTotal > 0 &&
-                CANONICAL_COLUMNS.some((column) => columnFilterEnabled(filters, column))
-                ? tableEmptyMessage("workouts", { filtered: true })
-                : "No workouts in this date range."
-              : undefined
+            failure
+              ? "Workouts are unavailable."
+              : !loading && data && workouts.length === 0
+                ? unfilteredTotal > 0 &&
+                  CANONICAL_COLUMNS.some((column) => columnFilterEnabled(filters, column))
+                  ? tableEmptyMessage("workouts", { filtered: true })
+                  : "No workouts in this date range."
+                : undefined
+          }
+          messageAction={
+            failure && !failure.pending ? (
+              <TableRetryAction
+                onRetry={failure.retry}
+                retryKey={failure.key}
+                focusRef={tableScroll}
+              />
+            ) : undefined
           }
           busy={busy}
         >
@@ -1495,7 +1531,7 @@ function WorkoutTable({
                       })
                     }
                   >
-                    <DateTimeValue value={times.start} focusableHelp={false} />
+                    <DateTimeValue value={times.start} focusableHelp={false} compactUnavailable />
                     <strong>{workout.type.displayName}</strong>
                     <DurationValue
                       value={String(workoutDurationValues(workout).active)}
@@ -1504,6 +1540,7 @@ function WorkoutTable({
                     />
                   </button>
                   <WorkoutActions
+                    surface="card"
                     workout={workout}
                     enabled={!busy}
                     onShowOnMap={onShowOnMap}
@@ -1518,15 +1555,15 @@ function WorkoutTable({
                     <>
                       <dl>
                         <div>
-                          <dt>Local start</dt>
+                          <dt>Start time</dt>
                           <dd>
-                            <DateTimeValue value={times.start} />
+                            <DateTimeValue value={times.start} compactUnavailable />
                           </dd>
                         </div>
                         <div>
-                          <dt>Local end</dt>
+                          <dt>End time</dt>
                           <dd>
-                            <DateTimeValue value={times.end} />
+                            <DateTimeValue value={times.end} compactUnavailable />
                           </dd>
                         </div>
                         <div>
@@ -1543,14 +1580,16 @@ function WorkoutTable({
                         ).map((column) => (
                           <div key={column}>
                             <dt>{COLUMN_LABELS[column]}</dt>
-                            <dd>{columnValue(column, workout, preferences)}</dd>
+                            <dd>
+                              {workoutHasColumnValue(column, workout) ? (
+                                columnValue(column, workout, preferences)
+                              ) : (
+                                <span className="data-table-na">n/a</span>
+                              )}
+                            </dd>
                           </div>
                         ))}
                       </dl>
-                      <p>
-                        {workout.location ?? "Location unavailable"} /{" "}
-                        {workout.routeAvailable ? "Route available" : "Route unavailable"}
-                      </p>
                     </>
                   )}
                 </div>
@@ -1986,13 +2025,36 @@ export function Summary({
   const acceptedWorkouts = useRef<
     { scope: string; filterParams: string; data: WorkoutList } | undefined
   >(undefined);
-  if (workoutsQuery.isSuccess && !workoutsQuery.isPlaceholderData)
+  const previousWorkouts = acceptedWorkouts.current;
+  const rangeChanged = previousWorkouts?.scope !== filterScope;
+  const awaitingWorkoutData =
+    (rangeChanged && (workoutsQuery.fetchStatus !== "idle" || !workoutsQuery.isSuccess)) ||
+    Boolean(
+      queryClient.getQueryState(workoutQueryKey)?.isInvalidated &&
+      workoutsQuery.data !== previousWorkouts?.data,
+    );
+  const currentWorkouts = awaitingWorkoutData ? undefined : workoutsQuery.data;
+  if (
+    tabActive &&
+    workoutsQuery.isSuccess &&
+    !workoutsQuery.isPlaceholderData &&
+    !awaitingWorkoutData
+  )
     acceptedWorkouts.current = { scope: filterScope, filterParams, data: workoutsQuery.data };
+  // Keep only the empty surface across a range change, never another range's cached rows.
+  const retainedEmptyWorkouts =
+    rangeChanged &&
+    previousWorkouts?.filterParams === "{}" &&
+    previousWorkouts.data.items.length === 0 &&
+    previousWorkouts.data.pagination.totalItems === 0 &&
+    previousWorkouts.data.pagination.pageSize === preferences.pageSize
+      ? previousWorkouts.data
+      : undefined;
   const workouts =
-    workoutsQuery.data ??
-    (workoutsQuery.isError && acceptedWorkouts.current?.scope === filterScope
-      ? acceptedWorkouts.current.data
-      : undefined);
+    currentWorkouts ??
+    ((workoutsQuery.isError || awaitingWorkoutData) && previousWorkouts?.scope === filterScope
+      ? previousWorkouts.data
+      : retainedEmptyWorkouts);
   const pageNeedsCorrection = Boolean(
     !workoutsQuery.isPlaceholderData &&
     workouts &&
@@ -2066,6 +2128,14 @@ export function Summary({
     setTimeout(() => provenanceReturnFocus.current?.focus());
   }, [provenanceQuery.error, provenanceWorkout]);
   const displayedWorkouts = pageNeedsCorrection ? undefined : workouts;
+  const emptyWorkoutError = workoutsQuery.isError && !displayedWorkouts?.items.length;
+  const failedWorkoutSurface = useRef<string | undefined>(undefined);
+  const workoutSurfaceKey = `${filterScope}:${preferences.pageSize}`;
+  if (emptyWorkoutError) failedWorkoutSurface.current = workoutSurfaceKey;
+  const retryingEmptyWorkout =
+    !displayedWorkouts &&
+    workoutsQuery.isFetching &&
+    failedWorkoutSurface.current === workoutSurfaceKey;
   const filteredWorkoutCount =
     filtersEnabled &&
     acceptedWorkouts.current?.scope === filterScope &&
@@ -2084,7 +2154,11 @@ export function Summary({
           : current,
       );
   }, [displayedWorkouts?.filterOptions?.types, filters.type, filterScope]);
-  const workoutLoadPending = workoutsQuery.isPending || pageNeedsCorrection;
+  const workoutLoadPending =
+    workoutsQuery.isPending ||
+    (awaitingWorkoutData && !workoutsQuery.isError) ||
+    pageNeedsCorrection;
+  const workoutLoading = workoutLoadPending && showWorkoutLoading && !displayedWorkouts;
   useEffect(() => {
     if (!workoutLoadPending) {
       setShowWorkoutLoading(false);
@@ -2602,7 +2676,7 @@ export function Summary({
             </TextAction>
           </div>
         </TableCaption>
-        {workoutsQuery.isError && (
+        {workoutsQuery.isError && !emptyWorkoutError && (
           <QueryError
             message="Workouts are unavailable."
             retry={() => void workoutsQuery.refetch()}
@@ -2618,7 +2692,7 @@ export function Summary({
             Sorted by {sortActivityLabel}.
           </span>
         )}
-        {(showWorkoutLoading || displayedWorkouts) && (
+        {(workoutLoading || displayedWorkouts || emptyWorkoutError || retryingEmptyWorkout) && (
           <div
             ref={workoutResultsRef}
             className="workout-results"
@@ -2629,14 +2703,26 @@ export function Summary({
                   }
                 : undefined
             }
-            aria-busy={workoutsQuery.isFetching}
+            aria-busy={workoutsQuery.isFetching || awaitingWorkoutData}
           >
             <WorkoutTable
               key={filterScope + ":" + preferences.pageSize}
               data={displayedWorkouts}
-              loading={showWorkoutLoading}
+              loading={workoutLoading}
+              failure={
+                emptyWorkoutError
+                  ? {
+                      retry: () => workoutsQuery.refetch(),
+                      pending: workoutsQuery.isFetching,
+                      key: workoutsQuery.error,
+                    }
+                  : undefined
+              }
               busy={
-                workoutsQuery.isFetching || workoutsQuery.isPlaceholderData || workoutsQuery.isError
+                workoutsQuery.isFetching ||
+                awaitingWorkoutData ||
+                workoutsQuery.isPlaceholderData ||
+                workoutsQuery.isError
               }
               filters={filters}
               onFilter={updateFilter}
@@ -2665,7 +2751,7 @@ export function Summary({
               value={displayedWorkouts.pagination}
               label="Workout pages"
               keyboardDefault
-              busy={workoutsQuery.isFetching || workoutsQuery.isError}
+              busy={workoutsQuery.isFetching || awaitingWorkoutData || workoutsQuery.isError}
               reserveTotalPages={Math.ceil(
                 (displayedWorkouts.filterOptions?.totalItems ??
                   displayedWorkouts.pagination.totalItems) / preferences.pageSize,

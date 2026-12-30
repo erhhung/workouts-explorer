@@ -187,13 +187,14 @@ func (s *Server) GetPublicConfig(w http.ResponseWriter, _ *http.Request) {
 		pageSizeMaximum = 100
 	}
 	response := generated.PublicConfig{
-		ProductName:            "Workouts Explorer",
-		PollingIntervalSeconds: s.Config.PollingIntervalSeconds,
-		MapFitPaddingPixels:    s.Config.MapFitPaddingPixels,
-		PasswordMinimumLength:  passwordMinimum,
-		PageSizeMaximum:        pageSizeMaximum,
-		BaseMaps:               publicBaseMaps(s.Config.BaseMaps),
-		Features:               generated.PublicFeatures{CoverageMatcherDiagnostics: s.Config.CoverageDiagnostics.Enabled, FileUploads: s.Config.ScratchStorageEnabled},
+		ProductName:             "Workouts Explorer",
+		PollingIntervalSeconds:  s.Config.PollingIntervalSeconds,
+		MapFitPaddingPixels:     s.Config.MapFitPaddingPixels,
+		PasswordMinimumLength:   passwordMinimum,
+		PageSizeMaximum:         pageSizeMaximum,
+		DefaultTableRowsPerPage: generated.PublicConfigDefaultTableRowsPerPage(s.Config.UserSettings().DefaultPreferences.TableRowsPerPage),
+		BaseMaps:                publicBaseMaps(s.Config.BaseMaps),
+		Features:                generated.PublicFeatures{CoverageMatcherDiagnostics: s.Config.CoverageDiagnostics.Enabled, FileUploads: s.Config.ScratchStorageEnabled},
 	}
 	apicore.WriteJSON(w, http.StatusOK, response)
 }

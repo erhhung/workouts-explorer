@@ -288,6 +288,45 @@ afterEach(() => {
 const tableRows = () => screen.getByRole("table").querySelectorAll("tbody tr:not([hidden])");
 
 describe("administrator OSM Regions", () => {
+  test("region action dismissal consumes the underlying row before the next boundaries action", async () => {
+    const { fetch } = setup();
+    const user = userEvent.setup();
+    const trigger = await screen.findByRole("button", { name: `Actions for ${row.name}` });
+    const target = trigger.closest("tr")!;
+    const pointer = (type: string, id = 1) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        clientX: 50,
+        clientY: 50,
+      });
+      Object.defineProperties(event, {
+        pointerType: { value: "touch" },
+        pointerId: { value: id },
+        isPrimary: { value: true },
+      });
+      fireEvent(target, event);
+      return event;
+    };
+    await user.click(trigger);
+    expect(pointer("pointerdown").defaultPrevented).toBe(true);
+    pointer("pointerup");
+    fireEvent.click(trigger, { detail: 1 });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      fetch.mock.calls.filter(([path]) => path.startsWith("/api/admin/osm/region-boundary?")),
+    ).toHaveLength(0);
+    pointer("pointerdown", 2);
+    pointer("pointerup", 2);
+    fireEvent.click(target, { detail: 1 });
+    await screen.findByRole("dialog");
+    expect(
+      fetch.mock.calls.filter(([path]) => path.startsWith("/api/admin/osm/region-boundary?")),
+    ).toHaveLength(1);
+  });
+
   test("touching Name/Workouts text pins help while empty name space and values without help open boundaries", async () => {
     setup();
     await screen.findByRole("button", { name: row.name });

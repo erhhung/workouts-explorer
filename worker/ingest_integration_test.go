@@ -302,10 +302,10 @@ func TestRunnerManualIngestPostgreSQL(t *testing.T) {
 				tx := beginWorkerTestAccount(t, setupDB, fixture.accountID)
 				defer tx.Rollback(ctx)
 				parentStatus, severity, title := "failed", "error", "Data sync failed"
-				message := "Data sync could not be completed because source files could not be processed. You can retry this sync."
+				message := "Data sync could not be completed. Verify the source configuration, then try again."
 				if run.ingested > 0 {
-					parentStatus, severity, title = "partially-succeeded", "warning", "Data sync partially completed"
-					message = "Data sync partially completed. Some source files could not be processed. Successfully imported data has been kept. You can retry this sync."
+					parentStatus, severity, title = "partially-succeeded", "warning", "Data sync completed with errors"
+					message = "One or more sources encountered errors during sync. Review the sync task for details."
 				}
 				assertTerminalIngest(t, tx, job, "failed", parentStatus)
 				assertCountQuery(t, tx, 1, `SELECT count(*) FROM app.jobs WHERE id=$1 AND failure_code='source-file-invalid'`, job.childID)
@@ -433,7 +433,7 @@ func TestRunnerManualIngestPostgreSQL(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(logs.String(), `"msg":"job processing outcome unavailable"`) || strings.Contains(logs.String(), `"results"`) {
+		if !strings.Contains(logs.String(), `"msg":"job processing interrupted"`) || strings.Contains(logs.String(), `"results"`) {
 			t.Fatalf("reclaimed ingest lifecycle log is inaccurate: %s", logs.String())
 		}
 		if !workerCallBool(t, workerDB, fixture.accountID, `SELECT app.finish_job($1,$2,$3,'canceled')`,
@@ -506,17 +506,13 @@ func assertIngestLogResults(t *testing.T, output string, files, processed, inges
 		t.Fatalf("start log contains results: %v", started)
 	}
 	value, ok := terminal["results"].(map[string]any)
-	if !ok || len(value) != 4 || value["files_processed"] != float64(files) ||
+	if !ok || len(value) != 3 || value["files_processed"] != float64(files) ||
 		value["workouts_processed"] != float64(processed) || value["workouts_ingested"] != float64(ingested) {
 		t.Fatalf("terminal results=%v", terminal["results"])
 	}
-	actualFailed, ok := value["failed_processing"].([]any)
-	if !ok || len(actualFailed) != len(failed) {
-		t.Fatalf("failed_processing=%v, want %v", value["failed_processing"], failed)
-	}
-	for index, name := range failed {
-		if actualFailed[index] != name || filepath.Base(name) != name {
-			t.Fatalf("failed_processing[%d]=%v, want basename %q", index, actualFailed[index], name)
+	for _, name := range failed {
+		if strings.Contains(output, name) {
+			t.Fatalf("terminal lifecycle log contains private failed filename %q", name)
 		}
 	}
 }

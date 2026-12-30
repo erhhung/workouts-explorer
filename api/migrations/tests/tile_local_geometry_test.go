@@ -101,6 +101,7 @@ func TestAuthorizeMapTileContract(t *testing.T) {
 
 // Approved 001-030 includes v85, purge/supersession and account-email/diagnostic folds;
 // bounded deletion, job-scoped Coverage audit retention and safe cancellation.
+// The 002 foundation stores no account-level table page size.
 // This is not a database adoption receipt.
 func TestTileMigrationPreservesHistoricalSQL(t *testing.T) {
 	hash := sha256.New()
@@ -112,7 +113,7 @@ func TestTileMigrationPreservesHistoricalSQL(t *testing.T) {
 		fmt.Fprintln(hash, file)
 		hash.Write(raw)
 	}
-	const expected = "65aea9e448bf107c7304d669899b1db0c683131f0546b1cadc25d24c5a4b134b"
+	const expected = "832780ed7f2d8b21d6a309bc3b0ddccf0fda361573ca82abb6f138c8ee670c2c"
 	if got := fmt.Sprintf("%x", hash.Sum(nil)); got != expected {
 		t.Fatalf("approved 001-030 (including lifecycle/source 002/003 and history visibility 029 folds) changed: sha256=%s", got)
 	}

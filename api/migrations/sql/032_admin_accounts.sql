@@ -6,7 +6,6 @@ CREATE TABLE app.administrator_preferences (
     timezone text NOT NULL DEFAULT 'UTC' CHECK(length(timezone) BETWEEN 1 AND 64),
     clock_format text NOT NULL DEFAULT '12h' CHECK(clock_format IN ('12h','24h')),
     date_format text NOT NULL DEFAULT 'mm/dd/yyyy' CHECK(date_format IN ('mm/dd/yyyy','dd/mm/yyyy','yyyy/mm/dd')),
-    page_size integer NOT NULL DEFAULT 25 CHECK(page_size IN (10,25,50,75,100)),
     initialized_at timestamptz,
     updated_at timestamptz NOT NULL DEFAULT transaction_timestamp()
 );
@@ -20,10 +19,10 @@ GRANT UPDATE(full_name,updated_at) ON app.authentication_principals TO workouts_
 
 -- +goose StatementBegin
 CREATE FUNCTION app.read_admin_console_preferences(admin_session uuid)
-RETURNS TABLE(theme text,units text,timezone text,clock_format text,date_format text,page_size integer,initialized boolean)
+RETURNS TABLE(theme text,units text,timezone text,clock_format text,date_format text,initialized boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
     SELECT COALESCE(pref.theme,'dark'),COALESCE(pref.units,'imperial'),COALESCE(pref.timezone,'UTC'),
-        COALESCE(pref.clock_format,'12h'),COALESCE(pref.date_format,'mm/dd/yyyy'),COALESCE(pref.page_size,25),pref.initialized_at IS NOT NULL
+        COALESCE(pref.clock_format,'12h'),COALESCE(pref.date_format,'mm/dd/yyyy'),pref.initialized_at IS NOT NULL
     FROM app.sessions session JOIN app.authentication_principals principal ON principal.id=session.principal_id
     JOIN app.administrators administrator ON administrator.principal_id=principal.id
     LEFT JOIN app.administrator_preferences pref ON pref.principal_id=principal.id
@@ -34,7 +33,7 @@ $function$;
 
 -- +goose StatementBegin
 CREATE FUNCTION app.update_admin_console_preferences(admin_session uuid,requested jsonb,initialize_only boolean,request_id text)
-RETURNS TABLE(theme text,units text,timezone text,clock_format text,date_format text,page_size integer,initialized boolean)
+RETURNS TABLE(theme text,units text,timezone text,clock_format text,date_format text,initialized boolean)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,app AS $function$
 DECLARE administrator_id uuid; merged jsonb;
 BEGIN
@@ -49,23 +48,22 @@ BEGIN
         RETURN QUERY SELECT * FROM app.read_admin_console_preferences(admin_session); RETURN;
     END IF;
     IF jsonb_typeof(requested) IS DISTINCT FROM 'object' OR EXISTS(
-        SELECT 1 FROM jsonb_object_keys(requested) key WHERE key NOT IN ('theme','units','timezone','clockFormat','dateFormat','pageSize')) THEN
+        SELECT 1 FROM jsonb_object_keys(requested) key WHERE key NOT IN ('theme','units','timezone','clockFormat','dateFormat')) THEN
         RAISE EXCEPTION 'unsupported administrator preferences' USING ERRCODE='22023';
     END IF;
     SELECT jsonb_build_object('theme',pref.theme,'units',pref.units,'timezone',pref.timezone,
-        'clockFormat',pref.clock_format,'dateFormat',pref.date_format,'pageSize',pref.page_size)
+        'clockFormat',pref.clock_format,'dateFormat',pref.date_format)
     INTO merged FROM app.read_admin_console_preferences(admin_session) pref;
     merged:=merged||requested;
     IF (merged->>'theme' IN ('dark','light') AND merged->>'units' IN ('imperial','metric')
         AND merged->>'clockFormat' IN ('12h','24h') AND merged->>'dateFormat' IN ('mm/dd/yyyy','dd/mm/yyyy','yyyy/mm/dd')
-        AND merged->>'pageSize' IN ('10','25','50','75','100')
         AND EXISTS(SELECT 1 FROM pg_timezone_names WHERE name=merged->>'timezone')) IS DISTINCT FROM true THEN
         RAISE EXCEPTION 'invalid administrator preferences' USING ERRCODE='22023';
     END IF;
-    INSERT INTO app.administrator_preferences(principal_id,theme,units,timezone,clock_format,date_format,page_size,initialized_at)
-    VALUES(administrator_id,merged->>'theme',merged->>'units',merged->>'timezone',merged->>'clockFormat',merged->>'dateFormat',(merged->>'pageSize')::integer,transaction_timestamp())
+    INSERT INTO app.administrator_preferences(principal_id,theme,units,timezone,clock_format,date_format,initialized_at)
+    VALUES(administrator_id,merged->>'theme',merged->>'units',merged->>'timezone',merged->>'clockFormat',merged->>'dateFormat',transaction_timestamp())
     ON CONFLICT(principal_id) DO UPDATE SET theme=EXCLUDED.theme,units=EXCLUDED.units,timezone=EXCLUDED.timezone,
-        clock_format=EXCLUDED.clock_format,date_format=EXCLUDED.date_format,page_size=EXCLUDED.page_size,
+        clock_format=EXCLUDED.clock_format,date_format=EXCLUDED.date_format,
         initialized_at=COALESCE(administrator_preferences.initialized_at,EXCLUDED.initialized_at),updated_at=transaction_timestamp();
     INSERT INTO app.audit_records(id,actor_principal_id,action,target_type,target_id,request_id)
     VALUES(gen_random_uuid(),administrator_id,'admin.preferences.updated','administrator',administrator_id,request_id);

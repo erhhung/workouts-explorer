@@ -51,7 +51,6 @@ func TestPreferencesUseEmbeddedIANAData(t *testing.T) {
 		ClockFormat:          "12h",
 		DateFormat:           "mm/dd/yyyy",
 		WorkoutColumns:       []generated.PreferencesWorkoutColumns{"date", "type", "duration"},
-		PageSize:             25,
 		CustomDateRangeLimit: 3,
 		MaxConcurrentUploads: 2,
 	})

@@ -1,6 +1,7 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { DisclosureChevron } from "./DisclosureChevron";
+import { popupHasForeignFocus, usePopupOutsidePointer } from "../usePopupOutsidePointer";
 
 export function ComboButton<Value extends string>({
   label,
@@ -28,9 +29,22 @@ export function ComboButton<Value extends string>({
   className?: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const pointerOwner = usePopupOutsidePointer({
+    open,
+    content,
+    trigger,
+    onDismiss: () => setOpen(false),
+  });
   const [width, setWidth] = useState(0);
   const [minimumWidth, setMinimumWidth] = useState(0);
   const [menu, setMenu] = useState<HTMLDivElement | null>(null);
+  const setContent = useCallback((node: HTMLDivElement | null) => {
+    content.current = node;
+    setMenu(node);
+  }, []);
   useLayoutEffect(() => {
     const button = root.current;
     if (!menu || !button) return;
@@ -132,11 +146,14 @@ export function ComboButton<Value extends string>({
       </button>
       {alternatives.length > 0 && (
         <DropdownMenu.Root
+          open={open}
           onOpenChange={(open) => {
+            setOpen(open);
             if (open) setWidth(0);
           }}
         >
           <DropdownMenu.Trigger
+            ref={trigger}
             type="button"
             className="primary combo-button-caret"
             aria-label={menuLabel}
@@ -146,11 +163,14 @@ export function ComboButton<Value extends string>({
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             <DropdownMenu.Content
-              ref={setMenu}
+              ref={setContent}
               className="menu-content dialog-menu-content combo-button-menu"
               style={{ width: width || undefined }}
               align="end"
               sideOffset={8}
+              onCloseAutoFocus={(event) => {
+                if (popupHasForeignFocus(pointerOwner)) event.preventDefault();
+              }}
             >
               {alternatives.map((option) => (
                 <DropdownMenu.Item

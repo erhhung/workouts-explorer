@@ -40,6 +40,9 @@ func TestIngestRouteCountsPostgreSQL(t *testing.T) {
 	if _, err := setup.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS postgis`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := setup.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public`); err != nil {
+		t.Fatal(err)
+	}
 	config.RuntimeParams["role"] = "workouts_migration"
 	sqlDB := stdlib.OpenDB(*config)
 	defer sqlDB.Close()

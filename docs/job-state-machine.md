@@ -206,14 +206,16 @@ The approved source-adoption contract requires schema/minimum runtime **26** thr
 runtime_version)` establishes the source/job/lease and captures the account's
 `workout_ownership_epoch` before per-workout ownership decisions.
 `app.resolve_ingest_workout_identity` returns the existing/proposed UUID, prior
-content digest and `created`, `existing`, `adopted`, `skipped_live_owner` or
+content digest and `created`, `existing`, `adopted`, `skipped-live-owner` or
 `suppressed` outcome. Provider identity is account plus `health-auto-export`
 namespace plus opaque provider ID, shared by local/iCloud transports. Same-source
 content compares normally; another non-deleted owner blocks writes even when
 disabled/disconnected. A single deleted-source match can transfer current
 source/file ownership under the same UUID, with authoritative incoming content
-and append-only historical provenance. Ambiguity fails closed; deletion
-tombstones suppress resurrection. ID-less fallback remains source-local and is
+and append-only historical provenance. Ambiguity fails closed; pending deletion
+targets suppress writes until cleanup completes. Completed targets retain their audit but allow a
+later file import to create a new UUID. Missing-workout eligibility applies equally to manual upload,
+manual sync and automated sync. ID-less fallback remains source-local and is
 not auto-adopted. See [identity rules](architecture.md#private-application-data).
 
 The source remains a soft-tombstoned row, not a NULL workout source; source type is API-immutable.
@@ -502,6 +504,10 @@ hide old failures. The `superseded` retry reason distinguishes pending replaceme
 reason, `currentCoverageJobIds` includes the complete current/replacement parent set; other reasons
 retain their current-success-only links. The notice explicitly says matching may still be pending.
 
+When multiple successful superseding Coverage parents are linked, order them by parent creation
+time, oldest first. Preserve the existing notice frame, concise wording and orange link treatment;
+this presentation order does not alter retry ancestry or historical execution state.
+
 The read-only eligibility contract derives the active owner account, reuses the private
 authoritative target predicate and returns route counts plus bounded owned current-parent links. It
 disables unsupported retry with a safe reason; proven all-current history takes precedence over
@@ -626,6 +632,29 @@ that TTL. Adoption retains the 500m Coverage CPU, two execution lanes, existing 
 6m/10m/15m policy; it authorizes no capacity increase. Recorded earlier runs retain their original
 three-/six-/ten-minute budgets. See [Development Progress](development-progress.md) for deployed
 policy evidence; neither that evidence nor this contract certifies a live iCloud smoke test.
+
+Regular and Coverage workers share lifecycle logging. Each claimed execution emits one
+`job processing started` entry and one truthful completed, failed, canceled, superseded or
+interrupted entry. Both carry the full `job_id` plus the uppercase eight-character `parent_id` used
+by the UI; child executions also include `child_id`. Terminal records include duration and the
+persisted job status. Lease replacement or unavailable terminal evidence is reported as interrupted
+rather than assumed successful. Idle polls emit no job-start record. Coverage's bounded failure
+diagnostics are part of its single terminal failure entry, not a second failure log.
+
+Evaluation diagnostics are failure-only. The matcher retains a fixed-size, payload-free progress
+snapshot independently of Coverage output, so a failed or canceled evaluation never exposes partial
+matching evidence. A timeout's recorded summary identifies the last known substage and window when
+available. The API preserves only the exact validated summary grammar; arbitrary stored text remains
+redacted. One existing worker failure-log entry contains nonzero candidate/graph counters and
+allowlisted client wall timings. No per-window, per-candidate or successful-run diagnostic logs are
+added, and those timings are not represented as database CPU measurements. Matcher policies, result
+limits and timeout allowances are unchanged.
+
+Sampled offsets use a zero-based half-open interval: `[4090,4218)` means 128 sampled points, indices
+4090 through 4217. The named substage is where the overall deadline expired; it does not prove that
+the current operation consumed the full timeout. Window attempts and the initial window plan are
+local evaluation diagnostics, not production job retry counts or a promise that adaptive recovery
+cannot add work.
 
 Synchronous coverage diagnostics do not create jobs. They retain their bounded HTTP timeout,
 process-local gate, and fast `429 Retry-After` response, and also acquire cluster-wide matcher

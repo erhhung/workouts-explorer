@@ -49,6 +49,7 @@ type CoverageRunner struct {
 	cycleErrorLogMu     sync.Mutex
 	nextCycleErrorLog   time.Time
 	suppressedErrors    uint64
+	outcomeReader       func(context.Context, coverageClaim) (jobOutcome, error)
 }
 
 type CoverageRunnerOptions struct {
@@ -69,6 +70,10 @@ type coverageClaim struct {
 	pathPolicyVersion                     string
 	minimumTraversalMeters                float64
 	targetGenerations                     []coverageTargetGeneration
+	logAttempt                            int
+	logAttemptKnown                       bool
+	logTimeout                            *time.Duration
+	lifecycle                             *jobLifecycle
 }
 
 type coverageTargetGeneration struct {
@@ -196,6 +201,10 @@ func (r *CoverageRunner) runWorker(ctx context.Context, runOnce func(context.Con
 }
 
 func (r *CoverageRunner) logCycleError(err error) {
+	var logged loggedExecutionError
+	if errors.As(err, &logged) {
+		return
+	}
 	// Share the cadence across matching loops and automatic retries. An idle
 	// sibling must not reset it while another loop is still failing.
 	r.cycleErrorLogMu.Lock()
@@ -237,12 +246,90 @@ func (r *CoverageRunner) RunOnce(ctx context.Context) (bool, error) {
 		defer r.metrics.inflight.Add(context.WithoutCancel(ctx), -1)
 		defer func() { r.metrics.routeDuration.Record(ctx, time.Since(started).Seconds()) }()
 	}
-	if err != nil && found {
-		return true, r.failClassifiedDetached(claim, started, coverageStageRouteRead, coverageFailure{code: "coverage-route-invalid", summary: "Coverage job parameters are invalid."})
-	}
-	if err != nil || !found {
+	if !found {
 		return found, err
 	}
+	r.loadJobLogContext(ctx, &claim)
+	return true, r.executeLogged(ctx, claim, func(ctx context.Context, claim coverageClaim) error {
+		if err != nil {
+			return r.failClassifiedDetached(claim, started, coverageStageRouteRead, coverageFailure{code: "coverage-route-invalid", summary: "Coverage job parameters are invalid."})
+		}
+		return r.executeClaimed(ctx, claim, started)
+	})
+}
+
+func (r *CoverageRunner) loadJobLogContext(ctx context.Context, claim *coverageClaim) {
+	ctx, cancel := context.WithTimeout(ctx, cleanupTimeout)
+	defer cancel()
+	tx, err := r.beginAccount(ctx, claim.accountID)
+	if err != nil {
+		return
+	}
+	defer r.rollback(tx)
+	var attempt int
+	var retries *int
+	// These are existing role-permitted, fenced metadata reads. A NULL retry
+	// allowance must not be represented as the configured initial timeout.
+	err = tx.QueryRow(ctx, `SELECT attempt,app.coverage_route_timeout_retry_count($1,$3,$4)
+		FROM app.jobs WHERE id=$1 AND account_id=$2 AND status='running'
+		AND worker_id=$3 AND lease_token=$4 AND lease_expires_at>=clock_timestamp()`,
+		claim.jobID, claim.accountID, r.workerID, claim.leaseID).Scan(&attempt, &retries)
+	if err == nil {
+		claim.logAttempt, claim.logAttemptKnown = attempt, true
+		if retries != nil {
+			timeout := coverageRouteTimeout(r.routeTimeout, *retries)
+			claim.logTimeout = &timeout
+		}
+	}
+}
+
+func (r *CoverageRunner) executeLogged(ctx context.Context, claim coverageClaim, execute func(context.Context, coverageClaim) error) error {
+	var fields []any
+	if claim.logTimeout != nil {
+		fields = append(fields, "timeout_ms", claim.logTimeout.Milliseconds())
+	}
+	claim.lifecycle = startJobLifecycle(ctx, r.logger, jobLogIdentity{
+		jobID: claim.jobID, uiJobID: claim.parentID, kind: "coverage-update-route",
+		attempt: claim.logAttempt, attemptKnown: claim.logAttemptKnown,
+	}, fields...)
+	executionErr := execute(ctx, claim)
+	readOutcome := r.readJobOutcome
+	if r.outcomeReader != nil {
+		readOutcome = r.outcomeReader
+	}
+	return claim.lifecycle.finish(ctx, executionErr, func(ctx context.Context) (jobOutcome, error) {
+		outcome, err := readOutcome(ctx, claim)
+		outcome.result = claim.lifecycle.result
+		// Recovery can supersede a queued job without incrementing its attempt.
+		// This role cannot read stored route outcomes, so credit success only
+		// when this execution observed its own committed result.
+		outcome.completionUnconfirmed = outcome.status == "succeeded" && outcome.result == ""
+		return outcome, err
+	}, func(outcome jobOutcome) []any {
+		if outcome.status == "succeeded" || outcome.status == "partially-succeeded" {
+			fields := append([]any(nil), claim.lifecycle.resultFields...)
+			if outcome.result != "" {
+				fields = append(fields, "outcome", outcome.result)
+			}
+			return fields
+		}
+		return nil
+	})
+}
+
+func (r *CoverageRunner) readJobOutcome(ctx context.Context, claim coverageClaim) (jobOutcome, error) {
+	tx, err := r.beginAccount(ctx, claim.accountID)
+	if err != nil {
+		return jobOutcome{}, err
+	}
+	defer r.rollback(tx)
+	var outcome jobOutcome
+	err = tx.QueryRow(ctx, `SELECT status,attempt FROM app.jobs WHERE id=$1 AND account_id=$2`,
+		claim.jobID, claim.accountID).Scan(&outcome.status, &outcome.attempt)
+	return outcome, err
+}
+
+func (r *CoverageRunner) executeClaimed(ctx context.Context, claim coverageClaim, started time.Time) error {
 	opCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	heartbeat := newCoverageHeartbeatControl()
@@ -256,15 +343,15 @@ func (r *CoverageRunner) RunOnce(ctx context.Context) (bool, error) {
 		cancel(err)
 		heartbeat.stopAndWait()
 		if handled, interruptedErr := r.handleInterruption(claim, cause); handled {
-			return true, interruptedErr
+			return interruptedErr
 		}
-		return true, r.failClassifiedDetached(claim, started, coverageStageRouteRead, failure)
+		return r.failClassifiedDetached(claim, started, coverageStageRouteRead, failure)
 	}
 	digest := canonicalRouteInputSHA256(route.points)
 	if !bytes.Equal(digest[:], claim.routeDigest) {
 		cancel(errors.New("coverage route digest changed"))
 		heartbeat.stopAndWait()
-		return true, r.failClassifiedDetached(claim, started, coverageStageRouteRead, coverageFailure{code: "coverage-route-invalid", summary: "Coverage route input changed before matching."})
+		return r.failClassifiedDetached(claim, started, coverageStageRouteRead, coverageFailure{code: "coverage-route-invalid", summary: "Coverage route input changed before matching."})
 	}
 
 	slotID := uuid.New()
@@ -276,9 +363,9 @@ func (r *CoverageRunner) RunOnce(ctx context.Context) (bool, error) {
 			cancel(acquireErr)
 			heartbeat.stopAndWait()
 			if handled, interruptedErr := r.handleInterruption(claim, context.Cause(opCtx)); handled {
-				return true, interruptedErr
+				return interruptedErr
 			}
-			return true, acquireErr
+			return acquireErr
 		}
 		if acquired {
 			r.metrics.admissionWait.Record(ctx, time.Since(admissionStarted).Seconds())
@@ -295,7 +382,7 @@ func (r *CoverageRunner) RunOnce(ctx context.Context) (bool, error) {
 			cancel(cause)
 			heartbeat.stopAndWait()
 			_, interruptedErr := r.handleInterruption(claim, cause)
-			return true, interruptedErr
+			return interruptedErr
 		case <-timer.C:
 		}
 	}
@@ -318,7 +405,7 @@ func (r *CoverageRunner) RunOnce(ctx context.Context) (bool, error) {
 		if errors.Is(err, readerplacement.ErrCleanupUnconfirmed) {
 			cancel(readerplacement.ErrCleanupUnconfirmed)
 			heartbeat.stopAndWait()
-			return true, readerplacement.ErrCleanupUnconfirmed
+			return readerplacement.ErrCleanupUnconfirmed
 		}
 		cleanupConfirmed = true
 		cause := context.Cause(opCtx)
@@ -327,17 +414,18 @@ func (r *CoverageRunner) RunOnce(ctx context.Context) (bool, error) {
 		heartbeat.stopAndWait()
 		released = r.releaseSlotDetached(claim, slotID) == nil
 		if handled, interruptedErr := r.handleInterruption(claim, cause); handled {
-			return true, interruptedErr
+			return interruptedErr
 		}
 		if errors.Is(err, osm.ErrMatcherGenerationChanged) {
-			return true, r.supersedeDetached(claim, started)
+			return r.supersedeDetached(claim, started)
 		}
-		return true, r.failClassifiedDetached(claim, started, coverageStageSnapshotBegin, failure)
+		return r.failClassifiedDetached(claim, started, coverageStageSnapshotBegin, failure)
 	}
 	matchCtx, stopMatch := context.WithTimeout(opCtx, matchTimeout)
 	matcherStarted := time.Now()
 	failureStage := coverageStageEvaluate
 	dbSnapshot := coverageDatabaseSnapshot{snapshot}
+	var evaluationDiagnostics coverage.EvaluationDiagnostics
 	result, matchErr := routepipeline.Evaluate(matchCtx, dbSnapshot, route.observations, routepipeline.Config{
 		PathPolicyVersion: coverage.PathPolicyVersion(claim.pathPolicyVersion),
 		Rules:             coverage.ExperimentalRules().WithMinimumTraversalMeters(claim.minimumTraversalMeters),
@@ -345,11 +433,12 @@ func (r *CoverageRunner) RunOnce(ctx context.Context) (bool, error) {
 		MovementMode: routepipeline.MovementMode(route.typeKey, route.providerLabel), Limits: routepipeline.DefaultLimits(),
 		RecoverProcessingLimits: claim.pathPolicyVersion != string(coverage.ExperimentalPathPolicyV82),
 		MemoizeSnapshot:         claim.pathPolicyVersion != string(coverage.ExperimentalPathPolicyV82),
+		Diagnostics:             &evaluationDiagnostics,
 	})
 	if matchErr == nil && result.Stats.WindowLimitRetries > 0 {
-		r.logger.Info("coverage processing-limit recovery", "job_id", claim.jobID,
+		r.logger.Info("coverage processing-limit recovery", append(jobLogArgs(claim.jobID, claim.parentID),
 			"window_retries", result.Stats.WindowLimitRetries, "excluded_points", result.Stats.LimitSkippedPoints,
-			"skipped_enhancements", result.Stats.LimitSkippedEnhancements)
+			"skipped_enhancements", result.Stats.LimitSkippedEnhancements)...)
 	}
 	r.metrics.matcherDuration.Record(ctx, time.Since(matcherStarted).Seconds())
 	var prepared []routepipeline.PreparedMatch
@@ -379,9 +468,6 @@ func (r *CoverageRunner) RunOnce(ctx context.Context) (bool, error) {
 	}
 	// Classify before cleanup can cancel or expire the matcher context.
 	failure := classifyCoverageFailure(matchCtx, failureStage, matchErr)
-	if failure.code == "coverage-route-timeout" {
-		failure.summary = coverage.TimeoutFailureSummary(matchTimeout)
-	}
 	closeCtx, closeCancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	closeErr := snapshot.Close(closeCtx)
 	cleanupConfirmed = snapshot.PhysicalConnectionClosed()
@@ -390,7 +476,7 @@ func (r *CoverageRunner) RunOnce(ctx context.Context) (bool, error) {
 	if !cleanupConfirmed {
 		cancel(readerplacement.ErrCleanupUnconfirmed)
 		heartbeat.stopAndWait()
-		return true, readerplacement.ErrCleanupUnconfirmed
+		return readerplacement.ErrCleanupUnconfirmed
 	}
 	if closeErr != nil {
 		// Socket/rollback errors may contain private driver details. Physical
@@ -414,18 +500,20 @@ func (r *CoverageRunner) RunOnce(ctx context.Context) (bool, error) {
 		cancel(matchErr)
 		heartbeat.stopAndWait()
 		if handled, interruptedErr := r.handleInterruption(claim, cause); handled {
-			return true, interruptedErr
+			return interruptedErr
 		}
 		if errors.Is(matchErr, errLeaseLost) {
-			return true, nil
+			return nil
 		}
-		return true, r.failClassifiedDetached(claim, started, failureStage, failure)
+		failure = withCoverageEvaluationDiagnostics(failure, failureStage, matchTimeout, evaluationDiagnostics.Snapshot())
+		return r.failClassifiedDetached(claim, started, failureStage, failure)
 	}
 	cancel(nil)
 	heartbeat.stopAndWait()
-	r.logger.Info("coverage route completed", "job_id", claim.jobID, "outcome", outcome,
-		"segments", len(prepared), "duration_ms", time.Since(started).Milliseconds(), "timeout_ms", matchTimeout.Milliseconds())
-	return true, nil
+	if claim.lifecycle != nil {
+		claim.lifecycle.resultFields = []any{"segments", len(prepared)}
+	}
+	return nil
 }
 
 func (r *CoverageRunner) beginMatcherSnapshot(ctx context.Context, claim coverageClaim, slot uuid.UUID, targets []osm.MatcherGeneration) (*osm.MatcherSnapshot, error) {
@@ -782,7 +870,8 @@ func (r *CoverageRunner) releaseSlotDetached(claim coverageClaim, slot uuid.UUID
 	}
 	r.metrics.control(ctx, "release", result, err)
 	if err != nil {
-		r.logger.Warn("coverage matcher slot release failed", "error", err)
+		r.logger.Warn("coverage matcher slot release failed",
+			append(jobLogArgs(claim.jobID, claim.parentID), "error", jobLogError(err))...)
 	}
 	// A committed false result proves this account/owner/lease no longer owns
 	// the slot. Errors leave ownership unresolved and require deferred retry.
@@ -812,6 +901,9 @@ func (r *CoverageRunner) persist(ctx context.Context, claim coverageClaim, durat
 		return "", r.rejectionCause(claim)
 	}
 	r.metrics.terminal(ctx, *outcome, "")
+	if claim.lifecycle != nil {
+		claim.lifecycle.result = *outcome
+	}
 	return *outcome, nil
 }
 
@@ -852,6 +944,9 @@ func (r *CoverageRunner) supersedeDetached(claim coverageClaim, started time.Tim
 		return err
 	}
 	r.metrics.terminal(ctx, "superseded", "")
+	if claim.lifecycle != nil {
+		claim.lifecycle.result = "superseded"
+	}
 	return nil
 }
 
@@ -915,7 +1010,7 @@ func (r *CoverageRunner) rollback(tx pgx.Tx) {
 	defer cancel()
 	if err := tx.Rollback(ctx); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
 		r.metrics.control(ctx, "rollback", "", err)
-		r.logger.Warn("coverage transaction rollback failed", "error", err)
+		r.logger.Warn("coverage transaction rollback failed", "error", jobLogError(err))
 	}
 }
 

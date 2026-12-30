@@ -155,17 +155,14 @@ func ScanNotification(row interface{ Scan(...any) error }) (generated.Notificati
 		value := apicore.CompactUUID(*sourceID)
 		item.SourceId = &value
 	}
-	if display := IngestPresentationStatus(kind, status, progress); item.Type == "ingest-terminal" && display != status {
+	if display := IngestPresentationStatus(kind, status, progress); item.Type == "ingest-terminal" && (kind == "manual-ingest" || kind == "scheduled-ingest") {
 		switch display {
 		case "partially-succeeded":
-			item.Severity, item.Title = generated.NotificationSeverityWarning, "Data sync partially completed"
-			item.Message = "Data sync partially completed. One or more sources could not finish. Successfully imported data has been kept. You can retry this sync."
-			if fileOnlyFailure {
-				item.Message = "Data sync partially completed. Some source files could not be processed. Successfully imported data has been kept. You can retry this sync."
-			}
+			item.Severity, item.Title = generated.NotificationSeverityWarning, "Data sync completed with errors"
+			item.Message = "One or more sources encountered errors during sync. Review the sync task for details."
 		case "failed":
 			item.Severity, item.Title = generated.NotificationSeverityError, "Data sync failed"
-			item.Message = "Data sync could not be completed. Check the source details, then retry this sync."
+			item.Message = "Data sync could not be completed. Verify the source configuration, then try again."
 		}
 	}
 	return item, nil

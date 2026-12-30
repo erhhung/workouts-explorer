@@ -4,8 +4,9 @@ import {
   StatusBadge as SharedStatusBadge,
   type StatusBadgeTone,
 } from "../../common/components/StatusBadge";
-import * as Popover from "@radix-ui/react-popover";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { LabeledDropdown, LabeledDropdownItem } from "../../common/components/LabeledDropdown";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createJobSnapshots } from "./jobSnapshots";
 import {
   Fragment,
   useCallback,
@@ -51,7 +52,12 @@ import { DisclosureChevron } from "../../common/components/DisclosureChevron";
 import { NoticeDismissButton } from "../../common/components/NoticeDismissButton";
 import { PageNavigation } from "../../common/components/PageNavigation";
 import { useTabActive } from "../../common/components/RetainedTab";
-import { TableActionMenuContent } from "../../common/components/TableActionMenuContent";
+import {
+  TableActionMenuContent,
+  TableActionMenuRoot,
+  TableActionMenuTrigger,
+  type TableActionMenuSurface,
+} from "../../common/components/TableActionMenuContent";
 import { InfoTip, instantZone, Tooltip, ZoneBadge } from "../../common/components/Tooltip";
 import {
   captureContentScroll,
@@ -93,10 +99,9 @@ const ACTIVITY_LABELS: Record<IngestActivity["phase"], string> = {
 };
 const RETRYABLE_STATUSES = new Set<JobStatus>(["failed", "canceled", "partially-succeeded"]);
 const RETRY_EXPLANATIONS = {
-  "already-current":
-    "All unsuccessful routes from this historical run now have current coverage. No action is needed.",
+  "already-current": "All failed routes in this run now have up-to-date coverage.",
   superseded:
-    "The unsuccessful routes from this historical run have been replaced by newer Coverage work. Follow the current runs below; matching may still be pending.",
+    "The failed routes in this run have been replaced by later Coverage work; matching may still be pending.",
   "no-eligible-routes":
     "This run has no current failed or canceled route targets eligible for retry. They may have been replaced or may no longer be ready for matching. Review the current runs or refresh the details.",
   "not-latest": "A newer retry exists. Open the latest attempt in this chain.",
@@ -154,7 +159,7 @@ function retryConflictMessage(error: ApiError) {
   const reason = retryBlockedReason(error);
   if (reason) return RETRY_EXPLANATIONS[reason];
   if (error.problem.type === "https://workouts-explorer.invalid/problems/coverage-retry/busy")
-    return "Coverage work is being updated. Wait a moment, then try Retry run again.";
+    return "Coverage work is being updated. Wait a moment, then try Retry again.";
   return "The retry was not started. Review the refreshed run details for retry availability.";
 }
 const SOURCE_STATUS_LABELS: Record<SourceStatus, string> = {
@@ -242,12 +247,24 @@ function historyOperation(job: JobSummary) {
       : "Automated sync";
 }
 
+function countedItems(count: number, item: "file" | "route" | "workout") {
+  return `${count} ${item}${count === 1 ? "" : "s"}`;
+}
+
+function historyProgress(count: number, total: number, item: "route" | "workout") {
+  return `${count === total ? "" : `${count} of `}${countedItems(total, item)}`;
+}
+
 function historyResults(job: JobSummary) {
   if (job.operation === "coverage-update")
-    return `${job.routeStats?.processed ?? job.progress.current} of ${job.routeStats?.total ?? job.progress.total} routes`;
+    return historyProgress(
+      job.routeStats?.processed ?? job.progress.current,
+      job.routeStats?.total ?? job.progress.total,
+      "route",
+    );
   if (job.operation === "workout-deletion")
-    return `${job.progress.current} of ${job.progress.total} deleted`;
-  return `${job.progress.filesSucceeded} files / ${job.progress.workoutsCreated} new`;
+    return historyProgress(job.progress.current, job.progress.total, "workout");
+  return `${countedItems(job.progress.filesSucceeded, "file")} | ${job.progress.workoutsCreated} new`;
 }
 
 function CoverageProgress({ job }: { job: JobDetail }) {
@@ -268,7 +285,7 @@ function CoverageResults({ job }: { job: JobDetail }) {
   const stats = job.routeStats;
   if (!stats) return null;
   return (
-    <dl className="result-counts">
+    <dl className="result-counts result-counts--coverage">
       <div>
         <dt>Routes Processed</dt>
         <dd>{stats.processed}</dd>
@@ -426,6 +443,7 @@ function Results({
   const rejectedHelpId = useId();
   const values = results ?? progress;
   const noData =
+    progress.filesSkipped === 0 &&
     (values.filesSucceeded ?? 0) === 0 &&
     (values.filesFailed ?? 0) === 0 &&
     (values.workoutsCreated ?? 0) === 0 &&
@@ -437,16 +455,19 @@ function Results({
       <p className="sync-no-data">No files were processed.</p>
     );
   return (
-    <dl className="result-counts">
+    <dl className="result-counts result-counts--ingest">
       <div>
         <dt>Files Processed</dt>
-        <dd>
-          {Math.max(
-            0,
-            (values.filesSucceeded ?? 0) +
-              (values.filesFailed ?? 0) -
-              (progress.uploadsFailed ?? 0),
-          )}
+        <dd className="sync-file-count">
+          <span>
+            {Math.max(
+              0,
+              (values.filesSucceeded ?? 0) +
+                (values.filesFailed ?? 0) -
+                (progress.uploadsFailed ?? 0),
+            )}
+          </span>{" "}
+          <span className="sync-route-count">({progress.filesSkipped ?? 0} skipped)</span>
         </dd>
       </div>
       <div>
@@ -456,7 +477,10 @@ function Results({
           {values.workoutsCreatedWithRoute != null && (
             <>
               {" "}
-              <span className="sync-route-count">({values.workoutsCreatedWithRoute} routes)</span>
+              <span className="sync-route-count">
+                ({values.workoutsCreatedWithRoute}{" "}
+                {values.workoutsCreatedWithRoute === 1 ? "route" : "routes"})
+              </span>
             </>
           )}
         </dd>
@@ -476,7 +500,10 @@ function Results({
           {values.workoutsUpdatedWithRoute != null && (
             <>
               {" "}
-              <span className="sync-route-count">({values.workoutsUpdatedWithRoute} routes)</span>
+              <span className="sync-route-count">
+                ({values.workoutsUpdatedWithRoute}{" "}
+                {values.workoutsUpdatedWithRoute === 1 ? "route" : "routes"})
+              </span>
             </>
           )}
         </dd>
@@ -569,6 +596,35 @@ function SyncActivity({
   );
 }
 
+function DeletionRunSummary({ job }: { job: JobDetail }) {
+  let message: string | undefined;
+  switch (job.status) {
+    case "succeeded":
+      message = "Workout deletion completed successfully.";
+      break;
+    case "canceled":
+      message =
+        job.progress.current > 0
+          ? "Some workouts were not deleted due to cancellation."
+          : "No workouts were deleted due to cancellation.";
+      break;
+    case "failed":
+    case "partially-succeeded":
+      message = "Workout deletion could not be completed.";
+      break;
+  }
+  return (
+    <div className="deletion-run-summary">
+      <Progress progress={job.progress} status={job.status} unit="workouts" />
+      {message && (
+        <p className="sync-no-data" role="status" aria-live="polite">
+          {message}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function IngestRunSummary({ job, canceling = false }: { job: JobDetail; canceling?: boolean }) {
   return (
     <div className="ingest-run-summary">
@@ -622,9 +678,7 @@ function HistoryFilter({
   onChange: (value: string) => void;
 }) {
   const selectedLabel = options.find(([option]) => option === value)?.[1] ?? allLabel;
-  const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
   const anchor = useRef({
     contextElement: undefined as Element | undefined,
     getBoundingClientRect() {
@@ -633,77 +687,39 @@ function HistoryFilter({
   });
   const choices = [["", allLabel], ...options] as const;
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Anchor virtualRef={anchor} />
-      <Popover.Trigger
-        ref={(node) => {
-          trigger.current = node;
-          anchor.current.contextElement = node?.closest(".history-filters") ?? undefined;
-        }}
-        className="range-trigger history-filter-trigger"
-        aria-label={`Filter by ${label.toLowerCase()}`}
-        aria-haspopup="menu"
-        onKeyDown={(event) => {
-          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-            event.preventDefault();
-            setOpen(true);
-          }
-        }}
-      >
-        <span>{label}</span>
-        <strong>{selectedLabel}</strong>
-        <span aria-hidden="true">v</span>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          ref={menu}
-          role="menu"
-          aria-label={`${label} filter`}
-          className="menu-content history-filter-menu"
-          align="start"
-          sideOffset={12}
-          avoidCollisions={false}
-          collisionPadding={12}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            menu.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
-          }}
-          onKeyDown={(event) => {
-            if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-            event.preventDefault();
-            const items = [
-              ...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
-            ];
-            const index = items.indexOf(document.activeElement as HTMLButtonElement);
-            const next =
-              event.key === "Home"
-                ? 0
-                : event.key === "End"
-                  ? items.length - 1
-                  : (index + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
-            items[next]?.focus();
-          }}
-        >
-          {choices.map(([option, optionLabel]) => (
-            <button
-              key={option}
-              type="button"
-              role="menuitemradio"
-              aria-checked={value === option}
-              tabIndex={value === option ? 0 : -1}
-              className="history-filter-option"
-              onClick={() => {
-                if (value !== option) onChange(option);
-                setOpen(false);
-              }}
-            >
-              {optionLabel}
-              {value === option && <span aria-hidden="true">&#10003;</span>}
-            </button>
-          ))}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+    <LabeledDropdown
+      label={label}
+      value={selectedLabel}
+      ariaLabel={`Filter by ${label.toLowerCase()}`}
+      menuLabel={`${label} filter`}
+      triggerClassName="history-filter-trigger"
+      contentClassName="history-filter-menu"
+      anchorRef={anchor}
+      modal={false}
+      focusCurrentOnPointer
+      loop
+      triggerRef={(node) => {
+        trigger.current = node;
+        anchor.current.contextElement = node?.closest(".history-filters") ?? undefined;
+      }}
+    >
+      <DropdownMenu.RadioGroup value={value}>
+        {choices.map(([option, optionLabel]) => (
+          <LabeledDropdownItem
+            key={option}
+            radioValue={option}
+            current={value === option}
+            textValue={optionLabel}
+            className="history-filter-option"
+            onSelect={() => {
+              if (value !== option) onChange(option);
+            }}
+          >
+            {optionLabel}
+          </LabeledDropdownItem>
+        ))}
+      </DropdownMenu.RadioGroup>
+    </LabeledDropdown>
   );
 }
 
@@ -1095,6 +1111,7 @@ function ArtifactDisclosure({
 
 function JobHistoryActions({
   job,
+  surface,
   enabled,
   busy,
   blockedRetry,
@@ -1103,6 +1120,7 @@ function JobHistoryActions({
   onRetry,
 }: {
   job: JobSummary;
+  surface: TableActionMenuSurface;
   enabled: boolean;
   busy: boolean;
   blockedRetry: { jobId: string; reason: RetryUnavailableReason; dataUpdateCount: number } | null;
@@ -1165,18 +1183,17 @@ function JobHistoryActions({
   );
   useEffect(() => {
     if (!requested || prepared) return;
-    const outside = (event: PointerEvent) => {
-      if (!(event.target instanceof Node && trigger.current?.contains(event.target))) close();
-    };
     const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") close();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }
     };
-    document.addEventListener("pointerdown", outside, true);
-    window.addEventListener("keydown", escape);
+    window.addEventListener("keydown", escape, true);
     window.addEventListener("blur", close);
     return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      window.removeEventListener("keydown", escape);
+      window.removeEventListener("keydown", escape, true);
       window.removeEventListener("blur", close);
     };
   }, [requested, prepared]);
@@ -1187,14 +1204,15 @@ function JobHistoryActions({
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => event.stopPropagation()}
     >
-      <DropdownMenu.Root
+      <TableActionMenuRoot
         open={requested && enabled && Boolean(prepared)}
+        pendingOpen={requested && enabled && !busy && !prepared}
         onOpenChange={(open) => {
           if (open) void prepare();
           else close();
         }}
       >
-        <DropdownMenu.Trigger
+        <TableActionMenuTrigger
           ref={trigger}
           className="data-table-action-trigger"
           disabled={!enabled || busy}
@@ -1202,11 +1220,11 @@ function JobHistoryActions({
           aria-label={`Actions for ${historyOperation(job)} ${job.id.slice(0, 8)} on ${job.startedAt ?? job.createdAt}`}
         >
           <span aria-hidden="true">...</span>
-        </DropdownMenu.Trigger>
+        </TableActionMenuTrigger>
         <DropdownMenu.Portal>
           <TableActionMenuContent
+            surface={surface}
             className="history-action-menu"
-
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               if (trigger.current?.isConnected && enabled) {
@@ -1254,13 +1272,14 @@ function JobHistoryActions({
             )}
           </TableActionMenuContent>
         </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+      </TableActionMenuRoot>
     </span>
   );
 }
 
 function JobHistoryBulkActions({
   jobs,
+  surface,
   scope,
   enabled,
   busy,
@@ -1268,6 +1287,7 @@ function JobHistoryBulkActions({
   onRun,
 }: {
   jobs: JobSummary[];
+  surface: TableActionMenuSurface;
   scope: string;
   enabled: boolean;
   busy: boolean;
@@ -1372,18 +1392,17 @@ function JobHistoryBulkActions({
   );
   useEffect(() => {
     if (!requested || prepared) return;
-    const outside = (event: PointerEvent) => {
-      if (!(event.target instanceof Node && trigger.current?.contains(event.target))) close();
-    };
     const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") close();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }
     };
-    document.addEventListener("pointerdown", outside, true);
-    window.addEventListener("keydown", escape);
+    window.addEventListener("keydown", escape, true);
     window.addEventListener("blur", close);
     return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      window.removeEventListener("keydown", escape);
+      window.removeEventListener("keydown", escape, true);
       window.removeEventListener("blur", close);
     };
   }, [requested, prepared]);
@@ -1393,14 +1412,15 @@ function JobHistoryBulkActions({
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => event.stopPropagation()}
     >
-      <DropdownMenu.Root
+      <TableActionMenuRoot
         open={requested && enabled && Boolean(prepared)}
+        pendingOpen={requested && enabled && !busy && !prepared}
         onOpenChange={(open) => {
           if (open) void prepare();
           else close();
         }}
       >
-        <DropdownMenu.Trigger
+        <TableActionMenuTrigger
           ref={trigger}
           className="data-table-action-trigger"
           disabled={!enabled || busy}
@@ -1408,11 +1428,11 @@ function JobHistoryBulkActions({
           aria-label="Task history actions"
         >
           <span aria-hidden="true">...</span>
-        </DropdownMenu.Trigger>
+        </TableActionMenuTrigger>
         <DropdownMenu.Portal>
           <TableActionMenuContent
+            surface={surface}
             className="history-action-menu"
-
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               if (trigger.current?.isConnected && enabled) {
@@ -1458,13 +1478,61 @@ function JobHistoryBulkActions({
             )}
           </TableActionMenuContent>
         </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+      </TableActionMenuRoot>
     </span>
   );
 }
 
+function coverageRunCreationTime(value?: string) {
+  const milliseconds = Date.parse(value ?? "");
+  if (!Number.isFinite(milliseconds)) return undefined;
+  // Normalize offsets while retaining the API's sub-millisecond timestamp precision.
+  const fraction = value?.match(/\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/)?.[1] ?? "";
+  return new Date(milliseconds).toISOString().replace(/Z$/, "") + fraction.slice(3).padEnd(6, "0");
+}
+
+function useCurrentCoverageJobIds(ids: string[], history: JobSummary[], active: boolean) {
+  const client = useQueryClient();
+  const tabActive = useTabActive();
+  const uniqueIds = [...new Set(ids)];
+  const known = new Map(
+    uniqueIds.map((id) => {
+      const job =
+        history.find((item) => item.id === id) ?? client.getQueryData<JobDetail>(["job", id]);
+      return [id, coverageRunCreationTime(job?.createdAt)];
+    }),
+  );
+  const timestamps = useQueries({
+    queries: uniqueIds.map((id) => ({
+      // Cache only immutable chronology, without merging replacement status into job snapshots.
+      queryKey: ["coverage-run-created-at", id],
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const job = await api<JobDetail>(`/api/jobs/${encodeURIComponent(id)}`, { signal });
+        const createdAt = coverageRunCreationTime(job.createdAt);
+        if (job.id !== id || createdAt === undefined)
+          throw new Error("Coverage run creation time is unavailable");
+        return createdAt;
+      },
+      initialData: known.get(id),
+      enabled: tabActive && active && uniqueIds.length > 1 && known.get(id) === undefined,
+      staleTime: Infinity,
+      retry: false,
+    })),
+  });
+  const createdAt = new Map(
+    uniqueIds.map((id, index) => [id, known.get(id) ?? timestamps[index].data ?? "~"]),
+  );
+  // Supersession follows parent creation, not worker start/finish order. Unknown dates sort last.
+  return uniqueIds.sort((a, b) => {
+    const left = createdAt.get(a)!,
+      right = createdAt.get(b)!;
+    return left < right ? -1 : left > right ? 1 : a < b ? -1 : a > b ? 1 : 0;
+  });
+}
+
 function JobDetailCard({
   job,
+  history,
   preferences,
   busy,
   onCancel,
@@ -1477,6 +1545,7 @@ function JobDetailCard({
   onShowWorkoutOnMap,
 }: {
   job: JobDetail;
+  history: JobSummary[];
   preferences: Preferences;
   busy: "cancel" | "retry" | null;
   onCancel: () => void;
@@ -1500,6 +1569,26 @@ function JobDetailCard({
     blockedRetryReason ?? retryEligibility?.reason ?? (superseded ? "already-current" : undefined);
   const alreadyCurrent = retryReason === "already-current";
   const latestRetryJobId = retryReason === "not-latest" ? job.latestRetryJobId : undefined;
+  const currentCoverageJobIds = useCurrentCoverageJobIds(
+    retryEligibility?.currentCoverageJobIds ?? [],
+    history,
+    !readOnly && !suspendArtifacts,
+  );
+  const currentCoverageLinks = currentCoverageJobIds.map((id, index) => (
+    <Fragment key={id}>
+      {index > 0 ? ", " : ""}
+      <a
+        href={`/data-sync/jobs/${id}`}
+        aria-label={`View current Coverage run ${id.slice(0, 8).toUpperCase()}`}
+        onClick={(event) => {
+          event.preventDefault();
+          onSelectJob(id);
+        }}
+      >
+        {id.slice(0, 8).toUpperCase()}
+      </a>
+    </Fragment>
+  ));
   const retryExplanationId = useId();
   const waitingAfterStart = coverage && job.status === "queued" && Boolean(job.startedAt);
   return (
@@ -1624,7 +1713,7 @@ function JobDetailCard({
         )}
       </dl>
       {deletion ? (
-        <Progress progress={job.progress} status={job.status} unit="workouts" />
+        <DeletionRunSummary job={job} />
       ) : coverage ? (
         <div className="coverage-run-summary">
           <CoverageProgress job={job} />
@@ -1633,10 +1722,9 @@ function JobDetailCard({
       ) : (
         <IngestRunSummary job={job} canceling={busy === "cancel"} />
       )}
-      {job.failureSummary && (
+      {!coverage && job.failureSummary && (
         <p className="failure-copy">
-          <strong>{superseded ? "Historical run issue:" : "Run issue:"}</strong>{" "}
-          <FailureSummary text={job.failureSummary} />
+          <strong>Run issue:</strong> <FailureSummary text={job.failureSummary} />
         </p>
       )}
       {retryBlocked && (
@@ -1653,7 +1741,24 @@ function JobDetailCard({
                 ? "Retry unavailable"
                 : "Retry unavailable. "}
           </strong>
-          {retryReason === "not-latest" ? (
+          {alreadyCurrent ? (
+            currentCoverageJobIds.length > 0 ? (
+              <>
+                All failed routes in this run now have up-to-date coverage from{" "}
+                {currentCoverageJobIds.length === 1
+                  ? "a later, successful run"
+                  : "later, successful runs"}
+                : {currentCoverageLinks}
+              </>
+            ) : (
+              RETRY_EXPLANATIONS["already-current"]
+            )
+          ) : retryReason === "superseded" ? (
+            <>
+              {RETRY_EXPLANATIONS.superseded.replace(/\.$/, "")}
+              {currentCoverageJobIds.length > 0 ? <>: {currentCoverageLinks}</> : "."}
+            </>
+          ) : retryReason === "not-latest" ? (
             <>
               —a newer retry exists. Open the latest attempt in this chain
               {latestRetryJobId ? (
@@ -1679,25 +1784,8 @@ function JobDetailCard({
           )}
         </div>
       )}
-      {retryEligibility && retryEligibility.currentCoverageJobIds.length > 0 && (
-        <p className="sync-no-data">
-          Current Coverage runs for these routes (not retry ancestry):{" "}
-          {retryEligibility.currentCoverageJobIds.map((id, index) => (
-            <Fragment key={id}>
-              {index > 0 ? ", " : ""}
-              <a
-                href={`/data-sync/jobs/${id}`}
-                aria-label={`View current Coverage run ${id.slice(0, 8)}`}
-                onClick={(event) => {
-                  event.preventDefault();
-                  onSelectJob(id);
-                }}
-              >
-                {id.slice(0, 8)}
-              </a>
-            </Fragment>
-          ))}
-        </p>
+      {!retryBlocked && currentCoverageJobIds.length > 0 && (
+        <p className="sync-no-data">Current Coverage runs: {currentCoverageLinks}</p>
       )}
       {job.children.length > 0 && (
         <section className="source-runs" aria-labelledby="source-runs-heading">
@@ -1772,7 +1860,6 @@ function JobDetailCard({
                     status={child.status}
                     displayStatus={child.displayStatus}
                     cancelRequested={child.cancelRequested}
-                    style={{ position: "relative", top: ".2rem" }}
                   />
                 </div>
               )}
@@ -1825,7 +1912,7 @@ function JobDetailCard({
               aria-describedby={retryBlocked ? retryExplanationId : undefined}
               onClick={onRetry}
             >
-              {busy === "retry" ? "Retrying..." : deletion ? "Retry" : policy.retryLabel}
+              {busy === "retry" ? "Retrying..." : "Retry"}
             </button>
           )}
         </div>
@@ -1985,6 +2072,7 @@ export function DataSync({
   }, []);
   const queryClient = useQueryClient();
   const historyPageSize = preferences.pageSize;
+  const [jobSnapshots] = useState(createJobSnapshots);
   const [historyPaging, setHistoryPaging] = useState({ page: 1, pageSize: historyPageSize });
   const historyPage = historyPaging.pageSize === historyPageSize ? historyPaging.page : 1;
   if (historyPaging.pageSize !== historyPageSize)
@@ -2104,10 +2192,17 @@ export function DataSync({
     snapshot.data?.defaultJobId ??
     snapshot.data?.activeJob?.id ??
     snapshot.data?.latestJob?.id;
-  const detail = useQuery({
+  const detailQuery = useQuery({
     queryKey: ["job", effectiveJobId],
-    queryFn: ({ signal }) =>
-      api<JobDetail>(`/api/jobs/${encodeURIComponent(effectiveJobId!)}`, { signal }),
+    queryFn: async ({ signal }) => {
+      const order = jobSnapshots.startRequest();
+      const job = await api<JobDetail>(`/api/jobs/${encodeURIComponent(effectiveJobId!)}`, {
+        signal,
+      });
+      if (!signal.aborted) jobSnapshots.observe(job, order);
+      return job;
+    },
+    structuralSharing: false,
     enabled: tabActive && Boolean(effectiveJobId),
     retry: (failureCount, error) =>
       !(error instanceof ApiError && error.status === 404) && failureCount < 3,
@@ -2128,6 +2223,52 @@ export function DataSync({
         : false,
     refetchIntervalInBackground: false,
   });
+  const historyParams = new URLSearchParams({
+    page: String(historyPage),
+    pageSize: String(historyPageSize),
+  });
+  if (operationFilter) historyParams.set("operation", operationFilter);
+  if (statusFilter) historyParams.set("status", statusFilter);
+  const jobsQuery = useQuery({
+    enabled: tabActive,
+    queryKey: historyQueryKey,
+    queryFn: async ({ signal }) => {
+      const order = jobSnapshots.startRequest();
+      const list = await api<JobList>(`/api/jobs?${historyParams}`, { signal });
+      if (!signal.aborted) for (const job of list.items) jobSnapshots.observe(job, order);
+      return list;
+    },
+    structuralSharing: false,
+    refetchInterval: (query) =>
+      query.state.data?.items.some((job) => ACTIVE_STATUSES.has(job.status)) ||
+      (detailQuery.data && ACTIVE_STATUSES.has(detailQuery.data.status)) ||
+      (snapshot.data?.activeJob && ACTIVE_STATUSES.has(snapshot.data.activeJob.status))
+        ? activePollInterval
+        : pollingIntervalSeconds * 1000,
+    placeholderData: (previousData, previousQuery) => {
+      const key = previousQuery?.queryKey;
+      const sameFilters =
+        key?.length === historyQueryKey.length &&
+        key[0] === "jobs" &&
+        key[2] === operationFilter &&
+        key[3] === statusFilter &&
+        key[4] === historyPageSize;
+      return sameFilters && key?.[1] !== historyPage ? previousData : undefined;
+    },
+  });
+  if (detailQuery.data) jobSnapshots.observe(detailQuery.data);
+  if (!jobsQuery.isPlaceholderData)
+    for (const job of jobsQuery.data?.items ?? []) jobSnapshots.observe(job);
+  const detail = {
+    ...detailQuery,
+    data: detailQuery.data ? jobSnapshots.detail(detailQuery.data) : undefined,
+  };
+  const jobs = {
+    ...jobsQuery,
+    data: jobsQuery.data
+      ? { ...jobsQuery.data, items: jobsQuery.data.items.map(jobSnapshots.summary) }
+      : undefined,
+  };
   if (detail.isSuccess && !detail.isFetching && detail.data?.id === effectiveJobId)
     acceptedDetail.current = detail.data;
   useEffect(() => {
@@ -2196,7 +2337,10 @@ export function DataSync({
   ]);
   const detailNotFound = detail.error instanceof ApiError && detail.error.status === 404;
   if (detailNotFound) acceptedDetail.current = undefined;
-  const displayedDetail = effectiveJobId && !detailNotFound ? acceptedDetail.current : undefined;
+  const displayedDetail =
+    effectiveJobId && !detailNotFound && acceptedDetail.current
+      ? jobSnapshots.detail(acceptedDetail.current)
+      : undefined;
   const detailReadOnly =
     displayedDetail?.id !== effectiveJobId || Boolean(detail.error) || detail.isPending;
   useLayoutEffect(() => {
@@ -2239,34 +2383,6 @@ export function DataSync({
     previousSnapshotJobs.current = snapshotJobSignature;
     if (hadSnapshot) void queryClient.invalidateQueries({ queryKey: ["jobs"] });
   }, [queryClient, snapshot.data, snapshotJobSignature]);
-  const historyParams = new URLSearchParams({
-    page: String(historyPage),
-    pageSize: String(historyPageSize),
-  });
-  if (operationFilter) historyParams.set("operation", operationFilter);
-  if (statusFilter) historyParams.set("status", statusFilter);
-  const jobs = useQuery({
-    enabled: tabActive,
-    queryKey: historyQueryKey,
-    queryFn: ({ signal }) => api<JobList>(`/api/jobs?${historyParams}`, { signal }),
-    // Terminal Coverage projections and filtered totals can change independently.
-    refetchInterval: (query) =>
-      query.state.data?.items.some((job) => ACTIVE_STATUSES.has(job.status)) ||
-      (displayedDetail && ACTIVE_STATUSES.has(displayedDetail.status)) ||
-      (snapshot.data?.activeJob && ACTIVE_STATUSES.has(snapshot.data.activeJob.status))
-        ? activePollInterval
-        : pollingIntervalSeconds * 1000,
-    placeholderData: (previousData, previousQuery) => {
-      const previousKey = previousQuery?.queryKey;
-      const sameFilters =
-        previousKey?.length === historyQueryKey.length &&
-        previousKey[0] === "jobs" &&
-        previousKey[2] === operationFilter &&
-        previousKey[3] === statusFilter &&
-        previousKey[4] === historyPageSize;
-      return sameFilters && previousKey?.[1] !== historyPage ? previousData : undefined;
-    },
-  });
 
   function changeHistoryPage(nextPage: number) {
     pendingHistoryPageScroll.current = captureContentScroll(historyResultsRef.current);
@@ -2295,7 +2411,7 @@ export function DataSync({
   }, [historyPageSize]);
 
   useLayoutEffect(() => {
-    if (!jobs.isSuccess || jobs.isFetching || jobs.isPlaceholderData) return;
+    if (!jobs.isSuccess || jobs.isFetching || jobs.isPlaceholderData || !jobs.data) return;
     const lastPage = Math.max(1, jobs.data.pagination.totalPages);
     if (historyPage > lastPage) {
       pendingHistoryPageScroll.current = undefined;
@@ -2430,6 +2546,7 @@ export function DataSync({
         csrfToken,
       );
       if (!mounted.current) return;
+      jobSnapshots.observe(updated);
       queryClient.setQueryData(["job", target.id], updated);
       observeRestoredDeletion(updated);
       queryClient.setQueriesData<JobList>({ queryKey: ["jobs"] }, (current) =>
@@ -2437,14 +2554,7 @@ export function DataSync({
           ? {
               ...current,
               items: current.items.map((job) =>
-                job.id === updated.id
-                  ? {
-                      ...job,
-                      status: updated.status,
-                      displayStatus: updated.displayStatus,
-                      cancelRequested: updated.cancelRequested,
-                    }
-                  : job,
+                job.id === updated.id ? jobSnapshots.summary(updated) : job,
               ),
             }
           : current,
@@ -2517,7 +2627,8 @@ export function DataSync({
         csrfToken,
       );
       if (!mounted.current) return;
-      selectJob(accepted.jobId, accepted.reused ? "Existing retry selected." : "Retry accepted.");
+      setAnnouncement("");
+      selectJob(accepted.jobId);
       await refreshOperations(target.id);
     } catch (error) {
       if (!mounted.current) return;
@@ -2634,7 +2745,9 @@ export function DataSync({
       setAnnouncement(
         failed
           ? `${label}: ${accepted} accepted; ${failed} could not be accepted. Review the refreshed runs and try again.`
-          : `${label} accepted.`,
+          : command === "retry"
+            ? ""
+            : `${label} accepted.`,
       );
     } finally {
       commandLock.current = false;
@@ -2773,9 +2886,10 @@ export function DataSync({
     event.stopPropagation();
     selectJob(job.id);
   };
-  const historyActions = (job: JobSummary) => (
+  const historyActions = (job: JobSummary, surface: TableActionMenuSurface = "table") => (
     <JobHistoryActions
       job={job}
+      surface={surface}
       enabled={!historyReadonly}
       busy={commandBusy !== null}
       blockedRetry={blockedRetry}
@@ -2784,9 +2898,10 @@ export function DataSync({
       onRetry={(job) => void retry(job)}
     />
   );
-  const historyBulkActions = () => (
+  const historyBulkActions = (surface: TableActionMenuSurface = "table") => (
     <JobHistoryBulkActions
       jobs={jobs.data?.items ?? []}
+      surface={surface}
       scope={`${historyPageSize}:${historyPage}:${operationFilter}:${statusFilter}:${jobs.data?.items.map((job) => job.id).join(",") ?? ""}`}
       enabled={!historyReadonly}
       busy={commandBusy !== null}
@@ -2809,16 +2924,6 @@ export function DataSync({
           <NoticeDismissButton onDismiss={() => setUploadError("")} />
         </div>
       )}
-      <a
-        className="mobile-back"
-        href="/"
-        onClick={(event) => {
-          event.preventDefault();
-          navigate("/");
-        }}
-      >
-        Back to Summary
-      </a>
       <div
         className={
           announcement
@@ -3230,6 +3335,7 @@ export function DataSync({
           {displayedDetail && (
             <JobDetailCard
               job={displayedDetail}
+              history={jobs.isPlaceholderData ? [] : (jobs.data?.items ?? [])}
               preferences={preferences}
               busy={commandJobId === displayedDetail.id ? commandBusy : null}
               commandPending={commandBusy !== null || detailReadOnly}
@@ -3360,24 +3466,41 @@ export function DataSync({
               </table>
             </div>
             <div className="sync-history-cards">
-              <div className="history-card-actions">{historyBulkActions()}</div>
+              <div className="history-card-actions">{historyBulkActions("card")}</div>
               {jobs.data.items.map((job) => (
                 <article
                   key={job.id}
                   className="history-job-card"
                   tabIndex={historyReadonly ? -1 : 0}
+                  aria-label={`View detail for ${historyOperation(job)} on ${job.startedAt ?? job.createdAt}`}
                   onClick={(event) => rowClick(event, job)}
                   onKeyDown={(event) => rowKey(event, job)}
                 >
-                  <div>
-                    <time>{dateTime(job.startedAt ?? job.createdAt, preferences)}</time>
-                    <StatusText
-                      status={job.displayStatus ?? job.status}
-                      cancelRequested={job.cancelRequested}
-                    />
-                    {historyActions(job)}
+                  <div className="history-card-heading">
+                    <dl className="history-card-started">
+                      <div>
+                        <dt>Started</dt>
+                        <dd>
+                          <time dateTime={job.startedAt ?? job.createdAt}>
+                            {dateTime(job.startedAt ?? job.createdAt, preferences)}
+                          </time>
+                        </dd>
+                      </div>
+                    </dl>
+                    <span className="history-card-status">
+                      <StatusText
+                        status={job.displayStatus ?? job.status}
+                        cancelRequested={job.cancelRequested}
+                      />
+                      <StatusBadge
+                        status={job.status}
+                        displayStatus={job.displayStatus}
+                        cancelRequested={job.cancelRequested}
+                      />
+                    </span>
+                    {historyActions(job, "card")}
                   </div>
-                  <dl>
+                  <dl className="history-card-fields">
                     <div>
                       <dt>Operation</dt>
                       <dd>{historyOperation(job)}</dd>

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { JSDOM } from "jsdom";
+import postcss from "postcss";
 import { readApplicationStyles } from "./ui-source.mjs";
 
 const css = readApplicationStyles().replace(/\s+/g, " ");
@@ -203,25 +206,29 @@ if (
     "Route and coverage popup roots must sit above map overlays without intercepting hover",
   );
 if (
-  !/\.map-banner--coverage-detail\s*\{[^}]*z-index:\s*7\s*;[^}]*top:\s*auto\s*;[^}]*bottom:\s*max\(var\(--feedback-anchor,\s*6rem\),\s*env\(safe-area-inset-bottom\)\)/.test(
+  !/\.map-banner--coverage-detail\s*\{[^}]*z-index:\s*7\s*;[^}]*top:\s*auto\s*;[^}]*bottom:\s*calc\(\s*var\(--feedback-screen-bottom-offset,\s*0px\)\s*\+\s*max\(\s*var\(--coverage-detail-edge-gap,\s*var\(--feedback-anchor,\s*6rem\)\),\s*env\(safe-area-inset-bottom\)\s*\)\s*\)\s*;[^}]*transform:\s*translateX\(-50%\)/.test(
     css,
   )
 )
   throw new Error(
-    "Coverage detail feedback must remain above the legend and clear the bottom map controls",
+    "Coverage detail feedback must mirror screen-edge gaps, respect the safe area and grow upward",
   );
 if (
-  !/\.road-coverage-error-dialog\s*\{[^}]*--road-coverage-error-inset:\s*var\(--space-5\)/.test(
+  !/\.table-retry-action\s*\{[^}]*min-height:\s*var\(--compact-action-height\)[^}]*border-radius:\s*999px[^}]*font-size:\s*0\.85rem/.test(
     css,
   ) ||
-  !/\.road-coverage-error-dialog \.dialog-heading\s*\{[^}]*padding:\s*var\(--road-coverage-error-inset\)/.test(
+  !/\.table-retry-action::after\s*\{[^}]*inset:\s*calc\(\(var\(--compact-action-height\) - 2\.75rem\) \/ 2\) 0/.test(
     css,
   ) ||
-  !/\.road-coverage-error-dialog \.dialog-actions\s*\{[^}]*padding-inline:\s*var\(--road-coverage-error-inset\)/.test(
+  !/\.table-viewport-message\s*\{[^}]*pointer-events:\s*none/.test(css) ||
+  !/\.table-message-content\s*\{[^}]*display:\s*grid[^}]*justify-items:\s*center[^}]*min-width:\s*0[^}]*max-width:\s*100%/.test(
     css,
-  )
+  ) ||
+  !/\.table-message-action\s*\{[^}]*pointer-events:\s*auto/.test(css)
 )
-  throw new Error("Road Coverage error dialog content and actions must share one horizontal inset");
+  throw new Error(
+    "Road Coverage Retry must be a compact rounded table-message action with an adequate hit area",
+  );
 if (
   !/\.map-route-toolbar,\s*\.map-route-list\s*\{[^}]*--map-route-toggle-width:\s*2\.3rem[^}]*--map-route-checkbox-size:\s*1rem/.test(
     css,
@@ -242,6 +249,13 @@ if (
   throw new Error("Map route popups must auto-size two aligned detail columns");
 if (!/\.map-circle-button\s*\{[^}]*border-radius:\s*50%[^}]*color:\s*var\(--accent\)/.test(css))
   throw new Error("Map zoom controls must remain circular and use the accent color");
+if (
+  !/:root\s*\{[^}]*--map-control-size:\s*44px\s*;/.test(css) ||
+  !/\.map-circle-button\s*\{[^}]*width:\s*var\(--map-control-size\)[^}]*height:\s*var\(--map-control-size\)/.test(
+    css,
+  )
+)
+  throw new Error("Map circular controls must inherit the shared 44px control-size token");
 if (!/\.map-canvas \.maplibregl-canvas:focus-visible\s*\{[^}]*outline:\s*0/.test(css))
   throw new Error("The focused map canvas must not draw a border over diagnostic geometry");
 if (
@@ -256,22 +270,100 @@ if (/\.map-route-list li:hover[^}]*#c026ff/.test(css))
   );
 if (!/\.avatar-trigger:hover\s*\{[^}]*background:\s*transparent/.test(css))
   throw new Error("Account menu trigger must retain its background on hover");
+const headerTree = postcss.parse(css);
+// Resolve the actual fit selectors without a browser. Media-only rules cannot
+// supply the base layout or make narrow-stage navigation available.
+const headerRules = headerTree.nodes.filter(
+  (node) => node.type === "rule" && /\.app-header\b|\.header-/.test(node.selector),
+);
+const headerDOM = new JSDOM(
+  '<header class="app-header"><nav class="header-navigation"><div class="header-tabs"></div><button class="header-tab-trigger"></button></nav></header>',
+);
+const header = headerDOM.window.document.querySelector("header");
+const declarationsFor = (element) => {
+  const declarations = {};
+  for (const rule of headerRules)
+    if (element.matches(rule.selector))
+      for (const node of rule.nodes) if (node.type === "decl") declarations[node.prop] = node.value;
+  return declarations;
+};
+const symmetricInset = (declaration) => {
+  const values = postcss.list.space(declaration.value);
+  const inset = "var(--header-side-inset)";
+  if (declaration.prop === "padding")
+    return (
+      values[values.length === 1 ? 0 : 1] === inset && (values.length < 4 || values[3] === inset)
+    );
+  return values.every((value) => value === inset);
+};
+const baseHeader = declarationsFor(header);
+const safeAreaInset =
+  /^max\(var\(--space-3\),\s*env\(safe-area-inset-left\),\s*env\(safe-area-inset-right\)\)$/;
 if (
-  !/--header-side-inset:\s*max\(var\(--space-3\),\s*env\(safe-area-inset-left\),\s*env\(safe-area-inset-right\)\)/.test(
-    css,
-  ) ||
-  !/@media \(min-width:\s*46\.5rem\)[\s\S]*\.app-header\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+minmax\(0,\s*1fr\)/.test(
-    css,
-  ) ||
-  !/@media \(min-width:\s*48rem\)[\s\S]*\.app-header\s*\{[^}]*padding-inline:\s*var\(--header-side-inset\)/.test(
-    css,
+  baseHeader.display !== "grid" ||
+  !/^minmax\(0,\s*1fr\) auto minmax\(0,\s*1fr\)$/.test(baseHeader["grid-template-columns"] ?? "") ||
+  !safeAreaInset.test(baseHeader["--header-side-inset"] ?? "") ||
+  !(baseHeader.padding || baseHeader["padding-inline"])
+)
+  throw new Error("Header tabs require equal side tracks and safe-area-aware insets at all widths");
+headerTree.walkRules((rule) => {
+  if (!rule.selectors.includes(".app-header")) return;
+  rule.walkDecls("--header-side-inset", (declaration) => {
+    if (!safeAreaInset.test(declaration.value))
+      throw new Error("Header inset overrides must account for both safe-area edges symmetrically");
+  });
+  rule.walkDecls(/^padding(?:-(?:inline(?:-start|-end)?|left|right))?$/, (declaration) => {
+    if (!symmetricInset(declaration))
+      throw new Error(
+        "Header edge spacing must use the same safe-area-aware inset in every layout",
+      );
+  });
+});
+for (let fit = 0; fit <= 5; fit++) {
+  header.dataset.headerFit = String(fit);
+  const navigation = declarationsFor(header.querySelector("nav"));
+  const tabs = declarationsFor(header.querySelector(".header-tabs"));
+  const trigger = declarationsFor(header.querySelector("button"));
+  const frame = declarationsFor(header);
+  if (
+    frame.display !== "grid" ||
+    frame.visibility === "hidden" ||
+    navigation.display !== "grid" ||
+    navigation.visibility === "hidden" ||
+    navigation["pointer-events"] === "none" ||
+    navigation["justify-self"] !== "center" ||
+    (fit < 3
+      ? tabs.display !== "flex" || tabs.visibility === "hidden" || trigger.display !== "none"
+      : tabs.visibility !== "hidden" ||
+        tabs["pointer-events"] !== "none" ||
+        trigger.display !== "flex" ||
+        trigger.visibility === "hidden" ||
+        trigger["pointer-events"] === "none") ||
+    (fit === 5 && (navigation["grid-area"] !== "1 / 1" || trigger["max-width"] !== "100%"))
   )
+    throw new Error(`Header fit stage ${fit} must retain centered, usable primary navigation`);
+}
+headerDOM.window.close();
+const headerSource = readFileSync(
+  new URL("../src/common/components/ResponsiveHeader.tsx", import.meta.url),
+  "utf8",
+);
+if (
+  !/const dropdown = fit >= 3;/.test(headerSource) ||
+  !/<nav\b[^>]*aria-label=\{navigationLabel\}/.test(headerSource) ||
+  !/<div\b[^>]*className="header-tabs"[^>]*aria-hidden=\{dropdown \|\| undefined\}/.test(
+    headerSource,
+  ) ||
+  !/tabIndex=\{dropdown \? -1 : undefined\}/.test(headerSource) ||
+  !/<Select\.Trigger\b[^>]*aria-label=\{[^}]+\}[^>]*aria-hidden=\{!dropdown \|\| undefined\}[^>]*tabIndex=\{dropdown \? 0 : -1\}/.test(
+    headerSource,
+  ) ||
+  !/<Select\.Content\b[^>]*aria-label=\{/.test(headerSource) ||
+  !/aria-current=\{tab.current \? "page" : undefined\}/.test(headerSource)
 )
   throw new Error(
-    "Header tabs require equal side tracks and symmetric safe-area-aware edge spacing",
+    "Header fit stages must preserve labeled Select navigation, current-page semantics and keyboard stops",
   );
-if (/\.app-header\s*\{[^}]*padding-inline:\s*var\(--space-(?:8|12)\)/.test(css))
-  throw new Error("Wide layouts must not override the header's equal edge spacing");
 const zoomSVG = /\.map-circle-button > svg\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
 if (
   !/display:\s*block/.test(zoomSVG) ||

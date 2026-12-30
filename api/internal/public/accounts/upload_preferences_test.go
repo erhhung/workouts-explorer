@@ -11,7 +11,7 @@ import (
 func TestUploadConcurrencyValidationAndPatch(t *testing.T) {
 	server := apiapp.NewServer(&apicore.Server{})
 	for _, count := range []int{-1, 0, 1, 2, 3, 4, 5, 6} {
-		value := generated.Preferences{Theme: "dark", Units: "metric", Timezone: "UTC", FirstWeekday: "monday", ClockFormat: "24h", DateFormat: "mm/dd/yyyy", PageSize: 25, CustomDateRangeLimit: 3, MaxConcurrentUploads: count}
+		value := generated.Preferences{Theme: "dark", Units: "metric", Timezone: "UTC", FirstWeekday: "monday", ClockFormat: "24h", DateFormat: "mm/dd/yyyy", CustomDateRangeLimit: 3, MaxConcurrentUploads: count}
 		field, _ := server.ValidatePreferences(value)
 		if count >= 1 && count <= 5 && field != "" {
 			t.Fatalf("valid count %d rejected: %s", count, field)

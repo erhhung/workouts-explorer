@@ -268,9 +268,17 @@ data.
 1. The Preferences dialog allows changing full display name, theme, units, default time zone, date
    format, first weekday, clock format, workout columns, and table rows per page. The row preference
    applies to Summary, Road Coverage, Stats report tables and their detail dialogs, and Data Sync
-   Task history. Choices are 10, 25, 50, 75 and 100; the Helm chart default remains 25. Fixed-frame
-   tables reserve at most 10 visible rows when the preference is 10, otherwise at most 25. Page
-   retrieval still honors the selected page size; larger pages scroll within that frame.
+   Task history and administrator tables. This choice is browser-local, shared across same-origin
+   tabs and owner/admin views, not account-level. Choices are 10, 25, 50, 75 and 100 within the API
+   ceiling. Without a valid local override, use the configured new-account table default exposed as
+   `defaultTableRowsPerPage` in `/api/config`, sourced from Helm
+   `users.defaultPreferences.tableRowsPerPage`; the chart default remains 25. Show only the five
+   numeric choices, without a Browser default option. Do not persist the implicit default on mount
+   or an unrelated save. Account DTOs and database preference tables have no page-size field;
+   logout/account switching/resize retain an explicit browser choice. Other Display settings remain
+   account-specific. Fixed-frame tables normally reserve at most 10 visible rows for preference 10,
+   otherwise at most 25, while retrieving the full page. Summary's short-screen exception below may
+   reserve the full preference instead and let the page scroll.
 2. Dark theme is the default; light theme is available.
 3. Imperial units, Monday week start, and 12-hour time are defaults. A combined date/time display
    joins the preference-formatted date and time with exactly `, `. Normalize the browser's date/time
@@ -311,9 +319,10 @@ data.
     page; direct form links fall back to Application settings. Secret/owner sessions stay unchanged.
     Its Preferences dialog contains the same Profile fields and six common Display settings (theme,
     units, time zone, clock/date formats and rows/page), omitting owner-only fields and Diagnostics.
-    Store this independently from owner preferences; only full name is editable in Profile, with
-    username admin and bootstrap-populated email read-only. The theme shortcut saves through the
-    administrator preference endpoint.
+    Store account-specific fields independently from owner preferences; rows/page uses the same
+    browser-local choice. Only full name is editable in Profile, with username admin and
+    bootstrap-populated email read-only. The theme shortcut saves through the administrator
+    preference endpoint.
 13. Both roles share About Workouts Explorer. The footer is **Version <version> | <build date>**,
     sourced from VERSION and the UI build timestamp, formatted in the identity's date order/time
     zone. Build metadata is fixed for that artifact, not the current browser date.
@@ -331,8 +340,8 @@ data.
 13. Display settings use these two-column rows, stacking naturally on narrow screens: **Theme |
     Units**, **Time zone | Clock format**, **Date format | First weekday**, **Custom date ranges |
     Table rows per page**. Saving applies the preference to retained views and persists it across
-    login/reload. The default is folded into the existing user-preferences migration, without a new
-    migration number.
+    login/reload. Rows/page persists in browser storage while the other settings use their existing
+    account endpoints. No schema migration is introduced for this presentation preference.
 14. Owner Display settings place **Prefer map labels in English** directly below Workout columns,
     without subtext. It uses the standard half-width frame, like other dropdown and text fields in
     the Preferences dialog, stacking to full width on narrow screens. Save persists this choice
@@ -1087,9 +1096,12 @@ criteria are not a deployment, live-cloud smoke or acceptance receipt.
     unchanged content/route. Post-commit ingest repair or leased reconciliation consumes the outbox;
     content and route hashes remain genuine, not manipulated to force rematching. Missing map data
     defers matching; no-route/deleted workouts need no match.
-12. Pending/completed workout-deletion tombstones suppress resurrection through replacement sources.
-    Source deletion alone retains workouts and permits eligible adoption; it is not workout
-    deletion.
+12. Pending workout-deletion targets fence imports while cleanup is active. Completed deletion keeps
+    its immutable audit but permits the original input to create a new workout UUID. Manual upload,
+    manual sync and automated sync follow the same rule: a file is eligible again when any of its
+    imported workouts is missing. Reimport recreates missing workouts and compares surviving ones
+    normally, without duplicating them. Source deletion alone retains workouts and permits eligible
+    adoption; it is not workout deletion.
 
 ### Validation
 
@@ -1110,12 +1122,12 @@ criteria are not a deployment, live-cloud smoke or acceptance receipt.
 ### Acceptance criteria
 
 - Given the same unchanged workout in an explicitly forced bounded reimport through its mapped
-  source, when processed, then no duplicate is created and matched_unchanged provenance is appended;
-  file skipping alone does not append a new workout import event.
+  source, when processed, then no duplicate is created and `matched-unchanged` provenance is
+  appended; file skipping alone does not append a new workout import event.
 - Given changed route content for the same provider ID through its mapped source, when reingested,
   then the existing workout and derived map data are updated.
 - Given the same provider identity owned by another non-deleted source, even disabled or
-  disconnected, when imported, then no duplicate/update/adoption occurs and `skipped_live_owner` is
+  disconnected, when imported, then no duplicate/update/adoption occurs and `skipped-live-owner` is
   recorded.
 - Given a single deleted-source owner, when another source imports that identity, then the UUID and
   history survive, incoming content becomes authoritative and `adopted` plus a durable Coverage
@@ -1123,8 +1135,13 @@ criteria are not a deployment, live-cloud smoke or acceptance receipt.
 - Given an unchanged file blocked by Local A while Cloud B syncs, when A is deleted, then the epoch
   advances and the next fresh B sync rereads/adopts; a later B sync skips unchanged metadata. See
   the [worked example](icloud-source-setup.md#worked-source-switch-example).
-- Given a pending/completed workout deletion or ambiguous identity, when a replacement source
-  imports it, then it cannot resurrect or silently merge the workout.
+- Given a pending workout deletion or ambiguous identity, when a replacement source imports it, then
+  it cannot race cleanup or silently merge the workout.
+- Given a previously imported file containing A, B and C, when A and B have been physically deleted,
+  then any import method can process the file again and report two created workouts plus one
+  unchanged workout, or one updated workout if C's incoming content changed. An unrelated complete
+  file remains skippable. A recreated workout can be deleted again without a historical-identity
+  uniqueness conflict.
 
 ## Feature: Retain And Export Route Data
 
@@ -1274,8 +1291,10 @@ period.
    framed-row padding.
 
 9. Application record keys, including event/log metadata, use camelCase. Application-defined enum
-   identifiers use kebab-case throughout code, API contracts and stored records. Display labels and
-   standard protocol syntax retain their normal forms. Strict field bounds remain enforced.
+   identifiers use kebab-case throughout code, API contracts and stored records. OSM enum values are
+   the explicit exception: source and derived OSM classifications use snake_case consistently in
+   producers, validators, stored map data and Coverage consumers. Display labels and standard
+   protocol syntax retain their normal forms. Strict field bounds remain enforced.
 
 ## Feature: Review Summary
 
@@ -1323,7 +1342,10 @@ As a user, I want a concise statistical and tabular summary of workouts in a sel
    help uses the same capped `active` value and the exact `timespan`, for example,
    `9:38p - 12:28a | 2:50:40 timespan | 2:40:03 active`. Stored provider values and aggregate,
    sorting and filtering inputs retain their source precision; this cap applies to individual
-   workout duration presentation.
+   workout duration presentation. The compact sortable header matches the wide table's styling,
+   alignment and sorting behavior. Collapsed cards stay at short row height, with equal gaps between
+   cards. Expanded details use **Start time** and **End time**, muted `n/a` for unavailable values,
+   and no redundant outdoor/route footer.
 9. Elevation fields are available for all routes and shown by default for configured types such as
    Hiking.
 10. Pagination keeps the current table mounted at full opacity while the next page loads, reserves
@@ -1411,6 +1433,11 @@ As a user, I want a concise statistical and tabular summary of workouts in a sel
   navigation and standard insets; never shrink the frame merely to the record count or introduce
   blank scrollable rows. Center **No workouts in this date range.** in its empty body. Workout
   routes and Consistency use the same wording.
+- When changing ranges from an empty Workout log, keep the empty table/message visible while the new
+  range refreshes. Replace it atomically with accepted rows, or retain the message for a fresh empty
+  result. Stale cached rows, including those predating a deletion, must not flash into view. Empty
+  results remove rendered workout cells and clear their reusable row pool. A failed refresh keeps
+  its explicit error rather than confirming a new zero count.
 - Letter-only avatars show one uppercase character from the beginning of Full name, not initials
   from multiple words. Preserve image avatars and identity-scoped image caching.
 - Unsupported optional statistics display as unavailable rather than zero.
@@ -1620,7 +1647,12 @@ and run-detail Files, Events and Logs.
    digit when unchecked and only one page remains. Intentional unfiltered search reservations apply
    within the selected scope, not across checkbox modes. The caption's left and right gaps to the
    button groups are equal and twice the inter-button gap, with or without a separate left-side
-   footer control. Narrow layouts retain equal button dimensions and may wrap the groups.
+   footer control. When narrow layouts cannot fit one line, wrap the previous and next three-button
+   groups onto two rows, keeping each group intact and button dimensions unchanged. Right-align
+   `Page X of Y` on the first row. Only in the wrapped layout, order the previous controls as
+   Previous, Back 5 pages, First page so their single-step, five-page and boundary magnitudes align
+   above the corresponding next controls. Visual and keyboard order agree; single-row layouts keep
+   First page, Back 5 pages, Previous.
 
 ## Feature: Keyboard Shortcuts
 
@@ -1875,7 +1907,10 @@ when I explored new places or returned after a long absence.
    controls and the table.
 2. Columns are **Month** (or **Year**), **New visits (all time)** and **New visits (past year)**.
    Month labels use full month and year, such as **November 2026**; year labels use four digits,
-   such as **2026**.
+   such as **2026**. Pin Month/Year at the left while the two visit columns scroll horizontally as
+   needed. Fit complete rendered period labels, their padding and the sortable header; do not
+   ellipsize or abbreviate them. Recheck natural widths after rows, grouping, date order, fonts or
+   viewport changes, keeping header/body tracks and keyboard scroll padding aligned.
 3. Follow Summary's Workout log styling, sortable headers, sort indicators, pagination and the
    shared rows-per-page preference. All columns are sortable; the default is bucket date descending,
    using chronological dates rather than alphabetic month labels. Tied count sorts use bucket date
@@ -2224,8 +2259,9 @@ As a user, I want to compare the exact recorded paths of selected workouts.
     tooltip delay, an auto-sized two-line popup shows workout type and distance, then the start date
     and compact start/end times. On touch, a quick canvas-route tap explicitly previews that
     information and the magenta route immediately, without changing focus, camera or checked routes.
-    The preview expires after five seconds or dismisses on new interaction, camera movement, blur or
-    selection-context changes. A 500ms hold invokes the existing mouse-click route
+    The preview remains visible without a timeout until an outside tap, camera movement, blur or
+    selection-context change. Tapping another route replaces and repositions it. Desktop hover
+    dismisses on pointer leave. A 500ms hold invokes the existing mouse-click route
     focus/fit/list-centering action once; its release cannot trigger a second action.
     Movement/pinch/cancellation abort the pending tap/hold. These actions do not enable global hover
     or synthesize mouse events.
@@ -2660,7 +2696,10 @@ As a user, I want to see which roads, trails, and other paths I have visited and
 12. Every rendered entity uses its exact date-range distinct-workout count and bucket, independent
     of the checked subset. Coverage ignores workout type for coloring.
 13. Fixed amber-orange-yellow count buckets represent ordinary road/path/park coverage; the focused
-    workout's exact attributed geometry uses the corresponding purple-magenta-pink bucket.
+    workout's exact attributed geometry uses the corresponding purple-magenta-pink bucket. On
+    resolved light base-map styles, reverse both sequences so higher counts are darker. Dark styles
+    retain their existing order, and legend/painter colors always agree. Fixed style aliases follow
+    their resolved appearance even when opposite the app theme; raw Routes colors are unchanged.
 14. A 750-millisecond map hover shows exact date-range count, earliest and most recent date-range
     visits, and first and last all-time visits. The popup uses numeric `M/D/YYYY` dates. 14a. After
     **250ms of stable hover**, an uncached entity requests
@@ -2689,10 +2728,10 @@ As a user, I want to see which roads, trails, and other paths I have visited and
     their values the right; alternate-language lines never shift that grid. Table-cell
     alternate-language help remains available. 14d. On touch, a quick production-Coverage canvas tap
     explicitly requests/reuses these same statistics without hover dwell, showing the popup when
-    ready. It does not focus a workout, fit the map or blink geometry. The passive preview expires
-    after five seconds from display and dismisses on new interaction, camera movement or context
-    invalidation. Touch does not enable global hover; genuine mouse hover retains its existing
-    dwell/cache behavior.
+    ready. It does not focus a workout, fit the map or blink geometry. The passive preview has no
+    auto-dismiss timer: another route tap replaces and repositions it, while an outside tap, camera
+    movement or context invalidation dismisses it. Touch does not enable global hover; genuine mouse
+    hover retains its existing dwell/cache behavior.
 15. Road Coverage rows show the same four dates and retain the earliest workout on a tied date as
     their navigation target.
 16. Unnamed entities display a type-specific fallback while retaining locality and stable identity:
@@ -3168,10 +3207,11 @@ retesting.
 10. Physical deletion removes workout-owned rows, including raw/derived routes, provenance, metrics,
     processing contexts/proofs and Coverage attributions. Shared stats lose the workout's
     contribution rather than being removed in their entirety. Task/job history and source-file
-    bookkeeping remain, as do deletion tombstones that prevent resurrection. Stale canonical
-    report/map contexts become unservable on generation/revision changes and are removed by later
-    context garbage collection, not directly by the deletion task. Source export files and backups
-    are outside this operation.
+    bookkeeping remain, as do immutable deletion audits. Pending targets fence concurrent imports;
+    completed targets do not prevent later reimport from original input. Stale canonical report/map
+    contexts become unservable on generation/revision changes and are removed by later context
+    garbage collection, not directly by the deletion task. Source export files and backups are
+    outside this operation.
 11. Physical cleanup commits bounded batches of at most ten targets and renews the worker lease
     between batches. Retries resume the pending targets from the original request; already committed
     cleanup is not rolled back by a later failure. Timezone reconciliation follows the purge with a
@@ -3200,8 +3240,9 @@ retesting.
     from starting while allowing the in-flight batch to commit. Under the same batch lock, one
     transaction restores all remaining workouts' visibility, removes only their pending identity
     suppression, reconciles inferred timezones and records Canceled with the final deleted count.
-    Completed targets remain irreversibly purged and suppressed. If the last batch already deleted
-    everything, completion wins instead of reporting a misleading cancellation.
+    Completed targets remain irreversibly purged; a later import can recreate them from input files.
+    If the last batch already deleted everything, completion wins instead of reporting a misleading
+    cancellation.
 17. Restoration failure rolls back every marker change and releases that request's intent so the
     worker resumes. An interrupted API process cannot pause work indefinitely: intents expire after
     90 seconds and worker reconciliation removes stale requests. Concurrent requests have separate
@@ -3219,7 +3260,11 @@ retesting.
     value is the original selected file count, not its source count.
 21. The gap between a progress bar and its details divider matches the enclosing panel inset for
     Manual upload, Manual sync, Automated sync and Coverage update. All-sources and per-source
-    summaries use the same responsive spacing.
+    summaries use the same responsive spacing. The first Files/Events/Logs divider has the same gap
+    after the last completion message, progress bar, route outcome, notice frame or action button.
+    Simple completion messages have equal inset-sized gaps above and below. Action buttons use
+    **Retry** and **Cancel** at the same width; context-menu labels retain their descriptive
+    wording.
 22. Workout deletion exposes owner-scoped **Events** and **Logs**, but no Files section. Its
     requested scope is recorded once; when execution starts, the event uses **Deleting**, for
     example **Deleting 54 workouts between Jan 1, 2023 and Apr 30, 2023.** A separate successful
@@ -3233,6 +3278,12 @@ retesting.
     ranges/counts; missing individual labels or through-dates are not inferred. The new records
     retain existing job/account cleanup behavior. Cancel/Retry remains above records, with its
     normal inset-sized gap to the records divider.
+25. Terminal workout deletion shows a simple message immediately below the progress bar: **Workout
+    deletion completed successfully.**, **Some workouts were not deleted due to cancellation.**, or
+    **Workout deletion could not be completed.** Cancellation with no committed deletions instead
+    says **No workouts were deleted due to cancellation.** The message uses the standard inset above
+    and below; detailed issue frames remain available. Queued and running jobs, including a pending
+    cancellation, do not show terminal completion feedback.
 
 ### Validation
 
@@ -3252,8 +3303,9 @@ retesting.
 - Given cleanup failure, when the user reviews Data Sync, then a retry and relevant logs are
   available.
 - Given successful physical deletion and a later ingest of the same provider/fallback identity, the
-  retained deletion tombstone suppresses resurrection, including replacement sources under the
-  provider-identity contract.
+  input can create a new workout UUID while the prior deletion audit remains unchanged. This also
+  applies to replacement sources under the provider-identity contract. An automated sync can
+  therefore recreate deleted workouts when their export files remain in its configured source.
 
 ## Feature: Monitor Jobs And Diagnostics
 
@@ -3317,11 +3369,15 @@ succeeded or that subsequent Coverage, time-zone or cleanup phases have finished
   they count as processed even if their workouts remain unchanged. Retries retain the established
   retry/checkpoint rules and use their own frozen processing scope.
 - **Manual upload:** the denominator is the original selected file count for that batch. Successful
-  transfer alone does not advance processing progress. Uploaded files are parsed again independently
-  of filename history or source incremental options. Selecting 80 files, successfully parsing 75
-  (including 25 whose workouts are unchanged), and failing to transfer five shows **80 of 80
-  files**, Files Processed **75** and Files Failed **5**. Read/parse failures count in the same
-  failure field.
+  transfer alone does not advance processing progress. Child discovery and later phase updates must
+  never replace that denominator: processing 63 of 90 selected files cannot display 63 of 63 or a
+  temporary full bar. After checksum verification, a matching account-scoped complete receipt can
+  skip parsing while all its workouts remain available. Otherwise parse independently of filename
+  history or source incremental options. A skipped upload counts once toward completed file progress
+  and separately as Files Skipped, not Files Processed or Workouts Unchanged. Selecting 80 files,
+  successfully parsing 75 (including 25 whose workouts are unchanged), and failing to transfer five
+  shows **80 of 80 files**, Files Processed **75** and Files Failed **5**. Read/parse failures count
+  in the same failure field.
 - **Cancellation:** retain the established denominator and the outcomes actually reached. Canceling
   an 80-file upload after four successfully processed files and no failures remains **4 of 80
   files** after cancellation and scratch cleanup. Do not advance progress for canceled or
@@ -3481,7 +3537,16 @@ Track the highest started ordinal monotonically in rendered state so concurrent 
 cannot leave following aimed at an earlier callback. After retry exhaustion releases five slots, the
 highest of the five newly started rows must be wholly visible. Activating status help is not a
 manual-scroll command and must not disable following. Wheel input, deliberate swiping (including a
-swipe starting on status help), scrollbar interaction and scrolling keys retain precedence.
+swipe starting on status help), scrollbar interaction and scrolling keys retain precedence. Resume
+following the latest ordinal after ten seconds without manual input or scrolling, including
+momentum. A held touch or scrollbar gesture keeps it paused until release. Progress/status updates
+do not shorten that pause, and resumption does not require another progress event.
+
+When Run detail and Task history display the same job, both render the latest accepted shared
+status, file/workout counters and route counters. Either request can advance that snapshot. An older
+server snapshot or older overlapping request cannot roll either panel back. Preserve detail-only
+context and independent history paging/filtering; sharing counters does not invent missing fields or
+add a job to an unrelated history page.
 
 The capacity notice reads **Waiting for temporary processing storage to become available on the
 server...**. A request whose admission has not been confirmed uses a neutral spinner with the
@@ -3590,7 +3655,16 @@ heartbeating after Done. Partial selections with unresolved transfers retain the
    cancellation button is labeled **Cancel**; its local pending request uses **Canceling...** and an
    acknowledged cancellation hides the action as usual. During initial retrieval, Manual sync and
    Automated sync reserve equal half-width panels until the snapshot establishes their
-   source-dependent sizing.
+   source-dependent sizing. On phone layouts, Automated sync keeps Interval, Sources enabled, Stale
+   after and Next run in two columns. Three-column ingest result grids give Files processed extra
+   width from the third column, including all-sources and per-source results, so `2 (1717 skipped)`
+   stays on one line at the 440px reference. Coverage result grids slightly narrow both later
+   columns so Routes processed stays on one line. Smaller widths may wrap without hiding data or
+   shrinking its type. Give ingest's first track additional room from the third rather than leaving
+   the skipped-file example tight. Metadata/result/freshness field grids share label and value rows:
+   bottom-align shorter labels against the last line of wrapped labels, and align their values.
+   Automated sync help markers sit 1px higher without enlarging the label row or its normal
+   label-to-value gap; retain their tooltip interaction targets.
 3. Parent cancellation cancels queued children and cooperatively stops running children.
 4. Completed child data is not rolled back by parent cancellation. Acknowledgement fences new input
    and cancels unstarted work immediately; an active execution becomes terminal after its resources
@@ -3708,55 +3782,63 @@ heartbeating after Done. Partial selections with unresolved transfers retain the
     a right-aligned ellipsis action cell of the same width. Redistribute the saved link width
     proportionally among the other columns. Clicking a non-control part of the row or pressing
     Enter/Space on its focus target performs View detail once. Menu interactions must not activate
-    the row. Mobile cards provide the same row/action choices. 17c. Reuse Workout log's ellipsis
-    button and popup sizing/alignment/offset. Always put View detail first, with a divider below it
-    only when another menu action is present. Query authoritative parent details only when opening
-    the menu, then use the same action policy as Run detail for Cancel run, Retry run or Retry
-    deletion, including cancellation, supersession and retry-chain guards. Pending/failed reads
-    cannot enable stale commands. Commands capture the chosen job ID, use session CSRF, refresh the
-    relevant caches and cannot double-submit; inactive/unmounted completions cannot redirect or
-    focus another workspace. 17d. Prepare authoritative menu choices before making the popup
-    visible. Cached commands or a loading-only partial menu must not flash during a refresh. Pending
-    preparation can be canceled by outside interaction, Escape, blur or tab exit; a late response
-    cannot reopen it. Freeze prepared choices for that open menu. 17e. On a requested run change,
-    retain the accepted detail card at full size and make it inert until the new complete response
-    is ready, then swap content in place. Do not erase it or insert an intermediate short loading
-    panel. Pause old artifacts during a cross-run handoff without turning Logs into automatic reads.
-    Once rendered, focus without native scroll; if the detail top is outside the content viewport,
-    position it at the viewport top plus the inter-panel gap, clamping naturally when there is
-    insufficient scrollable content. Background polling, inactive tabs and superseded requests must
-    not repeat this landing. 17f. The Task history action-column header has an ellipsis aligned
-    above row ellipses. Its menu has an all-caps column-header-style **Jobs on this page only**
-    label without a divider beneath it, followed by **Retry (partially) failed jobs** and **Cancel
-    running/queued jobs**, scoped to eligible jobs on the currently shown filtered page. Align the
-    heading's text left edge with action text, and balance visible space above/below the heading
-    against the first action's centered text inset. Use the same authoritative detail/action policy
-    as row menus: retry includes Failed/Partially succeeded runs with enabled Retry run, not
-    Canceled runs, superseded runs, old retry-chain attempts, route children or Retry deletion.
-    Cancellation includes Running/Queued runs with enabled Cancel run, excluding pending
-    cancellation and operations without cancellation support. A mobile history toolbar exposes the
-    same actions above cards. 17g. Prepare complete fresh eligibility with at most four concurrent
-    detail reads before opening the bulk menu. A failed read offers Reload actions, not guessed
-    commands. Submit accepted targets sequentially through the existing CSRF- protected endpoints,
-    sharing the single-command lock. Preserve page/filter and detail navigation. Refresh affected
-    snapshots/details and report **Retry all accepted.** or **Cancel all accepted.** only when every
-    submitted command was accepted. Partial failures report accepted/rejected counts; authentication
-    or CSRF failure, changed owner context and unmount stop further dispatch. Popup preparation
-    cannot reopen after Escape, blur, tab/filter/page change or unmount. 17h.
-    `ui.dataSync.taskHistory.maxVisible` (default1000, allowed0..1000000) and `maxAgeDays`
-    (default180, allowed0..36500) are display-only server controls; zero disables the corresponding
-    limit. After selecting owned top-level jobs and the latest retry attempts, apply the
-    rolling24-hour age cutoff against Started (Created for unstarted jobs), then take the newest
-    jobs by Created/id. Apply operation/display-status filters and pagination within that window.
-    Counts and last-page sizes describe that filtered window. No records are purged, and direct
-    owned job details, events, files, logs and retry navigation remain accessible outside the
-    window. 17i. Task history uses the owner's preferred page size, not a fixed 25. File/event/log
-    subpages use 10 records for preference 10 and retain their 25-record cap for other preferences;
-    cache keys and retained page heights cannot mix those sizes. A changed preference resets to
-    page1 with a distinct cache key; replies for the old size cannot replace the new page. If
-    polling or a visibility-window change reduces the last page, return to a valid page. Bulk
-    commands act only on the current filtered page at that preferred size; page size does not change
-    routes per Coverage job, which remain controlled by `worker.coverageBatchSize`.
+    the row. Mobile cards provide the same row/action choices. Phone task cards remain open and
+    reuse Summary detail-card label/value typography. Show Started above the date, a shared filled
+    status badge at upper right, and the ellipsis at bottom right with the table's action insets.
+    Keep compact spacing between field rows and align the bulk-action ellipsis with card ellipses.
+    Above task cards only, tighten the bulk-control-to-first-card gap by 3px; retain normal card
+    gaps and table-header action spacing. Card and non-table card-list action popups align their
+    right edge flush with their trigger; proper table row/header popups retain the existing slight
+    left inset. Both contexts retain shared vertical offsets, side flipping and viewport collision
+    handling. 17c. Reuse Workout log's ellipsis button and popup sizing/alignment/offset. Always put
+    View detail first, with a divider below it only when another menu action is present. Query
+    authoritative parent details only when opening the menu, then use the same action policy as Run
+    detail for Cancel run, Retry run or Retry deletion, including cancellation, supersession and
+    retry-chain guards. Pending/failed reads cannot enable stale commands. Commands capture the
+    chosen job ID, use session CSRF, refresh the relevant caches and cannot double-submit;
+    inactive/unmounted completions cannot redirect or focus another workspace. 17d. Prepare
+    authoritative menu choices before making the popup visible. Cached commands or a loading-only
+    partial menu must not flash during a refresh. Pending preparation can be canceled by outside
+    interaction, Escape, blur or tab exit; a late response cannot reopen it. Freeze prepared choices
+    for that open menu. 17e. On a requested run change, retain the accepted detail card at full size
+    and make it inert until the new complete response is ready, then swap content in place. Do not
+    erase it or insert an intermediate short loading panel. Pause old artifacts during a cross-run
+    handoff without turning Logs into automatic reads. Once rendered, focus without native scroll;
+    if the detail top is outside the content viewport, position it at the viewport top plus the
+    inter-panel gap, clamping naturally when there is insufficient scrollable content. Background
+    polling, inactive tabs and superseded requests must not repeat this landing. 17f. The Task
+    history action-column header has an ellipsis aligned above row ellipses. Its menu has an
+    all-caps column-header-style **Jobs on this page only** label without a divider beneath it,
+    followed by **Retry (partially) failed jobs** and **Cancel running/queued jobs**, scoped to
+    eligible jobs on the currently shown filtered page. Align the heading's text left edge with
+    action text, and balance visible space above/below the heading against the first action's
+    centered text inset. Use the same authoritative detail/action policy as row menus: retry
+    includes Failed/Partially succeeded runs with enabled Retry run, not Canceled runs, superseded
+    runs, old retry-chain attempts, route children or Retry deletion. Cancellation includes
+    Running/Queued runs with enabled Cancel run, excluding pending cancellation and operations
+    without cancellation support. A mobile history toolbar exposes the same actions above cards.
+    17g. Prepare complete fresh eligibility with at most four concurrent detail reads before opening
+    the bulk menu. A failed read offers Reload actions, not guessed commands. Submit accepted
+    targets sequentially through the existing CSRF- protected endpoints, sharing the single-command
+    lock. Preserve page/filter and detail navigation. Refresh affected snapshots/details and report
+    **Retry all accepted.** or **Cancel all accepted.** only when every submitted command was
+    accepted. Partial failures report accepted/rejected counts; authentication or CSRF failure,
+    changed owner context and unmount stop further dispatch. Popup preparation cannot reopen after
+    Escape, blur, tab/filter/page change or unmount. 17h. `ui.dataSync.taskHistory.maxVisible`
+    (default1000, allowed0..1000000) and `maxAgeDays` (default180, allowed0..36500) are display-only
+    server controls; zero disables the corresponding limit. After selecting owned top-level jobs and
+    the latest retry attempts, apply the rolling24-hour age cutoff against Started (Created for
+    unstarted jobs), then take the newest jobs by Created/id. Apply operation/display-status filters
+    and pagination within that window. Counts and last-page sizes describe that filtered window. No
+    records are purged, and direct owned job details, events, files, logs and retry navigation
+    remain accessible outside the window. 17i. Task history uses the owner's preferred page size,
+    not a fixed 25. File/event/log subpages use 10 records for preference 10 and retain their
+    25-record cap for other preferences; cache keys and retained page heights cannot mix those
+    sizes. A changed preference resets to page1 with a distinct cache key; replies for the old size
+    cannot replace the new page. If polling or a visibility-window change reduces the last page,
+    return to a valid page. Bulk commands act only on the current filtered page at that preferred
+    size; page size does not change routes per Coverage job, which remain controlled by
+    `worker.coverageBatchSize`.
 
 All date-entry fields use the shared DateInput, including manual sync and the Custom date range
 dialog shared by Summary, Map and Stats. Replace the small browser calendar indicator with a real
@@ -4260,17 +4342,22 @@ statuses without leaving my current work or interpreting internal implementation
   Coverage and unavailable/empty matching results.
 - Keep help informational. Opening, closing or reading it does not change selections, filters,
   workout visibility, preferences, jobs or data, and does not replace existing field-level help.
-- Review placement and content with the owner before acceptance. Verify desktop/tablet,
+- Review placement and content with the owner before acceptance. Verify desktop/iPad/iPhone layouts,
   keyboard/touch and active-tab/focus-preservation behavior.
 
 ## Feature: Use The Responsive Interface
 
 ### User story
 
-As a user, I want the product to remain usable on desktop and iPad-sized tablets or larger.
+As a user, I want full UI/UX support on desktop, iPad-sized and iPhone-sized browser screens,
+including touch, orientation, keyboard, zoom and accessibility.
 
-Responsive behavior targets desktop and iPad-class tablet layouts. References to mobile layouts in
-this specification describe compact layouts; phone-focused product development remains out of scope.
+The current policy provides **full iPhone-sized support** alongside desktop and iPad-sized screens
+in both themes. The owner has accepted iPhone-sized UI/UX verification. Shared responsive
+compositions retain **440 x 956 CSS pixels** as the primary iPhone portrait browser reference. The
+[acceptance guide](tablet-ui-acceptance.md#current-policy-full-iphone-support) and
+[development progress](development-progress.md) retain the recorded browser, native Simulator and
+owner-review evidence with their original measurement and device labels.
 
 ### Behavior
 
@@ -4282,22 +4369,53 @@ this specification describe compact layouts; phone-focused product development r
 3. Map mode uses compact Routes/Coverage radio controls beside the bulk workout checkbox in the
    Workouts panel.
 4. Data Sync is a primary tab; the upper-right avatar opens the owner's profile and account actions,
-   including Preferences and Data Sources.
+   including Preferences and Data Sources. Do not add a separate mobile Back to Summary link; the
+   shared header provides tab navigation at every supported width.
 5. An About information control appears beside the avatar.
-6. Mobile omits the wordmark to maximize content space.
-7. Mobile Map overlays the avatar in the upper right.
+6. As available header width decreases, the shared owner/admin header hides the full name, then the
+   product name, then replaces side-by-side tabs with a horizontally centered active-tab dropdown.
+   Keep the existing large tab text and orange V indicator. Hide the logo next, and hide the avatar
+   only as a last resort. Primary navigation remains accessible throughout. Match the profile
+   avatar-to-V gap to the active-tab-name-to-V gap. The dropdown trigger retains the application's
+   borderless navigation appearance rather than a native browser button border. Reserve the width
+   needed by the widest tab label so the switcher does not resize when the active tab changes. The
+   open menu also reserves a checkmark column on every option, selected or not: its fixed intrinsic
+   width includes the widest label, checkmark, spacing and frame padding. A short selected label
+   must not place its checkmark above any part of a wider label below it. While the switcher is
+   open, its label/V trigger remains part of the popup's owned area. Repeated taps keep the same
+   popup open rather than dismissing and immediately reopening it. Selection and genuine outside
+   taps dismiss it; keyboard Escape and focus return remain available. On iOS, include bounded
+   near-edge touch ownership without widening the visible switcher or covering neighboring controls.
+   A genuine outside dismissal must not immediately reopen through a retargeted compatibility click.
+   Menu triggers, option/group labels and all sideways collapsed strip captions suppress native
+   text-selection/callout/magnifier UI; editable fields and ordinary data retain native selection
+   and editing. Do not broaden this into global loupe suppression: retain native table/card/error
+   selection and copying wherever enabled, together with existing feature-specific gesture
+   ownership. Safari may retain its native loupe where selection/caret behavior remains available,
+   including unmodified blank chrome areas.
+7. Header adaptation applies across tabs, including Map, without overlapping controls or moving
+   navigation away from the horizontal page center. When phone width removes a nonautomatic left
+   pane entirely, replace its heading and section buttons with one full-width Date range-style
+   dropdown: retain the uppercase heading and show the selected section as its value. Apply this to
+   Stats Reports and every administrator tab, including nested sections. Wider left panes and rails,
+   saved pin preferences, routing, section shortcuts and focus handoffs retain their behavior. Map's
+   automatic controls remain a pane/rail rather than becoming a section dropdown. In phone Stats,
+   give Date range and Reports the same standard margins on every side, including the gap between
+   the two controls.
 8. Map controls use the shared automatic side pane when their full-width layout would leave a canvas
    of 696px or less, regardless of device or orientation. At the current 21rem pane width this
-   includes a 1032px host and narrower. The collapsed strip has the same width/appearance and 300ms
-   animation as shared navigation, with right chevrons centered on Workout Routes and a sideways
-   uppercase label beneath. There is no manual collapse or pin button. Hover/tap opens an overlay
-   above a fixed-size canvas; only outside cursor/tap dismisses it. Date/style menus, Show workout
-   types and Custom date range retain pane ownership. Width transitions and tab changes retain map
-   canvas/camera, controls, list state and selections. Wider layouts stay open. For this automatic
-   pane and unpinned navigation previews on all tabs, the first outside touch belongs solely to
-   dismissing the pane: consume its pointer/touch/compatibility activation so underlying content
-   cannot also respond. The next gesture works normally. Preserve real mouse actions, pinned or
-   explicitly held-open panes, and owned portaled menus/modal interaction priority.
+   includes a 1032px host and narrower. The collapsed strip reuses shared appearance and 300ms
+   animation but is 0.5rem narrower on Map only. Its sideways uppercase label has a 1px leftward
+   adjustment from the shared centered placement; the chevron's existing centering rule stays
+   unchanged. Other tabs retain their original strip dimensions. There is no manual collapse or pin
+   button. Hover/tap opens an overlay above a fixed-size canvas; only outside cursor/tap dismisses
+   it. Date/style menus, Show workout types and Custom date range retain pane ownership. Width
+   transitions and tab changes retain map canvas/camera, controls, list state and selections. Wider
+   layouts stay open. For this automatic pane and unpinned navigation previews on all tabs, the
+   first outside touch belongs solely to dismissing the pane: consume its
+   pointer/touch/compatibility activation so underlying content cannot also respond. The next
+   gesture works normally. Preserve real mouse actions, pinned or explicitly held-open panes, and
+   owned portaled menus/modal interaction priority.
 9. Dark and light themes preserve contrast for routes, coverage, controls, and tables.
 10. Desktop Map controls expose the same base-map style families as mobile.
 11. Map date and base-style pickers use the application's shared dropdown treatment; the desktop
@@ -4307,7 +4425,15 @@ this specification describe compact layouts; phone-focused product development r
 13. Map legend/diagnostic cards and navigation controls share an outer inset of **0.75rem on mobile
     layouts and 1rem on desktop**; MapLibre's inner control margin is zero. The Road coverage legend
     reserves the zoom-control column and gutter rather than overlapping it on narrow maps. Existing
-    viewport-bound map and sidebar scrolling remain unchanged.
+    viewport-bound map and sidebar scrolling remain unchanged. When navigation automatically
+    collapses, the Coverage legend and diagnostics follow that mode with square orange
+    double-chevron disclosures matching the zoom-in button's width and height, not the wider
+    navigation strip. Animate both width and height, respecting reduced motion. Outside taps dismiss
+    the expanded overlay and consume that activation so the underlying Map cannot also respond.
+    Activating an enabled **Fit** immediately collapses the expanded compact overlay while the
+    camera fits its bounds. The collapse also provides feedback when the map already fits, without
+    waiting for camera movement or animation completion. Wide/pinned overlays remain open; disabled
+    Fit does not collapse an overlay. Attribution keeps equal bottom and right insets.
 14. Route and Coverage tooltips are passive canvas-level popups above the legend, navigation
     controls and attribution. They do not intercept pointer events or interrupt hover; the map host
     must not trap their stacking below sibling overlays. 14a. Framed notices use the shared
@@ -4416,6 +4542,13 @@ this specification describe compact layouts; phone-focused product development r
 
 - Given a compact Map host, when Map opens, then the map remains the dominant surface and its
   workout/filter controls are available through the automatic overlay pane.
+- Given the 440 x 956 CSS pixel iPhone portrait browser reference, owner/admin navigation remains
+  reachable through the ordered header reductions, Summary retains compact sortable rows, and shared
+  paging wraps without losing controls or its right-aligned first-row caption.
+- Given automatically collapsed Map navigation, Coverage legend/diagnostic disclosures remain
+  reachable; an outside dismissal tap does not also activate the Map, and attribution retains equal
+  bottom/right insets. Review these behaviors in both themes across desktop, iPad-sized and
+  iPhone-sized screens.
 - Given a theme change, when the page reloads, then the selected theme and readable map controls are
   preserved.
 

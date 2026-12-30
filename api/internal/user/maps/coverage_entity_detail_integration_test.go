@@ -107,7 +107,7 @@ func TestRoadCoverageEntityDetailPostgreSQL(t *testing.T) {
 			parkText = strings.ToUpper(parkText)
 		}
 		tags, _ := json.Marshal(map[string]string{"workouts:education_id": campus.String(), "workouts:education_name": "Detail School",
-			"workouts:park_id": parkText, "workouts:park_kind": "state-park", "workouts:park_name": "Detail Park", "workouts:park_normalized_name": "detail park"})
+			"workouts:park_id": parkText, "workouts:park_kind": "state_park", "workouts:park_name": "Detail Park", "workouts:park_normalized_name": "detail park"})
 		exec(`INSERT INTO app.path_segments(account_id,region_id,generation_id,physical_segment_id,logical_path_id,
 			derivation_version,source_way_id,source_way_version,name,normalized_name,highway,broad_class,tags,segment_meters,geom)
 			VALUES($1,'geofabrik:test',1,$2,$3,4,$4,1,'Detail Road','detail road','residential','road',$5::jsonb,30,ST_GeomFromText($6,4326))`,

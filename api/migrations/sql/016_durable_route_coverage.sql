@@ -508,7 +508,7 @@ BEGIN
     FROM names WHERE path.account_id=target.account_id AND path.logical_path_id=names.logical_path_id;
   WITH names AS (
    SELECT DISTINCT ON(park.park_id) park.park_id,NULLIF(btrim(segment.tags->>'workouts:park_name_en'),'') english_name,
-    CASE WHEN park.park_kind IN('state-park','national-park') THEN NULL ELSE path.locality_english_name END locality_english_name
+    CASE WHEN park.park_kind IN('state_park','national_park') THEN NULL ELSE path.locality_english_name END locality_english_name
    FROM app.workout_segment_matches match JOIN app.path_segments segment ON segment.account_id=match.account_id AND segment.region_id=match.region_id
     AND segment.generation_id=match.generation_id AND segment.physical_segment_id=match.physical_segment_id
    JOIN app.coverage_paths path ON path.account_id=segment.account_id AND path.logical_path_id=segment.logical_path_id

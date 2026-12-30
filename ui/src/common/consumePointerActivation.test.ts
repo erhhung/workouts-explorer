@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { consumePointerActivation } from "./consumePointerActivation";
+import { consumePointerActivation, POINTER_ACTIVATION_CONSUMED } from "./consumePointerActivation";
 
 let dispose: (() => void) | undefined;
 afterEach(() => {
@@ -87,5 +87,53 @@ test("keyboard/assistive activation is not swallowed", () => {
   start(button);
   pointer(button, "pointerup");
   button.click();
+  expect(action).toHaveBeenCalledOnce();
+});
+
+test("multiple owners of the same source event share one guard and notification, without swallowing a fresh gesture", () => {
+  const button = document.createElement("button");
+  const action = vi.fn();
+  const notified = vi.fn();
+  button.onclick = action;
+  document.body.append(button);
+  window.addEventListener(POINTER_ACTIVATION_CONSUMED, notified);
+  try {
+    const source = start(button);
+    const first = dispose;
+    expect(consumePointerActivation(source as PointerEvent)).toBe(first);
+    expect(notified).toHaveBeenCalledOnce();
+    pointer(button, "pointerup");
+    expect(consumePointerActivation(source as PointerEvent)).toBe(first);
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    expect(action).not.toHaveBeenCalled();
+    pointer(button, "pointerdown");
+    pointer(button, "pointerup");
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    expect(action).toHaveBeenCalledOnce();
+    const fresh = start(button);
+    expect(fresh).not.toBe(source);
+    expect(dispose).not.toBe(first);
+    expect(notified).toHaveBeenCalledTimes(2);
+  } finally {
+    window.removeEventListener(POINTER_ACTIVATION_CONSUMED, notified);
+  }
+});
+
+test("a late callback for an old source cannot replace a newer gesture's guard", () => {
+  const button = document.createElement("button");
+  const action = vi.fn();
+  button.onclick = action;
+  document.body.append(button);
+  const first = start(button);
+  pointer(button, "pointerup");
+  start(button);
+  const current = dispose;
+  expect(consumePointerActivation(first as PointerEvent)).not.toBe(current);
+  pointer(button, "pointerup");
+  button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+  expect(action).not.toHaveBeenCalled();
+  pointer(button, "pointerdown");
+  pointer(button, "pointerup");
+  button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
   expect(action).toHaveBeenCalledOnce();
 });

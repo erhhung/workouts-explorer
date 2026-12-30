@@ -41,11 +41,11 @@ CREATE TABLE app.workout_deletion_targets (
 
 CREATE UNIQUE INDEX workout_deletion_targets_provider_identity_idx ON app.workout_deletion_targets (account_id, source_id, provider_id)
 WHERE
-    provider_id IS NOT NULL;
+    provider_id IS NOT NULL AND state='pending';
 
 CREATE UNIQUE INDEX workout_deletion_targets_fallback_identity_idx ON app.workout_deletion_targets (account_id, source_id, fallback_fingerprint_version, fallback_sha256)
 WHERE
-    provider_id IS NULL;
+    provider_id IS NULL AND state='pending';
 
 CREATE INDEX workout_deletion_targets_current_job_idx ON app.workout_deletion_targets (account_id, current_job_id);
 
@@ -327,7 +327,7 @@ BEGIN
         reused := true; target_count := 1; RETURN NEXT; RETURN;
     END IF;
     PERFORM 1 FROM app.workout_deletion_targets target
-     WHERE target.account_id = target_account AND target.source_id = target_source AND
+      WHERE target.account_id = target_account AND target.source_id = target_source AND target.state='pending' AND
        ((workout_row.provider_id IS NOT NULL AND target.provider_id = workout_row.provider_id) OR
         (workout_row.provider_id IS NULL AND target.provider_id IS NULL AND
          target.fallback_fingerprint_version = workout_row.fallback_fingerprint_version AND
@@ -1070,7 +1070,7 @@ BEGIN
         RAISE EXCEPTION 'invalid workout deletion identity' USING ERRCODE = '22023';
     END IF;
     RETURN EXISTS (SELECT 1 FROM app.workout_deletion_targets target
-        WHERE target.account_id = app.current_account_id() AND target.source_id = target_source_id AND
+        WHERE target.account_id = app.current_account_id() AND target.source_id = target_source_id AND target.state='pending' AND
           ((target_provider_id IS NOT NULL AND target.provider_id = target_provider_id) OR
            (target_provider_id IS NULL AND target.provider_id IS NULL
             AND target.fallback_fingerprint_version = target_fallback_fingerprint_version
@@ -1080,8 +1080,8 @@ $function$;
 
 -- +goose StatementEnd
 
--- Runtime-8 workers do not check persistent deletion identities before writing.
--- Stop their new ingest claims during rollout so deleted identities cannot be resurrected.
+-- Older workers do not check pending deletion identities before writing.
+-- Stop their new ingest claims so imports cannot race active cleanup.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION app.claim_next_worker_job (claiming_worker text, new_lease_token uuid, lease_duration interval, runtime_version integer) RETURNS TABLE (job_id uuid, account_id uuid, kind text) LANGUAGE plpgsql SECURITY DEFINER
 SET

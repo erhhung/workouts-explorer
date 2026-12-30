@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { LONG_PRESS_DELAY } from "../interaction";
 import { POINTER_ACTIVATION_CONSUMED } from "../consumePointerActivation";
+import { isShortcutElementVisible } from "../keyboardShortcuts";
 
 const CELL = "td, [role='gridcell'], [role='cell']";
 const CONTROL = "button, a, input, select, textarea, [role='button'], [contenteditable='true']";
@@ -83,6 +84,7 @@ export function touchesTooltipValue(
 type Owner = {
   trigger: HTMLElement;
   standalone: boolean;
+  identity?: string;
   tap: (point: { x: number; y: number }) => void;
   cancel: () => void;
 };
@@ -203,11 +205,15 @@ function click(event: MouseEvent) {
   event.stopPropagation();
   if (
     current.cancelled ||
+    !current.ended ||
     performance.now() - current.started >= LONG_PRESS_DELAY ||
     document.getSelection()?.isCollapsed === false ||
+    !isShortcutElementVisible(current.owner.trigger) ||
     owners.get(current.owner.trigger) !== current.owner
-  )
+  ) {
+    current.owner.cancel();
     return;
+  }
   current.owner.tap({ x: current.x, y: current.y });
 }
 function listen(enabled: boolean) {
@@ -235,20 +241,26 @@ function listen(enabled: boolean) {
 
 function unregister(owner: Owner) {
   if (owners.get(owner.trigger) === owner) owners.delete(owner.trigger);
-  if (gesture?.owner === owner) clearGesture();
-  if (!owners.size) listen(false);
+  if (gesture?.owner === owner) {
+    cancelGesture();
+    // A removed/recycled value must still consume its pending compatibility click.
+    finishGesture();
+  }
+  if (!owners.size && !gesture) listen(false);
 }
 
 export function useTableTooltipTouch({
   enabled,
   standalone = false,
   trigger,
+  identity,
   onTap,
   onCancel,
 }: {
   enabled: boolean;
   standalone?: boolean;
   trigger: RefObject<HTMLElement | null>;
+  identity?: string;
   onTap: (point: { x: number; y: number }) => void;
   onCancel: () => void;
 }) {
@@ -268,10 +280,17 @@ export function useTableTooltipTouch({
       owner.current = undefined;
     }
     if (!enabled || !element || (!standalone && !isTableValue(element))) return;
-    if (owner.current) return;
+    if (owner.current) {
+      if (owner.current.identity !== identity) {
+        if (gesture?.owner === owner.current) cancelGesture();
+        owner.current.identity = identity;
+      }
+      return;
+    }
     const registered: Owner = {
       trigger: element,
       standalone,
+      identity,
       tap: (point) => latest.current.onTap(point),
       cancel: () => latest.current.onCancel(),
     };

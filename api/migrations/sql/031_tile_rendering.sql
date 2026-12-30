@@ -1,4 +1,18 @@
 -- +goose Up
+-- Infrastructure provisions extensions; the migrator need not have database CREATE.
+-- +goose StatementBegin
+DO $block$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_extension
+        WHERE extname = 'btree_gist' AND extnamespace = 'public'::regnamespace) THEN
+        RAISE EXCEPTION 'btree_gist must be installed in schema public before applying schema 31'
+            USING ERRCODE = '55000',
+                HINT = 'Before migrations, run CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public in the application database. This trusted extension requires database CREATE privilege, not superuser; use the bootstrap role if the migrator lacks that privilege.';
+    END IF;
+END;
+$block$;
+-- +goose StatementEnd
+
 -- Derived render storage only: GPS, match evidence, canonical identities and
 -- counts remain authoritative. Serialize the snapshot with both producers.
 LOCK TABLE app.workout_routes, app.workout_segment_matches IN SHARE ROW EXCLUSIVE MODE;
@@ -57,6 +71,8 @@ CREATE TABLE app.raw_route_tile_chunks (
     CHECK (GeometryType(geom) IN ('LINESTRING','POINT') AND NOT ST_IsEmpty(geom) AND ST_NPoints(geom) <= 256)
 );
 CREATE INDEX raw_route_tile_chunks_geom_idx ON app.raw_route_tile_chunks USING gist(geom);
+CREATE INDEX raw_route_tile_chunks_account_geom_idx ON app.raw_route_tile_chunks
+    USING gist(account_id public.gist_uuid_ops, geom);
 
 CREATE TABLE app.coverage_tile_chunks (
     account_id uuid NOT NULL,
@@ -275,6 +291,8 @@ CREATE TABLE app.raw_route_lod_chunks (
     CHECK (GeometryType(geom) IN ('LINESTRING','POINT') AND NOT ST_IsEmpty(geom) AND ST_NPoints(geom) <= 256)
 );
 CREATE INDEX raw_route_lod_chunks_geom_idx ON app.raw_route_lod_chunks USING gist(geom);
+CREATE INDEX raw_route_lod_chunks_account_zoom_geom_idx ON app.raw_route_lod_chunks
+    USING gist(account_id public.gist_uuid_ops, zoom_band public.gist_int4_ops, geom);
 ALTER TABLE app.raw_route_lod_chunks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.raw_route_lod_chunks FORCE ROW LEVEL SECURITY;
 CREATE POLICY raw_route_lod_chunks_owner_policy ON app.raw_route_lod_chunks
@@ -493,7 +511,7 @@ BEGIN
             AND member.source_kind = 'path'
             AND member.source_id = COALESCE(NULLIF(checked.tags->>'workouts:education_id', '')::uuid, checked.logical_path_id)
         WHERE app.coverage_match_visible(checked.display_class,checked.highway,checked.tags)
-            AND (path.name IS NOT NULL OR checked.display_class='parking-aisle' OR checked.tags->>'workouts:park_kind' IN ('state-park', 'national-park')
+            AND (path.name IS NOT NULL OR checked.display_class='parking-aisle' OR checked.tags->>'workouts:park_kind' IN ('state_park', 'national_park')
                 OR NOT (checked.tags ? 'workouts:park_id'))
         UNION ALL
         SELECT member.canonical_id, member.source_kind, member.source_id, checked.ewkb FROM checked

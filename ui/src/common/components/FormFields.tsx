@@ -1,4 +1,5 @@
 import type { ChangeEventHandler, FocusEventHandler, RefObject } from "react";
+import { credentialInputProps } from "../auth/credentialInput";
 
 export function ErrorSummary({
   message,
@@ -56,6 +57,12 @@ export function TextField({
   errorPosition?: "below" | "label";
 }) {
   const errorId = error ? `${id}-error` : undefined;
+  // Autocomplete keeps revealed passwords credential-safe when their type becomes text.
+  const credential =
+    type === "password" ||
+    autoComplete
+      ?.split(/\s+/)
+      .some((token) => ["username", "current-password", "new-password"].includes(token));
   return (
     <div className="field">
       {errorPosition === "label" ? (
@@ -74,6 +81,7 @@ export function TextField({
         type={type}
         placeholder={placeholder}
         autoComplete={autoComplete}
+        {...(credential ? credentialInputProps : {})}
         defaultValue={defaultValue}
         value={value}
         onChange={onChange}

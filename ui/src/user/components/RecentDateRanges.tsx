@@ -1,4 +1,4 @@
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { LabeledDropdownItem } from "../../common/components/LabeledDropdown";
 import { useEffect, useState } from "react";
 import type { DateRangePreference, Preferences } from "../../common/api";
 import { useDateFormat } from "../../common/components/DateFormat";
@@ -36,9 +36,16 @@ export function RecentDateRangeItems({
     if (!parts) return null;
     const value: DateRangePreference = `${parts[1]}/${parts[2]}`;
     return (
-      <DropdownMenu.Item key={value} onSelect={() => current !== value && onSelect(value)}>
+      <LabeledDropdownItem
+        key={value}
+        current={current === value}
+        indicator={false}
+        onSelect={() => {
+          if (current !== value) onSelect(value);
+        }}
+      >
         {formatDateOnly(parts[1], dateFormat)} to {formatDateOnly(parts[2], dateFormat)}
-      </DropdownMenu.Item>
+      </LabeledDropdownItem>
     );
   });
 }

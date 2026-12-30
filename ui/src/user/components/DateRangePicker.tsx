@@ -2,7 +2,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import type { DateRangePreference } from "../../common/api";
 import { useDateFormat } from "../../common/components/DateFormat";
 import { formatDateOnly } from "../../common/date";
-import { FIELD_POPUP_OFFSET } from "../../common/popupGeometry";
+import { LabeledDropdown, LabeledDropdownItem } from "../../common/components/LabeledDropdown";
 import { DATE_RANGE_SHORTCUTS } from "../dateRanges";
 import { RecentDateRangeItems } from "./RecentDateRanges";
 
@@ -25,33 +25,33 @@ export function DateRangePicker({
       ? `${formatDateOnly(explicit[1], dateFormat)} to ${formatDateOnly(explicit[2], dateFormat)}`
       : "Last 30 days");
   return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger className="range-trigger" aria-label="Select date range">
-        <span>Date range</span>
-        <strong>{label}</strong>
-        <span aria-hidden="true">v</span>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          className="menu-content range-menu"
-          align="start"
-          sideOffset={FIELD_POPUP_OFFSET}
-          avoidCollisions={false}
-          collisionPadding={12}
+    <LabeledDropdown
+      label="Date range"
+      value={label}
+      ariaLabel="Select date range"
+      contentClassName="range-menu"
+    >
+      {DATE_RANGE_SHORTCUTS.map(([value, title]) => (
+        <LabeledDropdownItem
+          key={value}
+          current={range === value}
+          indicatorLabel="selected"
+          onSelect={() => onSelect(value)}
+          textValue={title}
         >
-          {DATE_RANGE_SHORTCUTS.map(([value, title]) => (
-            <DropdownMenu.Item key={value} onSelect={() => onSelect(value)}>
-              {title}
-              {range === value && <span aria-label="selected">&#10003;</span>}
-            </DropdownMenu.Item>
-          ))}
-          <DropdownMenu.Separator />
-          <DropdownMenu.Item onSelect={onCustom}>
-            Custom...{explicit && <span aria-label="selected">&#10003;</span>}
-          </DropdownMenu.Item>
-          <RecentDateRangeItems ranges={recent} current={range} onSelect={onSelect} />
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+          {title}
+        </LabeledDropdownItem>
+      ))}
+      <DropdownMenu.Separator />
+      <LabeledDropdownItem
+        current={Boolean(explicit)}
+        indicatorLabel="selected"
+        onSelect={onCustom}
+        textValue="Custom..."
+      >
+        Custom...
+      </LabeledDropdownItem>
+      <RecentDateRangeItems ranges={recent} current={range} onSelect={onSelect} />
+    </LabeledDropdown>
   );
 }

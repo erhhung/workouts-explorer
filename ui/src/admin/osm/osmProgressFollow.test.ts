@@ -92,6 +92,7 @@ describe("OSM progress table following", () => {
   });
 
   test("manual scrolling interrupts automatic motion and stable polls do not restart it", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const clock = animationClock();
     const root = viewport();
     root.scrollTop = 0;
@@ -113,8 +114,16 @@ describe("OSM progress table following", () => {
     hook.rerender({ current: 22 });
     clock.tick(710);
     clock.tick(1710);
+    expect(root.scrollTop).toBe(200);
+    act(() => vi.advanceTimersByTime(9999));
+    clock.tick(1720);
+    expect(root.scrollTop).toBe(200);
+    act(() => vi.advanceTimersByTime(1));
+    clock.tick(1730);
+    clock.tick(2730);
     expect(root.scrollTop).toBe(70);
     hook.unmount();
+    vi.useRealTimers();
   });
 
   test("reduced motion follows immediately and unmount cancels unfinished scrolling", () => {

@@ -6,6 +6,7 @@ import {
 } from "./uploadProgressFollow";
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.innerHTML = "";
@@ -88,6 +89,24 @@ test("manual scrolling takes precedence over threshold snapping", () => {
   follow.update(11, 0.5);
   expect(viewport.scrollTop).toBe(7);
   expect(callbacks.size).toBe(0);
+  follow.dispose();
+});
+
+test("idle manual scrolling resumes at the latest ordinal without another progress update", () => {
+  vi.useFakeTimers();
+  const { viewport } = fixture(true, 25),
+    follow = createUploadProgressFollow(viewport, 25);
+  follow.update(14, 0.5);
+  viewport.dispatchEvent(new WheelEvent("wheel"));
+  viewport.scrollTop = 7;
+  follow.update(19, 0.5);
+  vi.advanceTimersByTime(9999);
+  expect(viewport.scrollTop).toBe(7);
+  vi.advanceTimersByTime(1);
+  expect(viewport.scrollTop).toBe(300);
+  viewport.dispatchEvent(new Event("scroll"));
+  follow.update(20, 0.5);
+  expect(viewport.scrollTop).toBe(330);
   follow.dispose();
 });
 

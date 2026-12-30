@@ -1,10 +1,165 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { TableFooter } from "./DataTable";
 import { PageNavigation } from "./PageNavigation";
 
+afterEach(() => vi.unstubAllGlobals());
+
+function measurements(initialWidth: number) {
+  let width = initialWidth;
+  const observers = new Set<() => void>();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        observers.add(callback);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const computed = window.getComputedStyle.bind(window);
+  vi.spyOn(window, "getComputedStyle").mockImplementation((element) =>
+    element.classList.contains("pagination-controls")
+      ? ({ columnGap: "16px" } as CSSStyleDeclaration)
+      : computed(element),
+  );
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const size = this.classList.contains("pagination-group")
+      ? 151
+      : this.classList.contains("pagination-position")
+        ? 56 + 12 * (this.dataset.widthSample?.match(/\d+/)?.[0].length ?? 1)
+        : this.classList.contains("pagination-controls")
+          ? Math.min(
+              width,
+              parseFloat(this.style.getPropertyValue("--pagination-inline-width")) || 500,
+            )
+          : width;
+    return new DOMRect(0, 0, size, 30);
+  });
+  return (next: number) => {
+    width = next;
+    observers.forEach((notify) => notify());
+  };
+}
+
 describe("PageNavigation", () => {
+  test("responds to its own width, restores inline geometry and keeps the same controls and children", () => {
+    const resize = measurements(600);
+    render(
+      <PageNavigation label="Pages" value={{ page: 12, totalPages: 58 }} onPage={vi.fn()}>
+        <label>
+          <input type="checkbox" />
+          Only failures
+        </label>
+      </PageNavigation>,
+    );
+    const controls = screen.getByRole("navigation").querySelector(".pagination-controls")!;
+    const buttons = screen.getAllByRole("button");
+    const child = screen.getByRole("checkbox");
+    for (const [width, layout] of [
+      [600, null],
+      [400, "stacked"],
+      [330, "compact"],
+      [100, "caption-row"],
+      [400, "stacked"],
+      [600, null],
+    ] as const) {
+      act(() => resize(width));
+      if (layout) expect(controls).toHaveAttribute("data-layout", layout);
+      else expect(controls).not.toHaveAttribute("data-layout");
+      expect(screen.getAllByRole("button")).toEqual(
+        layout ? [...buttons.slice(0, 3).reverse(), ...buttons.slice(3)] : buttons,
+      );
+      expect(screen.getByRole("checkbox")).toBe(child);
+      expect(screen.getByRole("navigation")).toHaveTextContent("Page 12 of 58");
+    }
+  });
+
+  test("uses the reserved caption width for collision detection and preserves pending and keyboard activation", async () => {
+    measurements(400);
+    const onPage = vi.fn();
+    const props = {
+      label: "Pages",
+      value: { page: 12, totalPages: 58 },
+      onPage,
+      keyboardDefault: true,
+    };
+    const view = render(<PageNavigation {...props} />);
+    const controls = screen.getByRole("navigation").querySelector(".pagination-controls")!;
+    expect(controls).toHaveAttribute("data-layout", "stacked");
+    view.rerender(<PageNavigation {...props} reserveTotalPages={10000} busy />);
+    expect(controls).toHaveAttribute("data-layout", "compact");
+    for (const button of screen.getAllByRole("button")) expect(button).toBeEnabled();
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(onPage).not.toHaveBeenCalled();
+    view.rerender(<PageNavigation {...props} reserveTotalPages={10000} />);
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    expect(onPage).toHaveBeenCalledExactlyOnceWith(13);
+    view.rerender(<PageNavigation {...props} value={{ page: 13, totalPages: 58 }} />);
+    expect(controls).toHaveAttribute("data-layout", "stacked");
+  });
+
+  test("keeps the caption beside the previous group below the centered layout's collision floor", () => {
+    const resize = measurements(400);
+    render(<PageNavigation label="Pages" value={{ page: 12, totalPages: 58 }} onPage={vi.fn()} />);
+    const nav = screen.getByRole("navigation"),
+      controls = nav.querySelector(".pagination-controls")!,
+      previous = screen.getByRole("button", { name: "Previous" });
+    previous.focus();
+    for (const [width, layout] of [
+      [400, "stacked"],
+      [262, "compact"],
+      [247, "compact"],
+      [246, "caption-row"],
+      [317, "compact"],
+      [600, null],
+    ] as const) {
+      act(() => resize(width));
+      if (layout) expect(controls).toHaveAttribute("data-layout", layout);
+      else expect(controls).not.toHaveAttribute("data-layout");
+      expect(screen.getByRole("button", { name: "Previous" })).toBe(previous);
+      expect(previous).toHaveFocus();
+      expect(nav).toHaveTextContent("Page 12 of 58");
+    }
+  });
+
+  test("keeps the pager together below an optional footer checkbox", () => {
+    const resize = measurements(262);
+    const footer = (checkbox: boolean) => (
+      <TableFooter fullWidthNavigation>
+        {checkbox && (
+          <label>
+            <input type="checkbox" />
+            Include unnamed entries
+          </label>
+        )}
+        <PageNavigation label="Pages" value={{ page: 1, totalPages: 1 }} onPage={vi.fn()} />
+      </TableFooter>
+    );
+    const view = render(footer(false)),
+      navigation = screen.getByRole("navigation"),
+      controls = navigation.querySelector(".pagination-controls")!;
+    for (const checkbox of [true, false, true]) {
+      view.rerender(footer(checkbox));
+      expect(screen.getByRole("navigation")).toBe(navigation);
+      expect(navigation.parentElement).toHaveClass("table-footer--full-navigation");
+      expect(navigation.parentElement!.lastElementChild).toBe(navigation);
+      if (checkbox)
+        expect(screen.getByRole("checkbox").closest("label")!.nextElementSibling).toBe(navigation);
+      else expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+      act(() => resize(262));
+      expect(controls).toHaveAttribute("data-layout", "compact");
+      act(() => resize(334));
+      expect(controls).toHaveAttribute("data-layout", "stacked");
+    }
+  });
+
   test("reserves a dialog caption width without changing the announced page or destinations", async () => {
     const onPage = vi.fn();
     const view = render(

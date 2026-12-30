@@ -55,6 +55,44 @@ const record: Announcement = {
 };
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
+
+test("announcement actions consume Create dismissal and let the next independent gesture open a draft", async () => {
+  const { saves, deletions } = setup([record]);
+  const user = userEvent.setup();
+  const trigger = await screen.findByRole("button", { name: /^Actions for announcement/ });
+  const create = screen.getByRole("button", { name: "Create an announcement" });
+  const pointer = (type: string, id = 1) => {
+    const event = new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX: 50,
+      clientY: 50,
+    });
+    Object.defineProperties(event, {
+      pointerType: { value: "pen" },
+      pointerId: { value: id },
+      isPrimary: { value: true },
+    });
+    fireEvent(create, event);
+    return event;
+  };
+  await user.click(trigger);
+  expect(pointer("pointerdown").defaultPrevented).toBe(true);
+  pointer("pointerup");
+  fireEvent.click(trigger, { detail: 1 });
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(saves).toHaveLength(0);
+  expect(deletions).toHaveLength(0);
+  pointer("pointerdown", 2);
+  pointer("pointerup", 2);
+  fireEvent.click(create, { detail: 1 });
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  const message = screen.getByRole("textbox", { name: "Message" });
+  await user.type(message, "Draft survives dismissal");
+  expect(message).toHaveValue("Draft survives dismissal");
+});
 function setup(
   initial: Announcement[] = [],
   editor?: { initial?: Announcement; editing: boolean },

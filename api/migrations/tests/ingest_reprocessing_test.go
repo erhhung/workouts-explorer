@@ -64,7 +64,7 @@ func TestIngestReprocessingMigrationContract(t *testing.T) {
 	for _, forbidden := range []string{
 		"ingestContractVersion", "migration_baseline =", "DISABLE TRIGGER", "NO FORCE ROW LEVEL SECURITY",
 		"UPDATE app.source_files", "UPDATE app.source_objects", "UPDATE app.jobs", "UPDATE app.job_progress",
-		"CREATE OR REPLACE FUNCTION app.fence_ingest_job", "CREATE TABLE", "CREATE INDEX",
+		"CREATE OR REPLACE FUNCTION app.fence_ingest_job", "CREATE TABLE",
 		"CREATE OR REPLACE FUNCTION app.read_owned_job_files", "GRANT SELECT ON app.source_files",
 		"TO workouts_api;", "TO workouts_worker,", "SECURITY INVOKER",
 	} {

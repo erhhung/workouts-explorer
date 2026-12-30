@@ -384,6 +384,35 @@ func TestTileMigrationBackfillPostgreSQL(t *testing.T) {
 	if _, err := provider.UpTo(ctx, 30); err != nil {
 		t.Fatal(err)
 	}
+	var extensionInstalled bool
+	if err := admin.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_extension WHERE extname='btree_gist')`).Scan(&extensionInstalled); err != nil {
+		t.Fatal(err)
+	}
+	if !extensionInstalled {
+		tx, err := sqlDB.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		_, err = tx.ExecContext(ctx, tileLocalSQL(t))
+		bootstrapSQLState(t, err, "55000")
+		if err == nil || !strings.Contains(err.Error(), "btree_gist must be installed in schema public") {
+			t.Fatalf("missing extension did not produce the prerequisite error: %v", err)
+		}
+		if err := tx.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+		var unchanged bool
+		if err := admin.QueryRow(ctx, `SELECT schema_version=30 AND minimum_runtime_version=30
+			AND to_regclass('app.raw_route_tile_chunks') IS NULL AND to_regclass('app.raw_route_lod_chunks') IS NULL
+			AND NOT EXISTS(SELECT 1 FROM public.goose_db_version WHERE version_id=31 AND is_applied)
+			FROM app.schema_metadata WHERE singleton`).Scan(&unchanged); err != nil || !unchanged {
+			t.Fatalf("missing extension changed the schema or ledger: unchanged=%t err=%v", unchanged, err)
+		}
+	}
+	if _, err := admin.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public`); err != nil {
+		t.Fatal(err)
+	}
 	pool := func(role string) *pgxpool.Pool {
 		config, err := pgxpool.ParseConfig(dsn)
 		if err != nil {

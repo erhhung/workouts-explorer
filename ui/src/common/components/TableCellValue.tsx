@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Tooltip } from "./Tooltip";
+import { Tooltip, type TooltipTouchAction } from "./Tooltip";
 
 export function TableCellValue({
   text,
   alternateText,
   className,
   dir,
+  touchAction,
 }: {
   text: string;
   alternateText?: string | null;
   className?: string;
   dir?: "ltr" | "rtl" | "auto";
+  touchAction?: TooltipTouchAction;
 }) {
   const other = alternateText?.trim();
   const alternate = other && other !== text.trim() ? other : undefined;
@@ -46,6 +48,7 @@ export function TableCellValue({
       portal
       singleLine={!alternate}
       multiline={Boolean(alternate)}
+      touchAction={touchAction}
     >
       <span ref={ref} className={`table-cell-value${className ? ` ${className}` : ""}`} dir={dir}>
         {text}

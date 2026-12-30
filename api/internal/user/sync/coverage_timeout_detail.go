@@ -14,6 +14,11 @@ import (
 
 func CoverageTimeoutSummary(retries int, stored *string, canRetry bool) string {
 	var budget time.Duration
+	var storedBudget time.Duration
+	var detail string
+	if stored != nil {
+		storedBudget, detail, _ = coverage.ParseTimeoutFailureSummary(*stored)
+	}
 	// Retry floors are fixed because the configured initial allowance cannot
 	// exceed ten minutes. Initial historical jobs may lack a recorded budget.
 	switch {
@@ -21,15 +26,18 @@ func CoverageTimeoutSummary(retries int, stored *string, canRetry bool) string {
 		budget = 10 * time.Minute
 	case retries >= 2 && retries <= 16:
 		budget = 15 * time.Minute
-	case retries == 0 && stored != nil:
-		switch *stored {
-		case coverage.TimeoutFailureSummary(6 * time.Minute):
+	case retries == 0:
+		switch storedBudget {
+		case 6 * time.Minute:
 			budget = 6 * time.Minute
-		case coverage.TimeoutFailureSummary(10 * time.Minute):
+		case 10 * time.Minute:
 			budget = 10 * time.Minute
 		}
 	}
 	message := coverage.TimeoutFailureSummary(budget)
+	if retries >= 0 && retries <= 16 {
+		message += detail
+	}
 	if canRetry && budget > 0 {
 		switch {
 		case retries == 0 && budget < 10*time.Minute:

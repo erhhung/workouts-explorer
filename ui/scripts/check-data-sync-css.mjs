@@ -26,9 +26,10 @@ const checks = [
       /\.manual-card legend\s*\{[^}]+margin-bottom: var\(--space-2\)/.test(styles),
   ],
   [
-    "compact reprocess spacing with retained hit area",
-    /\.manual-card form\s*\{[^}]+gap: var\(--space-5\)/.test(styles) &&
-      /\.manual-reprocess\s*\{[^}]+margin-block: calc\(var\(--space-2\) - var\(--space-5\)\) calc\(var\(--sync-card-padding\) - var\(--space-5\)\)/.test(
+    "panel-inset Manual sync spacing with retained reprocess hit area",
+    /\.manual-card form\s*\{[^}]+gap: var\(--sync-card-padding\)/.test(styles) &&
+      /\.sync-source-options, \.sync-radio-options, \.sync-date-fields\s*\{[^}]+gap: var\(--sync-card-padding\)/.test(styles) &&
+      /\.manual-reprocess\s*\{[^}]+margin-block: calc\(var\(--space-2\) - var\(--sync-card-padding\)\) 0/.test(
         styles,
       ) &&
       /\.manual-reprocess-option\s*\{[^}]+min-height: var\(--space-5\)/.test(styles) &&
@@ -93,15 +94,18 @@ const checks = [
       !/\.source-run \.sync-progress\s*\{/.test(styles),
   ],
   [
-    "centered source heading",
-    /\.source-run\s*\{[^}]+padding-block: var\(--space-4\)/.test(styles) &&
+    "panel-inset source badge and independent name/type heading",
+    /\.source-run\s*\{[^}]+padding-block: var\(--sync-card-padding\)/.test(styles) &&
+      /\.source-run-heading > \.status-badge\s*\{[^}]+align-self: flex-start/.test(styles) &&
       /\.source-run-heading\s*\{[^}]+align-items: center/.test(styles) &&
       /\.source-run-heading > div\s*\{[^}]+align-items: center/.test(styles),
   ],
   [
-    "compressed source and artifact spacing",
-    /\.source-runs\s*\{[^}]+margin-top: var\(--space-6\)[^}]+margin-bottom: -2rem/.test(styles) &&
-      /\.artifact-group\s*\{[^}]+margin-top: var\(--space-8\)/.test(styles),
+    "panel-inset artifact and activity spacing",
+    /\.source-runs\s*\{[^}]+margin-top: var\(--space-6\)[^}]+margin-bottom: 0/.test(styles) &&
+      /\.artifact-group\s*\{[^}]+margin-top: var\(--sync-card-padding\)/.test(styles) &&
+      /\.ingest-run-summary > \.sync-no-data > p\s*\{[^}]+margin: 0/.test(styles) &&
+      /\.job-actions > button\s*\{[^}]+min-width: 6rem[^}]+margin: 0/.test(styles),
   ],
   [
     "Workout log-sized history rows",

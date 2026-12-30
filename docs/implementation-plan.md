@@ -26,6 +26,23 @@ the current plan. See the [M10 closeout](development-progress.md#milestone-10-cl
 [M9 closeout](development-progress.md#milestone-9-closeout) and retained
 [initial implementation record](development-progress.md#stats-and-new-coverage-initial-implementation).
 
+## Current Device Policy: Full iPhone Support
+
+The product provides **full UI/UX support for iPhone-sized screens**, alongside desktop and
+iPad-sized browsers, including touch, orientation, keyboard, zoom and accessibility. The owner has
+completed and accepted iPhone-sized UI/UX verification through Helm 632, extending Milestone 11's
+accepted device scope. The earlier phone exclusion and limited-support policy are superseded.
+
+Shared responsive compositions retain **440 x 956 CSS pixels** as the primary phone portrait browser
+reference. Owner/admin navigation, Summary, Stats, Data Sync, Map/Road Coverage, dialogs and native
+scrolling are supported on phone-sized screens, with retained selections, drafts, focus and scroll
+state. See the [responsive contract](functional-spec.md#feature-use-the-responsive-interface) and
+[full support acceptance](tablet-ui-acceptance.md#current-policy-full-iphone-support).
+
+M11 remains complete and accepted with the expanded iPhone/iPad device scope. Historical tablet
+measurements and later browser, native Simulator and owner-review results retain their original
+methods and device labels.
+
 ## Delivery Principles
 
 - Keep the OpenAPI document ahead of or synchronized with implementation.
@@ -935,8 +952,10 @@ claim.
   benchmarking and profile-specific theme/color-vision visual review to MVP verification, now
   Milestone 13. The stress year tile and viewport budget misses and unmeasured initial-map render
   timing remain recorded, not converted to passes. Tablet UI/UX development and its device-specific
-  visual review belong to Milestone 11. iPad-sized devices and larger are the supported mobile
-  target; iPhone-sized UI/UX development is explicitly out of scope.
+  visual review belong to Milestone 11. That historical decision initially targeted iPad-sized
+  devices and larger; the
+  [current full iPhone support policy](#current-device-policy-full-iphone-support) extends the
+  accepted device scope without changing those benchmark results.
 - **Real-device and native-zoom checks: accepted for Milestone 7.** Move supported iPad device,
   rotation, keyboard and browser-zoom validation to Milestone 11, and desktop native-zoom
   regressions to Milestone 13. The existing UI is accepted for this milestone without claiming that
@@ -1548,12 +1567,17 @@ complete by this administrator feature closeout.
   matrix remains M13/M15
 - Alert rule tests from synthetic metrics: broader operational qualification remains M13/M15
 
-## Milestone 11: Tablet-Focused UI/UX
+## Milestone 11: iPhone And iPad UI/UX
 
 **Complete and accepted, 12/15/2026.** The owner reviewed all outstanding M11 journeys, reports no
 additional unresolved issues, and gives full acceptance through Helm 524. See the
 [M11 closeout](development-progress.md#milestone-11-closeout) and
 [final acceptance](tablet-ui-acceptance.md#full-owner-acceptance-12152026).
+
+The owner's 12/29/2026 acceptance of iPhone-sized UI/UX verification through Helm 632 extends this
+completed milestone to full support for iPhone-sized screens. See the
+[current device policy](#current-device-policy-full-iphone-support) and
+[phone acceptance record](tablet-ui-acceptance.md#current-policy-full-iphone-support).
 
 The [tablet acceptance matrix](tablet-ui-acceptance.md) retains all six owner-requested iPad sizes
 at DPR 2, both orientations/themes, the older iPad and desktop regressions, the published 30-case
@@ -1566,43 +1590,46 @@ external-keyboard, zoom/safe-area and dedicated accessibility results remain qua
 not inferred test passes or open M11 gates. The synthetic Map highlight assertion remains a
 non-blocking automation follow-up. M13-M15 retain verification, publication and production scope.
 
+The outcome, slice and acceptance below reflect the current full iPhone/iPad support policy. Earlier
+tablet-only captures retain their historical scope and results.
+
 ### Outcome
 
-The product is practical to use on iPad-sized tablets and larger, in portrait and landscape, without
-compromising the established desktop experience. iPhone-sized layouts and phone-focused development
-are explicitly out of scope. This milestone precedes MVP verification and release readiness, now
-Milestone 13.
+The product fully supports iPhone-sized screens, iPad-sized tablets and desktop browsers, including
+portrait and landscape layouts, touch, keyboard, zoom and accessibility. This milestone precedes MVP
+verification and release readiness, now Milestone 13.
 
 ### Vertical slice
 
-- Choose and document iPad-class reference devices and viewports; do not add iPhone-sized
-  requirements or spend development effort on phone layouts.
+- Choose and document iPhone- and iPad-class reference devices and viewports alongside desktop
+  regressions.
 - Review navigation, authentication/preferences dialogs, Summary, Stats, Data Sync, Map, New
-  Coverage details and Road Coverage as complete tablet user journeys, not just CSS reflow.
+  Coverage details and Road Coverage as complete phone and tablet user journeys, not just CSS
+  reflow.
 - Adapt dense tables, row expansion, filters, date controls, modal sizing and scroll ownership for
-  portrait/landscape tablet use.
+  portrait/landscape phone and tablet use.
 - Make Map controls and sheets usable by touch, preserve map space, and provide touch-accessible
   alternatives to hover-only details and selection interactions.
 - Verify on-screen/external keyboard behavior, focus management, browser zoom, rotation and
   safe-area handling without losing selection or map state.
 - Review light/dark themes, contrast, color-vision distinctions and touch targets on the supported
-  tablet layouts while preserving desktop behavior.
+  phone and tablet layouts while preserving desktop behavior.
 
 ### Acceptance
 
-- Core user journeys work on the documented iPad-class devices in both orientations.
+- Core user journeys work on the documented iPhone- and iPad-class screens in both orientations.
 - Controls, dialogs and tables remain reachable without unintended nested scrolling or obscured
   content; the Map remains a usable primary surface.
 - Touch users can access essential details and actions without a mouse hover.
 - Rotation and keyboard/zoom changes preserve current selections and private scope.
-- Tablet light/dark and accessibility reviews reference actual captured evidence.
-- No iPhone-sized implementation or acceptance matrix is required.
+- Phone and tablet light/dark and accessibility reviews reference recorded evidence and owner
+  acceptance.
 
 ### Verification focus
 
-- Real iPad-class device and tablet browser checks
+- iPhone- and iPad-sized browser checks, native Simulator checks and owner review
 - Portrait/landscape, touch, keyboard, zoom and safe-area scenarios
-- Tablet theme/contrast/color-vision review and desktop regressions
+- Phone/tablet theme/contrast/color-vision review and desktop regressions
 - Summary/Map/Stats/Data Sync/dialog navigation and state-preservation journeys
 
 ## Milestone 12: Manual Uploads And Tab-Specific Help
@@ -1616,6 +1643,12 @@ review remain planned. Follow the [upload contract](workout-file-uploads.md) and
 [contextual help](functional-spec.md#feature-use-tab-specific-help-planned) still planned. M11
 remains accepted; this is new feature work before M13 qualification, not a reopened tablet
 acceptance gate.
+
+The shared reimport policy now permits manual upload, manual sync and automated sync to recreate
+workouts after completed deletion. Files become eligible when their imported membership is
+incomplete; pending deletion remains fenced. This supersedes the older completed-deletion exclusion
+recorded in historical milestone entries. Current behavior is defined in the
+[ingest contract](ingest-reprocessing.md).
 
 ### Outcome
 

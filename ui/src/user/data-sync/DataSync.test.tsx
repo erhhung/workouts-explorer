@@ -18,6 +18,7 @@ import {
   type Preferences,
 } from "../../common/api";
 import { DataSync } from "./DataSync";
+import * as Dialog from "../../common/components/Dialog";
 
 const SOURCE_A = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const SOURCE_B = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
@@ -189,6 +190,23 @@ function sourceRun(overrides: Partial<JobDetail> = {}): JobDetail {
   };
 }
 
+function historyPointer(target: HTMLElement, type: string, pointerId = 1, pointerType = "touch") {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    clientX: 150,
+    clientY: 150,
+  });
+  Object.defineProperties(event, {
+    pointerType: { value: pointerType },
+    pointerId: { value: pointerId },
+    isPrimary: { value: true },
+  });
+  fireEvent(target, event);
+  return event;
+}
+
 async function advanceSyncTimers(milliseconds: number) {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(milliseconds);
@@ -312,6 +330,104 @@ function artifactPage(
 }
 
 describe("DataSync", () => {
+  test.each([
+    ["coverage-update", 14, 14, "14 routes"],
+    ["coverage-update", 1, 1, "1 route"],
+    ["coverage-update", 6, 25, "6 of 25 routes"],
+    ["coverage-update", 1, 25, "1 of 25 routes"],
+    ["coverage-update", 0, 1, "0 of 1 route"],
+    ["coverage-update", 0, 0, "0 routes"],
+    ["workout-deletion", 507, 507, "507 workouts"],
+    ["workout-deletion", 1, 1, "1 workout"],
+    ["workout-deletion", 60, 70, "60 of 70 workouts"],
+    ["workout-deletion", 1, 2, "1 of 2 workouts"],
+    ["workout-deletion", 0, 1, "0 of 1 workout"],
+    ["workout-deletion", 0, 0, "0 workouts"],
+    ["manual-ingest", 1, 1, "1 file | 4 new"],
+    ["manual-ingest", 363, 363, "363 files | 4 new"],
+    ["manual-upload", 1, 1, "1 file | 4 new"],
+    ["manual-upload", 0, 0, "0 files | 4 new"],
+  ] as const)(
+    "formats %s history results (%i/%i) as %s",
+    async (operation, count, total, expected) => {
+      const row = {
+        ...detail,
+        id: "F".repeat(32),
+        operation,
+        status: count === total ? ("succeeded" as const) : ("running" as const),
+        progress: { ...progress, current: count, total, filesSucceeded: count, workoutsCreated: 4 },
+        routeStats:
+          operation === "coverage-update"
+            ? {
+                processed: count,
+                total,
+                running: 0,
+                succeeded: count,
+                failed: 0,
+                canceled: 0,
+                superseded: 0,
+              }
+            : undefined,
+      };
+      baseFetch((path) =>
+        path.startsWith("/api/jobs?")
+          ? json({
+              pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
+              items: [row],
+            })
+          : undefined,
+      );
+      renderDataSync();
+      const history = await screen.findByRole("region", { name: "Recent activity" });
+      await within(history).findByText(expected, { selector: "td" });
+      expect(within(history).getByText(expected, { selector: "dd" })).toBeInTheDocument();
+    },
+  );
+
+  test("shares selected job counts with history in both directions and rejects stale arrivals", async () => {
+    const initial = sourceRun({
+      progress: { ...progress, filesSucceeded: 1, workoutsCreated: 3 },
+      updatedAt: "2026-08-06T12:00:00Z",
+    });
+    baseFetch((path) =>
+      path === `/api/jobs/${JOB_ID}`
+        ? json(initial)
+        : path.startsWith("/api/jobs?")
+          ? json({
+              pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
+              items: [initial],
+            })
+          : undefined,
+    );
+    const { client } = renderDataSync(JOB_ID);
+    const panel = await screen.findByRole("region", { name: "Selected run" });
+    await screen.findByText("1 file | 3 new", { selector: "td" });
+    const imported = () => within(panel).getByText("Workouts Imported").nextElementSibling;
+    const next = {
+      ...initial,
+      updatedAt: "2026-08-06T12:01:00Z",
+      progress: { ...initial.progress, filesSucceeded: 4, workoutsCreated: 8 },
+    };
+    act(() => client.setQueryData(["job", JOB_ID], next));
+    await screen.findByText("4 files | 8 new", { selector: "td" });
+    expect(imported()).toHaveTextContent("8");
+    const latest = {
+      ...next,
+      updatedAt: "2026-08-06T12:02:00Z",
+      progress: { ...next.progress, filesSucceeded: 5, workoutsCreated: 9 },
+    };
+    act(() =>
+      client.setQueryData(["jobs", 1, "", "", 25], {
+        pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
+        items: [latest],
+      }),
+    );
+    await screen.findByText("5 files | 9 new", { selector: "td" });
+    expect(imported()).toHaveTextContent("9");
+    act(() => client.setQueryData(["job", JOB_ID], initial));
+    await waitFor(() => expect(imported()).toHaveTextContent("9"));
+    expect(screen.getByText("5 files | 9 new", { selector: "td" })).toBeInTheDocument();
+  });
   test("expired iCloud run guidance renders the reconnect command as inline code", async () => {
     const message =
       "iCloud access expired. Run `rclone config reconnect remote:`, then update source credentials.";
@@ -359,6 +475,44 @@ describe("DataSync", () => {
       await screen.findByRole("menuitem", { name: "Retry (partially) failed jobs" });
       return trigger;
     };
+    test.each(["table", "card"] as const)(
+      "anchors %s bulk actions only after authoritative preparation and returns focus",
+      async (surface) => {
+        const job = run("A");
+        let release!: (response: Response) => void;
+        baseFetch((path) =>
+          path.startsWith("/api/jobs?")
+            ? json(page([job]))
+            : path === `/api/jobs/${job.id}`
+              ? new Promise<Response>((resolve) => {
+                  release = resolve;
+                })
+              : undefined,
+        );
+        const { navigate } = renderDataSync();
+        await waitFor(() =>
+          expect(document.querySelector(".history-card-actions button")).not.toBeNull(),
+        );
+        const container = document.querySelector<HTMLElement>(
+          surface === "table" ? ".sync-history-table thead" : ".history-card-actions",
+        )!;
+        const trigger = within(container).getByRole("button", { name: "Task history actions" });
+        const user = userEvent.setup();
+        await user.click(trigger);
+        expect(trigger).toHaveAttribute("aria-busy", "true");
+        expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+        await act(async () => release(json(job)));
+        const menu = await screen.findByRole("menu");
+        expect(menu).toHaveAttribute("data-menu-surface", surface);
+        expect(
+          screen.getByRole("menuitem", { name: "Retry (partially) failed jobs" }),
+        ).toBeEnabled();
+        expect(navigate).not.toHaveBeenCalled();
+        await user.keyboard("{Escape}");
+        await waitFor(() => expect(trigger).toHaveFocus());
+        expect(navigate).not.toHaveBeenCalled();
+      },
+    );
     test("deletion retry remains named in row actions and is eligible for page bulk retry", async () => {
       const deletion = run("A", {
         operation: "workout-deletion",
@@ -472,10 +626,9 @@ describe("DataSync", () => {
       await userEvent.click(
         screen.getByRole("menuitem", { name: "Retry (partially) failed jobs" }),
       );
+      await waitFor(() => expect(posts).toHaveLength(3));
       await waitFor(() =>
-        expect(screen.getByRole("status", { name: "Sync feedback" })).toHaveTextContent(
-          "Retry all accepted.",
-        ),
+        expect(screen.getByRole("status", { name: "Sync feedback" })).toBeEmptyDOMElement(),
       );
       expect(posts.sort()).toEqual([
         `/api/jobs/${items[0].id}/retry`,
@@ -656,9 +809,7 @@ describe("DataSync", () => {
         releasePost!();
       });
       await waitFor(() =>
-        expect(screen.getByRole("status", { name: "Sync feedback" })).toHaveTextContent(
-          "Retry all accepted.",
-        ),
+        expect(screen.getByRole("status", { name: "Sync feedback" })).toBeEmptyDOMElement(),
       );
       expect(posts).toHaveLength(8);
     });
@@ -1147,9 +1298,61 @@ describe("DataSync", () => {
         await screen.findByText("A file could not be imported.");
         expect(screen.queryByText(activityLabels.cleanup)).not.toBeInTheDocument();
         expect(screen.queryByText(/Sync job completed/)).not.toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Retry run" })).toBeEnabled();
+        expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
       },
     );
+
+    test.each([
+      ["manual-upload", "manual"],
+      ["manual-ingest", "manual"],
+      ["scheduled-ingest", "scheduled"],
+    ] as const)("shows explicit skipped counts for %s", async (operation, trigger) => {
+      for (const skipped of [0, 1711]) {
+        const run = {
+          ...detail,
+          operation,
+          trigger,
+          status: "succeeded" as const,
+          children: [],
+          source: undefined,
+          progress: {
+            ...progress,
+            current: operation === "manual-upload" ? 5 + skipped : 5,
+            total: operation === "manual-upload" ? 5 + skipped : 5,
+            filesDiscovered: 5 + skipped,
+            filesSucceeded: 5,
+            filesFailed: 0,
+            filesSkipped: skipped,
+            uploadsFailed: 0,
+            workoutsCreated: 4,
+            workoutsUpdated: 3,
+          },
+          results: { filesSucceeded: 5, filesFailed: 0, workoutsCreated: 4, workoutsUpdated: 3 },
+        };
+        baseFetch((path) =>
+          path === `/api/jobs/${JOB_ID}`
+            ? json(run)
+            : path.startsWith("/api/jobs?")
+              ? json({
+                  pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
+                  items: [run],
+                })
+              : undefined,
+        );
+        const view = renderDataSync(JOB_ID);
+        const region = await screen.findByRole("region", { name: "Selected run" });
+        const value = (await within(region).findByText("Files Processed")).nextElementSibling;
+        expect(value).toHaveClass("sync-file-count");
+        expect(value).toHaveTextContent(`5 (${skipped} skipped)`);
+        expect(value?.firstElementChild).toHaveTextContent("5");
+        expect(value?.lastElementChild).toHaveClass("sync-route-count");
+        await screen.findByText("5 files | 4 new", { selector: "td" });
+        expect(screen.getByText("5 files | 4 new", { selector: "td" })).not.toHaveTextContent(
+          "skipped",
+        );
+        view.unmount();
+      }
+    });
 
     test.each(["manual", "scheduled"] as const)(
       "shows only the processing scope for %s sync and keeps unchanged files processed",
@@ -1563,7 +1766,7 @@ describe("DataSync", () => {
         expect(reads).toBe(1);
         await advanceSyncTimers(2);
         expect(reads).toBe(2);
-        expect(screen.getByRole("button", { name: "Retry run" })).toBeEnabled();
+        expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
       } finally {
         view.unmount();
         vi.useRealTimers();
@@ -1764,19 +1967,19 @@ describe("DataSync", () => {
   });
 
   test.each([
-    ["manual", "running"],
-    ["scheduled", "running"],
-    ["manual", "succeeded"],
-    ["scheduled", "succeeded"],
+    ["manual", "running", 0, "0 routes", 1, "1 route"],
+    ["scheduled", "running", 1, "1 route", 0, "0 routes"],
+    ["manual", "succeeded", 2, "2 routes", 1, "1 route"],
+    ["scheduled", "succeeded", 491, "491 routes", 31, "31 routes"],
   ] as const)(
     "renders routed counters for %s %s parent and source runs",
-    async (trigger, status) => {
+    async (trigger, status, importedRoutes, importedSuffix, updatedRoutes, updatedSuffix) => {
       const counters = {
         ...progress,
         workoutsCreated: 516,
-        workoutsCreatedWithRoute: 491,
+        workoutsCreatedWithRoute: importedRoutes,
         workoutsUpdated: 33,
-        workoutsUpdatedWithRoute: 31,
+        workoutsUpdatedWithRoute: updatedRoutes,
       };
       const run: JobDetail = {
         ...detail,
@@ -1805,20 +2008,20 @@ describe("DataSync", () => {
       const { client } = renderDataSync(JOB_ID);
       await screen.findAllByText("Workouts Imported");
       for (let update = 0; update < 2; update += 1) {
-        for (const [label, count, routes] of [
-          ["Workouts Imported", "516", "491"],
-          ["Workouts Updated", "33", "31"],
+        for (const [label, count, suffix] of [
+          ["Workouts Imported", "516", importedSuffix],
+          ["Workouts Updated", "33", updatedSuffix],
         ]) {
           const labels = screen.getAllByText(label);
           expect(labels).toHaveLength(2);
           for (const node of labels) {
             const value = node.nextElementSibling!;
-            expect(value.textContent).toBe(`${count} (${routes} routes)`);
+            expect(value.textContent).toBe(`${count} (${suffix})`);
             expect(value).toHaveClass("sync-workout-count");
             expect(value.firstElementChild).toHaveTextContent(count);
             expect(value.lastElementChild?.tagName).toBe("SPAN");
             expect(value.lastElementChild).toHaveClass("sync-route-count");
-            expect(value.lastElementChild).toHaveTextContent(`(${routes} routes)`);
+            expect(value.lastElementChild).toHaveTextContent(`(${suffix})`);
           }
         }
         if (update === 0) act(() => client.setQueryData(["job", JOB_ID], structuredClone(run)));
@@ -2824,7 +3027,7 @@ describe("DataSync", () => {
         screen.queryByText("Completed", { selector: ".sync-status, .sync-status-text" }),
       ).toBeNull();
       expect(client.getQueryData<JobDetail>(["job", JOB_ID])?.status).toBe("failed");
-      const retryButton = within(region).getByRole("button", { name: "Retry run" });
+      const retryButton = within(region).getByRole("button", { name: "Retry" });
       expect(retryButton).toBeEnabled();
       await userEvent.click(retryButton);
       await waitFor(() => expect(retry).toEqual({ body: "{}", csrf: "csrf-data-sync" }));
@@ -2883,7 +3086,7 @@ describe("DataSync", () => {
       expect(document.querySelector(".sync-status--partially-succeeded")).toBeNull();
       expect(document.querySelector(".sync-status-text--partially-succeeded")).toBeNull();
       if (status === "failed") {
-        expect(within(region).getByRole("button", { name: "Retry run" })).toBeEnabled();
+        expect(within(region).getByRole("button", { name: "Retry" })).toBeEnabled();
         expect(
           document.querySelector(".sync-status--succeeded, .sync-status-text--succeeded"),
         ).toBeNull();
@@ -2891,13 +3094,13 @@ describe("DataSync", () => {
         expect(
           within(region).getAllByText("Manual sync completed, but no new data were imported."),
         ).toHaveLength(2);
-        expect(within(region).queryByRole("button", { name: "Retry run" })).toBeNull();
+        expect(within(region).queryByRole("button", { name: "Retry" })).toBeNull();
       }
     },
   );
 
   test.each([false, true])(
-    "dismisses retry acceptance feedback (reused: %s) without repeating the command",
+    "keeps accepted retries quiet (reused: %s) without repeating the command",
     async (reused) => {
       const retryId = "F".repeat(32);
       let retries = 0;
@@ -2909,13 +3112,10 @@ describe("DataSync", () => {
         return undefined;
       });
       const { client, navigate } = renderDataSync(JOB_ID);
-      const retry = await screen.findByRole("button", { name: "Retry run" });
+      const retry = await screen.findByRole("button", { name: "Retry" });
       await userEvent.click(retry);
       const feedback = screen.getByRole("status", { name: "Sync feedback" });
-      const message = reused ? "Existing retry selected." : "Retry accepted.";
-      await waitFor(() => expect(feedback).toHaveTextContent(message));
-      expect(navigate).toHaveBeenCalledWith(`/data-sync/jobs/${retryId}`);
-      await userEvent.click(within(feedback).getByRole("button", { name: "Dismiss" }));
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith(`/data-sync/jobs/${retryId}`));
       expect(feedback).toBeEmptyDOMElement();
       await act(async () => {
         await client.refetchQueries({ queryKey: ["data-sync"] });
@@ -2926,9 +3126,8 @@ describe("DataSync", () => {
       expect(retries).toBe(1);
       await waitFor(() => expect(retry).toBeEnabled());
       await userEvent.click(retry);
-      await waitFor(() => expect(feedback).toHaveTextContent(message));
-      expect(within(feedback).getByRole("button", { name: "Dismiss" })).toBeEnabled();
-      expect(retries).toBe(2);
+      await waitFor(() => expect(retries).toBe(2));
+      expect(feedback).toBeEmptyDOMElement();
     },
   );
 
@@ -2955,7 +3154,7 @@ describe("DataSync", () => {
     const { client } = renderDataSync(JOB_ID);
     await userEvent.click(
       await screen.findByRole("button", {
-        name: command === "retry" ? "Retry run" : "Cancel",
+        name: command === "retry" ? "Retry" : "Cancel",
       }),
     );
     const feedback = screen.getByRole("status", { name: "Sync feedback" });
@@ -3087,7 +3286,12 @@ describe("DataSync", () => {
     });
     renderDataSync();
     expect(await screen.findByText("No recent workout data.")).toBeInTheDocument();
-    expect(await screen.findAllByText("Partially succeeded")).toHaveLength(2);
+    expect(
+      await screen.findAllByText("Partially succeeded", { selector: ".sync-status-text" }),
+    ).toHaveLength(2);
+    expect(document.querySelector(".history-job-card .status-badge")).toHaveTextContent(
+      "Partially succeeded",
+    );
     expect(screen.queryByText("Partially completed")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(dismissal).toEqual({ body: "{}", csrf: "csrf-data-sync" }));
@@ -3815,7 +4019,7 @@ describe("DataSync", () => {
       "Workouts Rejected",
     ]);
     expect([...counts.querySelectorAll("dd")].map((node) => node.textContent)).toEqual([
-      "2",
+      "2 (0 skipped)",
       "3",
       "1",
       "1",
@@ -3856,7 +4060,6 @@ describe("DataSync", () => {
     expect(heading.querySelector("strong")).toHaveTextContent("Phone exports");
     expect(heading.lastElementChild).toHaveClass("sync-status", "sync-status--succeeded");
     expect(heading.lastElementChild).toHaveTextContent("Completed");
-    expect(heading.lastElementChild).toHaveStyle({ position: "relative", top: ".2rem" });
     const rootSummary = region.querySelector(".job-detail-card > .ingest-run-summary")!;
     const sourceSummary = region.querySelector(".source-run > .ingest-run-summary")!;
     expect(rootSummary.querySelector(".sync-progress")).toBeInTheDocument();
@@ -6120,9 +6323,9 @@ describe("DataSync", () => {
       return element as HTMLElement;
     });
     expect(await within(table).findByText("Running")).toBeInTheDocument();
-    expect(within(table).getByText("0 of 1 deleted")).toBeInTheDocument();
+    expect(within(table).getByText("0 of 1 workout")).toBeInTheDocument();
     await waitFor(() => expect(within(table).getByText("Completed")).toBeInTheDocument());
-    expect(within(table).getByText("1 of 1 deleted")).toBeInTheDocument();
+    expect(within(table).getByText("1 workout")).toBeInTheDocument();
     expect(historyReads).toBeGreaterThanOrEqual(2);
   });
 
@@ -6165,7 +6368,7 @@ describe("DataSync", () => {
     renderDataSync(JOB_ID);
     const cancelButton = await screen.findByRole("button", { name: "Cancel" });
     const before = [snapshotReads, historyReads, detailReads];
-    expect(screen.queryByRole("button", { name: "Retry run" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     await userEvent.click(cancelButton);
     await waitFor(() => expect(cancellation).toEqual({ body: "{}", csrf: "csrf-data-sync" }));
     await waitFor(() => {
@@ -6187,9 +6390,9 @@ describe("DataSync", () => {
       return undefined;
     });
     renderDataSync(JOB_ID);
-    expect(await screen.findByRole("button", { name: "Retry run" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Retry run" }));
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(
       await screen.findByText(
         "The retry was not started. Review the refreshed run details for retry availability.",
@@ -6226,27 +6429,302 @@ describe("DataSync", () => {
       expect(
         within(region).getAllByText("Failed", { selector: ".source-run .sync-status" }),
       ).toHaveLength(2);
-      expect(within(region).getByText("Historical run issue:")).toBeVisible();
-      const retry = within(region).getByRole("button", { name: "Retry run" });
+      expect(within(region).queryByText("Historical run issue:")).not.toBeInTheDocument();
+      const retry = within(region).getByRole("button", { name: "Retry" });
       expect(retry).toBeDisabled();
-      expect(retry).toHaveAccessibleDescription(/No action is needed/);
+      expect(retry).toHaveAccessibleDescription(
+        /All failed routes in this run now have up-to-date coverage/,
+      );
       expect(within(region).getByRole("note", { name: "Retry availability" })).toHaveTextContent(
         "No retry needed.",
       );
       await userEvent.click(retry);
       expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith("/retry"))).toBe(false);
       expect(client.getQueryData<JobDetail>(["job", JOB_ID])?.status).toBe(status);
-      expect(within(region).getByText(/not retry ancestry/)).toBeVisible();
+      expect(within(region).queryByText(/not retry ancestry/)).not.toBeInTheDocument();
       const links = currentJobs.map((id) =>
         within(region).getByRole("link", { name: `View current Coverage run ${id.slice(0, 8)}` }),
       );
       expect(links.map((link) => link.getAttribute("href"))).toEqual(
         currentJobs.map((id) => `/data-sync/jobs/${id}`),
       );
+      const note = within(region).getByRole("note", { name: "Retry availability" });
+      expect(note).toHaveTextContent(
+        "No retry needed. All failed routes in this run now have up-to-date coverage from later, successful runs:",
+      );
+      for (const link of links) expect(note).toContainElement(link);
       await userEvent.click(links[1]);
       expect(navigate).toHaveBeenCalledWith(`/data-sync/jobs/${currentJobs[1]}`);
     },
   );
+
+  describe("current Coverage run chronology", () => {
+    const oldest = "8ebe6a11" + "f".repeat(24);
+    const middle = "54fc788a" + "b".repeat(24);
+    const newest = "12345678" + "a".repeat(24);
+    const resolved = (ids: string[]): JobDetail => ({
+      ...coverageFailure,
+      displayStatus: "superseded",
+      retryEligibility: {
+        ...eligibleCoverageRetry,
+        canRetry: false,
+        reason: "already-current",
+        eligibleRouteCount: 0,
+        currentRouteCount: 2,
+        currentCoverageJobIds: ids,
+      },
+    });
+    const replacement = (id: string, createdAt: string): JobDetail => ({
+      ...coverageFailure,
+      id,
+      status: "succeeded",
+      createdAt,
+      children: [],
+    });
+    const historyPage = (items: JobDetail[]): JobList => ({
+      items,
+      pagination: { page: 1, pageSize: 25, totalItems: items.length, totalPages: 1 },
+    });
+    const links = (container: HTMLElement) =>
+      within(container).getAllByRole("link", { name: /View current Coverage run/ });
+    const hrefs = (container: HTMLElement) =>
+      links(container).map((link) => link.getAttribute("href"));
+    const paths = (ids: string[]) => ids.map((id) => `/data-sync/jobs/${id}`);
+
+    test.each([false, true])(
+      "orders by parent creation rather than IDs, history order or execution times (reversed: %s)",
+      async (reversed) => {
+        const ids = [middle, newest, oldest, middle];
+        const items = [
+          {
+            ...replacement(newest, "2026-08-07T12:02:00Z"),
+            startedAt: "2026-08-07T12:03:00Z",
+            terminalAt: "2026-08-07T12:04:00Z",
+            updatedAt: "2026-08-07T12:04:00Z",
+          },
+          {
+            ...replacement(oldest, "2026-08-07T14:00:00+02:00"),
+            startedAt: "2026-08-07T12:10:00Z",
+            terminalAt: "2026-08-07T12:20:00Z",
+            updatedAt: "2026-08-07T12:20:00Z",
+          },
+          replacement(middle, "2026-08-07T12:01:00Z"),
+        ];
+        const run = resolved(reversed ? [...ids].reverse() : ids);
+        baseFetch((path) => {
+          if (path === `/api/jobs/${JOB_ID}`) return json(run);
+          if (path.startsWith("/api/jobs?"))
+            return json(historyPage(reversed ? [...items].reverse() : items));
+          const item = items.find((job) => path === `/api/jobs/${job.id}`);
+          if (item) return json(item);
+        });
+        const { navigate, client } = renderDataSync(JOB_ID);
+        const note = await screen.findByRole("note", { name: "Retry availability" });
+        await waitFor(() => expect(hrefs(note)).toEqual(paths([oldest, middle, newest])));
+        expect(links(note).map((link) => link.textContent)).toEqual([
+          "8EBE6A11",
+          "54FC788A",
+          "12345678",
+        ]);
+        expect(note).toHaveClass("sync-feedback");
+        expect(note).toHaveTextContent("from later, successful runs:");
+        expect(
+          client.getQueryData<JobDetail>(["job", JOB_ID])?.retryEligibility?.currentCoverageJobIds,
+        ).toEqual(run.retryEligibility!.currentCoverageJobIds);
+        await userEvent.click(links(note)[0]);
+        expect(navigate).toHaveBeenCalledWith(`/data-sync/jobs/${oldest}`);
+      },
+    );
+
+    test("merges history and out-of-page timestamps, dedupes links and ignores response arrival order", async () => {
+      const run = resolved([newest, oldest, middle, oldest, newest]);
+      const items = [replacement(middle, "2026-08-07T12:01:00Z")];
+      const releases = new Map<string, (response: Response) => void>();
+      const requested: string[] = [];
+      baseFetch((path) => {
+        if (path === `/api/jobs/${JOB_ID}`) return json(run);
+        if (path.startsWith("/api/jobs?")) return json(historyPage(items));
+        const id = [oldest, newest].find((id) => path === `/api/jobs/${id}`);
+        if (id) {
+          requested.push(id);
+          return new Promise<Response>((resolve) => releases.set(id, resolve));
+        }
+        if (path === `/api/jobs/${middle}`) return json(items[0]);
+      });
+      const { client } = renderDataSync(JOB_ID);
+      const note = await screen.findByRole("note", { name: "Retry availability" });
+      await waitFor(() => expect(releases.size).toBe(2));
+      await act(async () =>
+        releases.get(newest)!(json(replacement(newest, "2026-08-07T12:02:00Z"))),
+      );
+      await act(async () =>
+        releases.get(oldest)!(json(replacement(oldest, "2026-08-07T12:00:00Z"))),
+      );
+      await waitFor(() => expect(hrefs(note)).toEqual(paths([oldest, middle, newest])));
+      expect(requested.sort()).toEqual([oldest, newest].sort());
+      expect(client.getQueryData(["job", oldest])).toBeUndefined();
+      expect(client.getQueryData(["job", newest])).toBeUndefined();
+      expect(client.getQueryData<JobList>(["jobs", 1, "", "", 25])?.items).toEqual(items);
+      expect(
+        client.getQueryData<JobDetail>(["job", JOB_ID])?.retryEligibility?.currentCoverageJobIds,
+      ).toEqual(run.retryEligibility!.currentCoverageJobIds);
+    });
+
+    test.each([false, true])(
+      "breaks equal creation-time ties by full ID (reversed: %s)",
+      async (reversed) => {
+        const first = "54fc788a" + "a".repeat(24);
+        const second = "54fc788a" + "b".repeat(24);
+        const ids = reversed ? [first, second] : [second, first];
+        const items = [
+          replacement(second, "2026-08-07T14:00:00.000001+02:00"),
+          replacement(first, "2026-08-07T12:00:00.000001Z"),
+        ];
+        baseFetch((path) => {
+          if (path === `/api/jobs/${JOB_ID}`) return json(resolved(ids));
+          if (path.startsWith("/api/jobs?")) return json(historyPage(items));
+          const item = items.find((job) => path === `/api/jobs/${job.id}`);
+          if (item) return json(item);
+        });
+        renderDataSync(JOB_ID);
+        const note = await screen.findByRole("note", { name: "Retry availability" });
+        await waitFor(() => expect(hrefs(note)).toEqual(paths([first, second])));
+      },
+    );
+
+    test("preserves creation-time precision within the same millisecond", async () => {
+      const items = [
+        replacement(newest, "2026-08-07T12:00:00.123456Z"),
+        replacement(oldest, "2026-08-07T14:00:00.123455+02:00"),
+      ];
+      baseFetch((path) => {
+        if (path === `/api/jobs/${JOB_ID}`) return json(resolved([newest, oldest]));
+        if (path.startsWith("/api/jobs?")) return json(historyPage(items));
+        const item = items.find((job) => path === `/api/jobs/${job.id}`);
+        if (item) return json(item);
+      });
+      renderDataSync(JOB_ID);
+      const note = await screen.findByRole("note", { name: "Retry availability" });
+      await waitFor(() => expect(hrefs(note)).toEqual(paths([oldest, newest])));
+    });
+
+    test.each(["unavailable", "invalid", "wrong-identity"])(
+      "retains all links with unknown dates last when a timestamp is %s",
+      async (failure) => {
+        const items = [replacement(newest, "2026-08-07T12:02:00Z")];
+        baseFetch((path) => {
+          if (path === `/api/jobs/${JOB_ID}`) return json(resolved([oldest, newest, middle]));
+          if (path.startsWith("/api/jobs?")) return json(historyPage(items));
+          if (path === `/api/jobs/${newest}`) return json(items[0]);
+          if (path === `/api/jobs/${oldest}` || path === `/api/jobs/${middle}`) {
+            if (failure === "unavailable") return json({ title: "Unavailable" }, 503);
+            return json(
+              replacement(
+                failure === "wrong-identity" ? newest : path.split("/")[3],
+                failure === "wrong-identity" ? "2026-08-07T12:00:00Z" : "invalid",
+              ),
+            );
+          }
+        });
+        const { client } = renderDataSync(JOB_ID);
+        const note = await screen.findByRole("note", { name: "Retry availability" });
+        await waitFor(() => {
+          for (const id of [oldest, middle])
+            expect(client.getQueryState(["coverage-run-created-at", id])?.status).toBe("error");
+        });
+        await waitFor(() => expect(hrefs(note)).toEqual(paths([newest, middle, oldest])));
+        expect(note).toHaveTextContent("from later, successful runs:");
+      },
+    );
+
+    test("dedupes a shared replacement parent before selecting singular wording", async () => {
+      const fetch = baseFetch((path) =>
+        path === `/api/jobs/${JOB_ID}` ? json(resolved([oldest, oldest])) : undefined,
+      );
+      renderDataSync(JOB_ID);
+      const note = await screen.findByRole("note", { name: "Retry availability" });
+      expect(hrefs(note)).toEqual(paths([oldest]));
+      expect(note).toHaveTextContent("from a later, successful run: 8EBE6A11");
+      expect(fetch.mock.calls.some(([path]) => String(path) === `/api/jobs/${oldest}`)).toBe(false);
+    });
+  });
+
+  test("shows a single successful run link inside the concise superseded notice", async () => {
+    const current = "ccc79d3d" + "a".repeat(24);
+    const run = {
+      ...coverageFailure,
+      displayStatus: "superseded" as const,
+      retryEligibility: {
+        ...eligibleCoverageRetry,
+        canRetry: false,
+        reason: "already-current" as const,
+        eligibleRouteCount: 0,
+        currentRouteCount: 2,
+        currentCoverageJobIds: [current],
+      },
+    };
+    baseFetch((path) => (path === `/api/jobs/${JOB_ID}` ? json(run) : undefined));
+    const { navigate } = renderDataSync(JOB_ID);
+    const region = await screen.findByRole("region", { name: "Selected run" });
+    const note = await within(region).findByRole("note", { name: "Retry availability" });
+    expect(note).toHaveTextContent(
+      "No retry needed. All failed routes in this run now have up-to-date coverage from a later, successful run: CCC79D3D",
+    );
+    const link = within(note).getByRole("link", { name: "View current Coverage run CCC79D3D" });
+    expect(link).toHaveTextContent("CCC79D3D");
+    expect(link).toHaveAttribute("href", `/data-sync/jobs/${current}`);
+    expect(region.querySelector(".job-detail-card > .sync-no-data")).toBeNull();
+    await userEvent.click(link);
+    expect(navigate).toHaveBeenCalledWith(`/data-sync/jobs/${current}`);
+  });
+
+  test.each([
+    ["failed", undefined],
+    ["partially-succeeded", undefined],
+    ["failed", "superseded"],
+    ["partially-succeeded", "superseded"],
+  ] as const)(
+    "keeps route diagnostics without an aggregate Coverage issue (%s, %s)",
+    async (status, displayStatus) => {
+      const errors = [
+        "Coverage matching timed out after 6 minutes. Last evaluation: candidate-read; primary window 28 (initial plan 84), attempt 1, sampled offsets [3429,3557); completed windows 27; points 15438 original/10544 sampled.",
+        "Coverage matching timed out after 6 minutes. Last evaluation: candidate-read; primary window 34 (initial plan 61), attempt 1, sampled offsets [4090,4218); completed windows 33; points 10523 original/7611 sampled.",
+      ];
+      const run: JobDetail = {
+        ...coverageFailure,
+        status,
+        displayStatus,
+        failureSummary: errors.join(" "),
+        children: coverageFailure.children.map((child, index) => ({
+          ...child,
+          failureSummary: errors[index],
+        })),
+      };
+      baseFetch((path) => (path === `/api/jobs/${JOB_ID}` ? json(run) : undefined));
+      renderDataSync(JOB_ID);
+      const region = await screen.findByRole("region", { name: "Selected run" });
+      await within(region).findByRole("heading", { name: "Route runs" });
+      expect(region.querySelector(".job-detail-card > .failure-copy")).toBeNull();
+      expect(within(region).queryByText("Historical run issue:")).not.toBeInTheDocument();
+      expect(within(region).queryByText("Run issue:")).not.toBeInTheDocument();
+      for (const error of errors)
+        expect(within(region).getByText(error, { exact: true })).toBeVisible();
+      expect(region.querySelectorAll(".coverage-route-run > .failure-copy")).toHaveLength(2);
+    },
+  );
+
+  test("retains the parent issue for non-Coverage runs", async () => {
+    const message = "The source could not finish. Review its configuration.";
+    baseFetch((path) =>
+      path === `/api/jobs/${JOB_ID}`
+        ? json({ ...detail, failureSummary: message, children: [] })
+        : undefined,
+    );
+    renderDataSync(JOB_ID);
+    const region = await screen.findByRole("region", { name: "Selected run" });
+    await within(region).findByText("Run issue:");
+    expect(within(region).getByText(message, { exact: true })).toBeVisible();
+  });
 
   test("shows queued replacement work as Superseded without claiming completed coverage", async () => {
     const replacement = "954D4B3C" + "A".repeat(24);
@@ -6274,7 +6752,7 @@ describe("DataSync", () => {
     expect(note).toHaveTextContent("No retry needed.");
     expect(note).toHaveTextContent("matching may still be pending");
     expect(note).not.toHaveTextContent("now have current coverage");
-    const retry = within(region).getByRole("button", { name: "Retry run" });
+    const retry = within(region).getByRole("button", { name: "Retry" });
     expect(retry).toBeDisabled();
     await userEvent.click(retry);
     expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith("/retry"))).toBe(false);
@@ -6301,7 +6779,7 @@ describe("DataSync", () => {
     expect(
       await within(region).findByText("Partially succeeded", { selector: ".sync-status" }),
     ).toBeVisible();
-    expect(within(region).getByRole("button", { name: "Retry run" })).toBeEnabled();
+    expect(within(region).getByRole("button", { name: "Retry" })).toBeEnabled();
     expect(within(region).queryByText("Superseded")).not.toBeInTheDocument();
     expect(
       within(region).queryByRole("note", { name: "Retry availability" }),
@@ -6328,7 +6806,7 @@ describe("DataSync", () => {
         : undefined,
     );
     renderDataSync(JOB_ID);
-    const retry = await screen.findByRole("button", { name: "Retry run" });
+    const retry = await screen.findByRole("button", { name: "Retry" });
     expect(retry).toBeDisabled();
     expect(retry).toHaveAccessibleDescription(copy);
     expect(screen.queryByText("Superseded")).not.toBeInTheDocument();
@@ -6351,7 +6829,7 @@ describe("DataSync", () => {
     );
     renderDataSync(JOB_ID);
     expect(await screen.findByRole("button", { name: "Cancel" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Retry run" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     expect(screen.queryByRole("note", { name: "Retry availability" })).not.toBeInTheDocument();
   });
 
@@ -6428,14 +6906,14 @@ describe("DataSync", () => {
       return undefined;
     });
     renderDataSync(JOB_ID);
-    await userEvent.click(await screen.findByRole("button", { name: "Retry run" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Superseded", { selector: ".sync-status" })).toBeVisible();
     await waitFor(() =>
       expect(screen.getByRole("status", { name: "Sync feedback" })).toHaveTextContent(
-        "No action is needed.",
+        "All failed routes in this run now have up-to-date coverage.",
       ),
     );
-    expect(screen.getByRole("button", { name: "Retry run" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeDisabled();
     expect(document.body).not.toHaveTextContent("Private SQL title");
     expect(document.body).not.toHaveTextContent("private SQL detail");
     expect(posts).toBe(1);
@@ -6456,13 +6934,13 @@ describe("DataSync", () => {
       return undefined;
     });
     renderDataSync(JOB_ID);
-    await userEvent.click(await screen.findByRole("button", { name: "Retry run" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
     expect(
       await screen.findByText(
-        "Coverage work is being updated. Wait a moment, then try Retry run again.",
+        "Coverage work is being updated. Wait a moment, then try Retry again.",
       ),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Retry run" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
     expect(document.body).not.toHaveTextContent("private lock SQL");
     expect(screen.queryByText("Superseded")).not.toBeInTheDocument();
   });
@@ -6495,7 +6973,7 @@ describe("DataSync", () => {
         await vi.advanceTimersByTimeAsync(0);
       });
       const region = screen.getByRole("region", { name: "Selected run" });
-      expect(within(region).getByRole("button", { name: "Retry run" })).toBeEnabled();
+      expect(within(region).getByRole("button", { name: "Retry" })).toBeEnabled();
       phase = "resolved";
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1000);
@@ -6508,7 +6986,7 @@ describe("DataSync", () => {
         await vi.advanceTimersByTimeAsync(1);
       });
       expect(within(region).getByText("Superseded", { selector: ".sync-status" })).toBeVisible();
-      expect(within(region).getByRole("button", { name: "Retry run" })).toBeDisabled();
+      expect(within(region).getByRole("button", { name: "Retry" })).toBeDisabled();
       phase = "changed";
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1000);
@@ -6557,11 +7035,11 @@ describe("DataSync", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });
-      fireEvent.click(screen.getByRole("button", { name: "Retry run" }));
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
       await act(async () => {
         await vi.advanceTimersByTimeAsync(9000);
       });
-      const button = screen.getByRole("button", { name: "Retry run" });
+      const button = screen.getByRole("button", { name: "Retry" });
       expect(button).toBeDisabled();
       expect(button).toHaveAccessibleDescription(
         /no current failed or canceled route targets eligible/,
@@ -6574,7 +7052,7 @@ describe("DataSync", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(10000);
       });
-      expect(screen.getByRole("button", { name: "Retry run" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
       expect(screen.queryByRole("note", { name: "Retry availability" })).not.toBeInTheDocument();
       expect(screen.getByRole("status", { name: "Sync feedback" })).toHaveTextContent(
         "Retry is now available.",
@@ -6604,9 +7082,9 @@ describe("DataSync", () => {
       return undefined;
     });
     const view = renderDataSync(JOB_ID);
-    await userEvent.click(await screen.findByRole("button", { name: "Retry run" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Retry run" })).toBeDisabled());
-    expect(screen.getByRole("button", { name: "Retry run" })).toHaveAccessibleDescription(
+    await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Retry" })).toHaveAccessibleDescription(
       /no current failed or canceled route targets eligible/,
     );
     expect(view.client.getQueryData<JobDetail>(["job", JOB_ID])?.retryEligibility).toBeUndefined();
@@ -6626,7 +7104,7 @@ describe("DataSync", () => {
     expect(await screen.findByText("Superseded", { selector: ".sync-status" })).toBeVisible();
     await waitFor(() =>
       expect(screen.getByRole("note", { name: "Retry availability" })).toHaveTextContent(
-        "No action is needed.",
+        "All failed routes in this run now have up-to-date coverage.",
       ),
     );
   });
@@ -6675,6 +7153,16 @@ describe("DataSync", () => {
           await vi.advanceTimersByTimeAsync(1);
         });
         const selector = `.sync-status-text--${filter}`;
+        expect(screen.getByRole("button", { name: "Filter by status" })).toHaveTextContent(
+          filter === "failed" ? "Failed" : "Superseded",
+        );
+        expect(requests).toContain(`/api/jobs?page=1&pageSize=25&status=${filter}`);
+        expect(
+          view.client.getQueryData<JobList>(["jobs", 1, "", filter, 25])?.pagination.totalItems,
+        ).toBe(1);
+        // The close handoff commits the filter first; React Query then schedules
+        // its observer notification in the next task. Flush it without polling ahead.
+        await advanceSyncTimers(0);
         expect(document.querySelectorAll(selector)).toHaveLength(2);
         resolved = !resolved;
         await act(async () => {
@@ -6797,6 +7285,46 @@ describe("DataSync", () => {
     },
   );
 
+  test.each([
+    ["succeeded", 507, false, "Workout deletion completed successfully."],
+    ["canceled", 250, true, "Some workouts were not deleted due to cancellation."],
+    ["canceled", 0, true, "No workouts were deleted due to cancellation."],
+    ["failed", 25, false, "Workout deletion could not be completed."],
+    ["partially-succeeded", 25, false, "Workout deletion could not be completed."],
+    ["running", 250, false, undefined],
+    ["running", 250, true, undefined],
+    ["queued", 0, false, undefined],
+  ] as const)(
+    "shows deletion completion feedback for %s after %i deletions (cancel requested: %s)",
+    async (status, current, cancelRequested, message) => {
+      baseFetch((path) =>
+        path === `/api/jobs/${JOB_ID}`
+          ? json({
+              ...detail,
+              operation: "workout-deletion",
+              status,
+              cancelRequested,
+              children: [],
+              failureSummary: undefined,
+              progress: { ...progress, current, total: 507, totalKnown: true },
+            })
+          : undefined,
+      );
+      renderDataSync(JOB_ID);
+      await screen.findByRole("heading", { name: "Workout deletion" });
+      const summary = document.querySelector(".deletion-run-summary")!;
+      expect(within(summary as HTMLElement).getByRole("progressbar")).toHaveAttribute(
+        "value",
+        String(current),
+      );
+      if (message) {
+        const feedback = within(summary as HTMLElement).getByRole("status");
+        expect(feedback).toHaveTextContent(message);
+        expect(feedback.previousElementSibling).toHaveClass("sync-progress");
+      } else expect(within(summary as HTMLElement).queryByRole("status")).not.toBeInTheDocument();
+    },
+  );
+
   test("renders deletion progress and event/log records without files and retries the captured set", async () => {
     const deletionDetail: JobDetail = {
       ...detail,
@@ -6825,7 +7353,9 @@ describe("DataSync", () => {
     expect(within(region).getByText("0 of 3 workouts")).toBeInTheDocument();
     expect(within(region).getByRole("progressbar")).toHaveAttribute("value", "0");
     expect(within(region).getByRole("progressbar")).toHaveAttribute("max", "3");
-    expect(region.querySelector(".job-metadata + .sync-progress")).not.toBeNull();
+    expect(
+      region.querySelector(".job-metadata + .deletion-run-summary .sync-progress"),
+    ).not.toBeNull();
     expect(within(region).queryByText("Files Processed")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
     expect(within(region).getByLabelText("Run records")).toBeInTheDocument();
@@ -6913,7 +7443,7 @@ describe("DataSync", () => {
     expect(navigate).toHaveBeenCalledWith(`/data-sync/jobs/${latestRetryJobId}`);
   });
 
-  test("uses operation-aware history headings and plain status text on desktop and mobile", async () => {
+  test("uses operation-aware history headings and retains flat desktop status text", async () => {
     baseFetch((path) =>
       path === "/api/jobs?page=1&pageSize=25"
         ? json({
@@ -6956,6 +7486,120 @@ describe("DataSync", () => {
     );
   });
 
+  test("phone cards expose open Started/Operation/Results fields and shared semantic status badges", async () => {
+    const cases: Array<[Partial<JobDetail>, string, string, string]> = [
+      [{ status: "queued" }, "Manual sync", "Queued", "info"],
+      [{ status: "running" }, "Manual sync", "Running", "running"],
+      [{ status: "succeeded" }, "Manual sync", "Completed", "success"],
+      [{ status: "partially-succeeded" }, "Manual sync", "Partially succeeded", "partial"],
+      [{ status: "failed" }, "Manual sync", "Failed", "error"],
+      [{ status: "canceled", cancelRequested: true }, "Manual sync", "Canceled", "neutral"],
+      [{ status: "running", cancelRequested: true }, "Manual sync", "Canceling", "warning"],
+      [
+        { operation: "manual-upload", status: "canceled", displayStatus: "abandoned" },
+        "Manual upload",
+        "Abandoned",
+        "neutral",
+      ],
+      [
+        { operation: "coverage-update", status: "failed", displayStatus: "superseded" },
+        "Coverage update",
+        "Superseded",
+        "success",
+      ],
+      [
+        { operation: "workout-deletion", status: "running", cancelRequested: true },
+        "Workout deletion",
+        "Canceling",
+        "warning",
+      ],
+      [
+        { operation: "data-sync", trigger: "scheduled", status: "succeeded" },
+        "Automated sync",
+        "Completed",
+        "success",
+      ],
+    ];
+    const items = cases.map(([overrides], index) => ({
+      ...detail,
+      id: String(index).padStart(32, "0"),
+      startedAt: index ? undefined : "2026-08-06T12:01:00Z",
+      ...overrides,
+    }));
+    baseFetch((path) =>
+      path.startsWith("/api/jobs?")
+        ? json({
+            pagination: { page: 1, pageSize: 25, totalItems: items.length, totalPages: 1 },
+            items,
+          })
+        : undefined,
+    );
+    renderDataSync();
+    await screen.findAllByText("Abandoned");
+    const cards = [...document.querySelectorAll<HTMLElement>(".history-job-card")];
+    expect(cards).toHaveLength(cases.length);
+    for (const [index, card] of cards.entries()) {
+      const [, operation, label, tone] = cases[index];
+      const started = items[index].startedAt ?? items[index].createdAt;
+      expect(card).toHaveAccessibleName(`View detail for ${operation} on ${started}`);
+      expect(card).toHaveAttribute("tabindex", "0");
+      expect([...card.querySelectorAll("dt")].map((field) => field.textContent)).toEqual([
+        "Started",
+        "Operation",
+        "Results",
+      ]);
+      expect(within(card).getByText("Started").nextElementSibling).toContainElement(
+        card.querySelector("time"),
+      );
+      expect(card.querySelector("time")).toHaveAttribute("datetime", started);
+      expect(within(card).getByText("Operation").nextElementSibling).toHaveTextContent(operation);
+      expect(within(card).getByText("Results").nextElementSibling).toHaveTextContent(
+        operation === "Coverage update"
+          ? "2 of 4 routes"
+          : operation === "Workout deletion"
+            ? "2 of 4 workouts"
+            : "1 file | 3 new",
+      );
+      expect(card.querySelector(".status-badge")).toHaveTextContent(label);
+      expect(card.querySelector(".status-badge")).toHaveClass(`status-badge--${tone}`);
+      expect(within(card).getAllByRole("button")).toHaveLength(1);
+      expect(card.querySelector("details, [hidden]")).toBeNull();
+    }
+  });
+
+  test("retained phone cards fence selection and menus while another history page loads", async () => {
+    let release!: (response: Response) => void;
+    const page = (number: number): JobList => ({
+      pagination: { page: number, pageSize: 25, totalItems: 26, totalPages: 2 },
+      items: [detail],
+    });
+    const fetch = baseFetch((path) => {
+      if (path === "/api/jobs?page=1&pageSize=25") return json(page(1));
+      if (path === "/api/jobs?page=2&pageSize=25")
+        return new Promise<Response>((resolve) => (release = resolve));
+    });
+    const { navigate } = renderDataSync();
+    const pages = await screen.findByRole("navigation", { name: "Task history pages" });
+    const card = document.querySelector<HTMLElement>(".history-job-card")!;
+    const trigger = within(card).getByRole("button", { name: /Actions for/ });
+    await userEvent.click(within(pages).getByRole("button", { name: "Next" }));
+    expect(card).toBeInTheDocument();
+    expect(card).toHaveAttribute("tabindex", "-1");
+    expect(trigger).toBeDisabled();
+    expect(card.closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
+    await userEvent.click(card);
+    fireEvent.keyDown(card, { key: "Enter" });
+    fireEvent.keyDown(card, { key: " " });
+    await userEvent.click(trigger);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.some(([path]) => String(path) === `/api/jobs/${JOB_ID}`)).toBe(false);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    await act(async () => release(json(page(2))));
+    await waitFor(() => expect(card).toHaveAttribute("tabindex", "0"));
+    expect(trigger).toBeEnabled();
+    expect(document.querySelector(".history-job-card")).toBe(card);
+  });
+
   test("keeps dismissed deletion failures discoverable and retryable through task history", async () => {
     const navigate = vi.fn();
     const deletionDetail: JobDetail = {
@@ -6988,7 +7632,7 @@ describe("DataSync", () => {
     });
     const view = renderDataSync(undefined, navigate);
     expect(await screen.findAllByText("Workout deletion")).toHaveLength(2);
-    expect(screen.getAllByText("0 of 1 deleted")).toHaveLength(2);
+    expect(screen.getAllByText("0 of 1 workout")).toHaveLength(2);
     await userEvent.click(document.querySelector(".sync-history-table tbody tr")!);
     expect(navigate).toHaveBeenCalledWith(`/data-sync/jobs/${JOB_ID}`);
     view.rerenderJob(JOB_ID);
@@ -7083,41 +7727,230 @@ describe("DataSync", () => {
       );
       return [...document.querySelectorAll<HTMLTableRowElement>(".sync-history-table tbody tr")];
     }
-    test("prepares fresh choices before opening, even when stale cached choices exist", async () => {
+    async function historyTarget(presentation: "table" | "card") {
+      const rows = await tableRows();
+      return presentation === "table"
+        ? rows[1]
+        : document.querySelectorAll<HTMLElement>(".history-job-card")[1];
+    }
+    test.each(
+      (["row", "bulk"] as const).flatMap((owner) =>
+        (["table", "card"] as const).flatMap((presentation) =>
+          [false, true].map((pending) => ({ owner, presentation, pending })),
+        ),
+      ),
+    )(
+      "$owner $presentation menu owns outside row/card dismissal while pending=$pending",
+      async ({ owner, presentation, pending }) => {
+        let release!: (response: Response) => void;
+        const target = { ...detail, id: OTHER, status: "failed" } as JobDetail;
+        const { user, navigate, fetch } = rows(target, (path) =>
+          pending && path === `/api/jobs/${OTHER}`
+            ? new Promise<Response>((resolve) => {
+                release = resolve;
+              })
+            : undefined,
+        );
+        const row = await historyTarget(presentation);
+        const trigger =
+          owner === "row"
+            ? within(row).getByRole("button", { name: /Actions for/ })
+            : within(
+                document.querySelector<HTMLElement>(
+                  presentation === "table" ? ".sync-history-table thead" : ".history-card-actions",
+                )!,
+              ).getByRole("button", { name: "Task history actions" });
+        await user.click(trigger);
+        if (pending) await waitFor(() => expect(release).toBeDefined());
+        else await screen.findByRole("menu");
+        expect(historyPointer(row, "pointerdown").defaultPrevented).toBe(true);
+        historyPointer(row, "pointerup");
+        // Safari can retarget this completed gesture's click back into the old trigger.
+        fireEvent.click(trigger, { detail: 1 });
+        expect(navigate).not.toHaveBeenCalled();
+        expect(trigger).toHaveAttribute("aria-busy", "false");
+        if (pending) await act(async () => release(json(target)));
+        expect(screen.queryByRole("menu")).toBeNull();
+        expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+        historyPointer(row, "pointerdown", 2);
+        historyPointer(row, "pointerup", 2);
+        fireEvent.click(row, { detail: 1 });
+        expect(navigate).toHaveBeenCalledExactlyOnceWith(`/data-sync/jobs/${OTHER}`);
+      },
+    );
+
+    test.each(["row", "bulk"] as const)(
+      "pending %s dismissal cannot submit Start sync; the next independent gesture submits once",
+      async (owner) => {
+        let release!: (response: Response) => void;
+        const target = { ...detail, id: OTHER };
+        const { user, fetch } = rows(target, (path) => {
+          if (path === `/api/jobs/${OTHER}`)
+            return new Promise<Response>((resolve) => {
+              release = resolve;
+            });
+          if (path === "/api/ingest")
+            return json({ jobId: JOB_ID, status: "queued", reused: false }, 202);
+        });
+        const row = await historyTarget("table");
+        await user.click(screen.getByRole("checkbox", { name: /Phone exports/ }));
+        const start = screen.getByRole("button", { name: "Start sync" });
+        expect(start).toBeEnabled();
+        const trigger =
+          owner === "row"
+            ? within(row).getByRole("button", { name: /Actions for/ })
+            : screen.getAllByRole("button", { name: "Task history actions" })[0];
+        await user.click(trigger);
+        await waitFor(() => expect(release).toBeDefined());
+        expect(historyPointer(start, "pointerdown", 1, "pen").defaultPrevented).toBe(true);
+        historyPointer(start, "pointerup", 1, "pen");
+        fireEvent.click(start, { detail: 1 });
+        await act(async () => release(json(target)));
+        expect(screen.queryByRole("menu")).toBeNull();
+        expect(fetch.mock.calls.filter(([path]) => String(path) === "/api/ingest")).toHaveLength(0);
+        historyPointer(start, "pointerdown", 2, "pen");
+        historyPointer(start, "pointerup", 2, "pen");
+        fireEvent.click(start, { detail: 1 });
+        await waitFor(() =>
+          expect(fetch.mock.calls.filter(([path]) => String(path) === "/api/ingest")).toHaveLength(
+            1,
+          ),
+        );
+      },
+    );
+
+    test.each(["row", "bulk"] as const)(
+      "pending %s preparation yields to a newer dialog without consuming its editor gestures",
+      async (owner) => {
+        let release!: (response: Response) => void;
+        const target = { ...detail, id: OTHER };
+        const { user, fetch } = rows(target, (path) =>
+          path === `/api/jobs/${OTHER}`
+            ? new Promise<Response>((resolve) => {
+                release = resolve;
+              })
+            : undefined,
+        );
+        const row = await historyTarget("table");
+        const trigger =
+          owner === "row"
+            ? within(row).getByRole("button", { name: /Actions for/ })
+            : screen.getAllByRole("button", { name: "Task history actions" })[0];
+        await user.click(trigger);
+        await waitFor(() => expect(release).toBeDefined());
+        render(
+          <Dialog.Root defaultOpen>
+            <Dialog.Portal>
+              <Dialog.Content aria-describedby={undefined}>
+                <Dialog.Title>Newer editor</Dialog.Title>
+                <input aria-label="Draft" defaultValue="Retained" />
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>,
+        );
+        const editor = screen.getByRole("textbox", { name: "Draft" });
+        await waitFor(() => expect(editor).toHaveFocus());
+        expect(historyPointer(editor, "pointerdown").defaultPrevented).toBe(false);
+        historyPointer(editor, "pointerup");
+        await user.type(editor, " draft");
+        await act(async () => release(json(target)));
+        expect(editor).toHaveFocus();
+        expect(editor).toHaveValue("Retained draft");
+        expect(trigger).toHaveAttribute("aria-busy", "false");
+        expect(screen.queryByRole("menu")).toBeNull();
+        expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+      },
+    );
+
+    test.each(["row", "bulk"] as const)(
+      "Escape at the focused pending %s trigger cancels its generation",
+      async (owner) => {
+        let release!: (response: Response) => void;
+        const target = { ...detail, id: OTHER };
+        const { user } = rows(target, (path) =>
+          path === `/api/jobs/${OTHER}`
+            ? new Promise<Response>((resolve) => {
+                release = resolve;
+              })
+            : undefined,
+        );
+        const row = await historyTarget("table");
+        const trigger =
+          owner === "row"
+            ? within(row).getByRole("button", { name: /Actions for/ })
+            : screen.getAllByRole("button", { name: "Task history actions" })[0];
+        trigger.focus();
+        await user.keyboard("{Enter}");
+        await waitFor(() => expect(release).toBeDefined());
+        await user.keyboard("{Escape}");
+        await act(async () => release(json(target)));
+        expect(trigger).toHaveFocus();
+        expect(trigger).toHaveAttribute("aria-busy", "false");
+        expect(screen.queryByRole("menu")).toBeNull();
+      },
+    );
+
+    test("changing the history page scope cancels pending bulk preparation without invalidating its detail cache", async () => {
       let release!: (response: Response) => void;
-      const target = { ...detail, id: OTHER, status: "succeeded" } as JobDetail;
-      const { client, user } = rows(target, (path) =>
+      const target = { ...detail, id: OTHER };
+      const view = rows(target, (path) =>
         path === `/api/jobs/${OTHER}`
-          ? new Promise<Response>((resolve) => (release = resolve))
+          ? new Promise<Response>((resolve) => {
+              release = resolve;
+            })
           : undefined,
       );
-      client.setQueryData(["job", OTHER], { ...target, status: "running" });
-      const row = (await tableRows())[1];
-      const trigger = within(row).getByRole("button", { name: /Actions for/ });
-      await user.click(trigger);
-      expect(trigger).toHaveAttribute("aria-busy", "true");
-      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      await tableRows();
+      await view.user.click(screen.getAllByRole("button", { name: "Task history actions" })[0]);
+      await waitFor(() => expect(release).toBeDefined());
+      view.rerenderPreferences({ ...preferences, pageSize: 50 });
       await act(async () => release(json(target)));
-      await screen.findByRole("menuitem", { name: "View detail" });
-      expect(screen.getAllByRole("menuitem").map((node) => node.textContent)).toEqual([
-        "View detail",
-      ]);
-      expect(screen.queryByText("Loading actions...")).not.toBeInTheDocument();
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(view.client.getQueryData(["job", OTHER])).toMatchObject({ id: OTHER });
+      expect(view.fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
     });
-    test("a dismissed pending menu cannot open when its read completes", async () => {
-      let release!: (response: Response) => void;
-      const target = { ...detail, id: OTHER } as JobDetail;
-      const { user } = rows(target, (path) =>
-        path === `/api/jobs/${OTHER}`
-          ? new Promise<Response>((resolve) => (release = resolve))
-          : undefined,
-      );
-      const row = (await tableRows())[1];
-      await user.click(within(row).getByRole("button", { name: /Actions for/ }));
-      await user.click(screen.getByRole("heading", { name: "Start a sync" }));
-      await act(async () => release(json(target)));
-      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    });
+    test.each(["table", "card"] as const)(
+      "prepares fresh %s choices before opening, even when stale cached choices exist",
+      async (presentation) => {
+        let release!: (response: Response) => void;
+        const target = { ...detail, id: OTHER, status: "succeeded" } as JobDetail;
+        const { client, user } = rows(target, (path) =>
+          path === `/api/jobs/${OTHER}`
+            ? new Promise<Response>((resolve) => (release = resolve))
+            : undefined,
+        );
+        client.setQueryData(["job", OTHER], { ...target, status: "running" });
+        const row = await historyTarget(presentation);
+        const trigger = within(row).getByRole("button", { name: /Actions for/ });
+        await user.click(trigger);
+        expect(trigger).toHaveAttribute("aria-busy", "true");
+        expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+        await act(async () => release(json(target)));
+        await screen.findByRole("menuitem", { name: "View detail" });
+        expect(screen.getByRole("menu")).toHaveAttribute("data-menu-surface", presentation);
+        expect(screen.getAllByRole("menuitem").map((node) => node.textContent)).toEqual([
+          "View detail",
+        ]);
+        expect(screen.queryByText("Loading actions...")).not.toBeInTheDocument();
+      },
+    );
+    test.each(["table", "card"] as const)(
+      "a dismissed pending %s menu cannot open when its read completes",
+      async (presentation) => {
+        let release!: (response: Response) => void;
+        const target = { ...detail, id: OTHER } as JobDetail;
+        const { user } = rows(target, (path) =>
+          path === `/api/jobs/${OTHER}`
+            ? new Promise<Response>((resolve) => (release = resolve))
+            : undefined,
+        );
+        const row = await historyTarget(presentation);
+        await user.click(within(row).getByRole("button", { name: /Actions for/ }));
+        await user.click(screen.getByRole("heading", { name: "Start a sync" }));
+        await act(async () => release(json(target)));
+        expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      },
+    );
     test("keeps the accepted run mounted and inert until the next complete detail arrives", async () => {
       let release!: (response: Response) => void;
       const target = { ...detail, id: OTHER, failureSummary: "New selected run" } as JobDetail;
@@ -7126,7 +7959,7 @@ describe("DataSync", () => {
           ? new Promise<Response>((resolve) => (release = resolve))
           : undefined,
       );
-      await screen.findByRole("button", { name: "Retry run" });
+      await screen.findByRole("button", { name: "Retry" });
       const retained = document.querySelector(".job-detail-card");
       view.rerenderJob(OTHER);
       expect(document.querySelector(".job-detail-card")).toBe(retained);
@@ -7234,38 +8067,60 @@ describe("DataSync", () => {
         expect(within(row).getByRole("button", { name: /Actions for/ })).toHaveFocus();
       },
     );
-    test("row click and keyboard view detail once; the ellipsis/menu does not activate its row", async () => {
-      const { user, navigate } = rows({ ...detail, id: OTHER, status: "succeeded" });
-      const row = (await tableRows())[1];
-      await user.click(row);
-      expect(navigate).toHaveBeenCalledExactlyOnceWith(`/data-sync/jobs/${OTHER}`);
-      navigate.mockClear();
-      row.focus();
-      fireEvent.keyDown(row, { key: "Enter" });
-      expect(navigate).toHaveBeenCalledExactlyOnceWith(`/data-sync/jobs/${OTHER}`);
-      navigate.mockClear();
-      await user.click(within(row).getByRole("button", { name: /Actions for/ }));
-      expect(navigate).not.toHaveBeenCalled();
-      await user.click(await screen.findByRole("menuitem", { name: "View detail" }));
-      expect(navigate).toHaveBeenCalledExactlyOnceWith(`/data-sync/jobs/${OTHER}`);
-    });
-    test("cancels the menu's job rather than the currently selected run and retains CSRF", async () => {
-      const { user, navigate, fetch } = rows({ ...detail, id: OTHER, status: "running" }, (path) =>
-        path === `/api/jobs/${OTHER}/cancellation`
-          ? json({ ...detail, id: OTHER, status: "running", cancelRequested: true })
-          : undefined,
-      );
-      const row = (await tableRows())[1];
-      await user.click(within(row).getByRole("button", { name: /Actions for/ }));
-      await user.click(await screen.findByRole("menuitem", { name: "Cancel run" }));
-      await screen.findByText("Canceling.");
-      const call = fetch.mock.calls.find(
-        ([input]) => String(input) === `/api/jobs/${OTHER}/cancellation`,
-      );
-      expect(call?.[1]).toMatchObject({ method: "POST", body: "{}" });
-      expect(new Headers(call?.[1]?.headers).get("X-CSRF-Token")).toBe("csrf-data-sync");
-      expect(navigate).not.toHaveBeenCalled();
-    });
+    test.each(["table", "card"] as const)(
+      "%s selection and menu events have separate owners",
+      async (presentation) => {
+        const { user, navigate } = rows({ ...detail, id: OTHER, status: "succeeded" });
+        const row = await historyTarget(presentation);
+        await user.click(row);
+        expect(navigate).toHaveBeenCalledExactlyOnceWith(`/data-sync/jobs/${OTHER}`);
+        navigate.mockClear();
+        row.focus();
+        fireEvent.keyDown(row, { key: "Enter" });
+        expect(navigate).toHaveBeenCalledExactlyOnceWith(`/data-sync/jobs/${OTHER}`);
+        navigate.mockClear();
+        fireEvent.keyDown(row, { key: " " });
+        expect(navigate).toHaveBeenCalledExactlyOnceWith(`/data-sync/jobs/${OTHER}`);
+        navigate.mockClear();
+        fireEvent.keyDown(row, { key: "Enter", ctrlKey: true });
+        expect(navigate).not.toHaveBeenCalled();
+        const trigger = within(row).getByRole("button", { name: /Actions for/ });
+        await user.click(trigger);
+        expect(navigate).not.toHaveBeenCalled();
+        await screen.findByRole("menuitem", { name: "View detail" });
+        expect(screen.getByRole("menu")).toHaveAttribute("data-menu-surface", presentation);
+        await user.keyboard("{Escape}");
+        expect(trigger).toHaveFocus();
+        await user.keyboard("{Enter}");
+        const view = await screen.findByRole("menuitem", { name: "View detail" });
+        expect(navigate).not.toHaveBeenCalled();
+        view.focus();
+        await user.keyboard("{Enter}");
+        expect(navigate).toHaveBeenCalledExactlyOnceWith(`/data-sync/jobs/${OTHER}`);
+      },
+    );
+    test.each(["table", "card"] as const)(
+      "%s cancels the menu's job and retains CSRF",
+      async (presentation) => {
+        const { user, navigate, fetch } = rows(
+          { ...detail, id: OTHER, status: "running" },
+          (path) =>
+            path === `/api/jobs/${OTHER}/cancellation`
+              ? json({ ...detail, id: OTHER, status: "running", cancelRequested: true })
+              : undefined,
+        );
+        const row = await historyTarget(presentation);
+        await user.click(within(row).getByRole("button", { name: /Actions for/ }));
+        await user.click(await screen.findByRole("menuitem", { name: "Cancel run" }));
+        await screen.findByText("Canceling.");
+        const call = fetch.mock.calls.find(
+          ([input]) => String(input) === `/api/jobs/${OTHER}/cancellation`,
+        );
+        expect(call?.[1]).toMatchObject({ method: "POST", body: "{}" });
+        expect(new Headers(call?.[1]?.headers).get("X-CSRF-Token")).toBe("csrf-data-sync");
+        expect(navigate).not.toHaveBeenCalled();
+      },
+    );
     test("cancels a deletion from its row menu and removes its terminal action", async () => {
       const target: JobDetail = {
         ...detail,
@@ -7297,20 +8152,25 @@ describe("DataSync", () => {
       await screen.findByRole("menuitem", { name: "View detail" });
       expect(screen.queryByRole("menuitem", { name: "Cancel deletion" })).not.toBeInTheDocument();
     });
-    test("retries the menu's parent job and selects the accepted retry", async () => {
-      const { user, navigate, fetch } = rows({ ...detail, id: OTHER, status: "failed" }, (path) =>
-        path === `/api/jobs/${OTHER}/retry`
-          ? json({ jobId: NEXT, status: "queued", reused: false }, 202)
-          : undefined,
-      );
-      const row = (await tableRows())[1];
-      await user.click(within(row).getByRole("button", { name: /Actions for/ }));
-      await user.click(await screen.findByRole("menuitem", { name: "Retry run" }));
-      await waitFor(() => expect(navigate).toHaveBeenCalledWith(`/data-sync/jobs/${NEXT}`));
-      expect(
-        fetch.mock.calls.some(([input]) => String(input) === `/api/jobs/${JOB_ID}/retry`),
-      ).toBe(false);
-    });
+    test.each(["table", "card"] as const)(
+      "%s retries the menu's parent job and selects the accepted retry",
+      async (presentation) => {
+        const { user, navigate, fetch } = rows(
+          { ...detail, id: OTHER, status: "failed" },
+          (path) =>
+            path === `/api/jobs/${OTHER}/retry`
+              ? json({ jobId: NEXT, status: "queued", reused: false }, 202)
+              : undefined,
+        );
+        const row = await historyTarget(presentation);
+        await user.click(within(row).getByRole("button", { name: /Actions for/ }));
+        await user.click(await screen.findByRole("menuitem", { name: "Retry run" }));
+        await waitFor(() => expect(navigate).toHaveBeenCalledWith(`/data-sync/jobs/${NEXT}`));
+        expect(
+          fetch.mock.calls.some(([input]) => String(input) === `/api/jobs/${JOB_ID}/retry`),
+        ).toBe(false);
+      },
+    );
   });
 
   test("aborts an in-flight snapshot when the page unmounts", async () => {

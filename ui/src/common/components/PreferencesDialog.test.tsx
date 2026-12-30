@@ -1,7 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
-import type { Preferences, Profile } from "../api";
+import type { AccountPreferences, Profile } from "../api";
+import { BROWSER_TABLE_PAGE_SIZE_KEY } from "../browserTablePreferences";
 import { PreferencesDialog } from "./PreferencesDialog";
 
 test("the map-label checkbox follows Workout columns, has no subtext and saves its choice", async () => {
@@ -11,7 +12,7 @@ test("the map-label checkbox follows Workout columns, has no subtext and saves i
     fullName: "Walker",
     email: "walker@example.test",
   };
-  const preferences: Preferences = {
+  const preferences: AccountPreferences = {
     theme: "dark",
     units: "metric",
     timezone: "UTC",
@@ -19,7 +20,6 @@ test("the map-label checkbox follows Workout columns, has no subtext and saves i
     clockFormat: "24h",
     dateFormat: "mm/dd/yyyy",
     workoutColumns: ["date", "type"],
-    pageSize: 25,
     customDateRangeLimit: 5,
     recentCustomDateRanges: [],
     coverageDiagnosticsEnabled: false,
@@ -83,7 +83,8 @@ test("the map-label checkbox follows Workout columns, has no subtext and saves i
   await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   await waitFor(() => expect(saved).toHaveBeenCalled());
   expect(patch?.preferEnglishMapLabels).toBe(true);
-  expect(patch?.pageSize).toBe(10);
+  expect(patch).not.toHaveProperty("pageSize");
+  expect(localStorage.getItem(BROWSER_TABLE_PAGE_SIZE_KEY)).toBe("10");
   expect(patch?.maxConcurrentUploads).toBe(4);
   expect(saved.mock.calls[0][1].preferEnglishMapLabels).toBe(true);
 });
@@ -117,7 +118,6 @@ test("administrator Preferences never adopts the owner portrait height policy", 
           clockFormat: "24h",
           dateFormat: "mm/dd/yyyy",
           workoutColumns: ["date"],
-          pageSize: 25,
           customDateRangeLimit: 3,
           recentCustomDateRanges: [],
           coverageDiagnosticsEnabled: false,
@@ -136,4 +136,189 @@ test("administrator Preferences never adopts the owner portrait height policy", 
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+const browserProfile: Profile = {
+  id: "B".repeat(32),
+  username: "reader",
+  fullName: "Reader",
+  email: "reader@example.test",
+};
+const accountPreferences: AccountPreferences = {
+  theme: "light",
+  units: "metric",
+  timezone: "UTC",
+  firstWeekday: "monday",
+  clockFormat: "24h",
+  workoutColumns: ["date"],
+  customDateRangeLimit: 3,
+  recentCustomDateRanges: [],
+  maxConcurrentUploads: 4,
+  coverageDiagnosticsEnabled: false,
+  initialized: true,
+};
+function browserDialog(
+  administrator: boolean,
+  options: {
+    isCurrent?: () => boolean;
+    save?: () => Response | Promise<Response>;
+  } = {},
+) {
+  const saved = vi.fn();
+  const requests = vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {
+    if (String(path).endsWith("/preferences"))
+      return options.save?.() ?? new Response(JSON.stringify(accountPreferences));
+    return new Response(JSON.stringify(browserProfile));
+  });
+  render(
+    <PreferencesDialog
+      open
+      administrator={administrator}
+      onOpenChange={vi.fn()}
+      onCloseFocus={vi.fn()}
+      profile={browserProfile}
+      preferences={accountPreferences}
+      csrfToken="browser-test"
+      pageSizeMaximum={100}
+      defaultTableRowsPerPage={75}
+      isCurrent={options.isCurrent}
+      onSaved={saved}
+    />,
+  );
+  return { saved, requests };
+}
+
+test.each([false, true])(
+  "a deliberate numeric Helm-default choice persists locally, never in the account (admin %s)",
+  async (administrator) => {
+    localStorage.setItem(BROWSER_TABLE_PAGE_SIZE_KEY, "10");
+    const { saved, requests } = browserDialog(administrator);
+    const control = screen.getByRole("combobox", { name: "Table rows per page" });
+    expect(control).toHaveTextContent("10");
+    await userEvent.click(control);
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent?.replace(/\u2713/g, "")),
+    ).toEqual(["10", "25", "50", "75", "100"]);
+    await userEvent.click(screen.getByRole("option", { name: "75" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saved).toHaveBeenCalled());
+    expect(localStorage.getItem(BROWSER_TABLE_PAGE_SIZE_KEY)).toBe("75");
+    expect(control).toHaveTextContent("75");
+    const patch = requests.mock.calls.find(([path]) => String(path).endsWith("/preferences"))!;
+    expect(patch[0]).toBe(administrator ? "/api/admin/me/preferences" : "/api/me/preferences");
+    const payload = JSON.parse(String(patch[1]?.body));
+    expect(payload).not.toHaveProperty("pageSize");
+    expect(payload).not.toHaveProperty("initialized");
+    expect(payload).toMatchObject({ theme: "light", units: "metric", timezone: "UTC" });
+    if (administrator) expect(payload).not.toHaveProperty("maxConcurrentUploads");
+    else expect(payload.maxConcurrentUploads).toBe(4);
+    expect(saved.mock.calls[0][1]).not.toHaveProperty("pageSize");
+  },
+);
+
+test.each([false, true])(
+  "an untouched implicit numeric default stays unstored on account save (admin %s)",
+  async (administrator) => {
+    const { saved } = browserDialog(administrator);
+    const control = screen.getByRole("combobox", { name: "Table rows per page" });
+    expect(control).toHaveTextContent("75");
+    expect(screen.queryByText(/Browser default/)).toBeNull();
+    expect(localStorage.getItem(BROWSER_TABLE_PAGE_SIZE_KEY)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saved).toHaveBeenCalled());
+    expect(localStorage.getItem(BROWSER_TABLE_PAGE_SIZE_KEY)).toBeNull();
+    expect(saved.mock.calls[0][1]).not.toHaveProperty("pageSize");
+  },
+);
+
+test("legacy pageSize from a save response is stripped from the account callback", async () => {
+  const { saved } = browserDialog(false, {
+    save: () => new Response(JSON.stringify({ ...accountPreferences, pageSize: 100 })),
+  });
+  await userEvent.click(screen.getByRole("combobox", { name: "Table rows per page" }));
+  await userEvent.click(screen.getByRole("option", { name: "50" }));
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(saved).toHaveBeenCalled());
+  expect(saved.mock.calls[0][1]).toEqual(accountPreferences);
+  expect(localStorage.getItem(BROWSER_TABLE_PAGE_SIZE_KEY)).toBe("50");
+});
+
+test("Cancel leaves a browser selection unchanged", async () => {
+  localStorage.setItem(BROWSER_TABLE_PAGE_SIZE_KEY, "50");
+  const { requests } = browserDialog(false);
+  await userEvent.click(screen.getByRole("combobox", { name: "Table rows per page" }));
+  await userEvent.click(screen.getByRole("option", { name: "10" }));
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(localStorage.getItem(BROWSER_TABLE_PAGE_SIZE_KEY)).toBe("50");
+  expect(requests).not.toHaveBeenCalled();
+});
+
+test.each([false, true])(
+  "failed account saves do not commit the browser draft (admin %s)",
+  async (administrator) => {
+    localStorage.setItem(BROWSER_TABLE_PAGE_SIZE_KEY, "50");
+    const { saved } = browserDialog(administrator, {
+      save: () => new Response(null, { status: 500 }),
+    });
+    await userEvent.click(screen.getByRole("combobox", { name: "Table rows per page" }));
+    await userEvent.click(screen.getByRole("option", { name: "10" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your changes weren't saved");
+    expect(localStorage.getItem(BROWSER_TABLE_PAGE_SIZE_KEY)).toBe("50");
+    expect(saved).not.toHaveBeenCalled();
+  },
+);
+
+test.each([false, true])(
+  "an expired/replaced session cannot commit a delayed browser draft (admin %s)",
+  async (administrator) => {
+    let current = true;
+    let finish!: (response: Response) => void;
+    const response = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const { saved, requests } = browserDialog(administrator, {
+      isCurrent: () => current,
+      save: () => response,
+    });
+    await userEvent.click(screen.getByRole("combobox", { name: "Table rows per page" }));
+    await userEvent.click(screen.getByRole("option", { name: "10" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(requests.mock.calls.some(([path]) => String(path).endsWith("/preferences"))).toBe(
+        true,
+      ),
+    );
+    current = false;
+    await act(async () => {
+      finish(new Response(JSON.stringify(accountPreferences)));
+    });
+    expect(localStorage.getItem(BROWSER_TABLE_PAGE_SIZE_KEY)).toBeNull();
+    expect(saved).not.toHaveBeenCalled();
+  },
+);
+
+test("an unchanged browser field does not overwrite a cross-tab change during an account save", async () => {
+  let finish!: (response: Response) => void;
+  const response = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  const { saved, requests } = browserDialog(false, { save: () => response });
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(requests.mock.calls.some(([path]) => String(path).endsWith("/preferences"))).toBe(true),
+  );
+  await act(async () => {
+    localStorage.setItem(BROWSER_TABLE_PAGE_SIZE_KEY, "50");
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: BROWSER_TABLE_PAGE_SIZE_KEY,
+        newValue: "50",
+        storageArea: localStorage,
+      }),
+    );
+    finish(new Response(JSON.stringify(accountPreferences)));
+  });
+  expect(saved).toHaveBeenCalled();
+  expect(localStorage.getItem(BROWSER_TABLE_PAGE_SIZE_KEY)).toBe("50");
 });

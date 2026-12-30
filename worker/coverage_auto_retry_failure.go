@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"syscall"
 	"time"
@@ -52,6 +53,22 @@ type coverageFailure struct {
 	limitType               string
 	limitField              string
 	limitValue              int
+	evaluation              *coverage.EvaluationProgress
+}
+
+func withCoverageEvaluationDiagnostics(failure coverageFailure, stage coverageFailureStage, budget time.Duration, progress coverage.EvaluationProgress) coverageFailure {
+	if progress.Stage != coverage.EvaluationUnknown {
+		failure.evaluation = &progress
+	}
+	if failure.code != "coverage-route-timeout" {
+		return failure
+	}
+	failure.summary = coverage.TimeoutFailureSummary(budget)
+	if stage != coverageStageEvaluate || failure.evaluation == nil {
+		return failure
+	}
+	failure.summary = coverage.TimeoutFailureSummaryWithProgress(budget, progress)
+	return failure
 }
 
 // Only known database boundaries can grant transient provenance. Go validation,
@@ -286,7 +303,9 @@ func classifyCoverageFailure(ctx context.Context, stage coverageFailureStage, er
 }
 
 func (r *CoverageRunner) failClassifiedDetached(claim coverageClaim, started time.Time, stage coverageFailureStage, failure coverageFailure) error {
-	r.logCoverageFailure(claim.jobID, stage, failure)
+	if claim.lifecycle != nil {
+		claim.lifecycle.failureFields = coverageFailureLogArgs(stage, failure)
+	}
 	if failure.code == "coverage-route-too-large" && validCoverageLimitType(failure.limitType) && validCoverageLimitMetadata(failure.limitField, failure.limitValue) {
 		detail, _ := json.Marshal(map[string]any{"limitType": failure.limitType, "limitField": failure.limitField, "limit": failure.limitValue, "stage": stage.String(), "provenance": "worker"})
 		return r.failWithDiagnosticsDetached(claim, started, failure, detail)
@@ -313,7 +332,7 @@ func (r *CoverageRunner) failWithDiagnosticsDetached(claim coverageClaim, starte
 	return nil
 }
 
-func (r *CoverageRunner) logCoverageFailure(job uuid.UUID, stage coverageFailureStage, failure coverageFailure) {
+func coverageFailureLogArgs(stage coverageFailureStage, failure coverageFailure) []any {
 	state := failure.sqlState
 	if !validCoverageSQLState(state) {
 		state = ""
@@ -326,14 +345,61 @@ func (r *CoverageRunner) logCoverageFailure(job uuid.UUID, stage coverageFailure
 		code = "coverage-osm-unavailable"
 	}
 	// Never attach the error, summary, SQL/query/driver fields or route data.
-	fields := []any{"job_id", job, "stage", stage.String(), "sqlstate", state, "failure_code", code}
+	fields := []any{"stage", stage.String(), "sqlstate", state, "failure_code", code}
 	if code == "coverage-route-too-large" && validCoverageLimitType(failure.limitType) {
 		fields = append(fields, "limit_type", failure.limitType)
 	}
 	if code == "coverage-route-too-large" && validCoverageLimitMetadata(failure.limitField, failure.limitValue) {
 		fields = append(fields, "limit_field", failure.limitField, "limit", failure.limitValue)
 	}
-	r.logger.Warn("coverage route failure", fields...)
+	if p := failure.evaluation; p != nil {
+		fields = append(fields, "evaluation_substage", p.Stage.String())
+		if p.Window > 0 && (p.Phase == coverage.EvaluationPrimary || p.Phase == coverage.EvaluationSupplemental) {
+			fields = append(fields, "evaluation_window_kind", p.Phase.String(), "evaluation_window", p.Window)
+			if p.Attempt > 0 {
+				fields = append(fields, "evaluation_attempt", p.Attempt)
+				if p.Start >= 0 && p.End > p.Start {
+					fields = append(fields, "evaluation_sampled_start", p.Start, "evaluation_sampled_end", p.End)
+				}
+			}
+		}
+		addCount := func(name string, value int) {
+			if value > 0 {
+				fields = append(fields, name, value)
+			}
+		}
+		addCount("evaluation_planned_windows", p.PlannedWindows)
+		addCount("evaluation_completed_windows", p.CompletedWindows)
+		addCount("evaluation_original_points", p.OriginalPoints)
+		addCount("evaluation_sampled_points", p.SampledPoints)
+		addCount("evaluation_candidate_reads", p.CandidateReads)
+		addCount("evaluation_incident_reads", p.IncidentReads)
+		addCount("evaluation_clip_reads", p.ClipReads)
+		addCount("evaluation_candidate_rows", p.CandidateRows)
+		addCount("evaluation_candidate_rows_high_water", p.CandidateRowsHighWater)
+		addCount("evaluation_incident_rows_high_water", p.IncidentRowsHighWater)
+		addCount("evaluation_graph_nodes_high_water", p.GraphNodesHighWater)
+		addCount("evaluation_graph_edges_high_water", p.GraphEdgesHighWater)
+		addCount("evaluation_expansion_layers_high_water", p.ExpansionLayersHighWater)
+		if p.ElapsedMillis > 0 {
+			fields = append(fields, "evaluation_elapsed_ms", p.ElapsedMillis)
+		}
+		if p.ActiveStageMillis > 0 {
+			fields = append(fields, "evaluation_active_substage_ms", p.ActiveStageMillis)
+		}
+		// Client wall time includes cache lookup, driver/network waits and decoding;
+		// these read timings are not database CPU or server execution measurements.
+		timings := make([]slog.Attr, 0, len(p.StageWallMillis))
+		for stage, elapsed := range p.StageWallMillis {
+			if elapsed > 0 {
+				timings = append(timings, slog.Int64(coverage.EvaluationStage(stage).String(), elapsed))
+			}
+		}
+		if len(timings) > 0 {
+			fields = append(fields, "evaluation_stage_wall_ms", slog.GroupValue(timings...))
+		}
+	}
+	return fields
 }
 
 type coverageDatabaseSnapshot struct {

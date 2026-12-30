@@ -97,7 +97,7 @@ func TestConfiguredUserDefaultsAndInvitationExpirationPostgreSQL(t *testing.T) {
 	for i, column := range p.WorkoutColumns {
 		columns[i] = string(column)
 	}
-	if !p.Initialized || !p.PreferEnglishMapLabels || p.Timezone != "America/Denver" || p.Theme != "light" || p.Units != "metric" || p.ClockFormat != "24h" || p.DateFormat != "dd/mm/yyyy" || p.FirstWeekday != "sunday" || p.CustomDateRangeLimit != 2 || p.PageSize != 75 || !reflect.DeepEqual(columns, settings.DefaultPreferences.WorkoutColumns) {
+	if !p.Initialized || !p.PreferEnglishMapLabels || p.Timezone != "America/Denver" || p.Theme != "light" || p.Units != "metric" || p.ClockFormat != "24h" || p.DateFormat != "dd/mm/yyyy" || p.FirstWeekday != "sunday" || p.CustomDateRangeLimit != 2 || !reflect.DeepEqual(columns, settings.DefaultPreferences.WorkoutColumns) {
 		t.Fatalf("configured registration defaults were not persisted: %+v", p)
 	}
 	defaults := config.DefaultUsers()

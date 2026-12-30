@@ -112,7 +112,7 @@ App-facing names also standardize the indoor counterparts as **Indoor Run, Indoo
 Cycle**. Qualified provider aliases such as Outdoor Cycling and Indoor Biking display and persist as
 Cycle. In real ingestion, original provider-derived type keys, fallback fingerprints and content
 hashes remain unchanged; canonical display names must not duplicate ID-less workouts or undo
-deletion suppression. Existing stored aliases are canonicalized on API read without a destructive
+pending-deletion fences. Existing stored aliases are canonicalized on API read without a destructive
 identity migration. The annual profiles themselves contain only the three outdoor activities and the
 route-less catalog above.
 
@@ -237,10 +237,14 @@ actual overlap windows; do not invent extra monthly workouts or shorten routes t
 finish faster.
 
 Browser measurements use real MapLibre/MVT, the profile-specific SQL oracle, light/dark
-desktop/tablet and color-vision simulations. The 10/11/2026 scope decision carries profile
-benchmarking to Milestone 13 and tablet-focused UI/UX to Milestone 11. Adapt the existing visual
-harness to the approved iPad-class targets before tablet acceptance; legacy narrow-screen captures
-do not imply iPhone support or authorize phone-focused development:
+desktop/tablet and color-vision simulations. The 10/11/2026 scope decision deferred profile
+benchmarking to what is now Milestone 13 and assigned tablet-focused UI/UX to the now-accepted
+Milestone 11. The
+[current full iPhone support policy](tablet-ui-acceptance.md#current-policy-full-iphone-support)
+extends accepted UI/UX support to iPhone-sized screens alongside desktop and iPad-sized browsers,
+using 440 x 956 CSS pixels as the primary phone portrait browser reference. The existing profile
+benchmark results retain their measured scope; phone UI/UX acceptance is recorded separately in the
+acceptance guide. Use the approved iPad-class targets for tablet visual review:
 
 ```bash
 COVERAGE_ACCEPTANCE_UI_URL=https://acceptance.example.invalid \

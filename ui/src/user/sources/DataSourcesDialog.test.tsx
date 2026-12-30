@@ -67,6 +67,70 @@ async function newSource() {
   return user;
 }
 
+test("source actions consume dismissal over Add a source, then allow its editor and preserve its draft", async () => {
+  const { fetch, onClose } = setup([existing]);
+  const user = userEvent.setup();
+  const trigger = await screen.findByRole("button", { name: "Actions for Existing iCloud" });
+  const add = screen.getByRole("button", { name: "Add a source" });
+  const pointer = (type: string, id = 1) => {
+    const event = new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX: 50,
+      clientY: 50,
+    });
+    Object.defineProperties(event, {
+      pointerType: { value: "touch" },
+      pointerId: { value: id },
+      isPrimary: { value: true },
+    });
+    fireEvent(add, event);
+    return event;
+  };
+  await user.click(trigger);
+  expect(pointer("pointerdown").defaultPrevented).toBe(true);
+  pointer("pointerup");
+  fireEvent.click(trigger, { detail: 1 });
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
+  pointer("pointerdown", 2);
+  pointer("pointerup", 2);
+  fireEvent.click(add, { detail: 1 });
+  const name = screen.getByRole("textbox", { name: "Name" });
+  await user.clear(name);
+  await user.type(name, "Source draft");
+  expect(name).toHaveValue("Source draft");
+  expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+});
+
+test.each([false, true])(
+  "source credentials retain exact keyboard attributes when editing=%s",
+  async (editing) => {
+    setup(editing ? [existing] : []);
+    if (editing) {
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Actions for Existing iCloud" }));
+      await user.click(screen.getByRole("menuitem", { name: "Edit source" }));
+    } else await newSource();
+    for (const label of ["Apple ID", "Password", "Cookies", "Trust token"]) {
+      const input = screen.getByLabelText(label, { exact: true });
+      expect(input).toHaveAttribute("autocapitalize", "none");
+      expect(input).toHaveAttribute("autocorrect", "off");
+      expect(input).toHaveAttribute("spellcheck", "false");
+      expect(input).toHaveAttribute("autocomplete", label === "Password" ? "new-password" : "off");
+      expect(input).toHaveValue("");
+    }
+    for (const label of ["Name", "Path"]) {
+      const input = screen.getByLabelText(label, { exact: true });
+      expect(input).not.toHaveAttribute("autocapitalize");
+      expect(input).not.toHaveAttribute("autocorrect");
+      expect(input).toHaveAttribute("spellcheck", "false");
+    }
+  },
+);
+
 test.each([
   [43200, "twice a day", false],
   [86400, "once a day", true],

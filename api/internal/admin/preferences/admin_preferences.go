@@ -59,7 +59,7 @@ func (s *Handlers) UpdateAdminMe(w http.ResponseWriter, r *http.Request, params 
 
 func scanAdminPreferences(row pgx.Row) (generated.AdminPreferences, error) {
 	var value generated.AdminPreferences
-	err := row.Scan(&value.Theme, &value.Units, &value.Timezone, &value.ClockFormat, &value.DateFormat, &value.PageSize, &value.Initialized)
+	err := row.Scan(&value.Theme, &value.Units, &value.Timezone, &value.ClockFormat, &value.DateFormat, &value.Initialized)
 	return value, err
 }
 
@@ -68,7 +68,7 @@ func (s *Handlers) GetAdminPreferences(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	value, err := scanAdminPreferences(s.DB.QueryRow(r.Context(), `SELECT * FROM app.read_admin_console_preferences($1)`, session.SessionID))
+	value, err := scanAdminPreferences(s.DB.QueryRow(r.Context(), `SELECT theme,units,timezone,clock_format,date_format,initialized FROM app.read_admin_console_preferences($1)`, session.SessionID))
 	if err != nil {
 		writeAdminPreferencesError(w, r, err)
 		return
@@ -86,7 +86,7 @@ func (s *Handlers) UpdateAdminPreferences(w http.ResponseWriter, r *http.Request
 	if !apicore.DecodeJSON(w, r, &patch) {
 		return
 	}
-	value, err := scanAdminPreferences(s.DB.QueryRow(r.Context(), `SELECT * FROM app.read_admin_console_preferences($1)`, session.SessionID))
+	value, err := scanAdminPreferences(s.DB.QueryRow(r.Context(), `SELECT theme,units,timezone,clock_format,date_format,initialized FROM app.read_admin_console_preferences($1)`, session.SessionID))
 	if err != nil {
 		writeAdminPreferencesError(w, r, err)
 		return
@@ -106,31 +106,8 @@ func (s *Handlers) UpdateAdminPreferences(w http.ResponseWriter, r *http.Request
 	if patch.DateFormat != nil {
 		value.DateFormat = generated.AdminPreferencesDateFormat(*patch.DateFormat)
 	}
-	if patch.PageSize != nil {
-		value.PageSize = generated.AdminPreferencesPageSize(*patch.PageSize)
-	}
-	maximum := s.Config.PageSizeMaximum
-	if maximum == 0 {
-		maximum = 100
-	}
-	switch {
-	case value.Theme != "dark" && value.Theme != "light":
-		apicore.WriteFieldError(w, r, "theme", "invalid", "theme is unsupported")
-		return
-	case value.Units != "imperial" && value.Units != "metric":
-		apicore.WriteFieldError(w, r, "units", "invalid", "units are unsupported")
-		return
-	case value.ClockFormat != "12h" && value.ClockFormat != "24h":
-		apicore.WriteFieldError(w, r, "clockFormat", "invalid", "clock format is unsupported")
-		return
-	case !slices.Contains([]string{"mm/dd/yyyy", "dd/mm/yyyy", "yyyy/mm/dd"}, string(value.DateFormat)):
-		apicore.WriteFieldError(w, r, "dateFormat", "invalid", "date format is unsupported")
-		return
-	case !apicore.ValidPreferenceTimezone(value.Timezone):
-		apicore.WriteFieldError(w, r, "timezone", "invalid", "time zone must be an IANA time zone name")
-		return
-	case !slices.Contains([]int{10, 25, 50, 75, 100}, int(value.PageSize)) || int(value.PageSize) > maximum:
-		apicore.WriteFieldError(w, r, "pageSize", "invalid", "page size is unsupported")
+	if field, message := s.validatePreferences(value); field != "" {
+		apicore.WriteFieldError(w, r, field, "invalid", message)
 		return
 	}
 	raw, err := json.Marshal(patch)
@@ -139,13 +116,29 @@ func (s *Handlers) UpdateAdminPreferences(w http.ResponseWriter, r *http.Request
 		return
 	}
 	initializeOnly := params.InitializeOnly != nil && *params.InitializeOnly
-	value, err = scanAdminPreferences(s.DB.QueryRow(r.Context(), `SELECT * FROM app.update_admin_console_preferences($1,$2::jsonb,$3,$4)`, session.SessionID, raw, initializeOnly, apicore.RequestIDFrom(r.Context())))
+	value, err = scanAdminPreferences(s.DB.QueryRow(r.Context(), `SELECT theme,units,timezone,clock_format,date_format,initialized FROM app.update_admin_console_preferences($1,$2::jsonb,$3,$4)`, session.SessionID, raw, initializeOnly, apicore.RequestIDFrom(r.Context())))
 	if err != nil {
 		writeAdminPreferencesError(w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	apicore.WriteJSON(w, http.StatusOK, value)
+}
+
+func (s *Handlers) validatePreferences(value generated.AdminPreferences) (string, string) {
+	switch {
+	case value.Theme != "dark" && value.Theme != "light":
+		return "theme", "theme is unsupported"
+	case value.Units != "imperial" && value.Units != "metric":
+		return "units", "units are unsupported"
+	case value.ClockFormat != "12h" && value.ClockFormat != "24h":
+		return "clockFormat", "clock format is unsupported"
+	case !slices.Contains([]string{"mm/dd/yyyy", "dd/mm/yyyy", "yyyy/mm/dd"}, string(value.DateFormat)):
+		return "dateFormat", "date format is unsupported"
+	case !apicore.ValidPreferenceTimezone(value.Timezone):
+		return "timezone", "time zone must be an IANA time zone name"
+	}
+	return "", ""
 }
 
 func (s *Handlers) GetAdminAvatar(w http.ResponseWriter, r *http.Request, params generated.GetAdminAvatarParams) {

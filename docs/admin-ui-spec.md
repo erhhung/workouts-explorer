@@ -157,10 +157,17 @@ data and authorization remain separate from Summary, Map, Stats and Data Sync.
 - Destructive dialogs name the exact account, candidate build or scope and initially focus the least
   destructive action. A late response cannot navigate an inactive workspace or reopen a dismissed
   menu/dialog.
-- Support desktop and reachable iPad-class layouts in both themes. The
-  [tablet acceptance guide](tablet-ui-acceptance.md) defines device/accessibility checks;
-  phone-focused product work is outside this scope. Use guarded, documented shortcuts only; explorer
-  shortcuts must not execute against the admin workspace.
+- Fully support desktop, iPad-sized and iPhone-sized screens in both themes, including touch,
+  orientation, keyboard, zoom and accessibility. The owner has accepted iPhone-sized UI/UX
+  verification; retain 440 x 956 CSS pixels as the primary portrait browser reference. Reuse the
+  shared owner/admin header's ordered reductions and centered active-tab dropdown; navigation
+  remains accessible. Reserve each tab switcher's widest-label width. Where phone width removes the
+  left pane, show one shared Date range-style dropdown with an uppercase category label and selected
+  section value for every administrator tab. Preserve nested routes, shortcuts, focus and wider
+  pin/collapse preferences. The
+  [acceptance guide](tablet-ui-acceptance.md#current-policy-full-iphone-support) records the current
+  full-support policy and existing verification evidence. Use guarded, documented shortcuts only;
+  explorer shortcuts must not execute against the admin workspace.
 
 ## Accounts
 
@@ -474,7 +481,10 @@ promotion/reconciliation logic.
   `n-19` fully visible below the sticky header, and the final task at absolute bottom. Adjust for
   shorter viewports; same-task polling must not undo a manual scroll. Following past task 20 uses a
   one-second scroll with 250ms acceleration, 450ms constant speed and 300ms deceleration. Manual
-  scroll input interrupts it; reduced motion is immediate.
+  scroll input interrupts it; reduced motion is immediate. Resume following the latest current task
+  after ten seconds without manual input or scrolling, including momentum. A held touch or scrollbar
+  gesture keeps it paused until release. Task/state changes and same-task polling do not shorten the
+  pause; resumption does not need another status response.
 - Download errors use **Failed to download <URL> | <reason>**, without repeated task/region
   prefixes. The source URL is an inline copy button, not a navigation link. Reuse shared
   tooltip/theme/focus behavior; support click and keyboard activation, copy only the URL and provide
@@ -770,6 +780,12 @@ and OSM sidebar-page navigation, including Storage usage to Regions and back. Re
 component within its session-bound workspace, with polling paused while hidden. A new login/browser
 reload resets to defaults; untouched sections follow an observed role change. Determine roles from
 PostgreSQL exporter observations, not pod ordinals.
+
+Keep one retained content scrollport spanning the available page width. Place the section frames'
+horizontal and vertical insets inside that scrollport so the native scrollbar stays outside their
+right edge, along the page edge, including on portrait phones. Preserve scroll position and expanded
+sections across category and main-tab switches; the surrounding report host must not add a competing
+page scrollbar.
 
 Each section shows a horizontal filesystem-usage bar on the left and a two-slice used-space pie
 chart on the right. Match the measured Consistency bar thickness and rounded ends. Display total
@@ -1351,9 +1367,11 @@ flowchart TB
 - Verify console preference isolation, password-change revocation, read-only Helm configuration and
   Helm upgrade/Argo CD reconciliation without config drift or hidden overrides. No in-app Save
   control exists for deployment fields.
-- Review every tab/category beside its established UI counterpart in light/dark, pointer/keyboard
-  and iPad-class containment, including delayed/out-of-order requests, retained scrolling and action
-  eligibility. Use the tablet acceptance matrix for device coverage.
+- Review every tab/category beside its established UI counterpart in both themes across desktop,
+  iPad-sized and iPhone-sized screens, including touch, orientation, keyboard, zoom and
+  accessibility. Include delayed/out-of-order requests, retained scrolling and action eligibility.
+  Use the [acceptance guide](tablet-ui-acceptance.md#current-policy-full-iphone-support) for device
+  coverage.
 - Complete metric/alert rule tests, missing-data interpretation and relevant recovery/runbook
   rehearsals; do not substitute a status screenshot for recovery evidence.
 

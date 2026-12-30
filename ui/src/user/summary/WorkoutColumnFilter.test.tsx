@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, test, vi } from "vitest";
 import type { Preferences, WorkoutColumn, WorkoutType } from "../../common/api";
+import { installFocusVisibility } from "../../common/focusVisibility";
 import { WorkoutColumnFilter } from "./WorkoutColumnFilter";
 import {
   checkboxColumns,
@@ -27,13 +28,15 @@ const extents = {
 };
 function setup(column: WorkoutColumn = "date", prefs = preferences, availableTypes = types) {
   const onSort = vi.fn(),
-    onApply = vi.fn();
+    onApply = vi.fn(),
+    onOutside = vi.fn();
   function Harness() {
     const [open, setOpen] = useState(false);
     const [filters, setFilters] = useState<ColumnFilters>({});
     return (
       <>
-        <button>Outside</button>
+        <button onClick={onOutside}>Outside</button>
+        <input aria-label="Outside text" defaultValue="Editable outside text" />
         <WorkoutColumnFilter
           column={column}
           filters={filters}
@@ -53,10 +56,295 @@ function setup(column: WorkoutColumn = "date", prefs = preferences, availableTyp
   }
   const view = render(<Harness />);
   const header = view.container.querySelector(".workout-column-trigger") as HTMLButtonElement;
-  return { ...view, header, onSort, onApply, user: userEvent.setup() };
+  return { ...view, header, onSort, onApply, onOutside, user: userEvent.setup() };
+}
+
+function pointer(target: HTMLElement, type: string, pointerType: string, pointerId = 1) {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    clientX: 100,
+    clientY: 100,
+  });
+  Object.defineProperties(event, {
+    pointerId: { value: pointerId },
+    pointerType: { value: pointerType },
+    isPrimary: { value: true },
+  });
+  fireEvent(target, event);
+  return event;
+}
+
+function compatibilityClick(target: HTMLElement) {
+  fireEvent.mouseDown(target, { button: 0, clientX: 100, clientY: 100 });
+  fireEvent.mouseUp(target, { button: 0, clientX: 100, clientY: 100 });
+  fireEvent.click(target, { detail: 1, clientX: 100, clientY: 100 });
 }
 
 describe("Workout column filters", () => {
+  test.each(["mouse", "touch", "pen"])(
+    "the nested comparison %s portal owns choices and outside-parent controls stay untouched",
+    async (kind) => {
+      const { header, user, onApply, onSort } = setup("duration");
+      fireEvent.keyDown(header, { key: "ArrowDown" });
+      const parent = screen.getByRole("dialog");
+      await user.click(within(parent).getByRole("button", { name: "Enable" }));
+      const operator = within(parent).getByRole("button", { name: "Comparison operator" });
+      await user.click(operator);
+      const choice = screen.getByRole("menuitemradio", { name: "\u2265" });
+      expect(pointer(choice, "pointerdown", kind).defaultPrevented).toBe(false);
+      pointer(choice, "pointerup", kind);
+      compatibilityClick(choice);
+      expect(operator).toHaveTextContent("\u2265");
+      expect(parent).toBeInTheDocument();
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(onApply).not.toHaveBeenCalled();
+      await user.click(operator);
+      const apply = within(parent).getByRole("button", { name: "Apply" });
+      pointer(apply, "pointerdown", kind);
+      pointer(apply, "pointerup", kind);
+      compatibilityClick(apply);
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(parent).toBeInTheDocument();
+      expect(onApply).not.toHaveBeenCalled();
+      expect(onSort).not.toHaveBeenCalled();
+      pointer(apply, "pointerdown", kind, 2);
+      pointer(apply, "pointerup", kind, 2);
+      compatibilityClick(apply);
+      expect(onApply).toHaveBeenCalledOnce();
+      expect(onApply.mock.calls[0][0]).toMatchObject({ enabled: true, operator: "gte" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+    },
+  );
+
+  test.each(["mouse", "touch", "pen"])(
+    "outside-all %s dismissal closes comparison and filter without stranding either owner",
+    async (kind) => {
+      const { header, user, onApply, onSort, onOutside } = setup("duration");
+      fireEvent.keyDown(header, { key: "ArrowDown" });
+      await user.click(screen.getByRole("button", { name: "Enable" }));
+      await user.click(screen.getByRole("button", { name: "Comparison operator" }));
+      expect(screen.getByRole("menu")).toBeInTheDocument();
+      const target = screen.getByRole("button", { name: "Outside" });
+      pointer(target, "pointerdown", kind);
+      pointer(target, "pointerup", kind);
+      compatibilityClick(header);
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(onSort).not.toHaveBeenCalled();
+      expect(onApply).not.toHaveBeenCalled();
+      expect(onOutside).not.toHaveBeenCalled();
+      pointer(target, "pointerdown", kind, 2);
+      pointer(target, "pointerup", kind, 2);
+      compatibilityClick(target);
+      expect(onOutside).toHaveBeenCalledOnce();
+      fireEvent.keyDown(header, { key: "ArrowDown" });
+      expect(screen.getByRole("button", { name: "Enable" })).toBeInTheDocument();
+    },
+  );
+
+  test("Escape closes only the comparison menu and restores its trigger before the parent filter", async () => {
+    const { header, user, onApply } = setup("duration");
+    fireEvent.keyDown(header, { key: "ArrowDown" });
+    await user.click(screen.getByRole("button", { name: "Enable" }));
+    const operator = screen.getByRole("button", { name: "Comparison operator" });
+    operator.focus();
+    await user.keyboard("{ArrowDown}{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await waitFor(() => expect(operator).toHaveFocus());
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  test.each(["mouse", "touch", "pen"])(
+    "consumes only the outside %s activation, including a retargeted compatibility click",
+    async (pointerType) => {
+      const { header, onSort, onApply, onOutside } = setup("type");
+      fireEvent.keyDown(header, { key: "ArrowDown" });
+      const dialog = screen.getByRole("dialog");
+      fireEvent.click(within(dialog).getByRole("checkbox", { name: "Workout type 01" }));
+      const outside = screen.getByRole("button", { name: "Outside" });
+      expect(pointer(outside, "pointerdown", pointerType).defaultPrevented).toBe(true);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      pointer(outside, "pointerup", pointerType);
+      // A compatibility click may be retargeted to the filter header after its popup disappears.
+      compatibilityClick(header);
+      expect(onOutside).not.toHaveBeenCalled();
+      expect(onSort).not.toHaveBeenCalled();
+      expect(onApply).not.toHaveBeenCalled();
+      expect(pointer(header, "pointerdown", pointerType, 2).defaultPrevented).toBe(false);
+      pointer(header, "pointerup", pointerType, 2);
+      compatibilityClick(header);
+      expect(onSort).toHaveBeenCalledOnce();
+      fireEvent.keyDown(header, { key: "ArrowDown" });
+      expect(screen.getByRole("checkbox", { name: "Workout type 01" })).toBeChecked();
+    },
+  );
+
+  test.each(["mouse", "touch", "pen"])(
+    "an unused %s dismissal guard releases on the next independent gesture immediately",
+    (pointerType) => {
+      const { header, onOutside, onSort } = setup();
+      fireEvent.keyDown(header, { key: "ArrowDown" });
+      const outside = screen.getByRole("button", { name: "Outside" });
+      pointer(document.body, "pointerdown", pointerType);
+      pointer(document.body, "pointerup", pointerType);
+      // There is no compatibility click for the dismissing gesture; mouse IDs may be reused.
+      expect(pointer(outside, "pointerdown", pointerType).defaultPrevented).toBe(false);
+      pointer(outside, "pointerup", pointerType);
+      compatibilityClick(outside);
+      expect(onOutside).toHaveBeenCalledOnce();
+      pointer(header, "pointerdown", pointerType);
+      pointer(header, "pointerup", pointerType);
+      compatibilityClick(header);
+      expect(onSort).toHaveBeenCalledOnce();
+    },
+  );
+
+  test("outside editing and focus dismissal preserve selection and coordinate-free keyboard activation", async () => {
+    const release = installFocusVisibility();
+    try {
+      const { header, onOutside, onSort, user } = setup();
+      await act(async () => {
+        fireEvent.keyDown(header, { key: "ArrowDown" });
+      });
+      const field = screen.getByRole("textbox", { name: "Outside text" }) as HTMLInputElement;
+      await user.click(field);
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(field).toHaveFocus();
+      await act(async () => field.setSelectionRange(0, 8));
+      expect(field.selectionStart).toBe(0);
+      expect(field.selectionEnd).toBe(8);
+      await user.keyboard("Changed");
+      expect(field).toHaveValue("Changed outside text");
+      await act(async () => {
+        fireEvent.keyDown(header, { key: "ArrowDown" });
+      });
+      await waitFor(() => expect(screen.getByRole("button", { name: "None" })).toHaveFocus());
+      const outside = screen.getByRole("button", { name: "Outside" });
+      await act(async () => outside.focus());
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(outside).toHaveFocus();
+      fireEvent.click(outside, { detail: 0 });
+      expect(onOutside).toHaveBeenCalledOnce();
+      fireEvent.click(header, { detail: 0 });
+      expect(onSort).toHaveBeenCalledOnce();
+    } finally {
+      release();
+    }
+  });
+
+  test("a dismissal without a compatibility click cannot swallow coordinate-free keyboard activation", () => {
+    const { header, onOutside, onSort } = setup();
+    fireEvent.keyDown(header, { key: "ArrowDown" });
+    const outside = screen.getByRole("button", { name: "Outside" });
+    pointer(outside, "pointerdown", "touch");
+    pointer(outside, "pointerup", "touch");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(outside, { detail: 0 });
+    expect(onOutside).toHaveBeenCalledOnce();
+    fireEvent.click(header, { detail: 0 });
+    expect(onSort).toHaveBeenCalledOnce();
+  });
+
+  test("inside pointer/scroll/selection defaults remain native and Escape restores the header", async () => {
+    const { header, onApply, user } = setup("duration");
+    fireEvent.keyDown(header, { key: "ArrowDown" });
+    await user.click(screen.getByRole("button", { name: "Enable" }));
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Comparison operator" })).toHaveFocus();
+    const slider = screen.getByRole("slider");
+    expect(pointer(slider, "pointerdown", "touch").defaultPrevented).toBe(false);
+    expect(pointer(slider, "pointermove", "touch").defaultPrevented).toBe(false);
+    expect(pointer(slider, "pointerup", "touch").defaultPrevented).toBe(false);
+    expect(fireEvent.scroll(screen.getByRole("dialog"))).toBe(true);
+    expect(fireEvent.contextMenu(slider)).toBe(true);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    const selection = document.getSelection()!,
+      range = document.createRange();
+    range.selectNodeContents(screen.getByText("Show duration range"));
+    selection.removeAllRanges();
+    selection.addRange(range);
+    fireEvent(document, new Event("selectionchange"));
+    expect(selection.toString()).toBe("Show duration range");
+    selection.removeAllRanges();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(header).toHaveFocus());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  test("dismissal cannot leave sort or the next long-press filter blocked", async () => {
+    const { header, onSort, onApply, user } = setup();
+    fireEvent.keyDown(header, { key: "ArrowDown" });
+    pointer(document.body, "pointerdown", "touch");
+    pointer(document.body, "pointerup", "touch");
+    vi.useFakeTimers();
+    try {
+      pointer(header, "pointerdown", "touch", 2);
+      act(() => vi.advanceTimersByTime(500));
+      expect(screen.getByRole("dialog", { name: "Show days of week" })).toBeInTheDocument();
+      pointer(header, "pointerup", "touch", 2);
+      compatibilityClick(header);
+      expect(onSort).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(header).toHaveFocus());
+    await user.keyboard("{Enter}");
+    expect(onSort).toHaveBeenCalledOnce();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  test("newer independent menu and dialog controls retain their activation and focus ownership", async () => {
+    const { header, user, onSort } = setup();
+    for (const role of ["menu", "dialog", "alertdialog"]) {
+      const layer = document.createElement("div"),
+        action = document.createElement("button"),
+        activate = vi.fn();
+      layer.setAttribute("role", role);
+      action.textContent = "Other layer action";
+      action.addEventListener("click", activate);
+      layer.append(action);
+      fireEvent.keyDown(header, { key: "ArrowDown" });
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      document.body.append(layer);
+      try {
+        await user.click(action);
+        expect(activate).toHaveBeenCalledOnce();
+        expect(action).toHaveFocus();
+        expect(onSort).not.toHaveBeenCalled();
+      } finally {
+        layer.remove();
+      }
+    }
+  });
+
+  test("a newer modal retains its outside-overlay dismissal", () => {
+    const { header } = setup();
+    fireEvent.keyDown(header, { key: "ArrowDown" });
+    const modal = document.createElement("div"),
+      overlay = document.createElement("div"),
+      dismissModal = vi.fn();
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    overlay.addEventListener("pointerdown", dismissModal);
+    document.body.append(overlay, modal);
+    try {
+      expect(pointer(overlay, "pointerdown", "touch").defaultPrevented).toBe(false);
+      pointer(overlay, "pointerup", "touch");
+      compatibilityClick(overlay);
+      expect(dismissModal).toHaveBeenCalledOnce();
+    } finally {
+      overlay.remove();
+      modal.remove();
+    }
+  });
+
   test("type Apply requires a selected type after None or unchecking the last option", async () => {
     const { header, user, onApply } = setup("type");
     header.focus();

@@ -58,7 +58,7 @@ func TestUploadDispatchAndIngestIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var prior uuid.UUID
-	for _, duration := range []string{"60", "90"} {
+	for attempt, duration := range []string{"60", "90", "90"} {
 		input := filepath.Join(t.TempDir(), "HealthAutoExport-2026-08-01.json")
 		writeSyntheticExport(t, input, duration, 0)
 		data, err := os.ReadFile(input)
@@ -87,13 +87,24 @@ func TestUploadDispatchAndIngestIntegration(t *testing.T) {
 		before := beginWorkerTestAccount(t, setup, account)
 		assertCountQuery(t, before, 0, `SELECT count(*) FROM app.notifications WHERE account_id=$1 AND condition_key=$2`, account, "upload-session:"+session.String())
 		_ = before.Rollback(ctx)
+		originalRoot := dispatcher.root
+		if attempt == 2 { dispatcher.root = filepath.Join(root, "must-not-read-a-reused-input") }
 		worked, err := dispatcher.RunOnce(ctx)
+		dispatcher.root = originalRoot
 		if err != nil || !worked {
 			t.Fatal("dispatch", worked, err)
 		}
-		worked, err = runner.RunOnce(ctx)
-		if err != nil || !worked {
-			t.Fatal("ingest", worked, err)
+		if attempt < 2 {
+			worked, err = runner.RunOnce(ctx)
+			if err != nil || !worked {
+				t.Fatal("ingest", worked, err)
+			}
+		} else {
+			read := beginWorkerTestAccount(t, setup, account)
+			assertCountQuery(t, read, 1, `SELECT count(*)FROM app.workout_upload_files WHERE id=$1 AND processing_skipped`, file)
+			assertCountQuery(t, read, 0, `SELECT count(*)FROM app.job_source_contexts WHERE upload_file_id=$1`, file)
+			assertCountQuery(t, read, 1, `SELECT count(*)FROM app.job_progress progress JOIN app.workout_upload_batches batch ON batch.job_id=progress.job_id WHERE batch.id=$1 AND progress.files_skipped=1 AND progress.files_succeeded=0 AND progress.workouts_created=0`, batch)
+			_ = read.Rollback(ctx)
 		}
 		tx = beginWorkerTestAccount(t, setup, account)
 		defer tx.Rollback(ctx)
@@ -127,7 +138,8 @@ func TestUploadDispatchAndIngestIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		maintenance := NewUploadMaintenanceRunner(db, root, 30*time.Minute, logger)
-		for i := 0; i < 20; i++ {
+		// Other disposable upload fixtures can leave cleanup ahead of this batch.
+		for i := 0; i < 200; i++ {
 			_, err = maintenance.RunOnce(ctx)
 			if err != nil {
 				t.Fatal(err)
@@ -136,11 +148,67 @@ func TestUploadDispatchAndIngestIntegration(t *testing.T) {
 			if _, err = os.Stat(path); os.IsNotExist(err) {
 				break
 			}
-			if i == 19 {
+			if i == 199 {
 				t.Fatal("processed upload not cleaned")
 			}
 		}
 	}
+	t.Run("partial discovery never replaces selected file total", func(t *testing.T) {
+		input := filepath.Join(t.TempDir(), "HealthAutoExport-2026-08-01.json")
+		writeSyntheticExport(t, input, "91", 0)
+		data, err := os.ReadFile(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		session, batch := uuid.New(), uuid.New()
+		receipt, err := storage.Receive(ctx, username, batch, filepath.Base(input), int64(len(data)), bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx := beginWorkerTestAccount(t, setup, account)
+		defer tx.Rollback(ctx)
+		for _, statement := range []struct {
+			query string
+			args  []any
+		}{
+			{`INSERT INTO app.workout_upload_sessions(id,account_id,created_by,username_snapshot,file_count,max_concurrent_uploads,expires_at)VALUES($1,$2,$3,$4,90,2,clock_timestamp()+interval '1 hour')`, []any{session, account, principal, username}},
+			{`INSERT INTO app.workout_upload_batches(id,account_id,session_id,ordinal,provider_format,file_count,input_state)VALUES($1,$2,$3,1,'health-auto-export-json',90,'receiving')`, []any{batch, account, session}},
+			{`INSERT INTO app.workout_upload_files(id,account_id,session_id,batch_id,ordinal,filename,expected_bytes)SELECT gen_random_uuid(),$1,$2,$3,n,'HealthAutoExport-'||(date '2026-08-01'+n-1)::text||'.json',CASE WHEN n=1 THEN $4 ELSE 2 END FROM generate_series(1,90)n`, []any{account, session, batch, len(data)}},
+			{`UPDATE app.workout_upload_files SET transfer_state='accepted',received_bytes=expected_bytes,accepted_at=clock_timestamp(),checksum_sha256=$2 WHERE batch_id=$1 AND ordinal=1`, []any{batch, receipt.Checksum[:]}},
+		} {
+			if _, err := tx.Exec(ctx, statement.query, statement.args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if worked, err := dispatcher.RunOnce(ctx); err != nil || !worked {
+			t.Fatal("dispatch", worked, err)
+		}
+		observed := false
+		runner.beforeProcessFile = func(sourceFile) {
+			observed = true
+			read := beginWorkerTestAccount(t, setup, account)
+			defer read.Rollback(ctx)
+			assertCountQuery(t, read, 1, `SELECT count(*)FROM app.jobs job JOIN app.workout_upload_batches batch ON batch.job_id=job.id WHERE batch.id=$1 AND job.progress_total=90 AND job.progress_current=0`, batch)
+		}
+		defer func() { runner.beforeProcessFile = nil }()
+		assertRanIngest(t, runner, ctx)
+		runner.beforeProcessFile = nil
+		if !observed {
+			t.Fatal("did not observe progress between child discovery and upload refresh")
+		}
+		tx = beginWorkerTestAccount(t, setup, account)
+		defer tx.Rollback(ctx)
+		assertCountQuery(t, tx, 1, `SELECT count(*)FROM app.jobs job JOIN app.workout_upload_batches batch ON batch.job_id=job.id WHERE batch.id=$1 AND job.progress_total=90 AND job.progress_current=1`, batch)
+		if _, err := tx.Exec(ctx, `SELECT app.request_owned_upload_cancellation($1,$2)`, session, principal); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Run("canceled uploads settle on an idle worker without counting unprocessed input", func(t *testing.T) {
 		input := filepath.Join(t.TempDir(), "HealthAutoExport-2026-01-05.json")
 		writeSyntheticExport(t, input, "120", 0)
@@ -224,7 +292,7 @@ func TestUploadDispatchAndIngestIntegration(t *testing.T) {
 		assertCountQuery(t, tx, 1, `SELECT count(*)FROM app.jobs WHERE id=$1 AND status='canceled' AND progress_current=4 AND progress_total=80`, parent)
 		assertCountQuery(t, tx, 58, `SELECT count(*)FROM app.workout_upload_files WHERE batch_id=$1 AND transfer_state='accepted'`, batch)
 		assertCountQuery(t, tx, 22, `SELECT count(*)FROM app.workout_upload_files WHERE batch_id=$1 AND accepted_at IS NULL AND transfer_state='canceled'`, batch)
-		assertCountQuery(t, tx, 1, `SELECT count(*)FROM app.workouts WHERE account_id=$1 AND provider_id='synthetic-provider' AND provider_duration=90`, account)
+		assertCountQuery(t, tx, 1, `SELECT count(*)FROM app.workouts WHERE account_id=$1 AND provider_id='synthetic-provider' AND provider_duration=91`, account)
 		assertCountQuery(t, tx, 0, `SELECT count(*)FROM app.notifications WHERE account_id=$1 AND condition_key=$2 AND title='Workout import completed.'`, account, fmt.Sprintf("upload-session:%s", session))
 	})
 	for _, transferFailures := range []int{5, 0, 3} {

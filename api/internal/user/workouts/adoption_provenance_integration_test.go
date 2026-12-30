@@ -75,6 +75,9 @@ func TestAdoptionProvenancePostgreSQL(t *testing.T) {
 	if _, err := adminDB.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS postgis`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := adminDB.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public`); err != nil {
+		t.Fatal(err)
+	}
 	cfg.RuntimeParams["role"] = "workouts_migration"
 	sqlDB := stdlib.OpenDB(*cfg)
 	defer sqlDB.Close()

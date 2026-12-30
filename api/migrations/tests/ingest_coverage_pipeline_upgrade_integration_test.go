@@ -51,6 +51,9 @@ func TestIngestCoveragePipelineMigrationPathsPostgreSQL(t *testing.T) {
 			if _, err := bootstrap.ExecContext(ctx, `CREATE EXTENSION postgis`); err != nil {
 				t.Fatal(err)
 			}
+			if _, err := bootstrap.ExecContext(ctx, `CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public`); err != nil {
+				t.Fatal(err)
+			}
 			cfg.RuntimeParams["role"] = "workouts_migration"
 			db := stdlib.OpenDB(*cfg)
 			defer db.Close()

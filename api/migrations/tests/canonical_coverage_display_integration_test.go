@@ -65,6 +65,39 @@ func TestCanonicalCoverageDisplayPostgreSQL(t *testing.T) {
 	coverageDisplayCheck(t, db, `SELECT schema_version=$1 AND minimum_runtime_version=32
 		AND migration_baseline=27 FROM app.schema_metadata WHERE singleton`, database.SupportedSchemaVersion)
 
+	t.Run("OSMSnakeCaseKindsPersistAndRetainIdentity", func(t *testing.T) {
+		f := newCanonicalDisplayFixture(t, db)
+		tx := beginAccount(t, db.ctx, db.migration, f.account)
+		defer tx.Rollback(db.ctx)
+		for _, kind := range []string{"local_park", "nature_reserve", "protected_area", "state_park", "national_park", "school", "college", "university", "education"} {
+			id := uuid.New()
+			prefix := "workouts:park_"
+			education := kind == "school" || kind == "college" || kind == "university" || kind == "education"
+			if education {
+				prefix = "workouts:education_"
+			}
+			tags, err := json.Marshal(map[string]string{
+				prefix + "id": id.String(), prefix + "kind": kind, prefix + "name": "Synthetic Facility", prefix + "normalized_name": "synthetic facility",
+				"leisure": "nature_reserve", "boundary": "protected_area", "service": "parking_aisle",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			canonicalDisplayAddPath(t, db, tx, &f, nil, "Synthetic City", "footway", string(tags), f.workouts[:1])
+			if !education {
+				var stored string
+				if err := tx.QueryRow(ctx, `SELECT park_kind FROM app.coverage_parks WHERE account_id=$1 AND park_id=$2`, f.account, id).Scan(&stored); err != nil || stored != kind {
+					t.Fatalf("park classification=%q want=%q err=%v", stored, kind, err)
+				}
+			}
+			var preserved bool
+			if err := tx.QueryRow(ctx, `SELECT tags->>'leisure'='nature_reserve'AND tags->>'boundary'='protected_area'AND tags->>'service'='parking_aisle'
+				FROM app.path_segments WHERE account_id=$1 AND physical_segment_id=$2`, f.account, f.segments[len(f.segments)-1]).Scan(&preserved); err != nil || !preserved {
+				t.Fatal("raw OSM tags changed", err)
+			}
+		}
+		coverageDisplayCommit(t, db, tx)
+	})
 	t.Run("RegionCatalogAcceptsLegacyAndVersionedWorkerPayloads", func(t *testing.T) {
 		tx, err := db.migration.Begin(db.ctx)
 		if err != nil {
@@ -324,7 +357,7 @@ func TestCanonicalCoverageDisplayPostgreSQL(t *testing.T) {
 		tx := beginAccount(t, ctx, db.migration, f.account)
 		for i := range 2 {
 			coverageDisplayExec(t, db, tx, `UPDATE app.path_segments SET tags=$3::jsonb WHERE account_id=$1 AND physical_segment_id=$2`,
-				f.account, f.segments[i], `{"workouts:park_kind":"state-park","workouts:park_name":"Synthetic State Reserve"}`)
+				f.account, f.segments[i], `{"workouts:park_kind":"state_park","workouts:park_name":"Synthetic State Reserve"}`)
 		}
 		coverageDisplayExec(t, db, tx, `UPDATE app.coverage_paths SET locality_name='Hidden Different County'
 			WHERE account_id=$1 AND logical_path_id=$2`, f.account, f.paths[1])
@@ -391,7 +424,7 @@ func TestCanonicalCoverageDisplayPostgreSQL(t *testing.T) {
 		park := uuid.New()
 		tx := beginAccount(t, ctx, db.migration, f.account)
 		defer tx.Rollback(ctx)
-		tags := fmt.Sprintf(`{"workouts:park_id":%q,"workouts:park_kind":"local-park","workouts:park_name":"Synthetic Coastal Walk","workouts:park_normalized_name":"synthetic coastal walk"}`, park.String())
+		tags := fmt.Sprintf(`{"workouts:park_id":%q,"workouts:park_kind":"local_park","workouts:park_name":"Synthetic Coastal Walk","workouts:park_normalized_name":"synthetic coastal walk"}`, park.String())
 		canonicalDisplayAddPath(t, db, tx, &f, "Synthetic Coastal Walk", "Coastal Test", "footway", "{}", nil)
 		canonicalDisplayAddPath(t, db, tx, &f, "Synthetic Coastal Walk", "Coastal Test", "footway", tags, nil)
 		canonicalDisplayAddPath(t, db, tx, &f, "Synthetic Coastal Walk", " ", "footway", "{}", nil)
@@ -549,7 +582,7 @@ func TestCanonicalCoverageDisplayPostgreSQL(t *testing.T) {
 		// Restore only historical geometry. The retained park visits now resolve
 		// to the valid named-path group, whose in-range paths supply its geometry.
 		tx = beginAccount(t, ctx, db.migration, f.account)
-		tags := fmt.Sprintf(`{"workouts:park_id":%q,"workouts:park_kind":"local-park","workouts:park_name":"Synthetic Walk","workouts:park_normalized_name":"synthetic walk"}`, park.String())
+		tags := fmt.Sprintf(`{"workouts:park_id":%q,"workouts:park_kind":"local_park","workouts:park_name":"Synthetic Walk","workouts:park_normalized_name":"synthetic walk"}`, park.String())
 		coverageDisplayExec(t, db, tx, `UPDATE app.path_segments SET tags=$3::jsonb WHERE account_id=$1 AND physical_segment_id=$2`, f.account, historical, tags)
 		coverageDisplayExec(t, db, tx, `UPDATE app.coverage_parks SET name='Synthetic Walk' WHERE account_id=$1 AND park_id=$2`, f.account, park)
 		coverageDisplayCommit(t, db, tx)
@@ -575,7 +608,7 @@ func TestCanonicalCoverageDisplayPostgreSQL(t *testing.T) {
 		defer tx.Rollback(ctx)
 		coverageDisplayExec(t, db, tx, `DELETE FROM app.workout_segment_matches WHERE account_id=$1
 			AND workout_id=$2 AND physical_segment_id=$3`, f.account, f.workouts[4], f.segments[0])
-		tags := fmt.Sprintf(`{"workouts:park_id":%q,"workouts:park_kind":"local-park","workouts:park_name":"Synthetic Walk","workouts:park_normalized_name":"synthetic walk"}`, park.String())
+		tags := fmt.Sprintf(`{"workouts:park_id":%q,"workouts:park_kind":"local_park","workouts:park_name":"Synthetic Walk","workouts:park_normalized_name":"synthetic walk"}`, park.String())
 		canonicalDisplayAddPath(t, db, tx, &f, nil, "Synthetic City", "footway", tags, f.workouts[4:5])
 		coverageDisplayExec(t, db, tx, `DELETE FROM app.workout_park_attributions WHERE account_id=$1 AND park_id=$2
 			AND workout_id=ANY($3::uuid[])`, f.account, park, []uuid.UUID{f.workouts[0], f.workouts[4]})
@@ -636,7 +669,7 @@ func TestCanonicalCoverageDisplayPostgreSQL(t *testing.T) {
 		tx := beginAccount(t, ctx, db.migration, f.account)
 		// A non-qualifying driveway still supplies range-specific locality.
 		segment := coverageEntityStatsClone(t, db, tx, f, f.segments[0],
-			`{"workouts:park_kind":"national-park","workouts:park_name":"Synthetic National Reserve","service":"driveway"}`, 0.04)
+			`{"workouts:park_kind":"national_park","workouts:park_name":"Synthetic National Reserve","service":"driveway"}`, 0.04)
 		coverageDisplayExec(t, db, tx, `UPDATE app.path_segments SET highway='service' WHERE account_id=$1 AND physical_segment_id=$2`, f.account, segment)
 		coverageDisplayInsertMatch(t, db, tx, f, f.workouts[4], segment, 20)
 		school := uuid.New()
@@ -960,7 +993,7 @@ func TestCanonicalCoverageDisplayPostgreSQL(t *testing.T) {
 			match := beginAccount(t, ctx, db.migration, f.account)
 			defer source.Rollback(ctx)
 			defer match.Rollback(ctx)
-			coverageDisplayExec(t, db, source, `UPDATE app.path_segments SET tags=tags||'{"workouts:park_kind":"state-park","workouts:park_name":"Synthetic Concurrent Reserve"}'::jsonb
+			coverageDisplayExec(t, db, source, `UPDATE app.path_segments SET tags=tags||'{"workouts:park_kind":"state_park","workouts:park_name":"Synthetic Concurrent Reserve"}'::jsonb
 				WHERE account_id=$1 AND physical_segment_id=$2`, f.account, f.segments[1])
 			coverageDisplayInsertMatch(t, db, match, f, f.workouts[4], f.segments[1], 77)
 			// Both writes have already completed: neither took an early generation lock.
@@ -1325,12 +1358,12 @@ func canonicalDisplayPark(t *testing.T, db testDatabases, f coverageDisplayFixtu
 	park := uuid.New()
 	tx := beginAccount(t, db.ctx, db.migration, f.account)
 	defer tx.Rollback(db.ctx)
-	tags, _ := json.Marshal(map[string]string{"workouts:park_id": park.String(), "workouts:park_kind": "local-park",
+	tags, _ := json.Marshal(map[string]string{"workouts:park_id": park.String(), "workouts:park_kind": "local_park",
 		"workouts:park_name": "Synthetic Walk", "workouts:park_normalized_name": "synthetic walk"})
 	coverageDisplayExec(t, db, tx, `UPDATE app.path_segments SET tags=$3::jsonb WHERE account_id=$1 AND physical_segment_id=ANY($2::uuid[])`, f.account, f.segments[1:3], string(tags))
 	coverageDisplayExec(t, db, tx, `INSERT INTO app.coverage_parks(account_id,park_id,name,normalized_name,park_kind,
 		locality_relation_id,locality_relation_version,locality_name)
-		VALUES($1,$2,'Synthetic Walk','synthetic walk','local-park',33001,1,'Synthetic City')`, f.account, park)
+		VALUES($1,$2,'Synthetic Walk','synthetic walk','local_park',33001,1,'Synthetic City')`, f.account, park)
 	coverageDisplayExec(t, db, tx, `INSERT INTO app.workout_park_attributions(account_id,workout_id,park_id,first_traversed_at,visit_date)
 		SELECT match.account_id,match.workout_id,$3,min(match.first_traversed_at),workout.local_start_date
 		FROM app.workout_segment_matches match JOIN app.workouts workout
@@ -1581,7 +1614,7 @@ func canonicalDisplayMapSurfaces(t *testing.T, db testDatabases, f coverageDispl
 			OR (tags->>'service'='driveway' AND NULLIF(btrim(tags->>'name'),'') IS NOT NULL
 				AND lower(btrim(COALESCE(tags->>'access','')))='private'))
 		AND tags->>'amenity' IS DISTINCT FROM 'parking'))
-		AND(name IS NOT NULL OR display_class='parking-aisle' OR tags->>'workouts:park_kind' IN('state-park','national-park') OR NOT(tags ? 'workouts:park_id'))
+		AND(name IS NOT NULL OR display_class='parking-aisle' OR tags->>'workouts:park_kind' IN('state_park','national_park') OR NOT(tags ? 'workouts:park_id'))
 		UNION ALL SELECT 'park',(tags->>'workouts:park_id')::uuid,geom FROM raw WHERE tags ? 'workouts:park_id'
 	) SELECT source_kind,upper(replace(source_id::text,'-','')),ST_AsGeoJSON(ST_UnaryUnion(ST_Collect(geom)))
 	FROM pieces GROUP BY source_kind,source_id`, f.account, focused)

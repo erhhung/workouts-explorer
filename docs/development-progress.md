@@ -2,7 +2,7 @@
 
 This document tracks technical project status separately from the public [README](../README.md).
 Milestones 1-11 are complete. The authoritative [M11 closeout](#milestone-11-closeout) records full
-owner acceptance of the tablet journeys and retained qualification limits. The
+owner acceptance of the iPhone, iPad and desktop journeys and recorded verification evidence. The
 [M10 closeout](#milestone-10-closeout) records the accepted administrator scope, final corrections
 and deferred work. The [M9 closeout](#milestone-9-closeout) records owner acceptance of Stats/New
 Coverage and the navigation/UX follow-ups. The [M8 closeout](#milestone-8-closeout) retains its
@@ -36,7 +36,7 @@ scope are not changed by this renumbering.
 | Chart semantics | Helm 194 adds a separate limited OSM controller and approved updater template, default dispatch concurrency 1; existing credentials/configuration and Martin preserved |
 | Legacy route repair | Authorized repair and failed-only retries complete; all affected routes have current durable matches, with no failed/queued repair work remaining |
 | Reader policy | Strict replica-only enforcement is active; the chart default remains false |
-| Release | Helm 597, dev-20261210; canonical record naming deployed across application services and durable records; Run detail spacing, deletion audit and source freshness fixes retained; all seven Deployments healthy and telemetry unchanged |
+| Release | Helm 632, dev-20261224; admin phone-menu spacing and Storage Usage scroll ownership follow compact Coverage Fit feedback; seven Deployments, held Coverage/schema 34 and 1Gi scratch are preserved |
 | Coverage parking-repair recovery | Historical v83 repair retained; matcher v85 is current; two complete private replays succeeded with 222 prepared segments and no recovery-excluded GPS points; earlier queued recovery follows current-target reconciliation, while successful-v82 reuse and redundant policy-only queue cleanup remain open |
 | Ingest-phase progress | Deployed behavior retained in source 029; actual worker phases and durable Events, source-aware detail and faster Running polling; see [follow-up](#ingest-phase-progress-follow-up-029) |
 | Click-highlight follow-up | Deployed behavior retained in source 030; full-group geometry, cancellation/cache guards and camera/tile-ready highlighting active; earlier test counts retain their original scope |
@@ -52,6 +52,738 @@ Runtime deployment, the earlier authorized legacy repair and M8 acceptance are c
 user approval and the final qualified live browser pass close the milestone; no further owner
 decision is needed. Expired iCloud access was recovered through the API before historical ingest.
 Host `rclone.conf` was not read.
+
+## iPhone UI/UX Support
+
+### Full Support Accepted: 12/29/2026
+
+The owner is satisfied with iPhone-sized UI/UX verification and accepts **full support for
+iPhone-sized screens**, alongside desktop and iPad-sized browsers. This extends Milestone 11's
+accepted device scope, including touch, orientation, keyboard, zoom and accessibility, and
+supersedes the earlier limited-support policy. The main README's Milestone 11 wording reflects this
+acceptance.
+
+The accepted implementation includes the shared owner/admin navigation, Summary, Stats, Data Sync,
+Map/Road Coverage, dialogs and scrolling follow-ups through Helm 632. The latest recorded UI suite
+passes 2,659 tests in 107 files, alongside the documented browser and native Simulator checks below.
+Existing results retain their original test methods and device labels. See the
+[full support acceptance](tablet-ui-acceptance.md#current-policy-full-iphone-support).
+
+### Administrator Phone Insets And Storage Scrolling
+
+Helm 632 gives every administrator phone section dropdown the same 16px top, side and bottom inset,
+reducing the previous 21px top inset while preserving wider-screen navigation heading alignment.
+Storage Usage keeps its retained scroll owner but extends it to the content viewport edges, placing
+the card insets inside it. The native scrollbar therefore belongs outside the section frames rather
+than inside their right border. The surrounding report host does not add a competing scrollport;
+safe-area padding, page centering and section/scroll retention remain intact.
+
+The fresh suite passes 2,659 tests in 107 files, with typecheck, production build and CSS guards.
+Eight production-build browser scenes cover 390px and 440px phones, 834px tablet and 1440px desktop
+in both themes. They verify all four admin menus, multiple expanded Storage sections, page-edge
+scroll geometry, bottom/top reachability, retained disclosure/scroll state across category and tab
+changes, plus stale, unavailable, unconfigured and recovered metrics feedback. Exact chart content,
+sparse/effective settings, Applied Chart Values provenance, backend container identities and scratch
+storage are preserved by the UI-only rollout.
+
+Deployed Simulator Safari at 440 by 796 confirms 16px menu insets across all four admin tabs and a
+scrollport ending at 440px outside cards ending at 424px. Three expanded sections and their 120px
+scroll position survive category and main-tab changes, with the explanatory footnote reachable at
+the bottom. Native navigation and scrolling probes are scripted.
+
+### Compact Coverage Fit Feedback
+
+Helm 631 makes an enabled Fit collapse the expanded compact Road Coverage or diagnostics overlay
+before invoking the existing camera action. Its width/height transition runs alongside the camera's
+350ms fit, rather than waiting for movement or completion. An already-fitted map still collapses the
+overlay as action feedback. Wide/pinned overlays stay open; disabled Fit cannot dismiss them.
+Pending reveal focus is canceled without overriding the camera's canvas focus, and mounted
+diagnostic drafts survive collapse/reopen.
+
+The fresh suite passes 2,659 tests in 107 files, including actual MapPage camera-call ordering,
+repeated unchanged bounds, pending results, disabled/wide behavior and pointer/keyboard activation.
+Typecheck, production build and CSS guards pass. Production-build browser frame sampling confirms
+simultaneous collapse/camera motion and unchanged-bounds feedback in both themes, with trusted mouse
+input in light and touchscreen input in dark; both wide themes remain open. Deployed Simulator
+Safari at 440 by 796 confirms the same moving/already-fitted cases with scripted touch sequences,
+ending at the 44px disclosure square. Its earlier workspace module-load error is absent after the
+rollout reload. The UI-only upgrade preserves exact chart content, sparse overrides, effective
+settings, Applied Chart Values provenance, backend container identities and scratch storage.
+
+### Shared Popup Outside-Pointer Ownership
+
+Helm 630 applies one outside-pointer owner to framed/form/header/combo menus, calendars, Apply/Save
+pickers, nested column comparisons and row/bulk action menus, including pending preparation. The
+dismissal press is consumed before underlying activation or hold handlers; the next independent
+gesture works normally. Native editors, newer independent layers, parent-owned portals, label
+toggles and the header tab switcher's keep-open exception retain their contracts. The UI style guide
+lists the shared entry points and consumer examples. Its integrated suite passed 2,644 tests in 107
+files; the later Helm 631 suite retains these checks alongside the Fit feedback additions.
+
+### Dismissal Boundaries And Shared Table Retry
+
+Helm 629 separates dropdown and pane dismissal boundaries. A physical pointer outside the dropdown
+but inside the visible Map preview closes only that dropdown, even when a modal primitive retargets
+the event to the document. True map/header/outside-pane pointers collapse the preview and its owned
+popup. Compatibility activation is consumed without changing committed choices or blocking the next
+independent gesture. Summary filters likewise capture their owning outside press before
+workout/Range totals actions, dismissing without click-through or starting an underlying hold.
+Native editing, other popup ownership, keyboard/focus and draft/Apply/Cancel contracts remain.
+
+Applicable empty shared-table read failures use one compact rounded primary-orange Retry directly
+below centered error text inside the table. Road Coverage no longer adds a footer error divider or
+redundant Close beside its X. The common action/composition also serves Workout log, New Coverage,
+New Visits, Users, Announcements, Regions, region tasks and Sources. It guards duplicate/stale
+activation and disappearing-control focus while retaining each adapter's retry/currentness budget.
+Retained-data banners, mutation errors and job/transfer/page-level recovery remain feature-specific.
+
+The fresh suite passes 2,520 tests in 102 files. Light/dark browser checks cover real retargeted
+inside/outside Map touch and mouse events, visible Summary card dismissal/next-gesture recovery,
+primary Retry placement in fixed and natural tables, and keyboard retry-to-ready focus. Native
+Safari confirms pane-interior dismissal preserves the pane, Summary first activation is consumed and
+the next works, and Road Coverage's orange Retry stays within the error table with no duplicate
+Close/divider, recovering its table/checkbox/pager after retry. Native pointer traces are scripted;
+trusted pointer and Range totals integration cases retain their separately stated scope. The UI-only
+rollout keeps backend Pods/images, database/processing state, chart settings/provenance and scratch
+unchanged; seven Deployments remain healthy.
+
+### Map First Paint And Loading Footer
+
+Helm 628 settles automatic navigation geometry before enabling pane transitions. Phone Map reloads
+start with the collapsed strip rather than briefly exposing a full pane. Frame-level sampling from
+before application load confirms the strip in every sampled narrow frame and a full pane on wide
+hosts, in both themes. Retained previews/resizing preserve normal later motion. The owner confirms
+that native portrait reload no longer flashes the pane.
+
+Road Coverage retains one table/footer composition through loading, ready, empty and retry states.
+The pager follows the unnamed-roads checkbox and keeps Page X of Y aligned beside Previous. The
+shared pager packs two rows before separating the caption when space is tight, without reserving
+unknown maximum-page digits during initial loading. Throttled light/dark browser scenes cover phone,
+desktop, error/retry and the 360px packed layout. Native Safari confirms both loading Page 1 of 1
+and accepted Page 1 of 237 keep the caption aligned with the first button row below the checkbox.
+Existing row-fitting, partial preview, source/snapshot and scroll contracts remain.
+
+The fresh integrated suite passes 2,432 tests in 99 files, with type/build/Map/hover CSS checks. The
+UI-only rollout preserves all backend Pods/images and exact chart settings/provenance; all seven
+Deployments remain healthy. No processing job or database action is introduced.
+
+### Single-Choice Current-Option Highlighting
+
+Helm 627 limits persistent orange selected-row paint to immediate single-choice dropdowns. Shared
+Apply-based multi-selects retain checkbox/checkmark indicators with neutral idle row backgrounds,
+including Workout log Type and Workout routes bulk type filters. Normal press/hover/keyboard and
+transactional draft/Cancel/Apply behavior remain unchanged. Both themes pass actual touch browser
+checks; 86 focused select/type-picker tests and type/build/hover guards pass. The prior 2,409-case
+suite is retained as prior evidence with an exact CSS-only source proof, not a fresh full run. The
+general selection distinction is documented in the UI style guide.
+
+### Browser-Only Preference And Consistent Insets
+
+Revisions 625/626 complete the browser-only Table rows per page contract. Preferences exposes only
+10/25/50/75/100; missing browser storage resolves the Helm-configured default without creating a
+stored override on mount or an unrelated save. Account/API DTOs no longer contain page size. Styled
+form labels now toggle their select closed once on a repeated tap without color or native
+tap-highlight flashes, preserving labeling, keyboard and focus behavior.
+
+Manual sync uses its panel inset for gaps between sources/scopes, conditional Start/End date
+controls, and the Start sync combo button's top/bottom spacing. Both-theme portrait measurements
+confirm 16px throughout. Source runs badges match the Run detail header badge's equal top/right
+insets: 16px on phones and 20px on wider layouts. Name/type typography and wrapping remain
+unchanged. Native Safari confirms the portrait geometry, stable label paint/toggle and five numeric
+choices.
+
+The full UI suite passes 2,409 tests in 98 files. Scoped PostgreSQL tests, exact old/new contract
+fault cases, API compatibility and protected actual-schema rollback/injected-failure/scratch
+rehearsals precede the approved live adoption. The compatible bridge rollout drains old consumers
+before a fresh locked transaction removes only the two persisted preference columns and recreates
+the administrator preference routine pair with six outputs. Independent verification confirms all
+retained values/timestamps, owners, continuous forced RLS, ACLs, unrelated functions, metadata and
+ledger remain unchanged. Strict API/worker readiness then activates at 626; schema remains 34,
+minimum 32 and baseline 27. Held matching/Coverage behavior is preserved without rematching or a new
+processing job. The owned test PostgreSQL namespace, pod, service, credentials and proxy are
+deleted.
+
+The migrator payload changes only foundations 002/032, retaining its other 32 embedded SQL files.
+The previously existing distinction between canonical fresh installation and the private held
+runtime profile is recorded separately, not claimed as new fresh-held acceptance. Application image
+tags, sparse/effective Helm values, chart/resource provenance and scratch remain aligned; all seven
+Deployments are healthy.
+
+### Pane-Owned Popups And Run Detail Polish
+
+Helm 624 makes popup lifetime follow the logical visibility of its owning navigation pane throughout
+the app. Map Date range/Base map, Stats Date range and shared section controls use the same
+registration/visibility hook; the independent workout-type Popover also subscribes. Collapse/hide
+removes body-portaled options immediately, cancels pending holds/drafts/deferred actions and
+prevents hidden-trigger focus restoration. Reopening starts closed without changing committed
+selections or issuing Map requests. Independent dialogs keep their own lifetime. The general
+contract is recorded in the UI style guide.
+
+Run detail's imported/updated route counts now use **1 route**, **0 routes** and plural forms for
+other counts in manual/automated parent and source runs. The Source runs badge aligns with the top
+of the combined name/type heading block, including a single-line larger name followed by smaller
+type text on the next line. The override is scoped to that badge and retains its existing optical
+offset; it does not force a line break or alter text sizing.
+
+The full UI suite passes 2,383 tests in 96 files before the final single-property CSS polish. An
+exact source proof confirms all 155 production TS/JS files remain unchanged after that polish; fresh
+type/build/CSS checks and 14 both-theme badge measurements pass. Trusted-touch browser cases cover
+Map/Stats outside dismissal/reopening and discarded workout-type drafts. Fresh native Safari shows
+singular/plural route suffixes and the top-aligned name/type block; scripted native touch sequences
+remove Date range and Base map portals with their pane and retain safe focus. The UI-only rollout
+preserves every backend Pod/image, exact chart settings/provenance and scratch; seven Deployments
+remain healthy. No API rebuild, migration or processing job is introduced.
+
+### Single-Line Workouts Caption
+
+Helm 623 keeps **By workout type** on one line in the Range totals Workouts card, preserving the
+split total/route-count grid and its With routes caption. The scoped CSS change leaves production
+TypeScript/JavaScript unchanged. Fourteen light/dark browser measurements cover widths 360-1440px;
+both captions fit without overlap, including 5.7px clearance at the smallest tested width. Fresh
+authenticated Simulator Safari confirms one line and 45.6px clearance at 440px, without preview
+styles. Type/build and shared CSS guards pass. The prior 2,363-test 622 suite is retained as prior
+evidence, not relabeled as a fresh run. The UI-only rollout preserves all backend Pods, chart
+values, resources and provenance; seven Deployments remain healthy.
+
+### Shared Touch Controls And Short-Screen Capacity
+
+Helm 622 deploys the consolidated `LabeledDropdown` composition for Date range, Reports/all admin
+section choices, Base map and task-history filters. Framed controls toggle closed on a repeat tap;
+touch-only checked choices use the same accent treatment as hover. Keyboard, hybrid input,
+editor/focus ownership and the header switcher's intentional keep-open exception remain intact. The
+implementation and touch styling/behavior are documented in the UI style guide.
+
+Summary now leaves page fitting when its header and five complete rows cannot fit, bounded by the
+workout total. Its full rows-per-page count then participates in page scrolling. Map measures the
+route budget and hides Fit routes, Base map, then Date range until five complete rows fit, restoring
+controls as space returns. Native Safari at 832 × 440 confirms five visible routes after all three
+controls hide and a readable, page-scrolling 25-row Summary table. A browser-local choice of 50
+renders all 50 rows; portrait restoration returns all Map controls.
+
+Table rows per page now uses browser-local storage shared by owner/admin views and same-origin tabs.
+Missing or invalid storage resolves from the configured new-account default exposed in public
+config, ignoring legacy account page size. Browser default removes the override. Account saves omit
+the browser choice; omitted legacy values do not block unrelated preference patches after ceiling
+changes. Native saving/reloading 50 leaves the account value at 25, and the earlier missing override
+is restored after verification. Synthetic default-50/account-75 fixtures confirm default provenance.
+
+Actionable helped Road Coverage names and New Coverage counts/names/eligible dates use first-tap
+help and second-short-tap activation without a fast inter-tap deadline. Ordinary unhelped values
+retain one-tap actions. The owner physically confirms native path activation and long-press copying;
+native selection events are also observed. No global selection/loupe suppression is introduced. Both
+range/focused Coverage palettes reverse on resolved light base maps, including fixed styles opposite
+app chrome; dark ordering, raw Routes colors and bucket semantics remain unchanged.
+
+The integrated UI suite passes 2,363 tests in 96 files; the Go 1.27.5 API candidate passes 427
+test/subtest cases. Both-theme browser fixtures cover gestures, palettes, controls, short-screen
+geometry and local settings. API/UI and the API-image collector roll once, retaining ancillary
+executables, worker/OSM/tiles identities, exact chart settings/provenance and schema 34. The held
+API readiness profile is qualified against the deployed payload before rebuilding; no migration or
+new owner processing job runs.
+
+### Task Card Bulk Gap
+
+The owner requests one more pixel below the card-list bulk-action button. Its gap is now 5px, down
+from 6px, while ordinary card gaps remain 8px and the 44px control and table-header geometry remain
+unchanged. The cumulative card-only reduction is 3px from the original grid gap.
+
+All 23 focused card/bulk tests, type/build and Data Sync CSS checks pass. Both-theme browser
+fixtures and fresh native Safari confirm the geometry without inline overrides. Helm 621 is deployed
+and verified with chart/settings provenance, backend Pods and scratch preserved; all seven
+Deployments are healthy. No further selection/loupe policy changes are made.
+
+### iOS Menu And Strip Label Interaction
+
+The owner confirms center taps keep the open tab menu visible, then identifies iOS selection UI on
+rapid tapping and a near-edge close/reopen case. The next follow-up scopes selection/callout
+suppression to noneditable menu triggers, item/group labels and sideways collapsed-strip captions.
+Editors and data stay selectable. Open switcher touch ownership gains a bounded invisible hit region
+without changing its measured width, and outside-dismissal compatibility clicks cannot immediately
+reopen it.
+
+Helm 620 is deployed and verified, with 2,141 passing UI tests, type/build/CSS checks and both-theme
+trusted-touch fixtures. Native Safari confirms the menu/strip policy, bounded hit targeting and
+editable/data exceptions without preview styles. The owner physically confirms the three targeted
+issues are gone: near-edge blinking, selection callouts and the loupe on those labels. The inspector
+target changed before the final gesture trace could be collected, so this records owner confirmation
+rather than claiming a zero-transition native trace. Backend Pods, chart bytes/settings provenance,
+image-tag alignment and scratch are preserved, with seven healthy Deployments.
+
+The owner subsequently observes the loupe on blank header/strip areas and asks about global
+suppression. Safari has no independent loupe switch separate from native selection/caret handling.
+After clarification, the owner explicitly declines broader suppression to retain selection/copying
+from tables, cards and error notices. No global selection ban, blank-container expansion or native
+editing override is added; retain only the already approved noneditable menu/strip-label policy.
+
+### Pinned Coverage Periods And Notice Geometry
+
+Helm 619 pins New Coverage's Month/Year identity track using shared content fitting, preserving
+complete labels while the visit columns scroll. It tightens only the card-list bulk-action gap by
+2px and gives the open switcher trigger explicit popup ownership. Lower exact-road feedback now
+mirrors the upper Updating routes frame's screen-edge gap, including header/viewport offsets and
+different notice heights.
+
+All 2,131 UI tests, type checks, build and both-theme fixtures pass. Native Safari shows 25 full
+month labels without ellipses, a stable 113px period column while visits move through 114px of
+horizontal scrolling, complete four-digit year groups, and a 6px card bulk gap with 44px controls.
+The exact-road loading frame's bottom gap is 78px, matching the normal upper frame's top gap even
+with different heights. The intercepted read-only request was released and interception disabled.
+Controlled Chromium trigger taps keep one popup continuously open; the later native edge/selection
+findings are tracked separately above. The collector reconciled after its initial pending state;
+chart/settings provenance, backend Pods and scratch are verified with seven healthy Deployments.
+
+### Stats Picker Insets
+
+Phone Stats uses the standard pane inset between Date range and Reports instead of the wider
+navigation-heading gap. At the default root size, both pickers now have 16px top, bottom and side
+spacing, including the gap between them. The rule applies only to a compact section selector
+immediately following a Date range trigger; wider panes and administrator spacing retain their
+existing composition.
+
+All 59 focused Stats/navigation tests, type checks, production build and CSS guards pass. Both
+reports and themes are checked at 440 x 956 in Chromium. A fresh native Safari review at 440 x 796
+confirms all five measurements are 16px without temporary styles. Helm 618 is deployed and verified;
+exact chart content, sparse/effective settings and provenance, backend Pods and scratch are
+preserved, with all seven Deployments healthy.
+
+### Phone Geometry And Interaction Follow-Ups
+
+The next follow-up narrows only the Map rail by 0.5rem and shifts its sideways label 1px left
+without changing the chevron's centering rule or other panes. Header menus reserve a permanent
+checkmark column as well as the widest label, so both trigger and open-menu widths stay stable.
+Automated sync's help glyphs move 1px up without enlarging label rows; normal field gaps remain
+intact. Shared field rows bottom-align wrapped/single-line labels and align values, and ingest
+counters gain more first-column room from the third.
+
+Workout-card action buttons move 1px right. Shared card/card-list ellipsis popups align flush with
+their triggers, while proper table row/header menus retain their existing inset and all contexts
+keep vertical/collision/focus behavior. The held-scroll delay stays 250ms; the owner raises the
+movement reset threshold from 2px to 5px so small finger drift is tolerated.
+
+A passive native trace on the deployed phone layout confirms the held-scroll hook is active: all
+nine captured releases with pauses of 332-758ms stayed still until the next input. The two coasting
+releases had only 152ms and 10ms since the last movement; small drift reset the older 2px clock in
+the first case. No viewport resize occurred. This explains the sampled behavior without claiming
+every possible gesture edge case; the 5px adjustment is a separately requested policy refinement.
+All 2,102 UI tests, type checks, production build and both-theme browser checks pass. Menu fixtures
+cover every owner/admin selection with a permanent indicator lane; card menus are flush on both
+sides while table menus retain their inset. Mixed one-/two-line result labels and values align at
+both parent and source levels. Stats/admin rails retain their original geometry.
+
+Helm 617 is deployed and verified. Fresh native Safari confirms a 43px Map rail, stable 153.48px
+owner menus with a 12px label/checkmark clearance, 4px field gaps, 1px-raised help glyphs and a
+roughly 145.83px first ingest track. Card-menu right edges match their triggers. Scripted event
+probes on the native page confirm the installed 5px boundary and quick-flick behavior; they do not
+claim to generate physical momentum. The earlier trusted trace separately verifies actual native
+hold-to-stop behavior. Exact chart bytes, sparse/effective settings and provenance, backend Pods,
+current image tags and scratch remain preserved; all seven Deployments are healthy.
+
+### Second Phone Layout Iteration
+
+The next bounded iteration fixes the tab switcher's width to its widest label and replaces Stats and
+administrator section-button rows with the shared Date range-style section dropdown wherever phone
+width removes the left pane. Automatic Map controls retain their rail; Coverage disclosures now
+match the 44px zoom buttons rather than the navigation strip.
+
+Data Sync retains a two-column Automated sync field grid, gives Files/Routes processed more width,
+and uses always-open history cards with Summary-matched field typography, Started labels, filled
+status badges and bottom-right ellipses aligned with the bulk action. Component/full UI checks pass
+2,084 tests. Focused Chromium checks verify both themes, fixed owner/admin switcher widths, section
+selection through resize, one-line 440px run-detail examples and matching 44px Map controls. Native
+iPhone Simulator Safari confirms the published switcher stays the same width on all four tabs,
+Reports matches the Date range frame, the Map disclosure matches the 44px zoom control, and the live
+`2 (1717 skipped)` example remains on one line at both result levels. Routes processed stays on one
+line; history cards use the expected typography and matching 5px outer action insets, aligned with
+the bulk action. Native page size remains 440 x 796 with browser chrome. Both-theme Chromium checks
+also cover narrower 360/390px cards and unchanged 744/768/1440px panes, grids and history layouts.
+
+Helm 616 is deployed and verified: only the UI digest and collector revision bookkeeping change. The
+current tag, exact chart content, sparse/effective values and provenance, backend Pods and scratch
+remain preserved; all seven Deployments are healthy. No full physical-device qualification or native
+administrator-session review is claimed; administrator dropdowns are covered by focused component
+checks and both-theme browser fixtures.
+
+### Initial Phone Layout Iteration
+
+This initial iteration began the phone-layout follow-up using **440 x 956 CSS pixels** as the
+primary portrait browser reference and reusing shared tablet compositions. The later full-support
+acceptance above supersedes its initial limited scope; these rollout measurements remain historical.
+
+The implementation follow-up covers ordered shared header reductions and centered active-tab
+navigation, compact sortable Summary cards, wrapped shared paging and automatically collapsible Map
+Coverage overlays. Multiple successful superseding Coverage links use oldest-first parent creation
+chronology with the existing notice presentation. Header dropdowns share a 12px label/avatar-to-V
+gap and a borderless appearance in Safari. Wrapped paging aligns previous/next delta magnitudes;
+single-row ordering is unchanged. Data Sync relies on header navigation rather than a redundant
+mobile Back to Summary link. The
+[functional contract](functional-spec.md#feature-use-the-responsive-interface) and
+[acceptance checks](tablet-ui-acceptance.md#current-policy-full-iphone-support) record this review
+alongside the later full-support follow-ups.
+
+All 2,064 UI tests, type checks, production build and documentation formatting/privacy checks pass.
+Chromium checks cover 440 x 956, 744 x 956 and 1440 x 956 in both themes. Focused Map checks verify
+two-dimensional disclosure animation, dismissal-only touch activation, reduced motion and unchanged
+wide overlays. Native iPhone Simulator Safari verifies the published header/dropdown navigation,
+53px Summary cards and details, aligned wrapped paging, Data Sync navigation and matching Map
+strip/disclosure dimensions. Its actual page is 440 x 796 CSS pixels with browser chrome, not the
+956px-high Chromium reference. The initial receipt records native theme-style probes separately from
+physical-device testing.
+
+Helm 614 deploys the initial refinement and Helm 615 adds the Safari border correction and final
+spacing/navigation adjustments. Both rollouts change only the UI image and collector revision
+bookkeeping. The current tag stays aligned with the deployed digest; exact chart content, sparse
+overrides, intentional equal-default overrides, effective settings, 37 non-hook resources, backend
+Pods and 1Gi scratch are preserved. All seven Deployments are healthy.
+
+## Tenant-Selective Raw Route Access
+
+The authorized isolated benchmark compares the existing global spatial indexes, existing-index query
+variants, composite GiST indexes and account partition prototypes. Its fresh three-account workload
+preserves competing-tenant and off-tile data across exact and lower-zoom chunks. All completed
+output-equivalence checks match. Composite indexes remove the representative foreign account
+filtering with a smaller migration surface than account-driven partitions; warm elapsed times are
+not universally faster. HASH partition prototypes retain bucket collisions, and
+selected-workout-first rewrites regress on the dense large-account cases.
+
+After separate explicit production approval, `btree_gist` 1.8 and two additive concurrent indexes
+were installed: exact chunks index `(account_id, geom)` and LOD chunks index
+`(account_id, zoom_band, geom)`. Original indexes remain. Catalog checks confirm key/opclass order,
+ownership, validity/readiness and unchanged RLS, ACLs, constraints, table/TOAST identity, functions,
+settings, runtime/schema metadata and held Coverage profile. Bounded geometry samples and account
+generation counters are unchanged; this is not represented as a full-table geographic proof.
+
+The bounded high-zoom production baseline reached its three-second diagnostic ceiling. The
+independent post-index observation completed in 20.165ms, used account and spatial keys together,
+retained 108 chunks and discarded no rows by account. Its live before/after output equivalence is
+inconclusive because the baseline timed out. The lower-zoom observation used all three index keys,
+completed in 5.580ms and matched its baseline feature/geometry/property hash. These are measured
+server wall times after index construction, not a cold-cache speedup or a guarantee against every
+four-second tile timeout. No table partitioning, query rewrite, timeout/memory change, production
+ANALYZE or workload restart is included.
+
+Bootstrap and canonical migration 031 document/provision the prerequisite and both indexes for fresh
+installations. Existing schema 34 receives the guarded additive reconciliation rather than replaying
+the foundation. The supported/minimum versions and baseline are unchanged.
+
+## Concise Superseded Coverage Notice
+
+The UI notice now keeps the successful-run link inside its frame: **No retry needed. All failed
+routes in this run now have up-to-date coverage from a later, successful run: CCC79D3D**. Links use
+the existing orange theme color and uppercase short IDs. Multiple successful runs receive plural
+wording. The duplicate explanatory paragraph beneath the frame is removed; pending replacement work
+retains distinct wording and does not claim successful Coverage. Mixed current/retryable failures
+remain actionable.
+
+All 2,033 UI tests, type checks and production build pass. Light/dark browser matrices verify the
+notice text, link color, containment and absence of duplication. Helm 613 changes only the UI image,
+preserving sparse/effective settings, 37 non-hook resources and seven healthy Deployments.
+
+## Coverage Issues And Provider Sprite Preparation
+
+Coverage parent cards no longer concatenate route failures into a repeated Run issue or Historical
+run issue paragraph. The expanded Route runs list retains each child diagnostic, status and retry
+context. Other job types retain their parent issue. Unit and responsive browser fixtures exercise
+failed, partially succeeded and superseded parents with multiple diagnostic messages in both themes.
+
+The basemap warning investigation reproduced two independent provider-expression problems: an
+incomplete `transportation:road_` image name and a cold sprite-availability race in dynamic POI
+fallback expressions. Narrow preparation of recognized provider styles uses the actual sprite
+catalog, preserving candidate order and native identifiers. It guards invalid shield lengths and
+cancels stale preparations when the style/theme or visible context changes. Bounded caches avoid
+retaining unlimited style catalogs. Private route/Coverage layers and unrelated style expressions
+remain intact. Genuine style/sprite HTTP failures retain visible map-error handling; no transparent
+catch-all image or console suppression is introduced.
+
+Synthetic delayed-atlas browser tests reproduce all 44 warnings before the fix and render all 43
+POIs without those warnings through the actual helper. Valid shields remain visible, and an injected
+sprite HTTP 503 remains observable. All 2,032 UI tests, TypeScript checks and the production build
+pass. Helm 612 changes only the UI image, preserving sparse/effective settings, 37 rendered non-hook
+resources and seven healthy Deployments.
+
+Raw route-tile 502s are a separate backend finding. Correlated API, tile-backend and PostgreSQL
+records identify the four-second SQL statement timeout, not merely browser cancellation; subsequent
+requests for the same tiles succeeded. One bounded read-only inner-query probe shows spatial-read
+amplification before tenant filtering: 94.19% of scanned candidates were discarded by the account
+filter, and the spatial scan consumed 98.66% of measured execution wall time. Tenant isolation
+remains applied. I/O timing was unavailable, so this is not a database-CPU measurement or a complete
+reconstruction of the original concurrent burst. No index, statistics, timeout or query change is
+included in this UI rollout; tenant-selective spatial access needs separate validation.
+
+## Shared Worker Lifecycle Logging
+
+Regular and Coverage workers now share the same execution lifecycle logger. Each claimed execution
+emits `job processing started` before processing or admission waits and a single truthful completed,
+failed, canceled, superseded or interrupted record. Full `job_id` remains available for precise
+lookup. `parent_id` is the uppercase eight-character UI run ID; child executions also include
+`child_id`. Top-level jobs use their own short ID as `parent_id` and omit `child_id`.
+
+The common terminal classifier checks persisted state and claim attempt rather than treating every
+nil return as success. Replaced claims and unconfirmed outcomes remain interruptions. Coverage's
+bounded diagnostic fields attach to its single terminal failure record, preserving failure-only
+diagnostics. Known Coverage timeout allowances are included without inventing a value when fenced
+metadata is unavailable. Idle polls remain silent, and private names, paths, raw errors and lease
+tokens are excluded.
+
+The unfiltered worker suite and race-focused lifecycle tests pass, including concurrent Coverage
+lanes, metadata reads, cancellation and replacement behavior. Other repository Go tests pass except
+the unchanged local rclone-version fence: the current host has a different version than the required
+1.75.2. The deployed runtime's pinned 1.75.2 is verified; no component is installed to bypass the
+check. Database-backed fixtures are updated but were not executed for this change.
+
+Held runtime readiness passes for both worker roles. The offline static build uses the reviewed
+held-profile overlays and changes only `/app/worker` and `/app/coverage-worker` in the existing
+shared image. Nine runtime layers are reused without downloading them. Helm 611 preserves
+sparse/effective values, 37 rendered non-hook resources, other images and 1Gi scratch. All seven
+Deployments are healthy, and runtime executable hashes match the approved build. No owner job is
+created or retried to manufacture a log demonstration; the new entries apply to subsequent claimed
+executions.
+
+## Credential Input Keyboard Behavior
+
+All editable username, password and confirmation fields now use `autocapitalize="none"`,
+`autocorrect="off"` and `spellcheck="false"`. Shared field defaults cover login, registration,
+recovery and public/administrator password resets; native source credential fields apply the same
+attributes explicitly. Existing autocomplete/password-manager hints and raw typed values are
+preserved. Unrelated names and prose retain their normal editing behavior.
+
+All 2,000 UI tests, type checks, production build and light/dark tablet/desktop authentication
+browser checks pass. Native iPad Simulator Safari confirms the rendered attributes on login
+Username, Password and the recovery username, with spelling disabled and autocomplete hints
+retained. No credentials were submitted; Safari was returned to the login page.
+
+Helm 610 changes only the UI image. The exact deployed chart, sparse/effective overrides, 37
+rendered non-hook resources, backend image references and 1Gi scratch value are preserved. The
+active UI Pod uses the verified published digest, and all seven Deployments are healthy. No
+migrations, source imports, Coverage evaluations or owner-job retries are part of this update.
+
+## Targeted Manual Diagnostic And Scratch Capacity
+
+The authorized manual Coverage evaluation ran through the normal account validation, shared matcher
+admission, heartbeat, replica selection and physical cleanup. Its private progress observer uses the
+same shared pipeline without changing production jobs, applied Coverage, matcher descriptors or
+rules. The 120-second diagnostic deadline produced an inconclusive timeout after substantial window
+progress; the last read boundary was not itself evidence of a long-running query. No diagnostic
+evidence was persisted. Cleanup confirmed physical reader closure, the admission row was released,
+and the maintenance Pod/Secret were removed. Detailed per-route receipts remain private.
+
+Retained generation metadata shows residential context was built and enabled before the comparison
+success. Identical route/descriptor/generation identifiers therefore do not establish newly
+activated residential work as the cause. They also do not prove historical byte-for-byte map state,
+identical reader placement, cache state, runtime implementation or load. A short diagnostic does not
+reproduce or explain a historical fifteen-minute timeout merely because its own deadline expires.
+
+The scratch claim expanded online from 300Mi to 1Gi; existing API and worker mounts report 960MiB
+filesystem capacity. No restart was needed. Helm 609 records only the requested sparse scratch-size
+change, plus revision-reference bookkeeping. Other effective settings, all image references and the
+31 intentional equal-default overrides are preserved. Rendering confirms no workload-spec or
+checksum change and all seven Deployments remain healthy.
+
+## History, Touch Previews And Coverage Failure Diagnostics
+
+The 12/26/2026 follow-up collapses equal processed/total counts in Task history to `14 routes` or
+`507 workouts`. Incomplete values retain `1 of 25 routes` and `0 of 1 workout`, with the noun
+agreeing with the total. File counts use `1 file` or `363 files` while keeping the pipe-separated
+new-workout count. Responsive cards use the same formatter. Successful retry selection and fully
+accepted bulk retries no longer add an acceptance notice; existing status changes remain the
+feedback. Failed and partially rejected commands still explain the problem.
+
+Raw-route and Coverage touch previews retain their popup and highlight until an explicit dismissal
+or replacement. The five-second expiration timer is removed. Tapping another route replaces and
+repositions the sole popup; outside taps, pan/context changes and existing cleanup still dismiss it.
+Desktop hover, pointer leave, hold-to-focus and global hover preferences retain their contracts.
+Synthetic touch-tablet tests verify persistence beyond ten seconds for original and replacement
+popups in both themes; desktop tests retain hover/mouseleave behavior. Native iPad Safari was not
+separately exercised by those Chromium checks.
+
+The Coverage timeout investigation confirms that a timeout during evaluation is distinct from an
+original-point limit or persistence failure. Historical failures cannot reconstruct unrecorded
+substage metrics. The matcher now retains a fixed-size diagnostics side channel, leaving failed
+Coverage output atomic and unchanged. Only a failed run adds the bounded snapshot to one existing
+worker failure log entry. No successful-run, per-window or per-candidate diagnostic logs are added.
+The safe recorded timeout summary identifies the last substage/window when available. The API
+preserves only the exact validated grammar; stage labels and numeric bounds are allowlisted, and
+arbitrary stored text is redacted. Client wall timings are not represented as server CPU time.
+
+All 1,982 UI tests, the full Go suite and responsive history/map browser checks pass. Tests cover
+timeout location retention, atomic failed results, unchanged successful matching, single-entry
+failure-only logging, API summary validation and retry-guidance compatibility. Helm 608 updates API,
+worker and UI while preserving sparse/effective values, 37 non-hook resources and seven healthy
+Deployments. Matcher rules, the held v85 workflow, timeout/limit budgets and schema versions remain
+unchanged. The investigated owner job was not retried by this verification.
+
+## Ingest Result Count Presentation
+
+The 12/26/2026 UI refinement shares primary-count typography, annotation styling, baseline alignment
+and line height between Files Processed, Workouts Imported and Workouts Updated. Every ingest kind,
+including Manual upload, shows skipped files explicitly: `5 (1711 skipped)` or `5 (0 skipped)`.
+History table rows and responsive cards use `5 files | 4 new`; skipped counts remain in Run detail.
+
+All 1,956 UI tests pass, including upload/manual/automated cases with zero and nonzero skips.
+Responsive Chromium checks cover both themes at mobile, tablet portrait, tablet landscape and
+desktop sizes. They verify matching count/annotation fonts and baseline behavior, including natural
+wrapping on narrow screens. Helm 607 changes only the UI image while preserving sparse overrides,
+other effective settings and 37 non-hook resources, with seven healthy Deployments.
+
+## Legacy Receipt Backfill And Ingest Recovery
+
+The all-account legacy receipt audit initially found that NULL original workout counts made a normal
+incremental sync select the entire unchanged archive. The authorized repair establishes counts from
+verified matching input receipts, retained upload identity manifests, strictly reconciled original
+pre-deletion job totals, and original files checked by raw byte size, SHA-256 and the parser. It
+does not infer completeness merely from the import events that survived deletion.
+
+Count repairs now cover 3,897 unique legacy expected-count receipts across all three accounts, plus
+900 full-input enrichments. Every update preserves non-count fields, identifiers, checksums and
+timestamps; schema metadata and migration ledgers remain unchanged. Counts proven from identical
+bytes can transfer between accounts, but runtime receipt reuse, workout membership and source
+ownership remain account-scoped. Ten successful historical receipts still lack an exact witness: one
+absent current local input and nine unavailable historical inputs. These remain unverified. All
+present scheduled iCloud inputs have count evidence. The seven present local inputs with missing
+membership continue requiring normal processing; missing local files are not mistaken for complete
+receipts.
+
+A separate recovery livelock came from `FOR UPDATE NOWAIT` contention with the same job's heartbeat
+commit and source-status polling. The worker now retries only transient fence-acquisition contention
+within a five-second cancellation-aware budget, using fresh transactions after rollback. Lease,
+account, generation and cancellation failures retain their authority. Completed frozen checkpoints
+use a live-authority read path rather than replaying unnecessary write fences and coverage drains.
+Startup and EOF coverage handoffs remain intact.
+
+The authorized sync retry completed in 252.38 seconds: 1,716 files scanned, 1,711 skipped, five
+processed, no file failures, four workouts created, two updated and one unchanged. Only 7,403,701
+source bytes were processed. A subsequent unchanged scheduled discovery can skip all 1,716 current
+inputs. Eight real PostgreSQL retry/recovery tests, manual-ingest and notification integration
+checks, and the full Go suite pass. The notification fixture compares timestamp instants rather than
+mistaking PostgreSQL and JSON timezone representations for different evidence.
+
+Partial notices now use **Data sync completed with errors** and **One or more sources encountered
+errors during sync. Review the sync task for details.** Failed notices use **Data sync failed** and
+**Data sync could not be completed. Verify the source configuration, then try again.** Existing
+notification state, identifiers and timestamps are preserved by projection.
+
+Helm 606 retains sparse overrides, other effective settings and 37 rendered non-hook resources. All
+seven Deployments are healthy; schema 34, minimum runtime 32, baseline 27 and the held Coverage
+profile remain unchanged. The authorized Coverage retry pass examined 653 historical unfinished
+parents: 620 already have current results, 24 are older attempts, two have no eligible routes, and
+all seven eligible retries were accepted. Their new matching outcomes are tracked separately from
+historical failure records; matching timeouts are not reported as persistence repair success.
+
+All seven requested Coverage attempts reached terminal status: five succeeded and two partially
+succeeded. Of 67 route children, 64 applied current results and three reached the separate
+six-minute matching timeout during evaluation. No persistence constraint violation or
+`coverage-persist-failed` recurrence was observed, and none of these children remains queued or
+running. Timeout failures remain explicit rather than being rewritten as successful.
+
+## Progress Following, Shared Snapshots And Upload Reuse
+
+The 12/25/2026 rollout shares a ten-second manual-scroll idle policy between browser uploads and
+region-processing tables. Wheel, keyboard, scrollbar and touch input stop automatic motion; momentum
+extends the pause, and a held gesture prevents early resumption. Following resumes at the latest
+target without another status event. Region task changes no longer reset a manual pause. Existing
+upload/region animation timings, reduced motion and upload status-help behavior remain.
+
+Run detail and Task history use shared accepted job snapshots for status and file/workout/route
+counters. Server update time and request-start order reject stale overlapping replies. Detail-only
+context and history paging/filtering remain independent; no copied snapshot adds an unrelated row.
+
+Browser uploads verify bytes, then use account-scoped checksum and membership evidence before
+opening the export again. Full-input and source-group counts prevent partial multi-owner receipts
+from proving completeness. Complete files produce a distinct skipped outcome without parsing or
+invented unchanged-workout counts; incomplete, changed and unknown evidence still parses. A real
+PostgreSQL regression points the dispatcher at an unavailable input root after acceptance to prove
+that reuse performs no file read and creates no parsing child job.
+
+All 1,953 UI tests and the full Go suite pass. Focused checks include real fresh/copied PostgreSQL
+upload and deletion/reimport paths, skipped-file API presentation, and twelve missing-workout
+scenarios. Remote Chromium verifies idle resumption in both tables at tablet/desktop sizes and both
+themes. Sparse/effective Helm values and 37 non-hook resources are preserved, with seven healthy
+Deployments. Schema 34, minimum runtime 32, baseline 27 and the held Coverage profile remain intact.
+
+## Park Metadata Persistence
+
+The initial `coverage-persist-failed` incident reached park attribution but failed the
+`coverage_parks_kind_check` constraint: retained `workouts:park_kind` values used `local_park`,
+while the then-current application contract required `local-park`. Reimport exposed the mismatch,
+rather than a conflict with deleted workout UUIDs. The initial hyphenating repair is superseded.
+
+The confirmed OSM-domain convention is now snake_case, explicitly separate from default application
+kebab-case. Producers, extraction filters, validators, application constraints, Coverage consumers
+and canonical migration sources agree. The reconciliation restores 9,000 source tags, 9,769 copied
+segment tags and 410 park classifications to native OSM values. Eight function definitions and two
+constraints are reconciled without runtime casing aliases. Geometry, object IDs, stable identity
+seeds, unrelated tags, timestamps, function OIDs/privileges and generation provenance are preserved.
+
+The full eight-domain audit passes for source segments, ways and localities, including education,
+residential access and reason codes. All four education values and all five park kinds pass real
+fresh/copied PostgreSQL attribution tests. The OSM README and region/rebuild guides document the
+exception. Helm 605 deployed this correction; Helm 606 retains it. Failed historical jobs are not
+rewritten as successful; only the later explicit owner-authorized retry pass starts replacements.
+
+## Reimport After Workout Deletion
+
+The 12/24/2026 API/worker rollout removes permanent exclusion by completed workout-deletion targets.
+Manual upload, manual sync and automated sync can recreate missing workouts from the input files,
+while pending targets continue fencing active cleanup. Deletion audits remain immutable; recreated
+workouts receive new UUIDs and can be deleted again. Existing workouts retain their identities and
+are classified as unchanged or updated from their incoming content.
+
+Source-file receipts record the original parsed workout count. File reuse checks that every
+corresponding workout remains available, rather than trusting an old successful byte receipt after
+some import events have been removed. Unknown historical counts require revalidation when scanned.
+An unaffected complete sibling file remains skippable. Upload progress derives its numerator and
+denominator from the manifest inventory in both the writer and API readers, so partial child
+discovery cannot temporarily display a full bar with a smaller total.
+
+Twelve disposable PostgreSQL cases cover all three import methods, one/two/all missing workouts,
+unchanged and changed surviving content, route counters, active-deletion fences and repeated
+deletion. Fresh-schema and copied-deployment rehearsals pass, along with existing reprocessing,
+upload/cancellation, deletion-order/audit and API inventory regressions. The full Go suite passes.
+Both old and updated runtime readiness profiles pass for the API, worker and Coverage roles.
+
+Helm 603 updates the API and shared worker under the existing tag. Sparse overrides, other effective
+settings and 37 rendered non-hook resources are preserved, with seven healthy Deployments. The
+guarded database reconciliation preserves existing workout/source-file/target rows, function OIDs,
+ownership and privileges, schema metadata and the migration ledger. Schema 34, minimum runtime 32,
+baseline 27 and the held Coverage profile remain unchanged. Completed upload jobs retain their
+original results; processed scratch files are not reconstructed or retried against owner data.
+
+## Summary Empty-Range Transitions
+
+The 12/24/2026 UI update keeps an accepted empty Workout log visible while a newly selected range
+refreshes. Cached rows for a different or invalidated scope are admitted only after validation;
+fresh rows and the empty-state message change in one render. An empty response preserves the
+message, while errors remain explicit. Accepting an empty result clears both rendered workout cells
+and the reusable row pool. Compatible paging and sorting retain their established behavior.
+
+All 132 Summary tests pass, including cached/invalidated target ranges returning empty, populated
+and failed responses. A browser fixture primes All time, deletes a 96-workout range, switches tabs
+and reselects All time with a deferred response. Its 24 scenarios cover four viewport sizes and both
+themes, checking DOM mutations for stale cells, disappearing empty feedback and blank transitions.
+The deployed iPad Safari view also renders All time with real remaining rows and no save warning.
+The UI-only rollout preserves sparse overrides, other effective values and 37 matched non-hook
+resources with seven healthy Deployments.
+
+## Image Rebuild And Preference Validation
+
+The 12/24/2026 rollout rebuilds the API, worker, OSM updater and UI images under `dev-20261224`.
+Every application executable and the UI bundle are rebuilt from the current working tree. Existing
+runtime dependencies and the qualified Coverage profile are retained; accumulated application delta
+layers are replaced by a fresh payload. API, worker, OSM and UI layer counts are 3, 4, 19 and 10.
+
+The API validates workout-column preferences using the generated OpenAPI enum. A date-range or other
+preference update preserves valid selected columns, including heart rate and elevation gain. Focused
+tests and a real PostgreSQL account-lifecycle regression cover both setting those columns and
+subsequently changing the saved date range.
+
+The full Go suite and 1,938 UI tests pass. Runtime verification confirms all three database roles,
+rclone 1.75.2, osm2pgsql 2.3.1, Osmium 1.19.0 and the updater marker/payload. Published light/dark
+browser checks pass. Sparse overrides and all other effective values are preserved, with 37 matched
+non-hook resources and seven healthy Deployments. No database migration is applied.
+
+After verification, seven non-current artifacts are deleted from the four app repositories in
+Harbor. Each repository retains its deployed digest tagged only `dev-20261224`; unrelated
+repositories are untouched. Historical release images are no longer available for registry-based
+rollback.
 
 ## Record Naming
 
@@ -109,8 +841,8 @@ deletion jobs.
 
 ## Run Detail Polish
 
-The UI polish at Helm 588-591 and 596 consolidates the Route runs layout, result separators and
-artifact insets. Route rows use the standard panel inset above their heading and below their
+The UI polish at Helm 588-591, 596 and 598-600 consolidates the Route runs layout, result separators
+and artifact insets. Route rows use the standard panel inset above their heading and below their
 outcome. Workout type, date and region metadata share a 1px optical lift; the smaller date stays
 vertically centered beside the type, and the first adjacent region row shares the date's font
 metrics and baseline. Wrapped dates, narrow below-title region lists, badge placement, accessible
@@ -124,12 +856,32 @@ Route outcome/duration, file source/state and event/log timestamp/code use a spa
 Files, Events and Logs headings and expanded list frames align with the panel divider edges while
 retaining framed-record content padding and full-width disclosure targets.
 
-Scoped verification includes 308 Data Sync tests, type checking, build, formatting and light/dark
+The 12/24/2026 refinement gives the first artifact divider one panel-inset-sized gap after messages,
+progress bars, route outcomes, notice frames or actions. Completion messages have the same gap above
+and below. Retry buttons use **Retry**, matching Cancel's 6rem width; context-menu labels stay
+descriptive. Shared spacing replaces accumulated margins and negative offsets.
+
+Deletion progress now shares that composition with a terminal completion message. Success,
+cancellation after partial deletion, cancellation before any deletion and failure use distinct plain
+feedback. Queued/running jobs retain progress without a premature completion claim; detailed issue
+frames and Events/Logs remain available.
+
+Scoped verification includes 316 Data Sync tests, type checking, build, formatting and light/dark
 browser checks across phone, tablet portrait/landscape and desktop sizes. Geometry checks cover
 centering, baselines, insets, one through four region rows, wrapped dates and fractional DPR 1.25.
 Published assets pass the same responsive spacing checks. The UI-only rollouts preserve sparse
 overrides, other effective values, 37 non-hook resources, current image tags and seven healthy
 Deployments.
+
+The latest inset matrix covers 14 content variants in both themes across four Chromium viewport
+sizes. The iPad Safari Simulator passes 20 candidate layout checks at 834x1124: both message gaps
+and all artifact gaps measure the 20px panel inset, while Retry and Cancel measure 96px. Reloading
+the published UI confirms the real selected run's 20px gap without candidate style overrides.
+
+Deletion feedback checks cover eight status/cancellation variants across those viewport/theme
+combinations and retain cancel/retry and artifact-gap regressions. The iPad Simulator passes ten
+terminal-message spacing cases; an existing successful deletion in the published UI shows its
+completion message with 20px above and below.
 
 ## Workout Ordering And Run Detail Follow-Ups
 
@@ -1467,7 +2219,12 @@ zoom/safe-area and dedicated VoiceOver/contrast/color-vision results not separat
 qualification notes, not inferred passes or M11 blockers. The unreconciled synthetic Map highlight
 assertion remains a non-blocking automation follow-up after native owner acceptance. Under the
 current sequence, M12 adds manual uploads/contextual help, M13 owns verification/release readiness,
-M14 owns publication and M15 owns production hardening. Phone scope remains unchanged.
+M14 owns publication and M15 owns production hardening.
+
+The owner's [12/29/2026 iPhone acceptance](#full-support-accepted-12292026) extends this completed
+milestone to full iPhone-sized support through Helm 632, including touch, orientation, keyboard,
+zoom and accessibility. This later acceptance supersedes the original tablet-only device scope; the
+12/15/2026 measurements above remain historical.
 
 Earlier progress entries retain the evidence and milestone status at the time they were written.
 Their interim M11 gates are superseded by this full acceptance; historical failures and unmeasured

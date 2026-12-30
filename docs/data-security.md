@@ -308,7 +308,10 @@ database backups.
 
 Workout and account deletion have explicit database cleanup and ownership rules. Some minimal job,
 provenance or suppression records can remain for their defined lifecycle, such as explaining a
-deletion or preventing an intentionally deleted activity from being imported again.
+deletion or fencing imports while its cleanup is active. Completed workout deletion does not
+permanently exclude the original input: a later manual upload, manual sync or automated sync can
+recreate missing workouts under new UUIDs. This requires the input files; cancellation cannot
+recover already purged workout data from the deletion audit.
 
 Logical deletion or removal of a live row does not promise immediate physical erasure from WAL,
 backups, snapshots, logs or an owner's downloaded files. Operators control those retention and

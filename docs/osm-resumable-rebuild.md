@@ -6,6 +6,21 @@ optimization pass and its compatibility boundaries.
 OSM rebuilds run on storage-constrained PostgreSQL infrastructure where a full regional build can
 take many hours. Losing completed database work after a late failure is not acceptable.
 
+## OSM Enum Convention
+
+OSM enum values use **snake_case** to preserve OSM source-data conventions. This is an explicit
+exception to the application's default **kebab-case** standard. Import filters, derivation stages,
+validation, canonical map storage and Coverage consumers must agree on values such as `local_park`,
+`national_park`, `nature_reserve` and `single_house`. The same rule applies to application-owned
+`workouts:*` OSM classifications and their application-database copies.
+
+Rebuilds emit and validate native snake_case values. A naming reconciliation changes only the
+affected classifications and matching constraints/consumers; it preserves geometry, object IDs,
+stable identity seeds and generation provenance. Retained stage fences still follow the
+compatibility rules below. Do not introduce a runtime casing alias or mix conventions within a
+resumed build. The [OSM overview](../osm/README.md#osm-enum-convention) defines this domain
+boundary.
+
 ## Terminology
 
 - A **stage** is an ordered, durable pipeline phase such as `derive`, `clip-candidates`, or

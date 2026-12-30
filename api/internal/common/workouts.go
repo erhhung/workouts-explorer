@@ -16,7 +16,6 @@ import (
 type ReadPreferences struct {
 	Timezone     string `json:"-"`
 	FirstWeekday string `json:"-"`
-	PageSize     int    `json:"-"`
 }
 
 type ResolvedRange struct {
@@ -33,7 +32,7 @@ type RangeInput struct {
 
 func QueryReadPreferences(ctx context.Context, tx pgx.Tx, accountID uuid.UUID) (ReadPreferences, error) {
 	var value ReadPreferences
-	err := tx.QueryRow(ctx, `SELECT timezone,first_weekday,page_size FROM app.preferences WHERE account_id=$1`, accountID).Scan(&value.Timezone, &value.FirstWeekday, &value.PageSize)
+	err := tx.QueryRow(ctx, `SELECT timezone,first_weekday FROM app.preferences WHERE account_id=$1`, accountID).Scan(&value.Timezone, &value.FirstWeekday)
 	return value, err
 }
 

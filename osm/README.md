@@ -15,6 +15,23 @@ There are two different map layers to keep in mind:
 A street appearing on the background map does not by itself mean its current OSM data has been
 processed here, that the workout travelled it, or that matching has finished.
 
+## OSM Enum Convention
+
+OSM enum values use **snake_case**, unlike the application's default **kebab-case** convention.
+Preserve OSM source-data conventions across import filters, derived classifications, validation,
+stored map metadata and application-side Coverage consumers. For example, park kinds are
+`local_park`, `nature_reserve`, `protected_area`, `state_park` and `national_park`; residential
+access can be `single_house`. Education kinds are `school`, `college`, `university` and `education`.
+
+The convention also applies to application-owned OSM tags such as `workouts:park_kind` and
+`workouts:residential_access_reason`, including copies in the application database. Producers and
+consumers use the same native values; they do not translate them to kebab-case at API or database
+boundaries. Names, stable identity seeds and display labels retain their defined forms. Application
+job states, UI identifiers and other non-OSM enums keep their normal kebab-case contract.
+
+See the [rebuild contract](../docs/osm-resumable-rebuild.md#osm-enum-convention) for
+retained-generation compatibility requirements.
+
 ## From a Regional Download to Coverage
 
 ```mermaid

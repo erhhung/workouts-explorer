@@ -50,8 +50,10 @@ const RuntimeBaseReadinessSQL = `
 		       AND attname='upload_origin' AND atttypid='boolean'::regtype AND attnotnull AND NOT attisdropped)
 		       AND to_regclass('app.sources_upload_origin_account') IS NOT NULL
 		       AND to_regclass('app.workout_upload_function_baseline') IS NOT NULL
-		       AND (SELECT count(*)=2 FROM pg_proc routine
-		           WHERE routine.oid IN(to_regprocedure('app.claim_workout_upload_input(uuid,integer)'),to_regprocedure('app.resolve_workout_upload_owner(uuid,uuid,text,text,bytea)'))
+		       AND EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='app.workout_upload_files'::regclass
+		           AND attname='processing_skipped'AND atttypid='boolean'::regtype AND attnotnull AND NOT attisdropped)
+		       AND (SELECT count(*)=3 FROM pg_proc routine
+		           WHERE routine.oid IN(to_regprocedure('app.claim_workout_upload_input(uuid,integer)'),to_regprocedure('app.resolve_workout_upload_owner(uuid,uuid,text,text,bytea)'),to_regprocedure('app.reuse_workout_upload_input(uuid,uuid)'))
 		           AND routine.prosecdef AND pg_get_userbyid(routine.proowner)='workouts_security_owner'
 		           AND routine.proconfig=ARRAY['search_path=pg_catalog, app']
 		           AND has_function_privilege('workouts_worker',routine.oid,'EXECUTE')
@@ -1241,15 +1243,28 @@ const RuntimeBaseReadinessSQL = `
 		   ))
 		   AND ($1 < 29 OR (
 		       (SELECT minimum_runtime_version >= 29 FROM app.schema_metadata WHERE singleton)
-		       AND (SELECT count(*)=2 FROM pg_attribute a
+		       AND (SELECT count(*)=4 FROM pg_attribute a
 		           WHERE a.attrelid='app.source_files'::regclass AND NOT a.attisdropped
 		             AND NOT a.attnotnull AND a.attgenerated=''
 		             AND ((a.attname='observed_identity' AND a.atttypid='text'::regtype)
-		               OR (a.attname='ownership_blocked_epoch' AND a.atttypid='bigint'::regtype))
+		               OR (a.attname='ownership_blocked_epoch' AND a.atttypid='bigint'::regtype)
+		               OR (a.attname IN('expected_workouts','input_workouts') AND a.atttypid='integer'::regtype))
 		             AND has_column_privilege('workouts_security_owner',a.attrelid,a.attname,'SELECT')
 		             AND NOT EXISTS (SELECT 1 FROM pg_roles r
 		                 WHERE r.rolname IN ('workouts_api','workouts_worker','workouts_coverage_worker','workouts_tiles')
 		                   AND has_column_privilege(r.oid,a.attrelid,a.attname,'SELECT')))
+		       AND EXISTS(SELECT 1 FROM pg_constraint c WHERE c.conrelid='app.source_files'::regclass
+		           AND c.conname='source_files_expected_workouts_check' AND c.contype='c'AND c.convalidated
+		           AND position('expected_workouts'IN pg_get_constraintdef(c.oid))>0
+		           AND position('succeeded'IN pg_get_constraintdef(c.oid))>0)
+		       AND EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=to_regprocedure('app.ingest_file_workouts_available(uuid)')
+		           AND p.prosecdef AND p.provolatile='s' AND p.pronargdefaults=0
+		           AND pg_get_userbyid(p.proowner)='workouts_security_owner'
+		           AND p.proconfig=ARRAY['search_path=pg_catalog, app'] AND pg_get_function_result(p.oid)='boolean'
+		           AND p.prolang=(SELECT oid FROM pg_language WHERE lanname='sql')
+		           AND md5(p.prosrc)='01cab4d6ecf3d6633d52993b4ca748f3'
+		           AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl
+		               WHERE acl.privilege_type='EXECUTE'AND(acl.grantee<>p.proowner OR acl.is_grantable)))
 		       AND EXISTS (SELECT 1 FROM pg_constraint c
 		           WHERE c.conrelid='app.source_files'::regclass AND c.conname='source_files_success_receipt'
 		             AND c.contype='c' AND c.convalidated

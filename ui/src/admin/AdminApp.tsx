@@ -1,15 +1,16 @@
 import "./styles.css";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type PublicConfig, type Session } from "../common/api";
 import { ApplicationLoadingState } from "../common/components/ApplicationLoadingState";
 import { ContentBackground } from "../common/components/ContentBackground";
-import { HeaderBrandLink } from "../common/components/HeaderBrandLink";
+import { ResponsiveHeader } from "../common/components/ResponsiveHeader";
 
 import { lazy } from "react";
-import type { AdminPreferences, Preferences, Profile } from "../common/api";
+import type { AccountPreferences, AdminPreferences, Profile } from "../common/api";
 import { adminResetReturnTo, rememberResetPage } from "../common/auth/passwordResetNavigation";
 import { adminPreferencesQuery, adminProfileQuery } from "../common/auth/sessionInitialization";
+import { accountPreferencesOnly, useBrowserTablePageSize } from "../common/browserTablePreferences";
 import { AboutDialog, AccountMenu } from "../common/components/AccountMenu";
 import { NoContentNotice } from "../common/components/NoContentNotice";
 import { LazyWorkspace } from "../common/components/LazyWorkspace";
@@ -103,6 +104,11 @@ export default function AdminApp({
   const [menuError, setMenuError] = useState("");
   const profile = useQuery(adminProfileQuery());
   const preferences = useQuery(adminPreferencesQuery(session));
+  const { pageSize } = useBrowserTablePageSize(config);
+  const resolvedPreferences = useMemo(
+    () => preferences.data && { ...preferences.data, pageSize },
+    [preferences.data, pageSize],
+  );
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -176,7 +182,7 @@ export default function AdminApp({
         { method: "PATCH", body: JSON.stringify({ theme }) },
         session.csrfToken,
       );
-      if (current()) client.setQueryData(["admin-preferences"], saved);
+      if (current()) client.setQueryData(["admin-preferences"], accountPreferencesOnly(saved));
     } catch {
       if (current()) setMenuError("Theme change wasn't saved.");
     }
@@ -224,46 +230,41 @@ export default function AdminApp({
     <>
       {resetPage}
       {profile.data && preferences.data && (
-        <AdminPreferencesProvider value={preferences.data}>
+        <AdminPreferencesProvider value={resolvedPreferences!}>
           <div className="shell admin-shell" ref={shell} hidden={resetting} inert={resetting}>
-            <header className="app-header">
-              <HeaderBrandLink home="/admin" onNavigate={() => navigate("/admin")}>
-                {brand}
-              </HeaderBrandLink>
-              <nav aria-label="Administration">
-                {TABS.map((item) => (
-                  <a
-                    key={item.id}
-                    href={`/admin/${item.id}/${remembered[item.id] ?? item.sections[0][0]}`}
-                    aria-current={tab.id === item.id ? "page" : undefined}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      navigate(`/admin/${item.id}/${remembered[item.id] ?? item.sections[0][0]}`);
-                    }}
-                  >
-                    {item.title}
-                  </a>
-                ))}
-              </nav>
-              <AccountMenu
-                profile={profile.data}
-                theme={preferences.data.theme}
-                triggerRef={accountTrigger}
-                onPreferences={() => setDialog("preferences")}
-                onResetPassword={() =>
-                  navigate(`/admin/reset-password?returnTo=${encodeURIComponent(path)}`)
-                }
-                onAbout={() => setDialog("about")}
-                onSwitchTheme={() => void switchTheme()}
-                signingOut={signout.isPending}
-                onSignout={() => {
-                  if (!signoutLock.current) {
-                    signoutLock.current = true;
-                    signout.mutate();
+            <ResponsiveHeader
+              home="/admin"
+              onBrandNavigate={() => navigate("/admin")}
+              brand={brand}
+              navigationLabel="Administration"
+              tabs={TABS.map((item) => ({
+                href: `/admin/${item.id}/${remembered[item.id] ?? item.sections[0][0]}`,
+                label: item.title,
+                current: tab.id === item.id,
+                onNavigate: () =>
+                  navigate(`/admin/${item.id}/${remembered[item.id] ?? item.sections[0][0]}`),
+              }))}
+              account={
+                <AccountMenu
+                  profile={profile.data}
+                  theme={preferences.data.theme}
+                  triggerRef={accountTrigger}
+                  onPreferences={() => setDialog("preferences")}
+                  onResetPassword={() =>
+                    navigate(`/admin/reset-password?returnTo=${encodeURIComponent(path)}`)
                   }
-                }}
-              />
-            </header>
+                  onAbout={() => setDialog("about")}
+                  onSwitchTheme={() => void switchTheme()}
+                  signingOut={signout.isPending}
+                  onSignout={() => {
+                    if (!signoutLock.current) {
+                      signoutLock.current = true;
+                      signout.mutate();
+                    }
+                  }}
+                />
+              }
+            />
             {menuError && (
               <div className="shell-alert dismissible-notice" role="alert">
                 {menuError}
@@ -282,7 +283,8 @@ export default function AdminApp({
               preferences={adminPreferenceShape(preferences.data)}
               csrfToken={session.csrfToken}
               pageSizeMaximum={config.pageSizeMaximum}
-              onSaved={(savedProfile: Profile, savedPreferences: Preferences) => {
+              defaultTableRowsPerPage={config.defaultTableRowsPerPage}
+              onSaved={(savedProfile: Profile, savedPreferences: AccountPreferences) => {
                 if (!current()) return;
                 client.setQueryData(["admin-profile"], savedProfile);
                 client.setQueryData(["admin-preferences"], pickAdminPreferences(savedPreferences));
@@ -293,7 +295,7 @@ export default function AdminApp({
               }}
             />
             <AboutDialog
-              preferences={preferences.data}
+              preferences={resolvedPreferences!}
               open={dialog === "about"}
               onOpenChange={(open) => setDialog(open ? "about" : null)}
               returnFocus={accountTrigger}
@@ -320,21 +322,16 @@ export default function AdminApp({
                   <main
                     className={`stats-page admin-page${tableCaption ? " admin-page--table-caption" : ""}`}
                   >
-                    <NavigationPane title={item.title}>
-                      {item.sections.map(([id, title]) => (
-                        <button
-                          type="button"
-                          key={id}
-                          aria-current={id === selected[0] ? "page" : undefined}
-                          onClick={() => {
-                            setRemembered((old) => ({ ...old, [item.id]: id }));
-                            navigate(`/admin/${item.id}/${id}`);
-                          }}
-                        >
-                          {title}
-                        </button>
-                      ))}
-                    </NavigationPane>
+                    <NavigationPane
+                      title={item.title}
+                      value={selected[0]}
+                      items={item.sections.map(([id, title]) => ({ value: id, label: title }))}
+                      onSelect={(id) => {
+                        if (!item.sections.some(([section]) => section === id)) return;
+                        setRemembered((old) => ({ ...old, [item.id]: id }));
+                        navigate(`/admin/${item.id}/${id}`);
+                      }}
+                    />
                     <div className="stats-report-viewport content-background">
                       <ContentBackground />
                       <section

@@ -57,6 +57,9 @@ func TestRuntimeCapabilityPostgreSQL(t *testing.T) {
 	if _, err := admin.Exec(ctx, `CREATE EXTENSION postgis`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := admin.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public`); err != nil {
+		t.Fatal(err)
+	}
 	migrationConfig := config.ConnConfig.Copy()
 	migrationConfig.RuntimeParams["role"] = "workouts_migration"
 	sqlDB := stdlib.OpenDB(*migrationConfig)

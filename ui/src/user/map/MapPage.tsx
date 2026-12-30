@@ -58,20 +58,21 @@ import { SearchField } from "../../common/components/SearchField";
 import { SortIndicator } from "../../common/components/SortIndicator";
 import { TableCellValue } from "../../common/components/TableCellValue";
 import { TableViewport } from "../../common/components/TableViewport";
+import { TableRetryAction } from "../../common/components/TableRetryAction";
 import { TextAction } from "../../common/components/TextAction";
-import { AUTO_HIDE_TOOLTIP_MS, cursorTooltipGap, Tooltip } from "../../common/components/Tooltip";
+import { cursorTooltipGap, Tooltip } from "../../common/components/Tooltip";
 import { formatDateOnly, formatEnglishDate, type DateFormat } from "../../common/date";
 import { toCamelCase } from "../../common/casing";
 import { useKeyboardShortcut } from "../../common/keyboardShortcuts";
 import { CircleXIcon } from "../../common/components/CircleXIcon";
 import { allowsHover, beginsHover, HOVER_INPUT_CHANGE } from "../../common/hoverInput";
 import { installMapTouch } from "./mapTouch";
-import { FIELD_POPUP_OFFSET } from "../../common/popupGeometry";
 import { tablePageSize, tableRowSlots, tableVisibleRowLimit } from "../../common/tableLayout";
 import { RoadCoverageTable } from "./roadCoverageLayout";
 import { tableEmptyMessage } from "../../common/tableMessages";
 import { CustomDateRangeDialog } from "../components/CustomDateRangeDialog";
 import { DateRangePicker } from "../components/DateRangePicker";
+import { LabeledDropdown, LabeledDropdownItem } from "../../common/components/LabeledDropdown";
 import { useRecentDateRanges } from "../components/RecentDateRanges";
 import { WorkoutTypeSelection } from "../components/WorkoutTypeSelection";
 import type { AcceptedWorkoutDeletion } from "../summary/Summary";
@@ -83,6 +84,14 @@ import {
   type MapLayerGroups,
 } from "./mapPresentation";
 import { PrivateTiles } from "./privateTiles";
+import { ProviderStylePreparation } from "./providerSprites";
+import { MapCoverageOverlay } from "./MapCoverageOverlay";
+import { useMapControlCapacity } from "./mapControlCapacity";
+import {
+  coverageColorExpression,
+  coveragePalette,
+  resolveBaseMapAppearance,
+} from "./coveragePalette";
 export { TableCellValue } from "../../common/components/TableCellValue";
 
 const ROUTES_LAYER = "private-workout-routes";
@@ -205,22 +214,6 @@ const ROUTE_PALETTE = [
   "#d7a65c",
 ];
 const SEMANTIC_ROUTE_COLORS = { walk: "#43d5e5", hiking: "#8ed081", cycling: "#69aef5" } as const;
-const COVERAGE_RANGE_COLORS = [
-  "#d95d0b",
-  "#ed7d0c",
-  "#f59e0b",
-  "#f7b928",
-  "#f9d64a",
-  "#fff176",
-] as const;
-const COVERAGE_FOCUS_COLORS = [
-  "#ff008c",
-  "#ff5fb4",
-  "#ff8bc8",
-  "#ffaad2",
-  "#ffc9e1",
-  "#ffd8f0",
-] as const;
 const EMPTY_COVERAGE_FOCUS: CoverageFocusFeatureCollection = {
   type: "FeatureCollection",
   features: [],
@@ -254,26 +247,6 @@ const MAP_LAYER_GROUPS: MapLayerGroups = {
   endpoints: [ROUTE_FINISH_LAYER, ROUTE_START_LAYER],
   attention: [COVERAGE_HIGHLIGHT_LAYER],
 };
-
-function coverageColorExpression(colors: readonly string[]) {
-  return [
-    "match",
-    ["get", "countBucket"],
-    1,
-    colors[0],
-    2,
-    colors[1],
-    3,
-    colors[2],
-    4,
-    colors[3],
-    5,
-    colors[4],
-    6,
-    colors[5],
-    colors[0],
-  ] as never;
-}
 
 export function startCoverageHighlightBlink(
   setOpacity: (opacity: number) => void,
@@ -876,6 +849,7 @@ export interface MapBaseMapState {
 
 function MapCanvas({
   family,
+  baseMapAppearance,
   preferences,
   selection,
   coverageFocus,
@@ -914,6 +888,7 @@ function MapCanvas({
   onRouteHoldChange,
 }: {
   family: BaseMapFamily;
+  baseMapAppearance: Preferences["theme"];
   preferences: Preferences;
   selection?: MapSelection;
   workouts: MapSelectionWorkout[];
@@ -975,6 +950,7 @@ function MapCanvas({
   const hoverRef = useRef(hoveredWorkoutId);
   const workoutsRef = useRef(workouts);
   const preferencesRef = useRef(preferences);
+  const baseMapAppearanceRef = useRef(baseMapAppearance);
   const styleUrlRef = useRef(family.styles[preferences.theme]);
   const routeColorsRef = useRef(routeColors(selection?.workouts ?? []));
   const diagnosticEnabledRef = useRef(diagnosticEnabled);
@@ -1036,6 +1012,7 @@ function MapCanvas({
   const styleLoadedRef = useRef(false);
   const fallbackInstalledRef = useRef(false);
   const baseMapRetryTimerRef = useRef<number | undefined>(undefined);
+  const providerStylePreparation = useRef(new ProviderStylePreparation());
   const defaultViewportSetRef = useRef(false);
   const popupRef = useRef<maplibregl.Popup | undefined>(undefined);
   const popupTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -1043,7 +1020,6 @@ function MapCanvas({
   const popupLocationRef = useRef<maplibregl.LngLat | undefined>(undefined);
   const mapTouch = useRef<ReturnType<typeof installMapTouch> | undefined>(undefined);
   const touchPreview = useRef(false);
-  const touchPreviewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const privateScopePendingRef = useRef(privateScopePending);
   privateScopePendingRef.current = privateScopePending;
   const coveragePopupAbortRef = useRef<AbortController | undefined>(undefined);
@@ -1178,6 +1154,7 @@ function MapCanvas({
       );
     }
     if (coverageUrlRef.current && productionCoverageEnabledRef.current) {
+      const palette = coveragePalette(baseMapAppearanceRef.current);
       const coverageURL = absoluteRouteTileTemplate(coverageUrlRef.current, window.location.origin);
       let coverageSource = map.getSource(COVERAGE_SOURCE);
       if (coverageSource && installedCoverageUrlRef.current !== coverageURL) {
@@ -1200,13 +1177,13 @@ function MapCanvas({
         {
           id: COVERAGE_LAYER,
           sourceLayer: "coverage",
-          colors: COVERAGE_RANGE_COLORS,
+          colors: palette.range,
           width: [2, 5],
         },
         {
           id: COVERAGE_PARK_LAYER,
           sourceLayer: "coverage_parks",
-          colors: COVERAGE_RANGE_COLORS,
+          colors: palette.range,
           width: [3, 6],
         },
       ] as const;
@@ -1262,13 +1239,13 @@ function MapCanvas({
         {
           id: COVERAGE_FOCUS_LAYER,
           entityKind: "path",
-          colors: COVERAGE_FOCUS_COLORS,
+          colors: palette.focused,
           width: [4, 8],
         },
         {
           id: COVERAGE_PARK_FOCUS_LAYER,
           entityKind: "park",
-          colors: COVERAGE_FOCUS_COLORS,
+          colors: palette.focused,
           width: [5, 9],
         },
       ] as const;
@@ -2006,11 +1983,21 @@ function MapCanvas({
     };
   }
 
+  function installPublicStyle(map: MapLibreMap, url: string) {
+    providerStylePreparation.current.load(
+      url,
+      map.getPixelRatio?.() ?? window.devicePixelRatio,
+      (style) => map.setStyle(style, { transformStyle: preservePrivateLayers }),
+      (error) => {
+        styleLoadedRef.current = false;
+        map.fire("error", { error });
+      },
+    );
+  }
+
   function removePopup() {
     mapTouch.current?.cancel();
     if (touchPreview.current) onHover(undefined);
-    clearTimeout(touchPreviewTimer.current);
-    touchPreviewTimer.current = undefined;
     touchPreview.current = false;
     if (popupTimerRef.current) clearTimeout(popupTimerRef.current);
     popupTimerRef.current = undefined;
@@ -2212,7 +2199,12 @@ function MapCanvas({
         onRouteTilesUnavailableRef.current();
         return;
       }
-      if (styleLoadedRef.current || fallbackInstalledRef.current) return;
+      if (
+        fallbackInstalledRef.current ||
+        (styleLoadedRef.current &&
+          !providerStylePreparation.current.isSpriteError(tileError?.error?.url))
+      )
+        return;
       fallbackInstalledRef.current = true;
       onBaseMapError();
       cancelPrivateTilesForStyle();
@@ -2226,7 +2218,7 @@ function MapCanvas({
           fallbackInstalledRef.current = false;
           cancelPrivateTilesForStyle();
           invalidateDirectionMarkers(map);
-          map.setStyle(styleUrlRef.current, { transformStyle: preservePrivateLayers });
+          installPublicStyle(map, styleUrlRef.current);
         }, 5000);
       }
     };
@@ -2283,7 +2275,6 @@ function MapCanvas({
             .setDOMContent(popupContent(workout))
             .addTo(map);
           popupTimerRef.current = undefined;
-          if (tapped) expireTouchPreview();
         },
         tapped ? 0 : 750,
       );
@@ -2292,10 +2283,6 @@ function MapCanvas({
       onHover(undefined);
       map.getCanvas().style.cursor = "";
       removePopup();
-    };
-    const expireTouchPreview = () => {
-      clearTimeout(touchPreviewTimer.current);
-      touchPreviewTimer.current = setTimeout(leave, AUTO_HIDE_TOOLTIP_MS);
     };
     const hover = (event: MapMouseEvent) => {
       if (!allowsHover(event.originalEvent)) return;
@@ -2470,7 +2457,6 @@ function MapCanvas({
                 .setLngLat(popupLocationRef.current)
                 .setDOMContent(coveragePopupContent(cached.entity))
                 .addTo(map);
-              if (tapped) expireTouchPreview();
             })
             .catch(() => controller.abort())
             .finally(() => {
@@ -2687,11 +2673,12 @@ function MapCanvas({
     styleLoadedRef.current = false;
     fallbackInstalledRef.current = false;
     invalidateDirectionMarkers(map);
-    map.setStyle(family.styles[preferences.theme], { transformStyle: preservePrivateLayers });
+    installPublicStyle(map, family.styles[preferences.theme]);
     return () => {
       rememberCamera();
       map.off("zoom", updateZoomLimits);
       disposed = true;
+      providerStylePreparation.current.cancel();
       directionStateRef.current.update = undefined;
       rawHighlightUpdateRef.current = undefined;
       styleLoadedRef.current = false;
@@ -2752,6 +2739,7 @@ function MapCanvas({
 
   useLayoutEffect(() => {
     if (!tabActive) {
+      if (providerStylePreparation.current.cancel()) styleUrlRef.current = "";
       mapRef.current?.stop?.();
       if (baseMapRetryTimerRef.current !== undefined) {
         window.clearTimeout(baseMapRetryTimerRef.current);
@@ -2827,12 +2815,14 @@ function MapCanvas({
     if (preferencesRef.current.preferEnglishMapLabels !== preferences.preferEnglishMapLabels)
       removePopup();
     preferencesRef.current = preferences;
+    baseMapAppearanceRef.current = baseMapAppearance;
     const map = mapRef.current;
     if (map && styleLoadedRef.current) {
       applyMapLabelLanguage(map, preferences.preferEnglishMapLabels ?? false);
       syncMapLayers(map);
     }
   }, [
+    baseMapAppearance,
     preferences,
     selection?.id,
     coverageHoverContext,
@@ -2939,7 +2929,7 @@ function MapCanvas({
       fallbackInstalledRef.current = false;
       cancelPrivateTilesForStyle();
       invalidateDirectionMarkers(map);
-      map.setStyle(nextStyle, { transformStyle: preservePrivateLayers });
+      installPublicStyle(map, nextStyle);
     }
   }, [tabActive, family.id, family.styles, preferences.theme]);
 
@@ -2962,7 +2952,7 @@ function MapCanvas({
       fallbackInstalledRef.current = false;
       cancelPrivateTilesForStyle();
       invalidateDirectionMarkers(map);
-      map.setStyle(styleUrlRef.current, { transformStyle: preservePrivateLayers });
+      installPublicStyle(map, styleUrlRef.current);
     }
     if (map && bounds) {
       appliedFitRequest.current = fitRequest?.key;
@@ -3431,14 +3421,23 @@ function DiagnosticReviewCard({
     ? `Coverage is unavailable because OSM data is not loaded for ${new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(unavailableRegions.map((region) => `${region.displayName} (${region.regionId})`))}.`
     : "";
   return (
-    <section className="coverage-diagnostic-card" aria-label="Coverage diagnostic review">
+    <MapCoverageOverlay
+      className="coverage-diagnostic-card"
+      title="Coverage diagnostics"
+      label="Coverage diagnostic review"
+    >
       <header>
         <h2 className="coverage-diagnostic-eyebrow">
           Coverage diagnostics{policyLabel ? ` | ${policyLabel}` : ""}
         </h2>
         {run && !unavailableMessage && (
           <div className="coverage-diagnostic-actions">
-            <button type="button" className="coverage-diagnostic-fit" onClick={onFit}>
+            <button
+              type="button"
+              className="coverage-diagnostic-fit"
+              data-map-coverage-fit
+              onClick={onFit}
+            >
               Fit
             </button>
             <button
@@ -3602,7 +3601,7 @@ function DiagnosticReviewCard({
           )}
         </>
       )}
-    </section>
+    </MapCoverageOverlay>
   );
 }
 
@@ -3616,23 +3615,32 @@ const COVERAGE_BUCKET_LABELS = [
 ];
 
 function CoverageOverviewCard({
+  baseMapAppearance,
   fitDisabled,
   onFit,
   onOpen,
   cardRef,
 }: {
+  baseMapAppearance: Preferences["theme"];
   fitDisabled: boolean;
   onFit: () => void;
   onOpen: () => void;
   cardRef: RefObject<HTMLElement | null>;
 }) {
+  const palette = coveragePalette(baseMapAppearance);
   return (
-    <section ref={cardRef} className="coverage-overview-card" aria-label="Coverage statistics">
+    <MapCoverageOverlay
+      cardRef={cardRef}
+      className="coverage-overview-card"
+      title="Road coverage"
+      label="Coverage statistics"
+    >
       <header>
         <h2 className="coverage-diagnostic-eyebrow">Road coverage</h2>
         <button
           type="button"
           className="coverage-diagnostic-fit"
+          data-map-coverage-fit
           disabled={fitDisabled}
           onClick={onFit}
         >
@@ -3643,8 +3651,8 @@ function CoverageOverviewCard({
         {COVERAGE_BUCKET_LABELS.map((label, index) => (
           <div key={label}>
             <span className="coverage-swatch-pair" aria-hidden="true">
-              <span style={{ background: COVERAGE_RANGE_COLORS[index] }} />
-              <span style={{ background: COVERAGE_FOCUS_COLORS[index] }} />
+              <span style={{ background: palette.range[index] }} />
+              <span style={{ background: palette.focused[index] }} />
             </span>
             <span>{label}</span>
           </div>
@@ -3653,7 +3661,7 @@ function CoverageOverviewCard({
       <button type="button" className="secondary coverage-rankings-button" onClick={onOpen}>
         Coverage by road...
       </button>
-    </section>
+    </MapCoverageOverlay>
   );
 }
 
@@ -3769,7 +3777,8 @@ function RoadCoverageDialog({
     return true;
   });
   const tableWrapRef = useRef<HTMLDivElement>(null);
-  const [error, setError] = useState<{ message: string; retry: () => void }>();
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const [error, setError] = useState<{ message: string; retry: () => boolean }>();
   const [preserveLoadingCapacity, setPreserveLoadingCapacity] = useState(false);
   const effectivePageSize = tablePageSize(pageSize);
   const cacheKey = selection
@@ -3786,10 +3795,6 @@ function RoadCoverageDialog({
   const rowSlots = preserveLoadingCapacity
     ? tableVisibleRowLimit(pageSize)
     : tableRowSlots(unfilteredCount, pageSize);
-  const reservedPages = Math.max(
-    1,
-    Math.ceil((preserveLoadingCapacity ? 50000 : (unfilteredCount ?? 50000)) / effectivePageSize),
-  );
   const previousRangeKey = useRef<string | undefined>(undefined);
   const rangeKey = selection
     ? `${selection.range.startDate}/${selection.range.endDate}`
@@ -3832,6 +3837,7 @@ function RoadCoverageDialog({
       return;
     }
     const controller = new AbortController();
+    let retryStarted = false;
     const loadingTimer = window.setTimeout(() => setShowLoading(true), TABLE_LOADING_DELAY_MS);
     const loadBulk = () => {
       const params = new URLSearchParams({
@@ -3881,7 +3887,12 @@ function RoadCoverageDialog({
           loadError instanceof ApiError && loadError.status === 422
             ? "Road coverage exceeds the bulk limit of 50,000 entities or 64 MiB. Choose a smaller date range."
             : "Road coverage could not be loaded.",
-        retry: () => setLoadAttempt((value) => value + 1),
+        retry: () => {
+          if (retryStarted || controller.signal.aborted) return false;
+          retryStarted = true;
+          setLoadAttempt((value) => value + 1);
+          return true;
+        },
       });
     });
     return () => {
@@ -4008,36 +4019,6 @@ function RoadCoverageDialog({
     ) : (
       <TableCellValue text={formatDateOnly(date, dateFormat)} />
     );
-  if (error)
-    return (
-      <Dialog.Root open={open} onOpenChange={onOpenChange}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="dialog-overlay" />
-          <TableDialogContent
-            className="dialog-content road-coverage-error-dialog"
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              onReturnFocus();
-            }}
-          >
-            <div className="dialog-heading">
-              <div>
-                <Dialog.Title>Road Coverage</Dialog.Title>
-                <Dialog.Description>{error.message}</Dialog.Description>
-              </div>
-            </div>
-            <div className="dialog-actions">
-              <button type="button" onClick={error.retry}>
-                Retry
-              </button>
-              <Dialog.Close type="button" className="secondary">
-                Close
-              </Dialog.Close>
-            </div>
-          </TableDialogContent>
-        </Dialog.Portal>
-      </Dialog.Root>
-    );
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -4056,7 +4037,11 @@ function RoadCoverageDialog({
                 Coverage rankings for this date range.
               </Dialog.Description>
             </div>
-            <Dialog.Close className="icon-button" aria-label="Close Road Coverage">
+            <Dialog.Close
+              ref={closeButtonRef}
+              className="icon-button"
+              aria-label="Close Road Coverage"
+            >
               &times;
             </Dialog.Close>
           </div>
@@ -4076,8 +4061,8 @@ function RoadCoverageDialog({
           <TableViewport
             stickyHeader
             scrollRef={tableWrapRef}
-            className={`data-table-scroll${entities ? "" : " is-loading"}`}
-            busy={loading || !entities}
+            className={`data-table-scroll${entities || error ? "" : " is-loading"}`}
+            busy={loading || (!entities && !error)}
             rowSlots={rowSlots}
             rowSample={
               <span className="coverage-count-lane">
@@ -4085,13 +4070,24 @@ function RoadCoverageDialog({
               </span>
             }
             message={
-              !entities
-                ? showLoading
-                  ? "Loading coverage..."
-                  : undefined
-                : !pageItems.length
-                  ? tableEmptyMessage("roads, paths, or parks", { search })
-                  : undefined
+              error
+                ? error.message
+                : !entities
+                  ? showLoading
+                    ? "Loading coverage..."
+                    : undefined
+                  : !pageItems.length
+                    ? tableEmptyMessage("roads, paths, or parks", { search })
+                    : undefined
+            }
+            messageAction={
+              error ? (
+                <TableRetryAction
+                  onRetry={error.retry}
+                  retryKey={error}
+                  focusRef={closeButtonRef}
+                />
+              ) : undefined
             }
           >
             <RoadCoverageTable fixedRows className="road-coverage-table">
@@ -4141,6 +4137,10 @@ function RoadCoverageDialog({
                           >
                             <TableCellValue
                               text={coverageEntityName(entity, preferEnglish)}
+                              touchAction={{
+                                key: `${selection?.id}:${cacheKey}:${entity.entityKind}:${entity.entityId}`,
+                                onActivate: () => onShowEntity(entity),
+                              }}
                               alternateText={
                                 preferredName(entity.name, entity.englishName, preferEnglish)
                                   .alternate
@@ -4198,7 +4198,7 @@ function RoadCoverageDialog({
               </tbody>
             </RoadCoverageTable>
           </TableViewport>
-          <TableFooter>
+          <TableFooter fullWidthNavigation>
             <label className="road-coverage-unnamed">
               <input
                 ref={unnamedCheckboxRef}
@@ -4217,8 +4217,7 @@ function RoadCoverageDialog({
             <PageNavigation
               value={{ page, totalPages }}
               label="Road coverage pages"
-              reserveTotalPages={entities ? undefined : reservedPages}
-              busy={loading || !entities}
+              busy={loading || (!entities && !error)}
               unavailable={!entities}
               onPage={setPage}
             />
@@ -5105,6 +5104,7 @@ export default function MapPage({
   const family =
     config.baseMaps.families.find((candidate) => candidate.id === familyId) ??
     config.baseMaps.families[0];
+  const baseMapAppearance = resolveBaseMapAppearance(family, config.baseMaps, preferences.theme);
   const preferredHighlightId = hoveredWorkoutId ?? focusedWorkoutId;
   const highlightedWorkoutId =
     preferredHighlightId && visibleWorkoutIds.has(preferredHighlightId)
@@ -5313,32 +5313,81 @@ export default function MapPage({
   useLayoutEffect(() => {
     const stage = mapStageRef.current;
     const card = coverageCardRef.current;
-    if (!stage || !card) return;
+    if (!tabActive || !stage) return;
     let active = true;
+    const setMeasurement = (name: string, value: number) => {
+      const pixels = `${value}px`;
+      if (stage.style.getPropertyValue(name) !== pixels) stage.style.setProperty(name, pixels);
+    };
     const alignFeedback = () => {
       if (!active) return;
-      const bounds = card.getBoundingClientRect();
-      if (bounds.height > 0)
-        stage.style.setProperty(
-          "--feedback-anchor",
-          `${bounds.top - stage.getBoundingClientRect().top + bounds.height / 2}px`,
-        );
+      const stageBounds = stage.getBoundingClientRect();
+      if (stageBounds.width <= 0 || stageBounds.height <= 0) return;
+      const bounds = card?.getBoundingClientRect();
+      if (bounds && bounds.height > 0)
+        setMeasurement("--feedback-anchor", bounds.top - stageBounds.top + bounds.height / 2);
+      if (!coverageDetailStatus) return;
+
+      // Measure the normal pending frame, including its dismiss action and natural wrapping.
+      // It must be removed in this turn: retained duplicate status text breaks notice ownership.
+      const reference = document.createElement("div");
+      reference.className = "map-banner";
+      reference.inert = true;
+      reference.setAttribute("aria-hidden", "true");
+      reference.style.visibility = "hidden";
+      const message = document.createElement("span");
+      message.textContent = "Updating routes...";
+      const dismiss = document.createElement("button");
+      dismiss.type = "button";
+      dismiss.className = "map-banner-dismiss";
+      dismiss.setAttribute("aria-label", "Dismiss route update message");
+      dismiss.textContent = "\u00d7";
+      reference.append(message, dismiss);
+      stage.append(reference);
+      try {
+        const referenceBounds = reference.getBoundingClientRect();
+        if (referenceBounds.height <= 0) return;
+        const viewport = window.visualViewport;
+        const screenTop = viewport?.offsetTop ?? 0;
+        const screenBottom = screenTop + (viewport?.height ?? window.innerHeight);
+        setMeasurement("--coverage-detail-edge-gap", referenceBounds.top - screenTop);
+        setMeasurement("--feedback-screen-bottom-offset", stageBounds.bottom - screenBottom);
+      } finally {
+        reference.remove();
+      }
     };
     alignFeedback();
     const observer =
       typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(alignFeedback);
-    observer?.observe(card);
+    if (card) observer?.observe(card);
     observer?.observe(stage);
+    for (let parent = stage.parentElement; parent; parent = parent.parentElement)
+      observer?.observe(parent);
+    const header = stage.closest(".shell")?.querySelector(".app-header");
+    if (header) observer?.observe(header);
     window.addEventListener("resize", alignFeedback);
+    window.addEventListener("scroll", alignFeedback, true);
+    window.visualViewport?.addEventListener("resize", alignFeedback);
+    window.visualViewport?.addEventListener("scroll", alignFeedback);
     document.fonts?.addEventListener("loadingdone", alignFeedback);
     void document.fonts?.ready.then(alignFeedback);
     return () => {
       active = false;
       observer?.disconnect();
       window.removeEventListener("resize", alignFeedback);
+      window.removeEventListener("scroll", alignFeedback, true);
+      window.visualViewport?.removeEventListener("resize", alignFeedback);
+      window.visualViewport?.removeEventListener("scroll", alignFeedback);
       document.fonts?.removeEventListener("loadingdone", alignFeedback);
     };
-  }, [mapMode, roadCoverageOpen, Boolean(selection), preferences.coverageDiagnosticsEnabled]);
+  }, [
+    tabActive,
+    mapMode,
+    roadCoverageOpen,
+    Boolean(selection),
+    Boolean(coverageDetailStatus),
+    preferences.coverageDiagnosticsEnabled,
+  ]);
   const dismissStatusMessage = () => {
     if (rangeError) setRangeError("");
     else if (baseMapError) setBaseMapError("");
@@ -5899,46 +5948,60 @@ export default function MapPage({
     ],
   );
 
+  const { controlsRef, hiddenCount } = useMapControlCapacity(
+    availableWorkouts.length,
+    selectionPending,
+    customOpen,
+  );
   const controls = () => (
     <>
-      <DateRangePicker
-        range={dateRange}
-        recent={recentRanges.history}
-        onSelect={(next) => void selectRange(next)}
-        onCustom={() => setCustomOpen(true)}
-      />
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger className="range-trigger" aria-label="Select base map">
-          <span>Base map</span>
-          <strong>
-            {overrideFamilyId ? family?.label : `Automatic / ${family?.label ?? "Unavailable"}`}
-          </strong>
-          <span aria-hidden="true">v</span>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content
-            className="menu-content range-menu"
-            align="start"
-            sideOffset={FIELD_POPUP_OFFSET}
-            avoidCollisions={false}
-            collisionPadding={12}
+      <div
+        className="map-height-control"
+        data-map-height-control="date-range"
+        data-height-hidden={hiddenCount >= 3}
+        inert={hiddenCount >= 3}
+        aria-hidden={hiddenCount >= 3 || undefined}
+      >
+        <DateRangePicker
+          range={dateRange}
+          recent={recentRanges.history}
+          onSelect={(next) => void selectRange(next)}
+          onCustom={() => setCustomOpen(true)}
+        />
+      </div>
+      <div
+        className="map-height-control"
+        data-map-height-control="base-map"
+        data-height-hidden={hiddenCount >= 2}
+        inert={hiddenCount >= 2}
+        aria-hidden={hiddenCount >= 2 || undefined}
+      >
+        <LabeledDropdown
+          label="Base map"
+          ariaLabel="Select base map"
+          contentClassName="range-menu"
+          value={overrideFamilyId ? family?.label : `Automatic / ${family?.label ?? "Unavailable"}`}
+        >
+          <LabeledDropdownItem
+            current={!overrideFamilyId}
+            indicatorLabel="selected"
+            onSelect={() => setOverrideFamilyId(undefined)}
           >
-            <DropdownMenu.Item onSelect={() => setOverrideFamilyId(undefined)}>
-              Automatic{!overrideFamilyId && <span aria-label="selected">&#10003;</span>}
-            </DropdownMenu.Item>
-            <DropdownMenu.Separator />
-            {config.baseMaps.families.map((candidate) => (
-              <DropdownMenu.Item
-                key={candidate.id}
-                onSelect={() => setOverrideFamilyId(candidate.id)}
-              >
-                {candidate.label}
-                {overrideFamilyId === candidate.id && <span aria-label="selected">&#10003;</span>}
-              </DropdownMenu.Item>
-            ))}
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+            Automatic
+          </LabeledDropdownItem>
+          <DropdownMenu.Separator />
+          {config.baseMaps.families.map((candidate) => (
+            <LabeledDropdownItem
+              key={candidate.id}
+              current={overrideFamilyId === candidate.id}
+              indicatorLabel="selected"
+              onSelect={() => setOverrideFamilyId(candidate.id)}
+            >
+              {candidate.label}
+            </LabeledDropdownItem>
+          ))}
+        </LabeledDropdown>
+      </div>
       <fieldset className="map-workout-filter">
         <legend>Workout routes</legend>
         <div className="map-route-toolbar">
@@ -5981,17 +6044,28 @@ export default function MapPage({
           )}
         </div>
       </fieldset>
-      <button
-        type="button"
-        className="secondary map-fit-button"
-        disabled={!selectedFitBounds}
-        onClick={() =>
-          selectedFitBounds &&
-          setFitRequest((current) => ({ key: (current?.key ?? 0) + 1, bounds: selectedFitBounds }))
-        }
+      <div
+        className="map-height-control"
+        data-map-height-control="fit"
+        data-height-hidden={hiddenCount >= 1}
+        inert={hiddenCount >= 1}
+        aria-hidden={hiddenCount >= 1 || undefined}
       >
-        Fit routes
-      </button>
+        <button
+          type="button"
+          className="secondary map-fit-button"
+          disabled={!selectedFitBounds}
+          onClick={() =>
+            selectedFitBounds &&
+            setFitRequest((current) => ({
+              key: (current?.key ?? 0) + 1,
+              bounds: selectedFitBounds,
+            }))
+          }
+        >
+          Fit routes
+        </button>
+      </div>
     </>
   );
 
@@ -6007,10 +6081,12 @@ export default function MapPage({
         title="Workout Routes"
         paneLabel="Map controls"
         autoCollapseCanvasWidth={696}
-        headingSelector=".map-workout-filter legend"
+        headingSelector={`.map-controls[data-hidden-controls="${hiddenCount}"] .map-workout-filter legend`}
         keepOpen={customOpen}
       >
-        <div className="map-controls">{controls()}</div>
+        <div ref={controlsRef} className="map-controls" data-hidden-controls={hiddenCount}>
+          {controls()}
+        </div>
       </NavigationPane>
       <section
         ref={mapStageRef}
@@ -6091,6 +6167,7 @@ export default function MapPage({
             selectionError) && (
             <MapCanvas
               family={family}
+              baseMapAppearance={baseMapAppearance}
               preferences={preferences}
               selection={selection}
               coverageFocus={coverageFocus}
@@ -6186,6 +6263,7 @@ export default function MapPage({
           selection &&
           !roadCoverageOpen && (
             <CoverageOverviewCard
+              baseMapAppearance={baseMapAppearance}
               cardRef={coverageCardRef}
               fitDisabled={!focusedCoverageBounds}
               onFit={() => {

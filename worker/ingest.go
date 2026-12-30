@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -36,6 +37,7 @@ const (
 	maxFailedProcessing    = 100
 	maxWorkoutWarnings     = 4096
 	maxWorkoutWarningBytes = 262144
+	ingestFenceRetryBudget = 5 * time.Second
 )
 
 var (
@@ -109,6 +111,7 @@ type sourceFile struct {
 	exportDate       time.Time
 	action           string
 	recoveredSkip    bool
+	manifestVerified bool
 	remoteObject     *rclonesource.Object
 	observedIdentity string
 	upload           *uploadJobInput
@@ -136,8 +139,9 @@ func (e *discoveryFileError) Unwrap() error { return errDiscoveryFileOpen }
 
 type parsedSourceFile struct {
 	sourceFile
-	checksum [sha256.Size]byte
-	document healthautoexport.Document
+	checksum      [sha256.Size]byte
+	document      healthautoexport.Document
+	inputWorkouts *int
 }
 
 type contextReader struct {
@@ -428,6 +432,9 @@ func (r *Runner) ingestFiles(ctx context.Context, job claimedJob, sourceID uuid.
 	if manifestState == "mismatch" {
 		return &ingestFailure{"source-files-changed", "Source files changed while ingest was recovering."}
 	}
+	for index := range files {
+		files[index].manifestVerified = true
+	}
 	if err := r.loadIngestProgress(ctx, job, results); err != nil {
 		return err
 	}
@@ -473,11 +480,14 @@ func (r *Runner) ingestFiles(ctx context.Context, job claimedJob, sourceID uuid.
 		if outcome.fatal != nil {
 			return outcome.fatal
 		}
-		if !outcome.alreadyCounted {
-			results.applyFileOutcome(file.name, outcome)
-			if err := r.recordIngestProgress(ctx, job, *results); err != nil {
-				return err
-			}
+		// Startup replay already drains committed handoffs. Replaying terminal
+		// checkpoints must not repeatedly reacquire write fences for old work.
+		if outcome.alreadyCounted {
+			continue
+		}
+		results.applyFileOutcome(file.name, outcome)
+		if err := r.recordIngestProgress(ctx, job, *results); err != nil {
+			return err
 		}
 		// Publish the file result before coverage work can delay its counters.
 		// Transport and file-slot cleanup have already completed on return.
@@ -1076,6 +1086,11 @@ func (r *Runner) observeIngest(ctx context.Context, job claimedJob) (bool, error
 }
 
 func (r *Runner) checkpointSourceFile(ctx context.Context, job claimedJob, file sourceFile) (fileCheckpoint, bool, *ingestFailure, error) {
+	if checkpoint, complete, err := r.completedSourceFileCheckpoint(ctx, job, file); err != nil {
+		return fileCheckpoint{}, false, nil, err
+	} else if complete {
+		return checkpoint, checkpoint.state == "succeeded", nil, nil
+	}
 	tx, sourceID, err := r.beginIngestWrite(ctx, job)
 	if err != nil {
 		return fileCheckpoint{}, false, nil, err
@@ -1106,6 +1121,44 @@ func (r *Runner) checkpointSourceFile(ctx context.Context, job claimedJob, file 
 		return fileCheckpoint{}, false, nil, ingestCommitError(err)
 	}
 	return checkpoint, checkpoint.state == "succeeded", nil, nil
+}
+
+// ingestFiles has already verified the exact frozen manifest. Terminal rows and
+// their checksums are immutable; acknowledging them needs live read authority,
+// not the source/parent/child write locks that compete with heartbeat commits.
+func (r *Runner) completedSourceFileCheckpoint(ctx context.Context, job claimedJob, file sourceFile) (fileCheckpoint, bool, error) {
+	if !file.manifestVerified || file.upload != nil {
+		return fileCheckpoint{}, false, nil
+	}
+	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return fileCheckpoint{}, false, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.account_id',$1,true)`, job.accountID.String()); err != nil {
+		return fileCheckpoint{}, false, err
+	}
+	var checkpoint fileCheckpoint
+	var size int64
+	var modified *time.Time
+	err = tx.QueryRow(ctx, `SELECT id,size_bytes,modified_at,state FROM app.source_files
+		WHERE job_id=$1 AND relative_name=$2 AND account_id=$3
+		AND state IN ('succeeded','failed') AND (state='failed' OR octet_length(checksum_sha256)=32)
+		AND source_id=app.read_ingest_coverage_source_id($3,$1,$4,$5)`,
+		job.id, file.name, job.accountID, r.workerID, job.lease).Scan(&checkpoint.id, &size, &modified, &checkpoint.state)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fileCheckpoint{}, false, nil
+	}
+	if err != nil {
+		return fileCheckpoint{}, false, err
+	}
+	if modified == nil || size != file.size || !databaseTimestamp(*modified).Equal(file.modified) {
+		return fileCheckpoint{}, false, nil
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fileCheckpoint{}, false, err
+	}
+	return checkpoint, true, nil
 }
 
 func checkpointMetadataFailure(size int64, modified *time.Time, state string, file sourceFile) *ingestFailure {
@@ -1162,8 +1215,12 @@ func (r *Runner) persistSourceFile(ctx context.Context, job claimedJob, checkpoi
 			result.unchanged++
 		}
 	}
-	if _, err = tx.Exec(ctx, `UPDATE app.source_files SET state='succeeded',checksum_sha256=$2,
-		processed_at=transaction_timestamp() WHERE id=$1 AND state='processing'`, checkpoint.id, file.checksum[:]); err != nil {
+	inputWorkouts := len(file.document.Workouts)
+	if file.inputWorkouts != nil {
+		inputWorkouts = *file.inputWorkouts
+	}
+	if _, err = tx.Exec(ctx, `UPDATE app.source_files SET state='succeeded',checksum_sha256=$2,expected_workouts=$3,input_workouts=$4,
+		processed_at=transaction_timestamp() WHERE id=$1 AND state='processing'`, checkpoint.id, file.checksum[:], len(file.document.Workouts), inputWorkouts); err != nil {
 		return persistedFileResult{}, err
 	}
 	// Upload receipts must not replace discovery metadata for a configured source.
@@ -1463,25 +1520,85 @@ func (r *Runner) recordSourceFileFailureLogBestEffort(ctx context.Context, job c
 		}
 	}
 	if err != nil {
-		r.logger.WarnContext(ctx, "durable source file failure log unavailable", "job_id", job.id, "error", err)
+		r.logger.WarnContext(ctx, "durable source file failure log unavailable",
+			append(jobLogArgs(job.id, job.uiJobID), "error", jobLogError(err))...)
 	}
 }
 
 func (r *Runner) beginIngestWrite(ctx context.Context, job claimedJob) (pgx.Tx, uuid.UUID, error) {
+	var tx pgx.Tx
+	var sourceID uuid.UUID
+	err := retryIngestFence(ctx, ingestFenceRetryBudget, func(ctx context.Context) error {
+		var err error
+		tx, sourceID, err = r.beginIngestWriteAttempt(ctx, job)
+		return err
+	}, func(ctx context.Context) error {
+		canceled, err := r.observeIngest(ctx, job)
+		if err != nil {
+			return err
+		}
+		if canceled {
+			return errCancellationRequested
+		}
+		return nil
+	})
+	return tx, sourceID, err
+}
+
+func (r *Runner) beginIngestWriteAttempt(ctx context.Context, job claimedJob) (pgx.Tx, uuid.UUID, error) {
 	tx, err := beginAccount(ctx, r.db, job.accountID)
 	if err != nil {
 		return nil, uuid.Nil, err
 	}
 	var sourceID uuid.UUID
 	if err := tx.QueryRow(ctx, `SELECT source_id FROM app.fence_ingest_job($1,$2,$3,$4)`,
-		job.id, r.workerID, job.lease, database.SupportedSchemaVersion).Scan(&sourceID); errors.Is(err, pgx.ErrNoRows) {
-		_ = tx.Rollback(ctx)
-		return nil, uuid.Nil, errLeaseLost
-	} else if err != nil {
-		_ = tx.Rollback(ctx)
+		job.id, r.workerID, job.lease, database.SupportedSchemaVersion).Scan(&sourceID); err != nil {
+		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+		_ = tx.Rollback(rollbackCtx)
+		cancel()
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, uuid.Nil, errLeaseLost
+		}
 		return nil, uuid.Nil, err
 	}
 	return tx, sourceID, nil
+}
+
+func retryIngestFence(ctx context.Context, budget time.Duration, attempt, observe func(context.Context) error) error {
+	deadline := time.Now().Add(budget)
+	for retries := 0; ; retries++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := attempt(ctx)
+		var postgres *pgconn.PgError
+		// Only acquisition contention is replayable here. In particular, 40001
+		// can mean a changed generation/ownership epoch, not a harmless row lock.
+		if !errors.As(err, &postgres) || postgres.Code != "55P03" {
+			return err
+		}
+		// The failed transaction has released all locks before observing intent
+		// or backing off, so heartbeat and cancellation writers can make progress.
+		if observeErr := observe(ctx); observeErr != nil {
+			return observeErr
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return err
+		}
+		ceiling := min(25*time.Millisecond<<min(retries, 4), 250*time.Millisecond)
+		delay := min(ceiling/2+time.Duration(rand.Int64N(int64(ceiling/2))), remaining)
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+		if !time.Now().Before(deadline) {
+			return err
+		}
+	}
 }
 
 func (r *Runner) failIngest(ctx context.Context, job claimedJob, failure ingestFailure) error {
@@ -1506,7 +1623,8 @@ func (r *Runner) finishJob(ctx context.Context, job claimedJob, status string, f
 			"operation": "finalize", "reason": safeDiagnosticReason(failure),
 		})
 	} else if err := r.recordJobLog(ctx, job, "ingest-completed", map[string]any{"operation": "finalize"}); err != nil {
-		r.logger.WarnContext(ctx, "durable ingest diagnostic unavailable", "job_id", job.id, "code", "ingest-completed", "error", err)
+		r.logger.WarnContext(ctx, "durable ingest diagnostic unavailable",
+			append(jobLogArgs(job.id, job.uiJobID), "code", "ingest-completed", "error", jobLogError(err))...)
 	}
 	tx, err := beginAccount(ctx, r.db, job.accountID)
 	if err != nil {
@@ -1543,7 +1661,8 @@ func (r *Runner) recordDiagnostics(ctx context.Context, job claimedJob, code str
 
 func (r *Runner) recordDiagnosticsBestEffort(ctx context.Context, job claimedJob, code string, fields map[string]any) {
 	if err := r.recordDiagnostics(ctx, job, code, fields); err != nil {
-		r.logger.WarnContext(ctx, "durable ingest diagnostic unavailable", "job_id", job.id, "code", code, "error", err)
+		r.logger.WarnContext(ctx, "durable ingest diagnostic unavailable",
+			append(jobLogArgs(job.id, job.uiJobID), "code", code, "error", jobLogError(err))...)
 	}
 }
 

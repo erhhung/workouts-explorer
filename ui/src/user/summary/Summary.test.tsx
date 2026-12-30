@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   type Preferences,
   type Workout,
@@ -160,9 +160,50 @@ function touchPointer(target: HTMLElement, type: string, options: Partial<Pointe
     ...Object.fromEntries(Object.entries(options).map(([key, value]) => [key, { value }])),
   });
   fireEvent(target, event);
+  return event;
 }
 
 describe("Summary", () => {
+  test("an empty workout failure keeps its headers through orange Retry and does not move later editor focus", async () => {
+    let reads = 0,
+      finish!: (response: Response) => void;
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      if (String(input).startsWith("/api/summary?")) return Promise.resolve(json(summary));
+      reads++;
+      return reads === 1
+        ? Promise.resolve(json({ title: "Unavailable" }, 503))
+        : new Promise<Response>((resolve) => {
+            finish = resolve;
+          });
+    });
+    renderSummary();
+    const message = await screen.findByText("Workouts are unavailable."),
+      status = message.closest<HTMLElement>('[role="status"]')!;
+    const retry = within(status).getByRole("button", { name: "Retry" }),
+      frame = status.closest(".table-viewport")!,
+      table = frame.querySelector(".data-table")!;
+    expect(retry).toHaveClass("primary", "table-retry-action");
+    expect(screen.queryByRole("alert")).toBeNull();
+    act(() => {
+      retry.focus();
+      fireEvent.click(retry);
+      fireEvent.click(retry);
+    });
+    expect(reads).toBe(2);
+    expect(document.querySelector(".workout-log-viewport .table-viewport")).toBe(frame);
+    expect(frame.querySelector(".data-table")).toBe(table);
+    expect(screen.getByRole("region", { name: "Workout log rows" })).toHaveFocus();
+    const range = screen.getByRole("button", { name: "Select date range" });
+    act(() => range.focus());
+    await act(async () => finish(json(workoutPage())));
+    expect(document.querySelector(".workout-log-viewport .table-viewport")).toBe(frame);
+    expect(frame.querySelector(".data-table")).toBe(table);
+    await waitFor(() => expect(table.querySelector("tbody tr")).toHaveTextContent("Running"));
+    expect(range).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(reads).toBe(2);
+  });
+
   test("holds the reveal until scheduled and cancels it when the retained tab is hidden", async () => {
     const scheduled: (() => void)[] = [],
       cancelled: ReturnType<typeof vi.fn>[] = [];
@@ -333,6 +374,85 @@ describe("Summary", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("button", { name: "Type" })).toHaveFocus();
   });
+
+  test.each(
+    ["Type", "Date", "Distance"].flatMap((column) =>
+      ["mouse", "touch", "pen"].map((pointerType) => ({ column, pointerType })),
+    ),
+  )(
+    "$column filter dismissal owns the first $pointerType activation over workout and Range totals cards",
+    async ({ column, pointerType }) => {
+      vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+        Promise.resolve(
+          json(
+            String(input).startsWith("/api/summary?")
+              ? summary
+              : { ...workoutPage(), filterOptions: { totalItems: 26, types: [running] } },
+          ),
+        ),
+      );
+      renderSummary();
+      await screen.findByRole("navigation", { name: "Workout pages" });
+      const header = screen.getByRole("button", { name: column }),
+        workoutCard = document.querySelector<HTMLButtonElement>(
+          ".mobile-workout-summary > button",
+        )!,
+        totalCard = screen.getByRole("button", { name: /^Duration.*By workout type/ }),
+        workoutAction = vi.fn(),
+        totalAction = vi.fn(),
+        totalPress = vi.fn();
+      workoutCard.addEventListener("click", workoutAction);
+      totalCard.addEventListener("click", totalAction);
+      totalCard.addEventListener("pointerdown", totalPress);
+      const activate = (target: HTMLElement, pointerId: number) => {
+        const down = touchPointer(target, "pointerdown", { pointerType, pointerId });
+        touchPointer(target, "pointerup", { pointerType, pointerId });
+        fireEvent.mouseDown(target, { button: 0, clientX: 150, clientY: 150 });
+        fireEvent.mouseUp(target, { button: 0, clientX: 150, clientY: 150 });
+        fireEvent.click(target, { detail: 1, clientX: 150, clientY: 150 });
+        return down;
+      };
+      fireEvent.keyDown(header, { key: "ArrowDown" });
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(activate(workoutCard, 1).defaultPrevented).toBe(true);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(workoutAction).not.toHaveBeenCalled();
+      expect(workoutCard).toHaveAttribute("aria-expanded", "false");
+      expect(activate(workoutCard, 2).defaultPrevented).toBe(false);
+      expect(workoutAction).toHaveBeenCalledOnce();
+      expect(workoutCard).toHaveAttribute("aria-expanded", "true");
+      fireEvent.keyDown(header, { key: "ArrowDown" });
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      vi.useFakeTimers();
+      try {
+        touchPointer(totalCard, "pointerdown", { pointerType, pointerId: 3 });
+        act(() => vi.advanceTimersByTime(LONG_PRESS_DELAY + 1));
+        touchPointer(totalCard, "pointerup", { pointerType, pointerId: 3 });
+        fireEvent.mouseDown(totalCard, { button: 0 });
+        fireEvent.mouseUp(totalCard, { button: 0 });
+        fireEvent.click(totalCard, { detail: 1, clientX: 150, clientY: 150 });
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(totalAction).not.toHaveBeenCalled();
+        expect(totalPress).not.toHaveBeenCalled();
+        expect(totalCard).toHaveAttribute("aria-expanded", "false");
+        expect(totalCard).toHaveAttribute("aria-pressed", "false");
+        expect(screen.getByRole("heading", { name: "Range totals" })).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+      activate(totalCard, 4);
+      expect(totalAction).toHaveBeenCalledOnce();
+      expect(totalPress).toHaveBeenCalledOnce();
+      if (pointerType === "mouse") {
+        expect(totalCard).toHaveAttribute("aria-pressed", "true");
+        expect(screen.getByRole("heading", { name: "Range averages" })).toBeInTheDocument();
+      } else {
+        expect(totalCard).toHaveAttribute("aria-expanded", "true");
+        expect(totalCard).toHaveAttribute("aria-pressed", "false");
+      }
+      expect(workoutCard).toHaveAttribute("aria-expanded", "true");
+    },
+  );
 
   test("filters across pages only on Apply, combines columns and clears without changing sort", async () => {
     const requests: URL[] = [];
@@ -516,6 +636,40 @@ describe("Summary", () => {
     await user.click(screen.getByRole("menuitem", { name: "View on map" }));
     expect(showOnMap).toHaveBeenCalledExactlyOnceWith(replacement.id);
   });
+
+  test.each(["table", "card"] as const)(
+    "%s workout action menus consume dismissal over the real workout card before its next expansion",
+    async (surface) => {
+      vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+        Promise.resolve(json(String(input).startsWith("/api/summary?") ? summary : workoutPage())),
+      );
+      const onMap = vi.fn();
+      renderSummary({}, vi.fn(), onMap);
+      const triggers = await screen.findAllByRole("button", {
+        name: "Actions for Running on 2026-08-05",
+      });
+      const trigger = triggers.find(
+        (node) => Boolean(node.closest(".mobile-workout")) === (surface === "card"),
+      )!;
+      const card = document.querySelector<HTMLButtonElement>(".mobile-workout-summary > button")!;
+      const user = userEvent.setup();
+      await user.click(trigger);
+      expect(screen.getByRole("menu")).toHaveAttribute("data-menu-surface", surface);
+      expect(touchPointer(card, "pointerdown").defaultPrevented).toBe(true);
+      touchPointer(card, "pointerup");
+      fireEvent.click(trigger, { detail: 1 });
+      expect(card).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(onMap).not.toHaveBeenCalled();
+      touchPointer(card, "pointerdown", { pointerId: 2 });
+      touchPointer(card, "pointerup", { pointerId: 2 });
+      fireEvent.click(card, { detail: 1 });
+      expect(card).toHaveAttribute("aria-expanded", "true");
+      await user.click(trigger);
+      await user.click(screen.getByRole("menuitem", { name: "View on map" }));
+      expect(onMap).toHaveBeenCalledExactlyOnceWith(workout.id);
+    },
+  );
 
   test("jumps directly to a distant workout page while retaining loaded rows and blocking extra jumps", async () => {
     const requests: number[] = [];
@@ -2604,6 +2758,162 @@ describe("Summary", () => {
     expect(screen.queryByText("Sorted by Type ascending.")).not.toBeInTheDocument();
   });
 
+  test.each([
+    { invalidated: true, result: "empty" },
+    { invalidated: true, result: "populated" },
+    { invalidated: false, result: "empty" },
+    { invalidated: false, result: "populated" },
+    { invalidated: true, result: "error" },
+    { invalidated: false, result: "error" },
+  ] as const)(
+    "keeps an empty range visible while $result All time data revalidates (invalidated: $invalidated)",
+    async ({ invalidated, result }) => {
+      const empty = {
+        ...workoutPage(1, []),
+        pagination: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 },
+      };
+      const zeroTotals = {
+        ...totals,
+        count: 0,
+        duration: "0",
+        distance: null,
+        distanceCount: 0,
+        energy: null,
+        energyCount: 0,
+        routeCount: 0,
+        routedDistance: null,
+      };
+      let resolveAllTime!: (response: Response) => void;
+      const pending = new Promise<Response>((resolve) => {
+        resolveAllTime = resolve;
+      });
+      let resolveRetry!: (response: Response) => void;
+      const retryPending = new Promise<Response>((resolve) => {
+        resolveRetry = resolve;
+      });
+      const allTimeRequests: string[] = [];
+      vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+        const path = String(input);
+        if (path === "/api/me/preferences" && init?.method === "PATCH")
+          return Promise.resolve(json({ ...preferences, dateRange: "all-time" }));
+        if (path.startsWith("/api/summary?"))
+          return Promise.resolve(json({ ...summary, totals: zeroTotals, byType: [] }));
+        if (new URL(path, "https://test").searchParams.get("dateRangeEnum") === "all-time") {
+          allTimeRequests.push(path);
+          return allTimeRequests.length === 1 ? pending : retryPending;
+        }
+        return Promise.resolve(json(empty));
+      });
+      const view = renderSummary({ dateRange: "2023-08-01/2023-11-01" });
+      await screen.findByText("No workouts in this date range.");
+      expect(document.querySelectorAll(".workout-cell")).toHaveLength(0);
+      const results = screen.getByRole("table").closest(".workout-results");
+      const navigation = screen.getByRole("navigation", { name: "Workout pages" }),
+        footer = navigation.closest("footer")!;
+      await act(async () => {
+        view.client.setQueryData(
+          [
+            "workouts",
+            "all-time",
+            preferences.timezone,
+            preferences.firstWeekday,
+            1,
+            preferences.pageSize,
+            "date",
+            "desc",
+            "{}",
+          ],
+          workoutPage(),
+        );
+        if (invalidated)
+          await view.client.invalidateQueries({ queryKey: ["workouts"], refetchType: "none" });
+      });
+      await userEvent.click(screen.getByRole("button", { name: "Select date range" }));
+      await userEvent.click(screen.getByRole("menuitem", { name: "All time" }));
+      const table = screen.getByRole("table"),
+        frame = table.closest<HTMLElement>(".table-viewport")!,
+        header = table.querySelector("thead")!,
+        rows = screen.getByRole("region", { name: "Workout log rows" });
+      const expectCurrentEmptySurface = () => {
+        expect(screen.getByRole("button", { name: "Select date range" })).toHaveTextContent(
+          "All time",
+        );
+        expect(screen.getByRole("table")).toBe(table);
+        expect(table.closest(".table-viewport")).toBe(frame);
+        expect(table.closest(".workout-results")).toBe(results);
+        expect(screen.getByRole("navigation", { name: "Workout pages" })).toBe(navigation);
+        expect(navigation.closest("footer")).toBe(footer);
+        expect(footer.previousElementSibling).toBe(results);
+        expect(table.querySelector("thead")).toBe(header);
+        expect(header).toBeVisible();
+        expect(document.querySelectorAll(".workout-cell")).toHaveLength(0);
+        expect(screen.queryAllByText("Running")).toHaveLength(0);
+        expect(navigation).toHaveTextContent("Page 1 of 1");
+        for (const button of within(navigation).getAllByRole("button"))
+          expect(button).toBeDisabled();
+      };
+      expectCurrentEmptySurface();
+      expect(allTimeRequests).toHaveLength(1);
+      expect(screen.queryAllByText("Running")).toHaveLength(0);
+      expect(document.querySelectorAll(".workout-cell")).toHaveLength(0);
+      expect(screen.getByText("No workouts in this date range.")).toBeInTheDocument();
+      expect(screen.getByRole("table").closest(".workout-results")).toBe(results);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1100));
+      });
+      expect(screen.getByText("No workouts in this date range.")).toBeInTheDocument();
+      expect(screen.queryByText("Loading workouts...")).not.toBeInTheDocument();
+      expectCurrentEmptySurface();
+      const fresh = {
+        ...workout,
+        type: {
+          ...workout.type,
+          id: "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
+          key: "walking",
+          displayName: "Walking",
+        },
+      };
+      resolveAllTime(
+        result === "error"
+          ? json({ title: "Unavailable" }, 503)
+          : json(result === "empty" ? empty : workoutPage(1, [fresh])),
+      );
+      if (result === "populated") {
+        expect((await screen.findAllByText("Walking")).length).toBeGreaterThan(0);
+        expect(screen.queryByText("No workouts in this date range.")).not.toBeInTheDocument();
+      } else if (result === "error") {
+        const message = await screen.findByText("Workouts are unavailable."),
+          status = within(frame).getByRole("status"),
+          retry = within(status).getByRole("button", { name: "Retry" });
+        expect(status).toContainElement(message);
+        expect(retry).toHaveClass("primary", "table-retry-action");
+        expect(within(footer).queryByRole("button", { name: "Retry" })).toBeNull();
+        expect(screen.queryByText("No workouts in this date range.")).not.toBeInTheDocument();
+        expectCurrentEmptySurface();
+        act(() => retry.focus());
+        await userEvent.keyboard("{Enter}");
+        await waitFor(() => expect(allTimeRequests).toHaveLength(2));
+        expectCurrentEmptySurface();
+        expect(rows).toHaveFocus();
+        expect(rows).toHaveAttribute("aria-busy", "true");
+        expect(within(frame).queryByRole("button", { name: "Retry" })).toBeNull();
+        expect(screen.queryByText("Loading workouts...")).not.toBeInTheDocument();
+        await act(async () => resolveRetry(json(empty)));
+        await waitFor(() => expect(results).toHaveAttribute("aria-busy", "false"));
+        expectCurrentEmptySurface();
+        expect(screen.getByText("No workouts in this date range.")).toBeInTheDocument();
+        expect(screen.queryByText("Workouts are unavailable.")).not.toBeInTheDocument();
+        expect(rows).toHaveAttribute("aria-busy", "false");
+        expect(within(frame).queryByRole("button", { name: "Retry" })).toBeNull();
+        expect(allTimeRequests).toHaveLength(2);
+      } else await waitFor(() => expect(results).toHaveAttribute("aria-busy", "false"));
+      if (result !== "populated")
+        expect(document.querySelectorAll(".workout-cell")).toHaveLength(0);
+      expect(screen.queryAllByText("Running")).toHaveLength(0);
+      expect(screen.getByRole("table").closest(".workout-results")).toBe(results);
+    },
+  );
+
   test("does not retain workout rows when the date range changes", async () => {
     let resolveRange!: (response: Response) => void;
     const deferredRange = new Promise<Response>((resolve) => {
@@ -2695,9 +3005,13 @@ describe("Summary", () => {
     expect(mobileButton).toHaveAttribute("aria-expanded", "true");
     expect(mobileCard).toHaveClass("is-expanded");
     expect(details).not.toHaveAttribute("hidden");
-    expect(details).toHaveTextContent("Heart rateUnavailable");
-    expect(details).toHaveTextContent("Local start");
-    expect(details).toHaveTextContent("Local end");
+    expect(details).toHaveTextContent("Heart raten/a");
+    expect(within(details!).getByText("n/a")).toHaveClass("data-table-na");
+    expect(details).toHaveTextContent("Start time");
+    expect(details).toHaveTextContent("End time");
+    expect(details).not.toHaveTextContent("Route available");
+    expect(details).not.toHaveTextContent("Route unavailable");
+    expect(details!.querySelector("p")).toBeNull();
     expect(details).toHaveTextContent("8:35 AM");
     expect(within(details!).getAllByLabelText("UTC-6:00 recorded")).toHaveLength(2);
     await userEvent.click(mobileButton);
@@ -2705,107 +3019,119 @@ describe("Summary", () => {
     expect(details).toBeEmptyDOMElement();
   });
 
-  test("opens full chronological provenance from desktop and mobile action positions", async () => {
-    const provenanceRequests: Array<{ path: string; signal?: AbortSignal | null }> = [];
-    const provenance = {
-      workoutId: workout.id,
-      items: [
-        {
-          id: "11111111111111111111111111111111",
-          kind: "created",
-          jobId: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1",
-          sourceId: workout.sourceId,
-          sourceName: "Archived NFS",
-          sourceType: "health-auto-export-local",
-          sourceFile: "2026-08-05.json",
-          warnings: [],
-          importedAt: "2026-08-05T15:00:00Z",
-        },
-        {
-          id: "22222222222222222222222222222222",
-          kind: "updated",
-          jobId: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA2",
-          sourceId: workout.sourceId,
-          sourceName: "Archived NFS",
-          sourceType: "health-auto-export-local",
-          sourceFile: "2026-08-05.json",
-          warnings: [{ code: "invalid-optional-route-value", field: "route-speed", routePoint: 4 }],
-          importedAt: "2026-08-06T15:00:00Z",
-        },
-        {
-          id: "33333333333333333333333333333333",
-          kind: "matched-unchanged",
-          jobId: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA3",
-          sourceId: workout.sourceId,
-          sourceName: "Archived NFS",
-          sourceType: "health-auto-export-local",
-          sourceFile: "2026-08-05.json",
-          warnings: [],
-          importedAt: "2026-08-07T15:00:00Z",
-        },
-      ],
-    };
-    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-      const path = String(input);
-      if (path.startsWith("/api/summary?")) return Promise.resolve(json(summary));
-      if (path.startsWith("/api/workouts?")) return Promise.resolve(json(workoutPage()));
-      if (path.includes("/provenance")) {
-        provenanceRequests.push({ path, signal: init?.signal });
-        return Promise.resolve(json(provenance));
-      }
-      throw new Error(`Unhandled ${path}`);
-    });
-    renderSummary();
-    const user = userEvent.setup();
-    const triggers = await screen.findAllByRole("button", {
-      name: "Actions for Running on 2026-08-05",
-    });
-    expect(triggers).toHaveLength(2);
-    expect(triggers[0].closest("td")).toHaveClass("data-table-actions-cell");
-    expect(triggers[1].parentElement).toHaveClass("mobile-workout-summary");
-    expect(
-      triggers[1]
-        .closest(".mobile-workout")
-        ?.querySelector(".mobile-workout-details")
-        ?.contains(triggers[1]),
-    ).toBe(false);
+  test.each(["table", "card"] as const)(
+    "opens full chronological provenance from the %s action position",
+    async (surface) => {
+      const provenanceRequests: Array<{ path: string; signal?: AbortSignal | null }> = [];
+      const provenance = {
+        workoutId: workout.id,
+        items: [
+          {
+            id: "11111111111111111111111111111111",
+            kind: "created",
+            jobId: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1",
+            sourceId: workout.sourceId,
+            sourceName: "Archived NFS",
+            sourceType: "health-auto-export-local",
+            sourceFile: "2026-08-05.json",
+            warnings: [],
+            importedAt: "2026-08-05T15:00:00Z",
+          },
+          {
+            id: "22222222222222222222222222222222",
+            kind: "updated",
+            jobId: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA2",
+            sourceId: workout.sourceId,
+            sourceName: "Archived NFS",
+            sourceType: "health-auto-export-local",
+            sourceFile: "2026-08-05.json",
+            warnings: [
+              { code: "invalid-optional-route-value", field: "route-speed", routePoint: 4 },
+            ],
+            importedAt: "2026-08-06T15:00:00Z",
+          },
+          {
+            id: "33333333333333333333333333333333",
+            kind: "matched-unchanged",
+            jobId: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA3",
+            sourceId: workout.sourceId,
+            sourceName: "Archived NFS",
+            sourceType: "health-auto-export-local",
+            sourceFile: "2026-08-05.json",
+            warnings: [],
+            importedAt: "2026-08-07T15:00:00Z",
+          },
+        ],
+      };
+      vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+        const path = String(input);
+        if (path.startsWith("/api/summary?")) return Promise.resolve(json(summary));
+        if (path.startsWith("/api/workouts?")) return Promise.resolve(json(workoutPage()));
+        if (path.includes("/provenance")) {
+          provenanceRequests.push({ path, signal: init?.signal });
+          return Promise.resolve(json(provenance));
+        }
+        throw new Error(`Unhandled ${path}`);
+      });
+      renderSummary();
+      const user = userEvent.setup();
+      const triggers = await screen.findAllByRole("button", {
+        name: "Actions for Running on 2026-08-05",
+      });
+      expect(triggers).toHaveLength(2);
+      expect(triggers[0].closest("td")).toHaveClass("data-table-actions-cell");
+      expect(triggers[1].parentElement).toHaveClass("mobile-workout-summary");
+      expect(
+        triggers[1]
+          .closest(".mobile-workout")
+          ?.querySelector(".mobile-workout-details")
+          ?.contains(triggers[1]),
+      ).toBe(false);
 
-    await user.click(triggers[0]);
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "View provenance",
-      "Export GeoJSON",
-      "Export points",
-      "Delete workout",
-    ]);
-    await user.click(screen.getByRole("menuitem", { name: "View provenance" }));
-    const dialog = await screen.findByRole("dialog", { name: "Workout provenance" });
-    expect(
-      within(dialog).getByText("Running on 2026-08-05. Full import history, oldest first."),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText("Workout provenance").closest(".provenance-dialog-header"),
-    ).toBeInTheDocument();
-    expect(
-      dialog.querySelector(".provenance-timeline")?.closest(".provenance-dialog-body"),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog)
-        .getAllByRole("listitem", { hidden: false })
-        .filter((item) => item.parentElement?.classList.contains("provenance-timeline"))
-        .map((item) => item.querySelector(".provenance-event-heading strong")?.textContent),
-    ).toEqual(["Imported", "Updated", "Matched unchanged"]);
-    expect(dialog).toHaveTextContent("Archived NFS");
-    expect(dialog).toHaveTextContent("2026-08-05.json");
-    expect(dialog).toHaveTextContent("Source typehealth-auto-export-local");
-    expect(dialog).toHaveTextContent("Job IDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1");
-    expect(dialog).toHaveTextContent("invalid optional route value: route speed, point 5");
-    expect(provenanceRequests).toHaveLength(1);
-    expect(provenanceRequests[0].path).toBe(`/api/workouts/${workout.id}/provenance`);
-    expect(provenanceRequests[0].signal).toBeInstanceOf(AbortSignal);
+      const trigger = triggers[surface === "card" ? 1 : 0];
+      await user.click(trigger);
+      expect(screen.getByRole("menu")).toHaveAttribute("data-menu-surface", surface);
+      expect(
+        triggers[1]
+          .closest(".mobile-workout")
+          ?.querySelector(".mobile-workout-summary > button:first-child"),
+      ).toHaveAttribute("aria-expanded", "false");
+      expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+        "View provenance",
+        "Export GeoJSON",
+        "Export points",
+        "Delete workout",
+      ]);
+      await user.click(screen.getByRole("menuitem", { name: "View provenance" }));
+      const dialog = await screen.findByRole("dialog", { name: "Workout provenance" });
+      expect(
+        within(dialog).getByText("Running on 2026-08-05. Full import history, oldest first."),
+      ).toBeInTheDocument();
+      expect(
+        within(dialog).getByText("Workout provenance").closest(".provenance-dialog-header"),
+      ).toBeInTheDocument();
+      expect(
+        dialog.querySelector(".provenance-timeline")?.closest(".provenance-dialog-body"),
+      ).toBeInTheDocument();
+      expect(
+        within(dialog)
+          .getAllByRole("listitem", { hidden: false })
+          .filter((item) => item.parentElement?.classList.contains("provenance-timeline"))
+          .map((item) => item.querySelector(".provenance-event-heading strong")?.textContent),
+      ).toEqual(["Imported", "Updated", "Matched unchanged"]);
+      expect(dialog).toHaveTextContent("Archived NFS");
+      expect(dialog).toHaveTextContent("2026-08-05.json");
+      expect(dialog).toHaveTextContent("Source typehealth-auto-export-local");
+      expect(dialog).toHaveTextContent("Job IDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1");
+      expect(dialog).toHaveTextContent("invalid optional route value: route speed, point 5");
+      expect(provenanceRequests).toHaveLength(1);
+      expect(provenanceRequests[0].path).toBe(`/api/workouts/${workout.id}/provenance`);
+      expect(provenanceRequests[0].signal).toBeInstanceOf(AbortSignal);
 
-    await user.click(within(dialog).getByRole("button", { name: "Close Workout provenance" }));
-    await waitFor(() => expect(triggers[0]).toHaveFocus());
-  });
+      await user.click(within(dialog).getByRole("button", { name: "Close Workout provenance" }));
+      await waitFor(() => expect(trigger).toHaveFocus());
+    },
+  );
 
   test("formats provenance like Workout log dates without seconds and retains the bold date class", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
@@ -3831,7 +4157,7 @@ describe("Summary", () => {
     expect(panel).toHaveClass("aggregate-breakdown");
   });
 
-  test("keeps known local date when time context is unavailable and wraps long mobile copy", async () => {
+  test("keeps known local date and uses muted n/a for missing mobile detail values", async () => {
     const longType = `Ultramarathon-${"technical-ridgeline-".repeat(12)}`;
     const longLocation = `Remote trailhead ${"without-breaks".repeat(20)}`;
     const partialWorkout = {
@@ -3862,10 +4188,335 @@ describe("Summary", () => {
     expect(within(mobileButton).getByText(longType)).toBeInTheDocument();
     fireEvent.click(mobileButton);
     const details = document.getElementById(mobileButton.getAttribute("aria-controls")!);
-    expect(details).toHaveTextContent(longLocation);
-    expect(details).toHaveTextContent("Local end---UnavailableTZ unavailable");
+    expect(details).not.toHaveTextContent(longLocation);
+    expect(details).toHaveTextContent("End timen/a");
+    expect(details).not.toHaveTextContent("Unavailable");
     expect(
-      within(details!).getAllByText("Unavailable", { selector: ".unavailable" }).length,
+      within(details!).getAllByText("n/a", { selector: ".data-table-na" }).length,
     ).toBeGreaterThan(0);
+  });
+});
+
+describe("Summary short-screen table fitting", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function geometry(initialAvailable: number, scrollbar = 0, rowHeights: number[] = []) {
+    let available = initialAvailable;
+    const callbacks = new Set<() => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        notify: () => void;
+        constructor(callback: ResizeObserverCallback) {
+          this.notify = () => callback([], this as unknown as ResizeObserver);
+          callbacks.add(this.notify);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {
+          callbacks.delete(this.notify);
+        }
+      },
+    );
+    const computedStyle = window.getComputedStyle;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element) => {
+      const css = computedStyle(element);
+      if (element.matches("[data-app-scroll]")) css.overflowY = "auto";
+      return css;
+    });
+    const ownerHeight = () => 320 + available + 60;
+    const frameHeight = (element: HTMLElement) =>
+      parseFloat(
+        element
+          .closest<HTMLElement>(".table-viewport")
+          ?.style.getPropertyValue("--table-viewport-height") ?? "",
+      ) || 500;
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this === document.documentElement) return ownerHeight();
+      if (this.matches("[data-app-scroll]")) return this.hidden ? 0 : ownerHeight();
+      if (this.matches("[data-table-scroll]")) return frameHeight(this) - scrollbar;
+      return 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.matches(".table-viewport thead")) return 40;
+      if (this.matches(".table-viewport tbody tr"))
+        return this.closest(".table-viewport-measure")
+          ? 32
+          : (rowHeights[Array.from(this.parentElement!.children).indexOf(this)] ?? 32);
+      if (this.matches("[data-table-scroll]")) return frameHeight(this);
+      return 0;
+    });
+    const bounds = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.matches("[data-app-scroll]")) return new DOMRect(0, 0, 1000, ownerHeight());
+      if (this.matches(".table-footer")) return new DOMRect(0, 0, 1000, 60);
+      if (this.matches(".table-viewport"))
+        return new DOMRect(
+          0,
+          320 - (this.closest<HTMLElement>("[data-app-scroll]")?.scrollTop ?? 0),
+          1000,
+          frameHeight(this),
+        );
+      if (this.matches(".workout-results"))
+        return new DOMRect(0, 320, 1000, frameHeight(this.querySelector(".table-viewport")!));
+      return bounds.call(this);
+    });
+    return {
+      resize(next = available) {
+        available = next;
+        act(() => {
+          window.dispatchEvent(new Event("resize"));
+          for (const callback of callbacks) callback();
+        });
+      },
+    };
+  }
+
+  function page(total: number, pageSize = 25, currentPage = 1): WorkoutList {
+    return {
+      ...workoutPage(currentPage, [], pageSize),
+      pagination: {
+        page: currentPage,
+        pageSize,
+        totalItems: total,
+        totalPages: Math.ceil(total / pageSize),
+      },
+      items: Array.from(
+        { length: Math.max(0, Math.min(pageSize, total - (currentPage - 1) * pageSize)) },
+        (_, index) => ({
+          ...workout,
+          id: String((currentPage - 1) * pageSize + index).padStart(32, "0"),
+        }),
+      ),
+    };
+  }
+
+  function renderViewportSummary(pageSize = 25) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const content = (active: boolean) => (
+      <QueryClientProvider client={client}>
+        <RetainedTab id="/" active={active}>
+          <Summary
+            preferences={{ ...preferences, pageSize }}
+            csrfToken="csrf-summary"
+            onDateRangeSaved={vi.fn()}
+          />
+        </RetainedTab>
+      </QueryClientProvider>
+    );
+    const result = render(content(true));
+    return {
+      ...result,
+      client,
+      setActive: (active: boolean) => result.rerender(content(active)),
+    };
+  }
+
+  const frame = () => document.querySelector<HTMLElement>(".workout-log-viewport .table-viewport")!;
+  const height = () => frame().style.getPropertyValue("--table-viewport-height");
+
+  test.each([0, 1, 2, 3, 4, 5])(
+    "total %i fits at exact full-row equality and falls back immediately below it",
+    async (total) => {
+      // Empty feedback reserves one body slot instead of collapsing into the header.
+      const threshold = 40 + Math.max(1, Math.min(5, total)) * 32;
+      const layout = geometry(threshold);
+      vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+        Promise.resolve(json(String(input).startsWith("/api/summary?") ? summary : page(total))),
+      );
+      renderViewportSummary();
+      await screen.findByRole("navigation", { name: "Workout pages" });
+      await waitFor(() => expect(height()).toBe(`${threshold}px`));
+      expect(frame()).not.toHaveAttribute("data-page-fit-fallback");
+      expect(frame()).toHaveStyle({ "--table-viewport-rows": "25" });
+
+      layout.resize(threshold - 0.25);
+      await waitFor(() => expect(frame()).toHaveAttribute("data-page-fit-fallback"));
+      expect(height()).toBe(`${40 + Math.max(1, total) * 32}px`);
+      expect(frame().querySelectorAll("tbody tr:not([hidden])")).toHaveLength(total + 1);
+      if (total === 0) expect(screen.getByText("No workouts in this date range.")).toBeVisible();
+
+      layout.resize(threshold);
+      await waitFor(() => expect(frame()).not.toHaveAttribute("data-page-fit-fallback"));
+      expect(height()).toBe(`${threshold}px`);
+    },
+  );
+
+  test.each([50, 100])(
+    "fallback displays preference %i rather than the 25-row visible cap without changing requests",
+    async (pageSize) => {
+      const layout = geometry(100);
+      const fetch = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation((input) =>
+          Promise.resolve(
+            json(String(input).startsWith("/api/summary?") ? summary : page(130, pageSize)),
+          ),
+        );
+      renderViewportSummary(pageSize);
+      const nav = await screen.findByRole("navigation", { name: "Workout pages" });
+      await waitFor(() => expect(frame()).toHaveAttribute("data-page-fit-fallback"));
+      expect(height()).toBe(`${40 + pageSize * 32}px`);
+      expect(frame()).toHaveStyle({ "--table-viewport-fitted-rows": String(pageSize) });
+      expect(
+        frame().querySelectorAll(".data-table:not(.table-viewport-measure) tbody tr"),
+      ).toHaveLength(pageSize);
+      expect(nav).toHaveTextContent(`Page 1 of ${Math.ceil(130 / pageSize)}`);
+      expect(
+        fetch.mock.calls.some(([input]) => String(input).includes(`pageSize=${pageSize}`)),
+      ).toBe(true);
+      const requests = fetch.mock.calls.length;
+      layout.resize(1000);
+      await waitFor(() => expect(frame()).not.toHaveAttribute("data-page-fit-fallback"));
+      expect(height()).toBe("840px");
+      expect(frame()).toHaveStyle({ "--table-viewport-fitted-rows": "25" });
+      expect(fetch).toHaveBeenCalledTimes(requests);
+    },
+  );
+
+  test("counts complete actual row geometry and a horizontal scrollbar at the threshold", async () => {
+    const layout = geometry(228, 12, [48, 32, 32, 32, 32]);
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+      Promise.resolve(json(String(input).startsWith("/api/summary?") ? summary : page(8))),
+    );
+    renderViewportSummary();
+    await screen.findByRole("navigation", { name: "Workout pages" });
+    await waitFor(() => expect(height()).toBe("228px"));
+    expect(frame()).not.toHaveAttribute("data-page-fit-fallback");
+    layout.resize(227.75);
+    await waitFor(() => expect(frame()).toHaveAttribute("data-page-fit-fallback"));
+    expect(height()).toBe("324px");
+  });
+
+  test("keeps accepted rows, fixed last-page slots, selection, focus and owner scroll through paging and resizing", async () => {
+    const layout = geometry(100);
+    let release!: (response: Response) => void;
+    const requests: URL[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = new URL(String(input), "https://test");
+      if (url.pathname === "/api/summary") return Promise.resolve(json(summary));
+      requests.push(url);
+      return url.searchParams.get("page") === "2"
+        ? new Promise<Response>((resolve) => (release = resolve))
+        : Promise.resolve(json(page(80, 50)));
+    });
+    const rootScroll = vi.spyOn(window, "scrollTo");
+    renderViewportSummary(50);
+    const nav = await screen.findByRole("navigation", { name: "Workout pages" });
+    await waitFor(() => expect(height()).toBe("1640px"));
+    const table = frame().querySelector(".data-table")!;
+    const row = table.querySelector("tbody tr")!;
+    const owner = document.querySelector<HTMLElement>("[data-app-scroll]")!;
+    const scroll = screen.getByRole("region", { name: "Workout log rows" });
+    owner.scrollTop = 500;
+    owner.scrollLeft = 21;
+    scroll.scrollLeft = 60;
+    fireEvent.scroll(owner);
+    const next = within(nav).getByRole("button", { name: "Next" });
+    next.focus();
+    const selection = window.getSelection()!;
+    const selected = document.createRange();
+    selected.selectNodeContents(row.querySelector(".workout-cell--type")!);
+    selection.removeAllRanges();
+    selection.addRange(selected);
+    fireEvent.click(next);
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(nav).toHaveTextContent("Page 1 of 2");
+    expect(table.querySelector("tbody")).toHaveAttribute("inert");
+    expect(row).toBe(table.querySelector("tbody tr"));
+
+    layout.resize(1000);
+    await waitFor(() => expect(height()).toBe("840px"));
+    expect(next).toHaveFocus();
+    expect(selection.toString()).toBe("Running");
+    expect(owner.scrollTop).toBe(500);
+    expect(scroll.scrollLeft).toBe(60);
+    expect(
+      document
+        .querySelector<HTMLElement>("[data-paging-region]")!
+        .style.getPropertyValue("--page-table-max-height"),
+    ).toBe("1000px");
+    layout.resize(100);
+    await waitFor(() => expect(height()).toBe("1640px"));
+    expect(selection.toString()).toBe("Running");
+    act(() => release(json(page(80, 50, 2))));
+    await waitFor(() => expect(nav).toHaveTextContent("Page 2 of 2"));
+    expect(frame().querySelector(".data-table")).toBe(table);
+    expect(table.querySelector("tbody tr")).toBe(row);
+    expect(table.querySelectorAll("tbody tr:not([hidden])")).toHaveLength(30);
+    expect(table.querySelectorAll("tbody tr[hidden]")).toHaveLength(20);
+    expect(height()).toBe("1640px");
+    await waitFor(() => expect(owner.scrollTop).toBe(500));
+    expect(owner.scrollLeft).toBe(21);
+    expect(scroll.scrollLeft).toBe(60);
+    expect(rootScroll).not.toHaveBeenCalled();
+    expect(
+      requests.map((url) => [url.searchParams.get("page"), url.searchParams.get("pageSize")]),
+    ).toEqual([
+      ["1", "50"],
+      ["2", "50"],
+    ]);
+    selection.removeAllRanges();
+  });
+
+  test("rechecks accepted totals on retained reveal and restores fitting after portrait resizing", async () => {
+    const layout = geometry(100);
+    let total = 80;
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+      Promise.resolve(json(String(input).startsWith("/api/summary?") ? summary : page(total, 50))),
+    );
+    const view = renderViewportSummary(50);
+    await screen.findByRole("navigation", { name: "Workout pages" });
+    await waitFor(() => expect(height()).toBe("1640px"));
+    const table = frame().querySelector(".data-table");
+    const mobileCard = document.querySelector<HTMLButtonElement>(
+      ".mobile-workout-summary > button",
+    )!;
+    fireEvent.click(mobileCard);
+    expect(mobileCard).toHaveAttribute("aria-expanded", "true");
+    view.setActive(false);
+    total = 3;
+    act(() => view.client.setQueriesData({ queryKey: ["workouts"] }, page(3, 50)));
+    layout.resize(135);
+    view.setActive(true);
+    layout.resize();
+    await waitFor(() => expect(frame()).toHaveAttribute("data-page-fit-fallback"));
+    await waitFor(() => expect(height()).toBe("136px"));
+    expect(frame().querySelector(".data-table")).toBe(table);
+    expect(document.querySelectorAll(".mobile-workout")).toHaveLength(3);
+    expect(mobileCard).toHaveAttribute("aria-expanded", "true");
+    layout.resize(600);
+    await waitFor(() => expect(frame()).not.toHaveAttribute("data-page-fit-fallback"));
+    expect(height()).toBe("600px");
+    expect(mobileCard).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("initial loading transitions into a usable empty fallback and recovers on resize", async () => {
+    const layout = geometry(20);
+    let release!: (response: Response) => void;
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+      String(input).startsWith("/api/summary?")
+        ? Promise.resolve(json(summary))
+        : new Promise<Response>((resolve) => (release = resolve)),
+    );
+    renderViewportSummary(50);
+    expect(
+      await screen.findByText("Loading workouts...", {}, { timeout: 2500 }),
+    ).toBeInTheDocument();
+    expect(frame().querySelector("thead")).toBeInTheDocument();
+    act(() => release(json(page(0, 50))));
+    await screen.findByText("No workouts in this date range.");
+    await waitFor(() => expect(frame()).toHaveAttribute("data-page-fit-fallback"));
+    expect(height()).toBe("72px");
+    expect(screen.queryByText("Loading workouts...")).toBeNull();
+    layout.resize(600);
+    await waitFor(() => expect(frame()).not.toHaveAttribute("data-page-fit-fallback"));
+    expect(height()).toBe("600px");
   });
 });

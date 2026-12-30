@@ -59,6 +59,21 @@ func TestIngestOutcomesIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// PostgreSQL and JSON can represent the same instant in different locations.
+	normalizeNotification := func(item generated.Notification) generated.Notification {
+		item.CreatedAt = item.CreatedAt.UTC()
+		item.UpdatedAt = item.UpdatedAt.UTC()
+		if item.ResolvedAt != nil {
+			resolvedAt := item.ResolvedAt.UTC()
+			item.ResolvedAt = &resolvedAt
+		}
+		if item.RemindAt != nil {
+			remindAt := item.RemindAt.UTC()
+			item.RemindAt = &remindAt
+		}
+		return item
+	}
+
 	t.Run("SQL projection parity under API role", func(t *testing.T) {
 		_, account := apitestutil.InsertSourceTestUser(t, adminDB)
 		tx := apitestutil.IntegrationAccountTransaction(t, apiDB, account)
@@ -253,16 +268,13 @@ func TestIngestOutcomesIntegration(t *testing.T) {
 			if terminal == nil || string(terminal.Severity) != map[string]string{"partially-succeeded": "warning", "failed": "error", "succeeded": "info"}[test.outcome] {
 				t.Fatalf("terminal notification=%+v", terminal)
 			}
-			wantTitle, wantMessage := "Data sync completed", "Your requested data sync completed successfully."
+			wantTitle, wantMessage := "Workout import completed.", "Your requested manual data sync completed successfully."
 			if test.outcome == "partially-succeeded" {
-				wantTitle = "Data sync partially completed"
-				wantMessage = "Data sync partially completed. One or more sources could not finish. Successfully imported data has been kept. You can retry this sync."
-				if test.failureCode == "source-file-invalid" {
-					wantMessage = "Data sync partially completed. Some source files could not be processed. Successfully imported data has been kept. You can retry this sync."
-				}
+				wantTitle = "Data sync completed with errors"
+				wantMessage = "One or more sources encountered errors during sync. Review the sync task for details."
 			} else if test.outcome == "failed" {
 				wantTitle = "Data sync failed"
-				wantMessage = "Data sync could not be completed because source files could not be processed. You can retry this sync."
+				wantMessage = "Data sync could not be completed. Verify the source configuration, then try again."
 			}
 			if terminal.Title != wantTitle || terminal.Message != wantMessage {
 				t.Fatalf("terminal title/message=%+v", terminal)
@@ -270,9 +282,7 @@ func TestIngestOutcomesIntegration(t *testing.T) {
 			apiTx := apitestutil.IntegrationAccountTransaction(t, apiDB, account)
 			notificationID, _ := apicore.ParseCompactUUID(terminal.Id)
 			byID, err := syncapi.ReadNotificationByID(ctx, apiTx, notificationID)
-			byID.CreatedAt = byID.CreatedAt.UTC()
-			byID.UpdatedAt = byID.UpdatedAt.UTC()
-			if err != nil || !reflect.DeepEqual(*terminal, byID) {
+			if err != nil || !reflect.DeepEqual(normalizeNotification(*terminal), normalizeNotification(byID)) {
 				t.Fatalf("notification list/by-ID differ: %+v %+v %v", terminal, byID, err)
 			}
 			_ = apiTx.Rollback(ctx)
@@ -280,7 +290,7 @@ func TestIngestOutcomesIntegration(t *testing.T) {
 			for _, item := range sync.Notifications {
 				if item.Id == terminal.Id {
 					foundBanner = true
-					if !reflect.DeepEqual(item, *terminal) {
+					if !reflect.DeepEqual(normalizeNotification(item), normalizeNotification(*terminal)) {
 						t.Fatal("Data Sync banner differs from notification list")
 					}
 				}

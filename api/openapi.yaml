@@ -1895,13 +1895,14 @@ components:
     PublicConfig:
       type: object
       additionalProperties: false
-      required: [productName, pollingIntervalSeconds, mapFitPaddingPixels, passwordMinimumLength, pageSizeMaximum, baseMaps, features]
+      required: [productName, pollingIntervalSeconds, mapFitPaddingPixels, passwordMinimumLength, pageSizeMaximum, defaultTableRowsPerPage, baseMaps, features]
       properties:
         productName: {type: string}
         pollingIntervalSeconds: {type: integer, minimum: 1, maximum: 3600}
         mapFitPaddingPixels: {type: integer, minimum: 0, maximum: 512}
         passwordMinimumLength: {type: integer, minimum: 12, maximum: 64}
         pageSizeMaximum: {type: integer, minimum: 25, maximum: 1000}
+        defaultTableRowsPerPage: {type: integer, enum: [10, 25, 50, 75, 100], default: 25, description: Configured table rows default used to initialize browser-local pagination. Independent of saved account preferences.}
         baseMaps: {$ref: '#/components/schemas/BaseMapsConfig'}
         features: {$ref: '#/components/schemas/PublicFeatures'}
     PublicFeatures:
@@ -2261,14 +2262,13 @@ components:
     AdminPreferences:
       type: object
       additionalProperties: false
-      required: [theme, units, timezone, clockFormat, dateFormat, pageSize, initialized]
+      required: [theme, units, timezone, clockFormat, dateFormat, initialized]
       properties:
         theme: {type: string, enum: [dark, light]}
         units: {type: string, enum: [imperial, metric]}
         timezone: {type: string, minLength: 1, maxLength: 64}
         clockFormat: {type: string, enum: [12h, 24h]}
         dateFormat: {type: string, enum: [mm/dd/yyyy, dd/mm/yyyy, yyyy/mm/dd]}
-        pageSize: {type: integer, enum: [10, 25, 50, 75, 100]}
         initialized: {type: boolean, readOnly: true}
     AdminPreferencesPatch:
       type: object
@@ -2279,7 +2279,6 @@ components:
         timezone: {type: string, minLength: 1, maxLength: 64}
         clockFormat: {type: string, enum: [12h, 24h]}
         dateFormat: {type: string, enum: [mm/dd/yyyy, dd/mm/yyyy, yyyy/mm/dd]}
-        pageSize: {type: integer, enum: [10, 25, 50, 75, 100]}
     ApplicationSettings:
       type: object
       additionalProperties: false
@@ -2439,7 +2438,7 @@ components:
     Preferences:
       type: object
       additionalProperties: false
-      required: [theme, units, timezone, firstWeekday, clockFormat, dateFormat, workoutColumns, pageSize, customDateRangeLimit, recentCustomDateRanges, coverageDiagnosticsEnabled, preferEnglishMapLabels, maxConcurrentUploads, initialized]
+      required: [theme, units, timezone, firstWeekday, clockFormat, dateFormat, workoutColumns, customDateRangeLimit, recentCustomDateRanges, coverageDiagnosticsEnabled, preferEnglishMapLabels, maxConcurrentUploads, initialized]
       properties:
         theme: {type: string, enum: [dark, light]}
         units: {type: string, enum: [imperial, metric]}
@@ -2448,7 +2447,6 @@ components:
         clockFormat: {type: string, enum: [12h, 24h]}
         dateFormat: {type: string, enum: [mm/dd/yyyy, dd/mm/yyyy, yyyy/mm/dd], default: mm/dd/yyyy, description: English UI date ordering; API calendar dates remain ISO YYYY-MM-DD.}
         workoutColumns: {type: array, uniqueItems: true, maxItems: 12, items: {type: string, enum: [date, type, duration, distance, pace, calories, heart-rate, elevation-gain]}}
-        pageSize: {type: integer, minimum: 10}
         customDateRangeLimit: {type: integer, minimum: 1, maximum: 5, description: Initial value comes from users.defaultPreferences.customDateRanges; existing users retain their saved value.}
         recentCustomDateRanges:
           type: array
@@ -2476,7 +2474,6 @@ components:
         clockFormat: {type: string, enum: [12h, 24h]}
         dateFormat: {type: string, enum: [mm/dd/yyyy, dd/mm/yyyy, yyyy/mm/dd]}
         workoutColumns: {type: array, uniqueItems: true, maxItems: 12, items: {type: string, enum: [date, type, duration, distance, pace, calories, heart-rate, elevation-gain]}}
-        pageSize: {type: integer, minimum: 10}
         customDateRangeLimit: {type: integer, minimum: 1, maximum: 5}
         coverageDiagnosticsEnabled: {type: boolean}
         preferEnglishMapLabels: {type: boolean}
@@ -3000,7 +2997,7 @@ components:
         source: {$ref: '#/components/schemas/JobFileSource'}
         uploadOrdinal: {type: integer, minimum: 1, description: Original selection ordinal for a browser-upload inventory entry. Configured-source identifiers are omitted when not applicable.}
         basename: {type: string, minLength: 1, maxLength: 4096}
-        state: {type: string, enum: [discovered, processing, succeeded, failed, upload-pending, uploading, processing-pending, upload-failed, processing-failed, upload-canceled, processing-canceled]}
+        state: {type: string, enum: [discovered, processing, succeeded, skipped, failed, upload-pending, uploading, processing-pending, upload-failed, processing-failed, upload-canceled, processing-canceled]}
         sizeBytes: {type: integer, format: int64, minimum: 0}
         processingStartedAt: {type: string, format: date-time}
         processedAt: {type: string, format: date-time}

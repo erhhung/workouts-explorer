@@ -24,6 +24,7 @@ const bundle = await build({
       import{AdminAnnouncements}from'./src/admin/announcements/AdminAnnouncements';
       import{AdminHelmConfiguration}from'./src/admin/settings/AdminHelmConfiguration';
       import{AdminOSMRegions}from'./src/admin/osm/AdminOSMRegions';
+      import{installHoverInput}from'./src/common/hoverInput';installHoverInput();window.fixtureSelections=[];
       const names=['Reports','Accounts','OSM Maps','Operations','Settings'];
       function Workspace({name}){
         const active=useTabActive();
@@ -36,12 +37,12 @@ const bundle = await build({
         const helm=name==='Settings'&&selected==='Second item';
         const bodyClass=name==='Reports'?(coverage?'stats-table-frame':'consistency-report'):name==='Settings'?'workouts-section application-settings-page':name==='OSM Maps'?'data-table-section':name==='Accounts'?'data-table-section data-table-section--narrow users-table-section':'data-table-section data-table-section--narrow';
         return <main className={'stats-page'+(name==='Reports'?'':' admin-page')+(tableCaption?' admin-page--table-caption':'')}>
-          <NavigationPane title={name} controls={name==='Reports'?<DateRangePicker range={range as any} recent={[]} onSelect={setRange} onCustom={()=>{}}/>:undefined}>
-            {['First item','Second item'].map(item=><button key={item} aria-current={selected===item?'page':undefined} onClick={()=>setSelected(item)}>{item}</button>)}
-          </NavigationPane>
+          <NavigationPane title={name} value={selected} items={['First item','Second item'].map(item=>({value:item,label:item}))}
+            onSelect={item=>{window.fixtureSelections.push({name,item});setSelected(item);}}
+            controls={name==='Reports'?<DateRangePicker range={range as any} recent={[]} onSelect={setRange} onCustom={()=>{}}/>:undefined}/>
           <section className="stats-report-viewport"><div className={'stats-report'+(name==='Reports'||storage||helm?' stats-report--titled':'')+(coverage?' stats-report--coverage':'')+(storage?' admin-content admin-content--storage':helm?' admin-content admin-content--helm':'')} tabIndex={-1} data-app-content>
             {(name==='Reports'||helm)&&<header className="stats-heading page-centered"><h1>{helm?'Helm configuration':name+' content'}</h1></header>}
-            {storage?<AdminOSMStorage polling={60}/>:regions?<AdminOSMRegions session={{id:'fixture-admin',csrfToken:'fixture-csrf'} as any} polling={60} headingId="fixture-regions" baseMaps={{families:[],fallbackFamilyId:'streets',workoutTypeMappings:[]} as any}/>:announcements?<AdminAnnouncements session={{id:'fixture-admin',csrfToken:'fixture-csrf'} as any} polling={60} headingId="fixture-announcements"/>:helm?<RetainedTab id="/admin/settings/configuration" active={active}><AdminHelmConfiguration polling={60}/></RetainedTab>:<div className={bodyClass+' page-centered'} data-report-block data-selected={selected}>
+             {storage?<RetainedTab id="/admin/osm/storage" active={active}><AdminOSMStorage polling={60}/></RetainedTab>:regions?<AdminOSMRegions session={{id:'fixture-admin',csrfToken:'fixture-csrf'} as any} polling={60} headingId="fixture-regions" baseMaps={{families:[],fallbackFamilyId:'streets',workoutTypeMappings:[]} as any}/>:announcements?<AdminAnnouncements session={{id:'fixture-admin',csrfToken:'fixture-csrf'} as any} polling={60} headingId="fixture-announcements"/>:helm?<RetainedTab id="/admin/settings/configuration" active={active}><AdminHelmConfiguration polling={60}/></RetainedTab>:<div className={bodyClass+' page-centered'} data-report-block data-selected={selected}>
               {name!=='Reports'&&<header className="stats-heading"><h1>{name} content</h1></header>}
               <div style={{overflow:'auto'}}><table style={{width:'100%',minWidth:500}}><thead><tr>{Array.from({length:6},(_,n)=><th key={n}>Column {n+1}</th>)}</tr></thead><tbody><tr>{Array.from({length:6},(_,n)=><td key={n}>Value {n+1}</td>)}</tr></tbody></table></div>
             </div>}
@@ -89,6 +90,7 @@ const profiles = [
   { width: height, height: width },
 ]);
 profiles.push(
+  { width: 440, height: 796 },
   { width: 1440, height: 1000 },
   { width: 1920, height: 1080 },
   { width: 2560, height: 1440 },
@@ -98,6 +100,115 @@ profiles.push(
   { width: 1920, height: 1800 },
 );
 const key = "workouts:navigation-pane:collapsed";
+async function phoneMenus(page, viewport) {
+  const results = [];
+  const tap = async (locator) => {
+    const box = await locator.boundingBox();
+    assert.ok(box && box.width > 0 && box.height > 0);
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  async function toggleFrame(trigger, currentName) {
+    await tap(trigger);
+    const menu = page.locator(".labeled-dropdown-content:visible");
+    await expect(menu).toBeVisible();
+    const current = menu.getByRole("menuitem", { name: currentName });
+    await expect(current).toHaveAttribute("data-state", "checked");
+    const paint = await current.evaluate((node) => {
+      const expected = document.createElement("span");
+      expected.style.cssText =
+        "position:absolute;width:0;height:0;color:var(--accent-ink);background:var(--accent)";
+      node.parentElement.append(expected);
+      const style = getComputedStyle(node),
+        token = getComputedStyle(expected);
+      const result = {
+        color: style.color,
+        background: style.backgroundColor,
+        ink: token.color,
+        accent: token.backgroundColor,
+        touchOnly: matchMedia("(any-hover: none) and (any-pointer: coarse)").matches,
+        hover: document.documentElement.dataset.hoverInput,
+      };
+      expected.remove();
+      return result;
+    });
+    if (paint.touchOnly && paint.hover === "none") {
+      assert.equal(paint.color, paint.ink);
+      assert.equal(paint.background, paint.accent);
+    }
+    await trigger.evaluate((node) => {
+      const records = [];
+      const observer = new MutationObserver((items) => records.push(...items));
+      observer.observe(node, {
+        attributes: true,
+        attributeFilter: ["aria-expanded"],
+        attributeOldValue: true,
+      });
+      window.framedToggleProbe = { node, records, observer };
+    });
+    try {
+      // Real coordinate touch, including the browser's compatibility activation.
+      await tap(trigger);
+      await expect(menu).toBeHidden();
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      const trace = await page.evaluate(() => {
+        const probe = window.framedToggleProbe;
+        probe.records.push(...probe.observer.takeRecords());
+        return {
+          expanded: probe.node.getAttribute("aria-expanded"),
+          changes: probe.records.map((item) => item.oldValue),
+        };
+      });
+      assert.deepEqual(trace, { expanded: "false", changes: ["true"] });
+      return { paint, trace };
+    } finally {
+      await page.evaluate(() => {
+        window.framedToggleProbe.observer.disconnect();
+        delete window.framedToggleProbe;
+      });
+    }
+  }
+  for (const name of ["Reports", "Accounts", "OSM Maps", "Operations", "Settings"]) {
+    await page
+      .getByRole("button", { name: name === "Reports" ? "Stats" : name, exact: true })
+      .click();
+    const workspace = page.locator(`[data-app-tab="${name}"]:not([hidden])`);
+    const picker = workspace.locator(".section-navigation-trigger");
+    await expect(picker).toBeVisible();
+    await expect(workspace.locator(".navigation-pane-heading")).toHaveCount(0);
+    const before = await page.evaluate(() => window.fixtureSelections.length);
+    const section = await toggleFrame(picker, "First item");
+    assert.equal(await page.evaluate(() => window.fixtureSelections.length), before);
+    if (name === "Reports") {
+      const date = workspace.locator('.labeled-dropdown-trigger[aria-label="Select date range"]');
+      const dateBox = await date.boundingBox(),
+        reportBox = await picker.boundingBox();
+      assert.ok(Math.abs(dateBox.height - reportBox.height) < 0.2);
+      results.push({ name: "Date range", ...(await toggleFrame(date, "Last 30 days selected")) });
+      await tap(date);
+      await tap(page.getByRole("menuitem", { name: "Last 7 days", exact: true }));
+      await expect(date).toContainText("Last 7 days");
+    }
+    await tap(picker);
+    await tap(page.getByRole("menuitem", { name: "First item", exact: true }));
+    await expect.poll(() => page.evaluate(() => window.fixtureSelections.length)).toBe(before + 1);
+    await tap(picker);
+    await tap(page.getByRole("menuitem", { name: "Second item", exact: true }));
+    await expect(picker).toContainText("Second item");
+    await tap(picker);
+    await page.setViewportSize({ width: 834, height: viewport.height });
+    await expect(page.locator(".labeled-dropdown-content:visible")).toHaveCount(0);
+    const selected = workspace.getByRole("button", { name: "Second item", exact: true });
+    await expect(selected).toHaveAttribute("aria-current", "page");
+    await expect(selected).toBeFocused();
+    await page.setViewportSize(viewport);
+    await expect(picker).toBeVisible();
+    await expect(picker).toContainText("Second item");
+    results.push({ name, ...section });
+  }
+  return results;
+}
 function progressFixture(state = "processing", count = 58) {
   return {
     id: "fixture-progress",
@@ -1398,6 +1509,19 @@ try {
       const pane = page.getByRole("complementary", { name: "Reports navigation pane" });
       try {
         await page.goto("https://navigation-fixture.example.test/");
+        if (viewport.width < 744) {
+          await page.evaluate(() => document.fonts.ready);
+          const menus = await phoneMenus(page, viewport);
+          assert.deepEqual(errors, []);
+          results.push({ theme, viewport, phoneMenus: menus });
+          await page.screenshot({
+            path: path.join(
+              output,
+              `${viewport.width}x${viewport.height}-${theme}-framed-menus.png`,
+            ),
+          });
+          continue;
+        }
         if (touch) {
           await page.getByRole("button", { name: "Collapse Reports navigation" }).click();
           await page.getByRole("button", { name: "Preview Reports navigation" }).tap();

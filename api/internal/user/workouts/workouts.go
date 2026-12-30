@@ -69,7 +69,7 @@ func (s *Handlers) ListWorkouts(w http.ResponseWriter, r *http.Request, params g
 	if params.Page != nil {
 		page = *params.Page
 	}
-	pageSize := prefs.PageSize
+	pageSize := s.Config.UserSettings().DefaultPreferences.TableRowsPerPage
 	maximum := s.Config.PageSizeMaximum
 	if maximum == 0 {
 		maximum = 100

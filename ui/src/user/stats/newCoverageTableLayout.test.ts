@@ -20,3 +20,25 @@ test.each([
     for (const index of [0, 1, 2] as const) expect(widths[index]).toBeCloseTo(expected[index], 6);
   },
 );
+
+test.each([240, 343, 450, 687])(
+  "keeps the measured full month and numeric header floors at %ipx",
+  (availableWidth) => {
+    for (const monthMinimum of [138, 180, 260]) {
+      const minimumWidths = [monthMinimum, 190, 200];
+      const configured = newCoverageTableWidths({
+        availableWidth,
+        rootFontSize: 16,
+        frameWidth: availableWidth,
+        minimumWidths,
+      });
+      const widths = [configured[0], configured[1], configured[2]];
+      minimumWidths.forEach((minimum, index) => {
+        expect(widths[index]).toBeGreaterThanOrEqual(minimum);
+      });
+      expect(widths.reduce((sum, width) => sum + width, 0)).toBeGreaterThanOrEqual(
+        Math.max(availableWidth, monthMinimum + 190 + 200),
+      );
+    }
+  },
+);

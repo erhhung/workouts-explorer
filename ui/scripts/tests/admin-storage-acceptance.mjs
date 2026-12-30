@@ -33,7 +33,9 @@ const { snapshot } = await fixture(
   "snapshot",
 );
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch();
+const browser = process.env.PLAYWRIGHT_WS
+  ? await chromium.connect(process.env.PLAYWRIGHT_WS)
+  : await chromium.launch();
 const results = [];
 const navigate = (page, pathname) =>
   page.evaluate((pathname) => {
@@ -44,8 +46,11 @@ try {
   for (const viewport of [
     { width: 1440, height: 1000 },
     { width: 834, height: 1124 },
+    { width: 440, height: 796 },
+    { width: 390, height: 844 },
   ]) {
     for (const theme of ["light", "dark"]) {
+      const phone = viewport.width < 744;
       const context = await browser.newContext({
         viewport,
         hasTouch: true,
@@ -199,7 +204,173 @@ try {
         "Successful Retry restores the original section spacing",
       );
 
+      const storageOwner = page.locator(
+        '.admin-content--storage > .tab-workspace[data-app-tab="/admin/osm/storage"]',
+      );
+      const replica = page.getByRole("button", { name: /Read-only replica:/ });
+      await replica.click();
+      await expect(primary).toHaveAttribute("aria-expanded", "true");
+      await expect(replica).toHaveAttribute("aria-expanded", "true");
+      await storageOwner.evaluate((node) => {
+        node.scrollTop = 0;
+      });
+      const expanded = await storageOwner.evaluate((node) => {
+        const host = node.closest(".stats-report-viewport"),
+          header = document.querySelector(".app-header"),
+          rect = node.getBoundingClientRect(),
+          css = getComputedStyle(node),
+          ancestors = [];
+        for (let ancestor = node.parentElement; ancestor; ancestor = ancestor.parentElement)
+          ancestors.push(ancestor);
+        const owners = [node, ...node.querySelectorAll("*"), ...ancestors].filter(
+          (element) =>
+            element.getClientRects().length &&
+            /^(auto|scroll)$/.test(getComputedStyle(element).overflowY) &&
+            element.scrollHeight > element.clientHeight + 1,
+        );
+        return {
+          owner: rect.toJSON(),
+          host: host.getBoundingClientRect().toJSON(),
+          header: header.getBoundingClientRect().toJSON(),
+          width: innerWidth,
+          paddingLeft: parseFloat(css.paddingLeft),
+          paddingRight: parseFloat(css.paddingRight),
+          clientWidth: node.clientWidth,
+          maximum: node.scrollHeight - node.clientHeight,
+          owners: owners.map((element) => ({
+            storage: element === node,
+            className: element.className,
+            tab: element.getAttribute("data-app-tab"),
+          })),
+          sections: [...node.querySelectorAll(".osm-storage-section")].map((section) =>
+            section.getBoundingClientRect().toJSON(),
+          ),
+        };
+      });
+      assert.ok(expanded.sections.length >= 2, "Exercise multiple expanded storage cards");
+      assert.ok(Math.abs(expanded.owner.right - expanded.host.right) < 1, JSON.stringify(expanded));
+      assert.ok(Math.abs(expanded.owner.left - expanded.host.left) < 1, JSON.stringify(expanded));
+      assert.ok(Math.abs(expanded.owner.top - expanded.host.top) < 1, JSON.stringify(expanded));
+      assert.ok(
+        Math.abs(expanded.owner.bottom - expanded.host.bottom) < 1,
+        JSON.stringify(expanded),
+      );
+      assert.ok(expanded.owner.top >= expanded.header.bottom - 1, JSON.stringify(expanded));
+      for (const section of expanded.sections) {
+        assert.ok(
+          section.left >= expanded.owner.left + expanded.paddingLeft - 1,
+          JSON.stringify(expanded),
+        );
+        assert.ok(
+          section.right <= expanded.owner.left + expanded.clientWidth - expanded.paddingRight + 1,
+          JSON.stringify(expanded),
+        );
+      }
+      assert.ok(expanded.owners.length <= 1, JSON.stringify(expanded));
+      assert.ok(
+        expanded.owners.every((owner) => owner.storage),
+        JSON.stringify(expanded),
+      );
+      if (phone) {
+        assert.ok(Math.abs(expanded.owner.left) < 1, JSON.stringify(expanded));
+        assert.ok(Math.abs(expanded.owner.right - expanded.width) < 1, JSON.stringify(expanded));
+        assert.ok(expanded.maximum > 50, "Expanded phone cards must exercise vertical overflow");
+        assert.equal(expanded.owners.length, 1, JSON.stringify(expanded));
+      }
+      await storageOwner.evaluate((node) => {
+        node.scrollTop = node.scrollHeight;
+      });
+      await expect
+        .poll(() => storageOwner.evaluate((node) => node.scrollTop))
+        .toBeCloseTo(expanded.maximum, 0);
+      const bottom = await storageOwner.evaluate((node) => {
+        const footnote = node.querySelector(".osm-storage-footnote").getBoundingClientRect(),
+          rect = node.getBoundingClientRect();
+        return {
+          footnote: footnote.toJSON(),
+          owner: rect.toJSON(),
+          header: document.querySelector(".app-header").getBoundingClientRect().toJSON(),
+          windowY: scrollY,
+          windowX: scrollX,
+          documentWidth: document.documentElement.scrollWidth,
+        };
+      });
+      assert.ok(bottom.footnote.top >= bottom.owner.top - 1, JSON.stringify(bottom));
+      assert.ok(bottom.footnote.bottom <= bottom.owner.bottom + 1, JSON.stringify(bottom));
+      assert.equal(bottom.windowY, 0, "Storage scrolling does not move the document");
+      assert.equal(bottom.windowX, 0);
+      assert.ok(bottom.documentWidth <= viewport.width, JSON.stringify(bottom));
+      assert.deepEqual(bottom.header, expanded.header, "The application header stays fixed");
+      await page.screenshot({
+        path: path.join(output, `${viewport.width}-${theme}-storage-bottom.png`),
+      });
+      await storageOwner.evaluate((node) => {
+        node.scrollTop = 0;
+      });
+      await expect.poll(() => storageOwner.evaluate((node) => node.scrollTop)).toBe(0);
+      await expect(page.getByRole("heading", { name: "Storage Usage" })).toBeInViewport();
+
+      const selectSection = async (label) => {
+        const pane = page.getByRole("complementary", { name: "OSM Maps navigation pane" });
+        if (phone) {
+          await pane.locator(".section-navigation-trigger").tap();
+          const menu = page.getByRole("menu", { name: "OSM Maps", exact: true });
+          await expect(menu).toBeVisible();
+          await menu.getByRole("menuitem", { name: label, exact: true }).tap();
+          await expect(menu).toBeHidden();
+        } else {
+          if ((await pane.getAttribute("data-open")) !== "true")
+            await page.getByRole("button", { name: "Preview OSM Maps navigation" }).tap();
+          await pane.getByRole("button", { name: label, exact: true }).tap();
+        }
+      };
+      const selectTab = async (label) => {
+        if (phone) {
+          await page.locator(".header-tab-trigger:visible").tap();
+          await page.getByRole("option", { name: label, exact: true }).tap();
+          await expect(page.locator(".header-tab-options")).toBeHidden();
+        } else {
+          await page
+            .getByRole("navigation", { name: "Administration" })
+            .getByRole("link", { name: label, exact: true })
+            .tap();
+        }
+      };
+      await storageOwner.evaluate((node) => {
+        node.scrollTop = Math.min(120, (node.scrollHeight - node.clientHeight) / 2);
+      });
+      const retainedTop = await storageOwner.evaluate((node) => node.scrollTop),
+        originalOwner = await storageOwner.elementHandle();
+      if (phone) assert.ok(retainedTop > 0, "Retain a nonzero phone scroll position");
+      const assertRetained = async () => {
+        await expect(page).toHaveURL(new URL("/admin/osm/storage", base).href);
+        await expect(storageOwner).toBeVisible();
+        assert.equal(
+          await storageOwner.evaluate((node, original) => node === original, originalOwner),
+          true,
+          "Storage keeps its mounted scroll owner",
+        );
+        await expect(primary).toHaveAttribute("aria-expanded", "true");
+        await expect(replica).toHaveAttribute("aria-expanded", "true");
+        await expect
+          .poll(() => storageOwner.evaluate((node) => node.scrollTop))
+          .toBeCloseTo(retainedTop, 0);
+      };
+      await selectSection("Regions");
+      await expect(storageOwner).toBeHidden();
+      await selectSection("Storage usage");
+      await assertRetained();
+      await selectTab("Accounts");
+      await expect(storageOwner).toBeHidden();
+      await selectTab("OSM Maps");
+      await assertRetained();
+      await originalOwner.dispose();
+      await storageOwner.evaluate((node) => {
+        node.scrollTop = 0;
+      });
+
       // Real administrator shell, including focused preview controls and retained workspaces.
+      const menuInsets = [];
       for (const [pathname, title, next] of [
         ["/admin/accounts/users", "Accounts", "OSM Maps"],
         ["/admin/osm/regions", "OSM Maps", "Operations"],
@@ -209,6 +380,40 @@ try {
         await navigate(page, pathname);
         const pane = page.getByRole("complementary", { name: `${title} navigation pane` });
         await expect(pane).toBeVisible();
+        if (phone) {
+          const trigger = pane.locator(".section-navigation-trigger");
+          await expect(trigger).toBeVisible();
+          const insets = await trigger.evaluate((node) => {
+            const pane = node.closest(".navigation-pane"),
+              frame = pane.getBoundingClientRect(),
+              rect = node.getBoundingClientRect(),
+              css = getComputedStyle(pane),
+              root = getComputedStyle(document.documentElement),
+              space = root.getPropertyValue("--space-4").trim();
+            return {
+              top: rect.top - frame.top - parseFloat(css.borderTopWidth),
+              left: rect.left - frame.left - parseFloat(css.borderLeftWidth),
+              right: frame.right - rect.right - parseFloat(css.borderRightWidth),
+              bottom: frame.bottom - rect.bottom - parseFloat(css.borderBottomWidth),
+              expected: parseFloat(space) * (space.endsWith("rem") ? parseFloat(root.fontSize) : 1),
+              paneTop: frame.top,
+              headerBottom: document.querySelector(".app-header").getBoundingClientRect().bottom,
+            };
+          });
+          for (const side of ["top", "left", "right", "bottom"])
+            assert.ok(
+              Math.abs(insets[side] - insets.expected) < 1,
+              `${title}: ${JSON.stringify(insets)}`,
+            );
+          assert.ok(insets.paneTop >= insets.headerBottom - 1, JSON.stringify(insets));
+          await trigger.tap();
+          const menu = page.getByRole("menu", { name: title, exact: true });
+          await expect(menu).toBeVisible();
+          await page.keyboard.press("Escape");
+          await expect(menu).toBeHidden();
+          menuInsets.push({ title, ...insets });
+          continue;
+        }
         if ((await pane.getAttribute("data-pinned")) === "true")
           await page.getByRole("button", { name: `Collapse ${title} navigation` }).tap();
         await page.getByRole("button", { name: `Preview ${title} navigation` }).tap();
@@ -228,17 +433,25 @@ try {
         await expect(page).not.toHaveURL(new URL(pathname, base).href);
       }
 
-      // A fresh document has no cached measurements; exercise initial failure and polling recovery.
+      // A fresh document has no cached measurements; reactivation exercises immediate recovery.
       unavailable = true;
       await page.goto(new URL("/admin/osm/storage", base).href);
       const notice = page.getByRole("alert").filter({ hasText: "Storage Usage requires" });
       await expect(notice).toBeVisible();
       const failure = await notice.evaluate((node) => {
-        const content = node.closest(".admin-content"),
+        const content = node.closest('[data-app-tab="/admin/osm/storage"]'),
           rect = node.getBoundingClientRect(),
           area = content.getBoundingClientRect(),
           style = getComputedStyle(content),
           color = document.createElement("span");
+        const contentArea = {
+          left: area.left + content.clientLeft + parseFloat(style.paddingLeft),
+          top: area.top + content.clientTop + parseFloat(style.paddingTop),
+          right:
+            area.left + content.clientLeft + content.clientWidth - parseFloat(style.paddingRight),
+          bottom:
+            area.top + content.clientTop + content.clientHeight - parseFloat(style.paddingBottom),
+        };
         color.style.color = "var(--error)";
         node.append(color);
         const expectedBorder = getComputedStyle(color).color;
@@ -248,15 +461,11 @@ try {
           breaks: node.querySelectorAll("br").length,
           border: getComputedStyle(node).borderTopColor,
           expectedBorder,
+          contentArea,
           centerX: rect.x + rect.width / 2,
           centerY: rect.y + rect.height / 2,
-          expectedX: Math.max(
-            innerWidth / 2,
-            area.x + parseFloat(style.paddingLeft) + rect.width / 2,
-          ),
-          expectedY:
-            area.y +
-            (area.height + parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / 2,
+          expectedX: Math.max(innerWidth / 2, contentArea.left + rect.width / 2),
+          expectedY: (contentArea.top + contentArea.bottom) / 2,
           contentOverflow: content.scrollHeight - content.clientHeight,
         };
       });
@@ -273,6 +482,9 @@ try {
         path: path.join(output, `${viewport.width}-${theme}-unavailable.png`),
       });
       unavailable = false;
+      await navigate(page, "/admin/osm/regions");
+      await expect(notice).toBeHidden();
+      await navigate(page, "/admin/osm/storage");
       await expect(primary).toBeVisible({ timeout: 40000 });
       configured = false;
       await page.reload();
@@ -297,6 +509,10 @@ try {
         theme,
         geometry,
         staleLayout,
+        expanded,
+        bottom,
+        retainedTop,
+        menuInsets,
         failure,
         adminTouchTabs: 4,
         recovered: true,

@@ -34,13 +34,6 @@ var (
 	errCancellationRequested = errors.New("job cancellation requested")
 )
 
-type loggedExecutionError struct {
-	err error
-}
-
-func (e loggedExecutionError) Error() string { return e.err.Error() }
-func (e loggedExecutionError) Unwrap() error { return e.err }
-
 type Runner struct {
 	db                         *pgxpool.Pool
 	osmDB                      *pgxpool.Pool
@@ -71,19 +64,21 @@ type Runner struct {
 }
 
 type claimedJob struct {
-	id          uuid.UUID
-	accountID   uuid.UUID
-	lease       uuid.UUID
-	kind        string
-	owner       string
-	sourceName  string
-	sourceType  string
-	mode        ingestMode
-	startDate   *time.Time
-	endDate     *time.Time
-	paramsErr   error
-	attempt     int
-	ingestPhase *ingestPhaseProgress
+	id              uuid.UUID
+	uiJobID         uuid.UUID
+	accountID       uuid.UUID
+	lease           uuid.UUID
+	kind            string
+	owner           string
+	sourceName      string
+	sourceType      string
+	mode            ingestMode
+	startDate       *time.Time
+	endDate         *time.Time
+	paramsErr       error
+	attempt         int
+	logAttemptKnown bool
+	ingestPhase     *ingestPhaseProgress
 }
 
 type RunnerOptions struct {
@@ -224,7 +219,7 @@ func (r *Runner) Run(ctx context.Context) error {
 func (r *Runner) logCycleFailure(ctx context.Context, err error) {
 	var logged loggedExecutionError
 	if err != nil && !errors.Is(err, context.Canceled) && !errors.As(err, &logged) {
-		r.logger.WarnContext(ctx, "worker cycle failed", "error", err)
+		r.logger.WarnContext(ctx, "worker cycle failed", "error", jobLogError(err))
 	}
 }
 
@@ -280,93 +275,54 @@ func (r *Runner) stagingKind() string {
 func (r *Runner) StagingCleanupPending() bool { return r.stagingDirty.Load() }
 
 func (r *Runner) loadJobLogContext(ctx context.Context, job *claimedJob) {
-	var sourceName, sourceType *string
-	err := r.db.QueryRow(ctx, `SELECT owner_username,source_name,source_type
-		FROM app.read_worker_job_log_context($1,$2,$3)`, job.id, r.workerID, job.lease).
-		Scan(&job.owner, &sourceName, &sourceType)
-	if err == nil {
-		if sourceName != nil {
-			job.sourceName = *sourceName
-		}
-		if sourceType != nil {
-			job.sourceType = *sourceType
-		}
+	if job.logAttemptKnown {
 		return
 	}
-	job.owner = "unknown owner"
-	if isSourceJob(job.kind) {
-		job.sourceName, job.sourceType = "unknown source", "unknown"
+	if job.kind == "source-connection-check" || job.kind == "workout-deletion" {
+		job.uiJobID = job.id
+	}
+	tx, err := beginAccount(ctx, r.db, job.accountID)
+	if err == nil {
+		defer tx.Rollback(ctx)
+		var uiJobID uuid.UUID
+		var attempt int
+		err = tx.QueryRow(ctx, `SELECT COALESCE(parent_job_id,id),attempt FROM app.jobs
+			WHERE id=$1 AND account_id=$2 AND status='running' AND worker_id=$3
+			AND lease_token=$4 AND lease_expires_at>=clock_timestamp()`,
+			job.id, job.accountID, r.workerID, job.lease).Scan(&uiJobID, &attempt)
+		if err == nil {
+			job.uiJobID, job.attempt, job.logAttemptKnown = uiJobID, attempt, true
+			return
+		}
 	}
 	r.logger.WarnContext(ctx, "job logging context unavailable",
-		"job_id", job.id, "job_type", job.kind, "error", err)
+		append(jobLogAttributes(*job), "error", jobLogError(err))...)
 }
 
 func (r *Runner) executeLogged(ctx context.Context, job claimedJob, execute func(context.Context, claimedJob) (executionResult, error)) error {
-	attributes := jobLogAttributes(job)
-	r.logger.InfoContext(ctx, "job processing started", attributes...)
-	started := time.Now()
+	lifecycle := startJobLifecycle(ctx, r.logger, jobLogIdentity{
+		jobID: job.id, uiJobID: job.uiJobID, kind: job.kind, attempt: job.attempt, attemptKnown: job.logAttemptKnown,
+	})
 	result, executionErr := execute(ctx, job)
-	terminal := append(attributes, "duration_ms", time.Since(started).Milliseconds())
-	outcomeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
-	defer cancel()
 	readOutcome := r.readJobOutcome
 	if r.outcomeReader != nil {
 		readOutcome = r.outcomeReader
 	}
-	outcome, outcomeErr := readOutcome(outcomeCtx, job)
-	if outcomeErr != nil {
-		terminal = append(terminal, "error", outcomeErr)
-		if executionErr != nil {
-			terminal = append(terminal, "execution_error", executionErr)
+	loggedErr := lifecycle.finish(ctx, executionErr, func(ctx context.Context) (jobOutcome, error) {
+		return readOutcome(ctx, job)
+	}, func(outcome jobOutcome) []any {
+		if result.ingest == nil || ((outcome.status == "failed" || outcome.status == "canceled") && !result.ingest.hasPartialData()) {
+			return nil
 		}
-		r.logger.WarnContext(ctx, "job processing outcome unavailable", terminal...)
-	} else {
-		terminal = append(terminal, "job_status", outcome.status)
-		if result.ingest != nil && (outcome.status == "succeeded" || outcome.status == "partially-succeeded" ||
-			((outcome.status == "failed" || outcome.status == "canceled") && result.ingest.hasPartialData())) {
-			terminal = append(terminal, "results", result.ingest)
-		}
-		switch outcome.status {
-		case "succeeded", "partially-succeeded":
-			if executionErr != nil {
-				terminal = append(terminal, "error", executionErr)
-			}
-			r.logger.InfoContext(ctx, "job processing completed", terminal...)
-		case "failed":
-			failureErr := errors.New("job failed")
-			if outcome.failureCode != nil {
-				failureErr = fmt.Errorf("job failed: %s", *outcome.failureCode)
-				terminal = append(terminal, "failure_code", *outcome.failureCode)
-			}
-			if executionErr != nil {
-				failureErr = executionErr
-			}
-			terminal = append(terminal, "error", failureErr)
-			r.logger.ErrorContext(ctx, "job processing failed", terminal...)
-		case "canceled":
-			if executionErr != nil {
-				terminal = append(terminal, "error", executionErr)
-			}
-			r.logger.InfoContext(ctx, "job processing canceled", terminal...)
-		default:
-			if executionErr != nil {
-				terminal = append(terminal, "error", executionErr)
-			}
-			r.logger.WarnContext(ctx, "job processing outcome unavailable", terminal...)
-		}
-	}
+		return []any{"results", slog.GroupValue(
+			slog.Int("files_processed", result.ingest.FilesProcessed),
+			slog.Int("workouts_processed", result.ingest.WorkoutsProcessed),
+			slog.Int("workouts_ingested", result.ingest.WorkoutsIngested))}
+	})
 	if errors.Is(executionErr, errJobInterrupted) {
 		r.rememberInterruptedIngest(job)
 	}
-	if executionErr != nil {
-		return loggedExecutionError{err: executionErr}
-	}
-	return nil
-}
-
-type jobOutcome struct {
-	status      string
-	failureCode *string
+	return loggedErr
 }
 
 func (r *Runner) readJobOutcome(ctx context.Context, job claimedJob) (jobOutcome, error) {
@@ -379,18 +335,13 @@ func (r *Runner) readJobOutcome(ctx context.Context, job claimedJob) (jobOutcome
 	}
 	defer tx.Rollback(ctx)
 	var outcome jobOutcome
-	err = tx.QueryRow(ctx, `SELECT status,failure_code FROM app.jobs WHERE id=$1`, job.id).
-		Scan(&outcome.status, &outcome.failureCode)
+	err = tx.QueryRow(ctx, `SELECT status,failure_code,attempt FROM app.jobs WHERE id=$1 AND account_id=$2`, job.id, job.accountID).
+		Scan(&outcome.status, &outcome.failureCode, &outcome.attempt)
 	return outcome, err
 }
 
 func jobLogAttributes(job claimedJob) []any {
-	attributes := []any{"job_id", job.id, "job_type", job.kind, "owner", job.owner}
-	if isSourceJob(job.kind) {
-		attributes = append(attributes,
-			"source_name", job.sourceName, "source_type", job.sourceType)
-	}
-	return attributes
+	return append(jobLogArgs(job.id, job.uiJobID), "job_type", job.kind)
 }
 
 func isSourceJob(kind string) bool {
@@ -446,9 +397,10 @@ func (r *Runner) claimNext(ctx context.Context) (claimedJob, error) {
 	job.lease = lease
 	if job.kind == "manual-ingest-source" || job.kind == "scheduled-ingest-source" {
 		var parameters []byte
-		if err := tx.QueryRow(ctx, `SELECT parameters,attempt FROM app.jobs WHERE id=$1 AND account_id=$2`, job.id, job.accountID).Scan(&parameters, &job.attempt); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT parameters,attempt,parent_job_id FROM app.jobs WHERE id=$1 AND account_id=$2`, job.id, job.accountID).Scan(&parameters, &job.attempt, &job.uiJobID); err != nil {
 			return claimedJob{}, err
 		}
+		job.logAttemptKnown = true
 		job.mode, job.startDate, job.endDate, job.paramsErr = decodeIngestParameters(parameters)
 	}
 	if err := tx.Commit(ctx); err != nil {

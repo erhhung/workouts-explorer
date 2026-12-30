@@ -119,14 +119,42 @@ describe("global iOS held-scroll release", () => {
     expect(node.style.overflowY).toBe("auto");
   });
 
-  test("small stationary jitter does not reset the hold", () => {
+  test.each([
+    { x: 120, y: 161 },
+    { x: 120, y: 164.9 },
+    { x: 123, y: 163 },
+  ])("small stationary drift does not reset the hold (%j)", (point) => {
     const { node, target } = owner();
     dispose = installScrollHoldStop();
     drag(target, node);
     vi.advanceTimersByTime(200);
-    touch(target, "touchmove", { y: 161 });
+    touch(target, "touchmove", point);
     vi.advanceTimersByTime(50);
-    expect(touch(target, "touchend", { y: 161 }).defaultPrevented).toBe(true);
+    expect(touch(target, "touchend", point).defaultPrevented).toBe(true);
+  });
+  test("several small movements inside the same 5px region preserve the original hold", () => {
+    const { node, target } = owner();
+    dispose = installScrollHoldStop();
+    drag(target, node);
+    for (const y of [161, 163, 164]) {
+      vi.advanceTimersByTime(80);
+      touch(target, "touchmove", { y });
+    }
+    vi.advanceTimersByTime(10);
+    expect(touch(target, "touchend", { y: 164 }).defaultPrevented).toBe(true);
+  });
+  test.each([
+    { x: 120, y: 165 },
+    { x: 123, y: 164 },
+  ])("5px movement restarts the 250ms clock (%j)", (point) => {
+    const { node, target } = owner();
+    dispose = installScrollHoldStop();
+    drag(target, node);
+    vi.advanceTimersByTime(200);
+    touch(target, "touchmove", point);
+    vi.advanceTimersByTime(50);
+    expect(touch(target, "touchend", point).defaultPrevented).toBe(false);
+    expect(node.style.overflowY).toBe("auto");
   });
   test("delayed touchmove delivery does not shorten the actual stationary hold", () => {
     const { node, target } = owner();

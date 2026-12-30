@@ -134,10 +134,10 @@ func TestIngestPartialSuccessPostgreSQL(t *testing.T) {
 	}
 	db := openTestDatabases(t)
 	const worker = "ingest-partial-test"
-	const filePartial = "Data sync partially completed. Some source files could not be processed. Successfully imported data has been kept. You can retry this sync."
-	const fileFailed = "Data sync could not be completed because source files could not be processed. You can retry this sync."
-	const genericPartial = "Data sync partially completed. One or more sources could not finish. Successfully imported data has been kept. You can retry this sync."
-	const genericFailed = "Data sync could not be completed. Check the source details, then retry this sync."
+	const filePartial = "One or more sources encountered errors during sync. Review the sync task for details."
+	const fileFailed = "Data sync could not be completed. Verify the source configuration, then try again."
+	const genericPartial = "One or more sources encountered errors during sync. Review the sync task for details."
+	const genericFailed = "Data sync could not be completed. Verify the source configuration, then try again."
 	type child struct{ id, source, lease uuid.UUID }
 	type fixture struct {
 		account, parent uuid.UUID
@@ -255,7 +255,7 @@ func TestIngestPartialSuccessPostgreSQL(t *testing.T) {
 		}
 		var correct bool
 		severity := map[string]string{"succeeded": "info", "partially-succeeded": "warning", "failed": "error", "canceled": "info"}[status]
-		title := map[string]string{"succeeded": "Data sync completed", "partially-succeeded": "Data sync partially completed", "failed": "Data sync failed", "canceled": "Data sync canceled"}[status]
+		title := map[string]string{"succeeded": "Data sync completed", "partially-succeeded": "Data sync completed with errors", "failed": "Data sync failed", "canceled": "Data sync canceled"}[status]
 		if err := tx.QueryRow(db.ctx, `SELECT message=$2 AND severity=$3 AND title=$4 AND condition_key='job:'||$1::uuid::text
 			AND subject_type='job' AND subject_id=$1 AND account_id=$5 FROM app.notifications WHERE job_id=$1 AND type='ingest-terminal'`,
 			f.parent, message, severity, title, f.account).Scan(&correct); err != nil || !correct {

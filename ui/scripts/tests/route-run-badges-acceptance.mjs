@@ -17,6 +17,25 @@ async function extract(file, start, end, names) {
     }).outputText,
   )();
 }
+async function assertActionMenuAnchor(page, trigger) {
+  const surface = await trigger.evaluate((node) => (node.closest("table") ? "table" : "card"));
+  const menu = page.getByRole("menu");
+  await expect(menu).toHaveAttribute("data-menu-surface", surface);
+  await expect(menu).toHaveAttribute("data-align", "end");
+  const horizontal = surface === "card" ? 0 : -1;
+  await expect
+    .poll(async () => {
+      const popup = await menu.boundingBox();
+      const button = await trigger.boundingBox();
+      return Math.abs(popup.x + popup.width - button.x - button.width - horizontal);
+    })
+    .toBeLessThan(0.3);
+  const geometry = await menu.evaluate((node) => ({
+    side: node.dataset.side,
+    translate: getComputedStyle(node).translate.split(/\s+/).map(parseFloat),
+  }));
+  assert.deepEqual(geometry.translate, [horizontal, geometry.side === "top" ? -5 : 5]);
+}
 const app = await extract(
   "src/App.test.tsx",
   "const session =",
@@ -133,7 +152,9 @@ try {
       (!process.env.UI_BADGE_VIEWPORT ||
         `${viewport.width}x${viewport.height}` === process.env.UI_BADGE_VIEWPORT),
   )) {
-    for (const theme of ["light", "dark"]) {
+    for (const theme of ["light", "dark"].filter(
+      (theme) => !process.env.UI_BADGE_THEME || theme === process.env.UI_BADGE_THEME,
+    )) {
       const name = `${viewport.width}x${viewport.height}-${theme}`;
       const context = await browser.newContext({
           viewport,
@@ -406,6 +427,9 @@ try {
               dateFontSize: getComputedStyle(date).fontSize,
               regionFontSize: getComputedStyle(generations.querySelector("td")).fontSize,
               row: header.closest(".coverage-route-run").getBoundingClientRect().toJSON(),
+              followingTop: header.closest(".coverage-route-run").nextElementSibling
+                ? header.closest(".coverage-route-run").getBoundingClientRect().bottom
+                : header.closest(".source-runs").nextElementSibling.getBoundingClientRect().top,
               outcome: header
                 .closest(".coverage-route-run")
                 .querySelector(":scope > .sync-no-data")
@@ -452,7 +476,7 @@ try {
                 1 -
                 item.row.top -
                 item.dividerWidth -
-                (item.row.bottom - item.outcome.bottom),
+                (item.followingTop - item.outcome.bottom),
             ) < 0.15,
             JSON.stringify(item),
           );
@@ -621,42 +645,104 @@ try {
             routeFileEventLogSeparatorsVerified: true,
           });
         }
-        const notice = page
-          .locator(".sync-notification")
-          .filter({ hasText: "Workout import completed." });
-        await expect(notice).toBeVisible();
-        await notice.evaluate((node) => {
-          window.noticeDismissTiming = {};
-          node.querySelector(".notice-dismiss").addEventListener(
-            "click",
-            () => {
-              window.noticeDismissTiming.began = performance.now();
-              const observer = new MutationObserver(() => {
-                if (!node.isConnected) {
-                  window.noticeDismissTiming.ended = performance.now();
-                  observer.disconnect();
-                }
-              });
-              observer.observe(document.body, { childList: true, subtree: true });
-            },
-            { once: true },
+        if (
+          process.env.UI_RESULT_ALIGNMENT !== "1" &&
+          process.env.UI_HISTORY_RESULTS !== "1" &&
+          process.env.UI_COVERAGE_ROUTE_ISSUES !== "1"
+        ) {
+          const notice = page
+            .locator(".sync-notification")
+            .filter({ hasText: "Workout import completed." });
+          await expect(notice).toBeVisible();
+          await notice.evaluate((node) => {
+            window.noticeDismissTiming = {};
+            node.querySelector(".notice-dismiss").addEventListener(
+              "click",
+              () => {
+                window.noticeDismissTiming.began = performance.now();
+                const observer = new MutationObserver(() => {
+                  if (!node.isConnected) {
+                    window.noticeDismissTiming.ended = performance.now();
+                    observer.disconnect();
+                  }
+                });
+                observer.observe(document.body, { childList: true, subtree: true });
+              },
+              { once: true },
+            );
+          });
+          await notice.getByRole("button", { name: "Dismiss", exact: true }).click();
+          await expect(
+            notice.getByRole("button", { name: "Dismissing...", exact: true }),
+          ).toBeDisabled();
+          await expect(notice).toHaveCount(0, { timeout: 1400 });
+          const timing = await page.evaluate(() => window.noticeDismissTiming);
+          assert.ok(
+            timing.ended - timing.began < 1300,
+            "fallback dismissal exceeded its one-second window: " + JSON.stringify(timing),
           );
-        });
-        await notice.getByRole("button", { name: "Dismiss", exact: true }).click();
-        await expect(
-          notice.getByRole("button", { name: "Dismissing...", exact: true }),
-        ).toBeDisabled();
-        await expect(notice).toHaveCount(0, { timeout: 1400 });
-        const timing = await page.evaluate(() => window.noticeDismissTiming);
-        assert.ok(
-          timing.ended - timing.began < 1300,
-          "fallback dismissal exceeded its one-second window: " + JSON.stringify(timing),
-        );
-        await expect.poll(() => dismissals).toBe(2);
-        await expect(
-          page.getByText("The notification could not be dismissed.", { exact: true }),
-        ).toHaveCount(0);
-        assert.deepEqual(errors, []);
+          await expect.poll(() => dismissals).toBe(2);
+          await expect(
+            page.getByText("The notification could not be dismissed.", { exact: true }),
+          ).toHaveCount(0);
+          assert.deepEqual(errors, []);
+        }
+        if (process.env.UI_HISTORY_RESULTS === "1") {
+          for (const [operation, count, total, expected] of [
+            ["coverage-update", 14, 14, "14 routes"],
+            ["coverage-update", 1, 1, "1 route"],
+            ["coverage-update", 1, 25, "1 of 25 routes"],
+            ["coverage-update", 0, 1, "0 of 1 route"],
+            ["workout-deletion", 507, 507, "507 workouts"],
+            ["workout-deletion", 1, 1, "1 workout"],
+            ["workout-deletion", 60, 70, "60 of 70 workouts"],
+            ["workout-deletion", 1, 2, "1 of 2 workouts"],
+            ["manual-upload", 1, 1, "1 file | 4 new"],
+            ["manual-ingest", 363, 363, "363 files | 4 new"],
+          ]) {
+            selectedJob = {
+              ...sync.detail,
+              id,
+              operation,
+              trigger: "manual",
+              status: count === total ? "succeeded" : "running",
+              children: [],
+              progress: {
+                ...sync.detail.progress,
+                current: count,
+                total,
+                filesSucceeded: count,
+                workoutsCreated: 4,
+              },
+              routeStats:
+                operation === "coverage-update"
+                  ? {
+                      processed: count,
+                      total,
+                      running: 0,
+                      succeeded: count,
+                      failed: 0,
+                      canceled: 0,
+                      superseded: 0,
+                    }
+                  : undefined,
+            };
+            await page.reload();
+            await expect(
+              page
+                .getByRole("region", { name: "Recent activity" })
+                .locator("td:visible, dd:visible")
+                .filter({
+                  hasText: new RegExp("^" + expected.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"),
+                }),
+            ).toBeVisible();
+          }
+          results.push({
+            name: name + "-history-results",
+            compactTotals: true,
+            totalBasedPlurality: true,
+          });
+        }
         if (process.env.UI_IMPORT_COMPLETION === "1") {
           for (const [operation, trigger, created, updated, copy] of [
             ["manual-upload", "manual", 1, 0, "Upload and import completed successfully."],
@@ -708,6 +794,12 @@ try {
             operation: "data-sync",
             trigger: "manual",
             status: "succeeded",
+            progress: {
+              ...sync.detail.progress,
+              filesSkipped: 1711,
+              filesSucceeded: 8,
+              workoutsCreated: 2,
+            },
             results,
             children: [
               {
@@ -739,7 +831,7 @@ try {
           await expect(page.locator(".source-run .sync-workout-count")).toHaveCount(2);
           await page.evaluate(() => document.fonts.ready);
           const resultGeometry = () =>
-            page.locator(".sync-workout-count").evaluateAll((values) =>
+            page.locator(".sync-workout-count, .sync-file-count").evaluateAll((values) =>
               values.map((value) => {
                 const number = value.firstElementChild,
                   suffix = value.querySelector(".sync-route-count"),
@@ -776,28 +868,49 @@ try {
               }),
             );
           const values = await resultGeometry();
+          assert.equal(values.length, 6);
+          assert.equal(new Set(values.map((value) => value.number.fontSize)).size, 1);
+          assert.equal(new Set(values.map((value) => value.suffix.fontSize)).size, 1);
+          await expect(
+            page
+              .getByRole("region", { name: "Recent activity" })
+              .locator("td:visible, dd:visible")
+              .filter({ hasText: /^8 files \| 2 new$/ }),
+          ).toBeVisible();
           for (const value of values) {
             assert.equal(value.cell.display, "flex");
             assert.equal(value.cell.lineHeight, "24px");
             assert.equal(value.number.lineHeight, value.suffix.lineHeight);
             assert.equal(value.suffix.margin, "0px");
-            assert.ok(
-              Math.abs(value.number.baseline - value.suffix.baseline - 1) < 0.15,
-              JSON.stringify(value),
-            );
+            if (value.suffix.box.top < value.number.box.bottom - 5)
+              assert.ok(
+                Math.abs(value.number.baseline - value.suffix.baseline - 1) < 0.15,
+                JSON.stringify(value),
+              );
+            else
+              assert.ok(value.suffix.box.top >= value.number.box.bottom - 1, JSON.stringify(value));
           }
-          const textOffsets = values.map(
-            (value) =>
-              value.suffix.text.top +
-              value.suffix.text.height / 2 -
-              value.number.text.top -
-              value.number.text.height / 2,
+          const primaryBaselines = values.map(
+            (value) => value.number.baseline - value.cell.box.top,
           );
+          assert.ok(
+            Math.max(...primaryBaselines) - Math.min(...primaryBaselines) < 0.15,
+            JSON.stringify(values),
+          );
+          const textOffsets = values
+            .filter((value) => value.suffix.box.top < value.number.box.bottom - 5)
+            .map(
+              (value) =>
+                value.suffix.text.top +
+                value.suffix.text.height / 2 -
+                value.number.text.top -
+                value.number.text.height / 2,
+            );
           assert.ok(
             Math.max(...textOffsets) - Math.min(...textOffsets) < 0.15,
             JSON.stringify({ textOffsets, values }),
           );
-          const pairs = page.locator(".sync-workout-count");
+          const pairs = page.locator(".sync-workout-count, .sync-file-count");
           for (let index = 0; index < (await pairs.count()); index++)
             await pairs
               .nth(index)
@@ -869,17 +982,28 @@ try {
               .getByText("Upload and import completed successfully.", { exact: true }),
           ).toBeVisible();
           const uploadValues = await resultGeometry();
-          assert.equal(uploadValues.length, 2);
+          assert.equal(uploadValues.length, 3);
+          await expect(page.locator(".sync-file-count")).toHaveText("8 (1711 skipped)");
           for (const value of uploadValues)
-            assert.ok(
-              Math.abs(value.number.baseline - value.suffix.baseline - 1) < 0.15,
-              JSON.stringify(value),
-            );
-          for (let index = 0; index < 2; index++)
+            if (value.suffix.box.top < value.number.box.bottom - 5)
+              assert.ok(
+                Math.abs(value.number.baseline - value.suffix.baseline - 1) < 0.15,
+                JSON.stringify(value),
+              );
+          for (let index = 0; index < 3; index++)
             await page
-              .locator(".sync-workout-count")
+              .locator(".sync-workout-count, .sync-file-count")
               .nth(index)
               .screenshot({ path: path.join(output, name + `-upload-count-${index}.png`) });
+          selectedJob = { ...selectedJob, progress: { ...selectedJob.progress, filesSkipped: 0 } };
+          await page.reload();
+          await expect(page.locator(".sync-file-count")).toHaveText("8 (0 skipped)");
+          await expect(
+            page
+              .getByRole("region", { name: "Recent activity" })
+              .locator("td:visible, dd:visible")
+              .filter({ hasText: /^8 files \| 2 new$/ }),
+          ).toBeVisible();
         }
         if (process.env.UI_UPLOAD_FILES_INVENTORY === "1") {
           selectedJob = {
@@ -955,47 +1079,63 @@ try {
           await page.keyboard.press("f");
           await expect(trigger).toHaveAttribute("aria-expanded", "false");
         }
-        if (process.env.UI_HISTORICAL_NOTICE_SPACING === "1") {
-          selectedJob = {
-            ...job,
-            displayStatus: "superseded",
-            failureSummary: "A route could not be processed in this historical attempt.",
-            retryEligibility: {
-              ...job.retryEligibility,
-              canRetry: false,
-              reason: "already-current",
-              currentCoverageJobIds: [],
-            },
-          };
-          await page.reload();
-          const region = page.getByRole("region", { name: "Selected run" });
-          await expect(region.getByText("Historical run issue:", { exact: true })).toBeVisible();
-          await expect(region.getByRole("note", { name: "Retry availability" })).toContainText(
-            "No retry needed.",
-          );
-          const spacing = await region.evaluate((node) => {
-            const issue = node.querySelector(".job-detail-card > .failure-copy"),
-              style = getComputedStyle(issue);
-            return {
-              top: parseFloat(style.marginTop),
-              bottom: parseFloat(style.marginBottom),
-              topGap:
-                issue.getBoundingClientRect().top -
-                issue.previousElementSibling.getBoundingClientRect().bottom,
-              bottomGap:
-                issue.nextElementSibling.getBoundingClientRect().top -
-                issue.getBoundingClientRect().bottom,
+        if (process.env.UI_COVERAGE_ROUTE_ISSUES === "1") {
+          const routeErrors = [
+            "Coverage matching timed out after 6 minutes. Last evaluation: candidate-read; primary window 28 (initial plan 84), attempt 1, sampled offsets [3429,3557); completed windows 27; points 15438 original/10544 sampled.",
+            "Coverage matching timed out after 6 minutes. Last evaluation: candidate-read; primary window 34 (initial plan 61), attempt 1, sampled offsets [4090,4218); completed windows 33; points 10523 original/7611 sampled.",
+          ];
+          for (const state of ["failed", "partially-succeeded", "superseded"]) {
+            selectedJob = {
+              ...job,
+              status: state === "superseded" ? "failed" : state,
+              displayStatus: state === "superseded" ? "superseded" : undefined,
+              failureSummary: routeErrors.join(" "),
+              children: job.children.map((child, index) => ({
+                ...child,
+                failureSummary: routeErrors[index],
+              })),
+              retryEligibility: {
+                ...job.retryEligibility,
+                canRetry: state !== "superseded",
+                reason: state === "superseded" ? "already-current" : "eligible",
+                currentCoverageJobIds: state === "superseded" ? ["ccc79d3d" + "a".repeat(24)] : [],
+              },
             };
+            await page.reload();
+            const region = page.getByRole("region", { name: "Selected run" });
+            await expect(region.getByRole("heading", { name: "Route runs" })).toBeVisible();
+            await expect(region.locator(".job-detail-card > .failure-copy")).toHaveCount(0);
+            await expect(region.getByText("Historical run issue:", { exact: true })).toHaveCount(0);
+            await expect(region.getByText("Run issue:", { exact: true })).toHaveCount(0);
+            await expect(region.locator(".coverage-route-run > .failure-copy")).toHaveCount(2);
+            for (const message of routeErrors)
+              await expect(region.getByText(message, { exact: true })).toBeVisible();
+            if (state === "superseded") {
+              const note = region.getByRole("note", { name: "Retry availability" });
+              await expect(note).toHaveText(
+                "No retry needed. All failed routes in this run now have up-to-date coverage from a later, successful run: CCC79D3D",
+              );
+              const link = note.getByRole("link", { name: "View current Coverage run CCC79D3D" });
+              await expect(link).toHaveAttribute(
+                "href",
+                "/data-sync/jobs/" + "ccc79d3d" + "a".repeat(24),
+              );
+              assert.equal(
+                await link.evaluate((node) => getComputedStyle(node).color),
+                theme === "dark" ? "rgb(241, 185, 104)" : "rgb(148, 71, 21)",
+              );
+              await expect(region.locator(".job-detail-card > .sync-no-data")).toHaveCount(0);
+            }
+            await region.scrollIntoViewIfNeeded();
+            await page.screenshot({
+              path: path.join(output, name + "-route-issues-" + state + ".png"),
+            });
+          }
+          results.push({
+            name: name + "-route-issues",
+            parentAggregateHidden: true,
+            individualErrorsVisible: true,
           });
-          assert.equal(spacing.top, spacing.bottom);
-          assert.ok(spacing.bottomGap >= 15.5, JSON.stringify(spacing));
-          assert.ok(Math.abs(spacing.topGap - spacing.bottomGap) < 1.1, JSON.stringify(spacing));
-          await region.scrollIntoViewIfNeeded();
-          await page.screenshot({ path: path.join(output, name + "-historical-notices.png") });
-          await writeFile(
-            path.join(output, name + "-historical-notices.json"),
-            JSON.stringify(spacing, null, 2),
-          );
         }
         if (process.env.UI_NONTERMINAL_POLLING === "1") {
           selectedJob = {
@@ -1030,6 +1170,281 @@ try {
             JSON.stringify({ observedAfter, historyReads, followupJobRequired: false }, null, 2),
           );
           historyJob = undefined;
+        }
+        if (process.env.UI_ARTIFACT_DIVIDER_GAPS === "1") {
+          const counts = {
+            ...sync.detail.progress,
+            current: 2,
+            total: 2,
+            totalKnown: true,
+            filesSucceeded: 2,
+            filesFailed: 0,
+            uploadsFailed: 0,
+            workoutsCreated: 3,
+            workoutsUpdated: 0,
+            workoutsUnchanged: 0,
+            workoutsRejected: 0,
+          };
+          const clean = {
+            ...sync.detail,
+            id,
+            operation: "data-sync",
+            trigger: "manual",
+            status: "succeeded",
+            displayStatus: undefined,
+            cancelRequested: false,
+            children: [],
+            progress: counts,
+            results: counts,
+            source: undefined,
+            failureSummary: undefined,
+            failureCode: undefined,
+            retryEligibility: undefined,
+            latestRetryJobId: undefined,
+            parentJobId: undefined,
+          };
+          const routeStats = {
+            total: 1,
+            processed: 1,
+            succeeded: 1,
+            failed: 0,
+            canceled: 0,
+            superseded: 0,
+            running: 0,
+          };
+          const route = {
+            ...job.children[0],
+            status: "succeeded",
+            cancelRequested: false,
+            failureSummary: undefined,
+            coverageRoute: {
+              ...job.children[0].coverageRoute,
+              resultOutcome: "applied",
+              durationMilliseconds: 15722,
+            },
+          };
+          const cases = [
+            ["upload-message", { ...clean, operation: "manual-upload" }],
+            ["manual-message", clean],
+            ["automated-message", { ...clean, trigger: "scheduled" }],
+            [
+              "automated-no-new-data",
+              {
+                ...clean,
+                trigger: "scheduled",
+                results: { ...counts, workoutsCreated: 0, workoutsUnchanged: 3 },
+              },
+            ],
+            [
+              "source-message",
+              {
+                ...clean,
+                children: [
+                  {
+                    ...clean,
+                    id: "E".repeat(32),
+                    source: {
+                      id: "F".repeat(32),
+                      generation: 1,
+                      displayName: "Phone exports",
+                      sourceType: "health-auto-export-local",
+                    },
+                  },
+                ],
+              },
+            ],
+            [
+              "deletion-progress",
+              {
+                ...clean,
+                operation: "workout-deletion",
+                progress: { ...counts, current: 507, total: 507 },
+                results: undefined,
+              },
+            ],
+            [
+              "deletion-cancel",
+              {
+                ...clean,
+                operation: "workout-deletion",
+                status: "running",
+                progress: { ...counts, current: 240, total: 507 },
+                results: undefined,
+              },
+            ],
+            ["ingest-cancel", { ...clean, status: "running" }],
+            [
+              "ingest-retry",
+              {
+                ...clean,
+                status: "failed",
+                failureSummary: "Source synchronization could not complete.",
+              },
+            ],
+            [
+              "deletion-retry",
+              {
+                ...clean,
+                operation: "workout-deletion",
+                status: "failed",
+                failureSummary: "Workout deletion could not complete.",
+                results: undefined,
+              },
+            ],
+            [
+              "coverage-outcome",
+              { ...clean, operation: "coverage-update", routeStats, children: [route] },
+            ],
+            [
+              "coverage-error-frame",
+              {
+                ...clean,
+                operation: "coverage-update",
+                status: "failed",
+                parentJobId: "E".repeat(32),
+                routeStats: { ...routeStats, succeeded: 0, failed: 1 },
+                failureSummary: "Coverage matching timed out.",
+              },
+            ],
+            [
+              "coverage-retry",
+              {
+                ...clean,
+                operation: "coverage-update",
+                status: "failed",
+                routeStats: { ...routeStats, succeeded: 0, failed: 1 },
+                failureSummary: "Coverage matching timed out.",
+                retryEligibility: {
+                  canRetry: true,
+                  reason: "eligible",
+                  currentCoverageJobIds: [],
+                  eligibleRouteCount: 1,
+                },
+              },
+            ],
+            [
+              "retry-availability-frame",
+              {
+                ...clean,
+                operation: "coverage-update",
+                displayStatus: "superseded",
+                routeStats,
+                retryEligibility: {
+                  canRetry: false,
+                  reason: "already-current",
+                  currentCoverageJobIds: [],
+                  eligibleRouteCount: 0,
+                },
+              },
+            ],
+          ];
+          const samples = [];
+          for (const [variant, fixture] of cases) {
+            selectedJob = fixture;
+            await page.reload();
+            const region = page.getByRole("region", { name: "Selected run" });
+            await expect(region.locator(".artifact-group")).toBeVisible();
+            await page.evaluate(() => document.fonts.ready);
+            const sample = await region.locator(".job-detail-card").evaluate((card) => {
+              const artifacts = card.querySelector(":scope > .artifact-group"),
+                preceding = artifacts.previousElementSibling,
+                box = (node) => node.getBoundingClientRect();
+              let content = preceding;
+              if (preceding.matches(".job-actions"))
+                content = [...preceding.querySelectorAll("button")].at(-1);
+              else if (preceding.matches(".source-runs")) {
+                const run = preceding.querySelector(".source-run:last-child");
+                content = run.lastElementChild;
+                if (content.matches(".ingest-run-summary"))
+                  content =
+                    content.querySelector(".sync-no-data p:last-child") ?? content.lastElementChild;
+              } else if (preceding.matches(".ingest-run-summary"))
+                content =
+                  preceding.querySelector(".sync-no-data p:last-child") ??
+                  preceding.lastElementChild;
+              else if (preceding.matches(".sync-progress"))
+                content = preceding.querySelector("progress") ?? preceding;
+              const messages = [
+                ...card.querySelectorAll(
+                  ".ingest-run-summary > .sync-no-data, .deletion-run-summary > .sync-no-data",
+                ),
+              ].map((node) => {
+                const paragraph = node.matches("p") ? node : node.querySelector("p"),
+                  previous = node.previousElementSibling;
+                return {
+                  above: previous?.matches(".result-counts,.sync-progress")
+                    ? box(paragraph).top -
+                      box(previous.querySelector("progress") ?? previous).bottom
+                    : null,
+                  topMargin: getComputedStyle(paragraph).marginTop,
+                  bottomMargin: getComputedStyle(paragraph).marginBottom,
+                };
+              });
+              return {
+                inset: parseFloat(getComputedStyle(card).paddingRight),
+                gap: box(artifacts).top - box(content).bottom,
+                preceding: preceding.className,
+                messages,
+                buttons: [...card.querySelectorAll(".job-actions button")].map((button) => ({
+                  text: button.textContent,
+                  width: box(button).width,
+                })),
+              };
+            });
+            assert.ok(
+              Math.abs(sample.gap - sample.inset) < 0.75,
+              JSON.stringify({ variant, ...sample }),
+            );
+            for (const message of sample.messages) {
+              assert.equal(message.topMargin, "0px");
+              assert.equal(message.bottomMargin, "0px");
+              if (message.above !== null)
+                assert.ok(
+                  Math.abs(message.above - sample.inset) < 0.75,
+                  JSON.stringify({ variant, ...sample }),
+                );
+            }
+            for (const button of sample.buttons)
+              assert.ok(
+                ["Retry", "Cancel"].includes(button.text),
+                JSON.stringify({ variant, ...sample }),
+              );
+            if (sample.buttons.length) {
+              const button = region.getByRole("button", {
+                name: sample.buttons[0].text,
+                exact: true,
+              });
+              await expect(button).toHaveCSS("margin-top", "0px");
+              await expect(button).toHaveCSS("margin-bottom", "0px");
+            }
+            await region.locator(".artifact-group").scrollIntoViewIfNeeded();
+            await page.screenshot({
+              path: path.join(output, `${name}-artifact-inset-${variant}.png`),
+            });
+            samples.push({ variant, ...sample });
+          }
+          const cancelWidths = samples.flatMap((item) =>
+              item.buttons
+                .filter((button) => button.text === "Cancel")
+                .map((button) => button.width),
+            ),
+            retryWidths = samples.flatMap((item) =>
+              item.buttons
+                .filter((button) => button.text === "Retry")
+                .map((button) => button.width),
+            );
+          assert.ok(cancelWidths.length && retryWidths.length);
+          for (const width of [...cancelWidths, ...retryWidths])
+            assert.ok(
+              Math.abs(width - cancelWidths[0]) < 0.15,
+              JSON.stringify({ cancelWidths, retryWidths }),
+            );
+          await writeFile(
+            path.join(output, name + "-artifact-insets.json"),
+            JSON.stringify(samples, null, 2),
+          );
+          results.push({ name: name + "-artifact-insets", samples });
+          selectedJob = job;
         }
         if (process.env.UI_PROGRESS_DETAILS_GAP === "1") {
           for (const [operation, trigger] of [
@@ -1111,6 +1526,75 @@ try {
             results.push({ name: `${name}-progress-divider-${operation}-${trigger}`, gaps });
           }
         }
+        if (process.env.UI_DELETION_COMPLETION_MESSAGES === "1") {
+          const cases = [
+            ["succeeded", 507, false, "Workout deletion completed successfully."],
+            ["canceled", 250, true, "Some workouts were not deleted due to cancellation."],
+            ["canceled", 0, true, "No workouts were deleted due to cancellation."],
+            ["failed", 25, false, "Workout deletion could not be completed."],
+            ["partially-succeeded", 25, false, "Workout deletion could not be completed."],
+            ["running", 250, false, undefined],
+            ["running", 250, true, undefined],
+            ["queued", 0, false, undefined],
+          ];
+          const samples = [];
+          for (const [status, current, cancelRequested, message] of cases) {
+            selectedJob = {
+              ...sync.detail,
+              id,
+              operation: "workout-deletion",
+              status,
+              cancelRequested,
+              displayStatus: undefined,
+              children: [],
+              source: undefined,
+              results: undefined,
+              progress: { ...sync.detail.progress, current, total: 507, totalKnown: true },
+              failureSummary:
+                status === "failed" ? "The workout deletion could not be completed." : undefined,
+            };
+            await page.reload();
+            const region = page.getByRole("region", { name: "Selected run" }),
+              summary = region.locator(".deletion-run-summary");
+            await expect(summary.getByRole("progressbar")).toBeVisible();
+            if (message) {
+              await expect(summary.getByRole("status")).toHaveText(message);
+              const spacing = await summary.evaluate((node) => {
+                const card = node.closest(".sync-card"),
+                  message = node.querySelector(".sync-no-data"),
+                  next = node.nextElementSibling,
+                  target = next.matches(".job-actions") ? next.querySelector("button") : next;
+                return {
+                  above:
+                    message.getBoundingClientRect().top -
+                    node.querySelector("progress").getBoundingClientRect().bottom,
+                  below:
+                    target.getBoundingClientRect().top - message.getBoundingClientRect().bottom,
+                  inset: parseFloat(getComputedStyle(card).paddingRight),
+                };
+              });
+              assert.ok(
+                Math.abs(spacing.above - spacing.inset) < 0.75 &&
+                  Math.abs(spacing.below - spacing.inset) < 0.75,
+                JSON.stringify({ status, current, ...spacing }),
+              );
+              samples.push({ status, current, ...spacing });
+            } else await expect(summary.getByRole("status")).toHaveCount(0);
+            await summary.scrollIntoViewIfNeeded();
+            await page.screenshot({
+              path: path.join(
+                output,
+                `${name}-deletion-completion-${status}-${current}-${cancelRequested}.png`,
+              ),
+            });
+          }
+          await writeFile(
+            path.join(output, name + "-deletion-completions.json"),
+            JSON.stringify(samples, null, 2),
+          );
+          results.push({ name: name + "-deletion-completions", samples });
+          selectedJob = job;
+        }
         if (process.env.UI_DELETION_PROGRESS === "1") {
           for (const [status, current] of [
             ["running", 240],
@@ -1138,7 +1622,9 @@ try {
             ).toBeVisible();
             await expect(bar).toHaveAttribute("value", String(current));
             await expect(bar).toHaveAttribute("max", "507");
-            await expect(region.locator(".job-metadata + .sync-progress")).toBeVisible();
+            await expect(
+              region.locator(".job-metadata + .deletion-run-summary .sync-progress"),
+            ).toBeVisible();
             await expect(
               region
                 .locator(".job-metadata dt")
@@ -1218,12 +1704,17 @@ try {
               JSON.stringify(gaps),
             );
             if (process.env.UI_DELETION_CANCEL_BULK === "1") {
-              await page.getByRole("button", { name: "Task history actions", exact: true }).click();
+              const trigger = page.getByRole("button", {
+                name: "Task history actions",
+                exact: true,
+              });
+              await trigger.click();
               const action = page.getByRole("menuitem", {
                 name: "Cancel running/queued jobs",
                 exact: true,
               });
               await expect(action).toBeEnabled();
+              await assertActionMenuAnchor(page, trigger);
               await action.click();
             } else if (process.env.UI_DELETION_CANCEL_MENU === "1") {
               const cancelColor = await button.evaluate((node) => getComputedStyle(node).color);
@@ -1232,9 +1723,11 @@ try {
                   ".sync-history-table tbody tr:visible,.sync-history-cards .history-job-card:visible",
                 )
                 .first();
-              await row.getByRole("button", { name: /Actions for Workout deletion/ }).click();
+              const trigger = row.getByRole("button", { name: /Actions for Workout deletion/ });
+              await trigger.click();
               const item = page.getByRole("menuitem", { name: "Cancel deletion", exact: true });
               await expect(item).toBeEnabled();
+              await assertActionMenuAnchor(page, trigger);
               await expect(item).toHaveClass(/danger-item/);
               assert.equal(
                 await item.evaluate((node) => node.previousElementSibling?.getAttribute("role")),
@@ -1287,7 +1780,9 @@ try {
                 return {
                   bottom:
                     card.querySelector(".artifact-group").getBoundingClientRect().top -
-                    node.getBoundingClientRect().bottom,
+                    card
+                      .querySelector(".deletion-run-summary > .sync-no-data")
+                      .getBoundingClientRect().bottom,
                   top: heading.top - c.top - parseFloat(s.borderTopWidth),
                 };
               });
@@ -1346,15 +1841,22 @@ try {
               ".sync-history-table tbody tr:visible,.sync-history-cards .history-job-card:visible",
             )
             .first();
-          await row.getByRole("button", { name: /Actions for Workout deletion/ }).click();
+          const rowTrigger = row.getByRole("button", { name: /Actions for Workout deletion/ });
+          await rowTrigger.click();
           await expect(
             page.getByRole("menuitem", { name: "Retry deletion", exact: true }),
           ).toBeEnabled();
+          await assertActionMenuAnchor(page, rowTrigger);
           await page.keyboard.press("Escape");
           await page.screenshot({ path: path.join(output, name + "-deletion-retry.png") });
-          await page.getByRole("button", { name: "Task history actions", exact: true }).click();
+          const bulkTrigger = page.getByRole("button", {
+            name: "Task history actions",
+            exact: true,
+          });
+          await bulkTrigger.click();
           const bulk = page.getByRole("menuitem", { name: "Retry (partially) failed jobs" });
           await expect(bulk).toBeEnabled();
+          await assertActionMenuAnchor(page, bulkTrigger);
           await bulk.click();
           await expect.poll(() => windowRetries.length).toBe(1);
           results.push({

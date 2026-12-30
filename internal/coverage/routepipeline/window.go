@@ -55,6 +55,7 @@ func matchAdaptiveWindow(ctx context.Context, snapshot Snapshot, points []covera
 			continue
 		}
 		previousStart, previousEnd = start, end
+		options.Diagnostics.Attempt(start, end)
 		matched, stats, err := coverage.MatchOSM(ctx, snapshot, points[start:end], rules, options)
 		if stopped := ctx.Err(); stopped != nil {
 			return coverage.Result{}, coverage.OSMEvaluationStats{}, 0, stopped

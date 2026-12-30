@@ -724,7 +724,7 @@ func TestCoverageAcceptanceMatcherSmoke(t *testing.T) {
 			} else if err != nil {
 				t.Fatal(err)
 			}
-			if record.Message == "coverage route completed" && record.JobID == job.childID.String() && record.Outcome == "applied" && record.Segments > 0 {
+			if record.Message == "job processing completed" && record.JobID == job.childID.String() && record.Outcome == "applied" && record.Segments > 0 {
 				completedHere = true
 			}
 		}

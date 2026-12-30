@@ -47,7 +47,8 @@ type Config struct {
 	Limits                  Limits
 	RecoverProcessingLimits bool
 	MemoizeSnapshot         bool
-	ObserveCandidates       func([]osm.MatcherObservation, []osm.MatcherCandidate)
+	ObserveCandidates       func([]osm.MatcherObservation, []osm.MatcherCandidate) `json:"-"`
+	Diagnostics             *coverage.EvaluationDiagnostics                        `json:"-"`
 }
 
 type Counts struct {
@@ -115,6 +116,9 @@ type matchedPortion struct {
 }
 
 func Evaluate(ctx context.Context, snapshot Snapshot, observations []coverage.GeographicObservation, cfg Config) (Result, error) {
+	diagnostics := cfg.Diagnostics
+	diagnostics.Begin(ctx, len(observations))
+	defer diagnostics.Finish()
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
@@ -130,19 +134,35 @@ func Evaluate(ctx context.Context, snapshot Snapshot, observations []coverage.Ge
 		// Observe complete reads after memoization, preserving grouped overflow recovery.
 		snapshot = candidateObserver{Snapshot: snapshot, observe: cfg.ObserveCandidates}
 	}
+	diagnostics.Enter(coverage.EvaluationSampling)
 	points := coverage.SampleGeographicObservations(observations, cfg.Sampling, cfg.Rules)
+	diagnostics.Sampled(len(points), 0)
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
 	if len(points) > cfg.Limits.SampledPoints {
 		return Result{}, &LimitError{Field: "sampled points", Limit: cfg.Limits.SampledPoints}
 	}
+	if diagnostics != nil {
+		planned := 0
+		for start := 0; start < len(points); {
+			end := start + 1
+			for end < len(points) && coverage.GeographicGapReason(points[end-1], points[end], cfg.Rules) == "" {
+				end++
+			}
+			planned += max(1, (end-start-1+WindowSize-2)/(WindowSize-1))
+			start = end
+		}
+		diagnostics.Sampled(len(points), planned)
+	}
+	diagnostics.Enter(coverage.EvaluationSetup)
 	allGenerations, err := snapshot.Generations(ctx)
 	if err != nil {
 		return Result{}, err
 	}
 	result := Result{Counts: Counts{OriginalPoints: len(observations), SampledPoints: len(points)}, Stats: Stats{Splits: make(map[coverage.SplitReason]int)}}
 	options := coverage.DefaultOSMEvaluationOptions()
+	options.Diagnostics = diagnostics
 	options.PathPolicyVersion = cfg.PathPolicyVersion
 	options.ResidentialContextGenerations = make(map[int64]bool, len(allGenerations))
 	for _, generation := range allGenerations {
@@ -203,9 +223,11 @@ func Evaluate(ctx context.Context, snapshot Snapshot, observations []coverage.Ge
 				}
 			}
 			windowOrdinal++
+			diagnostics.CompletedWindow()
 		}
 		overlap := false
 		for start := legStart; start < legEnd; {
+			diagnostics.Window(coverage.EvaluationPrimary, windowOrdinal+1)
 			matched, stats, end, err := matchPipelineWindow(ctx, snapshot, points, cfg.Rules, options, WindowSize, func(size int) (int, int) {
 				return start, min(start+size, legEnd)
 			}, cfg.RecoverProcessingLimits)
@@ -221,6 +243,7 @@ func Evaluate(ctx context.Context, snapshot Snapshot, observations []coverage.Ge
 					if overlap {
 						skip++ // The already accepted anchor is not the point to discard.
 					} else {
+						diagnostics.Attempt(start, start+1)
 						single, singleStats, singleErr := coverage.MatchOSM(ctx, snapshot, points[start:start+1], cfg.Rules, options)
 						if stopped := ctx.Err(); stopped != nil {
 							return Result{}, stopped
@@ -258,11 +281,15 @@ func Evaluate(ctx context.Context, snapshot Snapshot, observations []coverage.Ge
 		}
 		legStart = legEnd
 	}
+	diagnostics.Window(coverage.EvaluationNoWindow, 0)
+	diagnostics.Enter(coverage.EvaluationSupplementalTurns)
 	portions, stats, err := completeCrossWindowConnectedRoadTurns(ctx, snapshot, points, windows, portions, cfg.Rules, options, cfg.RecoverProcessingLimits)
 	if err != nil {
 		return Result{}, err
 	}
 	result.addSupplementalStats(stats)
+	diagnostics.Window(coverage.EvaluationNoWindow, 0)
+	diagnostics.Enter(coverage.EvaluationSupplementalTangents)
 	portions, stats, err = replaceCrossWindowRoadTangents(ctx, snapshot, points, windows, portions, cfg.Rules, options, cfg.RecoverProcessingLimits)
 	if err != nil {
 		return Result{}, err
@@ -272,6 +299,8 @@ func Evaluate(ctx context.Context, snapshot Snapshot, observations []coverage.Ge
 		return Result{}, &LimitError{Field: "portions", Limit: cfg.Limits.Portions}
 	}
 
+	diagnostics.Window(coverage.EvaluationNoWindow, 0)
+	diagnostics.Enter(coverage.EvaluationClipping)
 	segments := make(map[uuid.UUID]struct{})
 	uniqueRefs := make([]osm.MatcherPortionRef, 0, len(portions))
 	refIndexes := make(map[osm.MatcherPortionRef]int, len(portions))
@@ -303,6 +332,7 @@ func Evaluate(ctx context.Context, snapshot Snapshot, observations []coverage.Ge
 			return Result{}, err
 		}
 		end := min(start+cfg.Limits.Segments, len(uniqueRefs))
+		diagnostics.Read(coverage.EvaluationClipping)
 		batch, err := snapshot.ClipPortions(ctx, uniqueRefs[start:end])
 		if err != nil {
 			return Result{}, err
@@ -315,6 +345,7 @@ func Evaluate(ctx context.Context, snapshot Snapshot, observations []coverage.Ge
 			clipped[item.Ordinal] = item
 		}
 	}
+	diagnostics.Enter(coverage.EvaluationClipValidation)
 	usedGenerations := make(map[string]struct{})
 	clear(segments)
 	for i, item := range portions {
@@ -376,6 +407,7 @@ func Evaluate(ctx context.Context, snapshot Snapshot, observations []coverage.Ge
 		for i, point := range regionPoints {
 			matcherPoints[i] = osm.MatcherObservation{Longitude: point.Longitude, Latitude: point.Latitude}
 		}
+		diagnostics.Enter(coverage.EvaluationUnavailableRegions)
 		result.UnavailableRegions, err = snapshot.UnavailableRegions(ctx, matcherPoints)
 		if err != nil {
 			return Result{}, err
@@ -388,6 +420,7 @@ func Evaluate(ctx context.Context, snapshot Snapshot, observations []coverage.Ge
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
+	diagnostics.Enter(coverage.EvaluationComplete)
 	return result, nil
 }
 
@@ -475,17 +508,20 @@ func completeCrossWindowConnectedRoadTurns(ctx context.Context, snapshot Snapsho
 			continue
 		}
 		window := windows[after.window]
+		options.Diagnostics.Window(coverage.EvaluationSupplemental, after.window+1)
 		rematched, matchStats, _, err := matchPipelineWindow(ctx, snapshot, points, rules, options, WindowSize,
 			seamWindowBounds(window.legStart, window.legEnd, window.start, 1, 2), len(recovery) > 0 && recovery[0])
 		if err != nil {
 			if failure, ok := err.(*exhaustedWindow); ok {
 				stats.retries += failure.attempts
 				stats.limited++
+				options.Diagnostics.Enter(coverage.EvaluationSupplementalTurns)
 				continue
 			}
 			return nil, stats, err
 		}
 		stats.add(matchStats)
+		options.Diagnostics.Enter(coverage.EvaluationSupplementalTurns)
 	turnRematch:
 		for _, traversal := range rematched.Traversals {
 			flat := traversal.Portions
@@ -542,17 +578,20 @@ func replaceCrossWindowRoadTangents(ctx context.Context, snapshot Snapshot, poin
 		}
 		const supplementalWindowSize = 192
 		window := windows[after.window]
+		options.Diagnostics.Window(coverage.EvaluationSupplemental, after.window+1)
 		rematched, matchStats, _, err := matchPipelineWindow(ctx, snapshot, points, rules, options, supplementalWindowSize,
 			seamWindowBounds(window.legStart, window.legEnd, window.start, 2, 3), len(recovery) > 0 && recovery[0])
 		if err != nil {
 			if failure, ok := err.(*exhaustedWindow); ok {
 				stats.retries += failure.attempts
 				stats.limited++
+				options.Diagnostics.Enter(coverage.EvaluationSupplementalTangents)
 				continue
 			}
 			return nil, stats, err
 		}
 		stats.add(matchStats)
+		options.Diagnostics.Enter(coverage.EvaluationSupplementalTangents)
 		replaced := false
 		for _, traversal := range rematched.Traversals {
 			flat := traversal.Portions

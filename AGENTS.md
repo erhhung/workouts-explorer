@@ -1,4 +1,31 @@
-# Component Installation Approval
+# Subagent Use
+
+Proactively delegate substantial, self-contained investigations to subagents. Use explore for broad
+repository research and general for suitable multi-step tasks. Run independent investigations in
+parallel when useful.
+
+For substantial tasks, identify independent investigations and run them concurrently in subagents
+when this is likely to reduce elapsed time. Prefer parallel read-only research; parallelize
+implementation only with clearly separated file ownership or isolated worktrees. Keep dependent
+decisions, integration, and verification in the parent.
+
+Keep small lookups, tightly coupled decisions, integration, and final verification in the parent
+session. Avoid concurrent edits to the same files.
+
+Before launching a new subagent, consider whether an existing child session from the current task
+already has relevant context. Resume that child for related follow-up work when supported. Start a
+fresh child for unrelated work or when previous context is stale. When resuming, explain what
+changed and require rechecking relevant files rather than relying solely on earlier findings.
+
+When summarizing or compacting ongoing work, preserve the task scope and continuation ID of subagent
+sessions likely to need follow-up. Do not preserve a catalog of unrelated or obsolete child
+sessions.
+
+Write subagent prompts in normal human-readable sentences with spaces, punctuation, and paragraph
+breaks. Preserve technical identifiers as written. Do not concatenate ordinary words to compress
+prompts.
+
+# Component Installation
 
 Never download or install machine components without the user's explicit prior approval. This
 includes browsers, system packages, runtime libraries, developer tools and project dependencies,
@@ -11,15 +38,21 @@ installing anything; approval to perform a task does not imply approval to insta
 Use existing tools and designated server endpoints, including the Playwright server, whenever
 available instead of installing local replacements.
 
-# Deployment Preference
+# UI Consistency
 
-After implementing and verifying application fixes, deploy the affected services for the user's
-review unless the user explicitly asks not to deploy. Do not wait for a separate deployment request.
+Before implementing or restyling UI, read `docs/ui-style-guide.md` and reuse the closest established
+composition. Check both appearance and behavior against that prior art in light and dark themes;
+preserve feature-specific contracts.
 
 # Image Tag Consistency
 
 Keep Harbor's current image tags consistent with deployed image references. Do not create extra
 dated/review tag aliases for UI-only rollouts.
+
+# Deployment Preference
+
+After implementing and verifying application fixes, deploy the affected services for the user's
+review unless the user explicitly asks not to deploy. Do not wait for a separate deployment request.
 
 # Helm Values Provenance
 
@@ -50,12 +83,6 @@ Keep private e-mail addresses and local/internal hostnames out of public documen
 examples and generated guides. Public domain names are okay. Use generic example addresses and hosts
 for private deployments, and keep real deployment details in ignored private notes. Check templates
 and values comments so regeneration cannot reintroduce private addresses or hosts.
-
-# UI Consistency
-
-Before implementing or restyling UI, read `docs/ui-style-guide.md` and reuse the closest established
-composition. Check both appearance and behavior against that prior art in light and dark themes;
-preserve feature-specific contracts.
 
 # Helm Documentation
 

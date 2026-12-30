@@ -1,12 +1,17 @@
 import { useId, useMemo, useRef, useState, useLayoutEffect, type FormEvent } from "react";
-import { api, type Preferences, type Profile } from "../api";
+import { api, type AccountPreferences, type AccountPreferencesPatch, type Profile } from "../api";
 import { browserTimeZone } from "../browserTimeZone";
+import {
+  accountPreferencesOnly,
+  saveBrowserTablePageSize,
+  tablePageSizeChoices,
+  useBrowserTablePageSize,
+} from "../browserTablePreferences";
 import { DATE_FORMATS, DEFAULT_DATE_FORMAT } from "../date";
 import { applyTheme } from "../theme";
 import * as Dialog from "./Dialog";
 import { ErrorSummary, focusSummary, TextField } from "./FormFields";
 import { PreferenceSelect } from "./PreferenceSelect";
-const PAGE_SIZE_CHOICES = [10, 25, 50, 75, 100];
 const WORKOUT_COLUMN_CHOICES = [
   ["date", "Date"],
   ["type", "Type"],
@@ -97,6 +102,7 @@ export function PreferencesDialog({
   preferences,
   csrfToken,
   pageSizeMaximum,
+  defaultTableRowsPerPage,
   onSaved,
 }: {
   administrator?: boolean;
@@ -105,16 +111,22 @@ export function PreferencesDialog({
   onOpenChange: (open: boolean) => void;
   onCloseFocus: () => void;
   profile: Profile;
-  preferences: Preferences;
+  preferences: AccountPreferences;
   csrfToken: string;
   pageSizeMaximum: number;
-  onSaved: (profile: Profile, preferences: Preferences) => void;
+  defaultTableRowsPerPage?: number;
+  onSaved: (profile: Profile, preferences: AccountPreferences) => void;
 }) {
   const summaryRef = useRef<HTMLDivElement>(null);
   const id = useId();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [dialogElement, setDialogElement] = useState<HTMLDivElement | null>(null);
+  const browserTable = useBrowserTablePageSize({ pageSizeMaximum, defaultTableRowsPerPage });
+  const [pageSizeSelection, setPageSizeSelection] = useState(browserTable.selection);
+  useLayoutEffect(() => {
+    setPageSizeSelection(browserTable.selection);
+  }, [open, browserTable.selection]);
   useLayoutEffect(() => {
     if (!dialogElement || administrator || !open || typeof window.matchMedia !== "function") return;
     const body = dialogElement.querySelector<HTMLElement>(".preferences-body"),
@@ -172,7 +184,7 @@ export function PreferencesDialog({
     () => (open ? sortedTimeZoneOptions(initialTimeZone) : []),
     [open, initialTimeZone],
   );
-  const pageSizeChoices = PAGE_SIZE_CHOICES.filter((choice) => choice <= pageSizeMaximum);
+  const pageSizeChoices = tablePageSizeChoices(pageSizeMaximum);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -212,16 +224,15 @@ export function PreferencesDialog({
       selectedColumns.has(value),
     );
     const nextProfile = { ...profile, fullName: values.fullName.trim() };
-    const preferencePatch = {
-      theme: values.theme as Preferences["theme"],
-      units: values.units as Preferences["units"],
+    const preferencePatch: AccountPreferencesPatch = {
+      theme: values.theme as AccountPreferences["theme"],
+      units: values.units as AccountPreferences["units"],
       timezone: values.timezone,
-      clockFormat: values.clockFormat as Preferences["clockFormat"],
-      dateFormat: values.dateFormat as Preferences["dateFormat"],
-      pageSize,
+      clockFormat: values.clockFormat as AccountPreferences["clockFormat"],
+      dateFormat: values.dateFormat as AccountPreferences["dateFormat"],
       ...(!administrator
         ? {
-            firstWeekday: values.firstWeekday as Preferences["firstWeekday"],
+            firstWeekday: values.firstWeekday as AccountPreferences["firstWeekday"],
             workoutColumns,
             customDateRangeLimit,
             maxConcurrentUploads,
@@ -239,13 +250,15 @@ export function PreferencesDialog({
         csrfToken,
       );
       if (isCurrent && !isCurrent()) return;
-      const saved = await api<Preferences>(
+      const saved = await api<AccountPreferences>(
         administrator ? "/api/admin/me/preferences" : "/api/me/preferences",
         { method: "PATCH", body: JSON.stringify(preferencePatch) },
         csrfToken,
       );
       if (isCurrent && !isCurrent()) return;
-      const savedPreferences = { ...preferences, ...saved };
+      if (values.pageSize !== browserTable.selection)
+        saveBrowserTablePageSize(pageSize, pageSizeMaximum);
+      const savedPreferences = accountPreferencesOnly({ ...preferences, ...saved });
       applyTheme(savedPreferences.theme);
       onSaved(savedProfile, savedPreferences);
       onOpenChange(false);
@@ -367,7 +380,9 @@ export function PreferencesDialog({
                     label="Table rows per page"
                     id={`${id}-page-size`}
                     name="pageSize"
-                    defaultValue={String(preferences.pageSize)}
+                    defaultValue={browserTable.selection}
+                    value={pageSizeSelection}
+                    onValueChange={setPageSizeSelection}
                     options={pageSizeChoices.map((choice) => ({
                       value: String(choice),
                       label: String(choice),

@@ -371,10 +371,10 @@ func (s *Handlers) CreateRegistration(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == nil {
 			preferences := s.Config.UserSettings().DefaultPreferences
-			_, err = tx.Exec(r.Context(), `INSERT INTO app.preferences(account_id,theme,units,timezone,clock_format,date_format,first_weekday,custom_date_range_limit,page_size,workout_columns,initialized_at,prefer_english_map_labels,max_concurrent_uploads)
-                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $11::boolean THEN transaction_timestamp() END,$12,$13)`,
+			_, err = tx.Exec(r.Context(), `INSERT INTO app.preferences(account_id,theme,units,timezone,clock_format,date_format,first_weekday,custom_date_range_limit,workout_columns,initialized_at,prefer_english_map_labels,max_concurrent_uploads)
+                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,CASE WHEN $10::boolean THEN transaction_timestamp() END,$11,$12)`,
 				accountID, preferences.Theme, preferences.Units, timezone, preferences.ClockFormat, preferences.DateFormat,
-				preferences.FirstWeekday, preferences.CustomDateRanges, preferences.TableRowsPerPage, preferences.WorkoutColumns, input.Timezone != nil, preferences.PreferEnglishMapLabels, preferences.MaxConcurrentUploads)
+				preferences.FirstWeekday, preferences.CustomDateRanges, preferences.WorkoutColumns, input.Timezone != nil, preferences.PreferEnglishMapLabels, preferences.MaxConcurrentUploads)
 		}
 		if err == nil {
 			_, err = tx.Exec(r.Context(), `UPDATE app.invitation_tokens SET used_at=transaction_timestamp() WHERE verifier=$1`, verifier)
@@ -593,7 +593,7 @@ func (s *Handlers) UpdateMyPreferences(w http.ResponseWriter, r *http.Request, p
 	for index := range current.WorkoutColumns {
 		columns[index] = string(current.WorkoutColumns[index])
 	}
-	_, err = tx.Exec(r.Context(), `UPDATE app.preferences SET theme=$1,units=$2,timezone=$3,first_weekday=$4,clock_format=$5,workout_columns=$6,page_size=$7,date_range=$8,coverage_diagnostics_enabled=$9,custom_date_range_limit=$10,recent_custom_date_ranges=$11,date_format=$12,prefer_english_map_labels=$13,max_concurrent_uploads=$14,initialized_at=COALESCE(initialized_at,transaction_timestamp()),updated_at=transaction_timestamp() WHERE account_id=$15`, current.Theme, current.Units, current.Timezone, current.FirstWeekday, current.ClockFormat, columns, current.PageSize, nullableStringValue(current.DateRange), current.CoverageDiagnosticsEnabled, current.CustomDateRangeLimit, current.RecentCustomDateRanges, current.DateFormat, current.PreferEnglishMapLabels, current.MaxConcurrentUploads, *session.AccountID)
+	_, err = tx.Exec(r.Context(), `UPDATE app.preferences SET theme=$1,units=$2,timezone=$3,first_weekday=$4,clock_format=$5,workout_columns=$6,date_range=$7,coverage_diagnostics_enabled=$8,custom_date_range_limit=$9,recent_custom_date_ranges=$10,date_format=$11,prefer_english_map_labels=$12,max_concurrent_uploads=$13,initialized_at=COALESCE(initialized_at,transaction_timestamp()),updated_at=transaction_timestamp() WHERE account_id=$14`, current.Theme, current.Units, current.Timezone, current.FirstWeekday, current.ClockFormat, columns, nullableStringValue(current.DateRange), current.CoverageDiagnosticsEnabled, current.CustomDateRangeLimit, current.RecentCustomDateRanges, current.DateFormat, current.PreferEnglishMapLabels, current.MaxConcurrentUploads, *session.AccountID)
 	if err == nil {
 		err = tx.Commit(r.Context())
 	}
@@ -661,11 +661,11 @@ func readPreferencesTx(ctx context.Context, tx pgx.Tx, accountID uuid.UUID, forU
 	var result generated.Preferences
 	var columns []string
 	var dateRange *string
-	query := `SELECT theme,units,timezone,first_weekday,clock_format,workout_columns,page_size,date_range,coverage_diagnostics_enabled,initialized_at IS NOT NULL,custom_date_range_limit,recent_custom_date_ranges,date_format,prefer_english_map_labels,COALESCE(max_concurrent_uploads,$2) FROM app.preferences WHERE account_id=$1`
+	query := `SELECT theme,units,timezone,first_weekday,clock_format,workout_columns,date_range,coverage_diagnostics_enabled,initialized_at IS NOT NULL,custom_date_range_limit,recent_custom_date_ranges,date_format,prefer_english_map_labels,COALESCE(max_concurrent_uploads,$2) FROM app.preferences WHERE account_id=$1`
 	if forUpdate {
 		query += ` FOR UPDATE`
 	}
-	err := tx.QueryRow(ctx, query, accountID, defaultUploads).Scan(&result.Theme, &result.Units, &result.Timezone, &result.FirstWeekday, &result.ClockFormat, &columns, &result.PageSize, &dateRange, &result.CoverageDiagnosticsEnabled, &result.Initialized, &result.CustomDateRangeLimit, &result.RecentCustomDateRanges, &result.DateFormat, &result.PreferEnglishMapLabels, &result.MaxConcurrentUploads)
+	err := tx.QueryRow(ctx, query, accountID, defaultUploads).Scan(&result.Theme, &result.Units, &result.Timezone, &result.FirstWeekday, &result.ClockFormat, &columns, &dateRange, &result.CoverageDiagnosticsEnabled, &result.Initialized, &result.CustomDateRangeLimit, &result.RecentCustomDateRanges, &result.DateFormat, &result.PreferEnglishMapLabels, &result.MaxConcurrentUploads)
 	if err != nil {
 		return generated.Preferences{}, err
 	}
@@ -702,9 +702,6 @@ func ApplyPreferencesPatch(value *generated.Preferences, patch generated.Prefere
 	}
 	if patch.DateFormat != nil {
 		value.DateFormat = generated.PreferencesDateFormat(*patch.DateFormat)
-	}
-	if patch.PageSize != nil {
-		value.PageSize = *patch.PageSize
 	}
 	if patch.CustomDateRangeLimit != nil {
 		value.CustomDateRangeLimit = *patch.CustomDateRangeLimit
@@ -748,13 +745,6 @@ func (s *Handlers) ValidatePreferences(value generated.Preferences) (string, str
 	if !apicore.ValidPreferenceTimezone(value.Timezone) {
 		return "timezone", "time zone must be an IANA time zone name"
 	}
-	maximum := s.Config.PageSizeMaximum
-	if maximum == 0 {
-		maximum = 100
-	}
-	if value.PageSize < 10 || value.PageSize > maximum {
-		return "pageSize", fmt.Sprintf("page size must be between 10 and %d", maximum)
-	}
 	if value.CustomDateRangeLimit < 1 || value.CustomDateRangeLimit > 5 {
 		return "customDateRangeLimit", "custom date ranges must be between 1 and 5"
 	}
@@ -764,13 +754,12 @@ func (s *Handlers) ValidatePreferences(value generated.Preferences) (string, str
 	if value.DateRange.IsSpecified() && !value.DateRange.IsNull() && !ValidDateRangePreference(value.DateRange.MustGet()) {
 		return "dateRange", "date range must be a supported shortcut or an inclusive YYYY-MM-DD/YYYY-MM-DD range"
 	}
-	allowed := map[string]bool{"date": true, "type": true, "duration": true, "distance": true, "pace": true, "calories": true, "heartRate": true, "elevationGain": true}
-	seen := map[string]bool{}
+	seen := map[generated.PreferencesWorkoutColumns]bool{}
 	for _, column := range value.WorkoutColumns {
-		if !allowed[string(column)] || seen[string(column)] {
+		if !column.Valid() || seen[column] {
 			return "workoutColumns", "workout columns contain an unsupported or duplicate value"
 		}
-		seen[string(column)] = true
+		seen[column] = true
 	}
 	return "", ""
 }

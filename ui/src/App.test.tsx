@@ -7,6 +7,7 @@ import { describe, expect, test, vi } from "vitest";
 import indexHtml from "../index.html?raw";
 import { App } from "./App";
 import { SESSION_EXPIRED_EVENT, api, type JobDetail } from "./common/api";
+import { BROWSER_TABLE_PAGE_SIZE_KEY } from "./common/browserTablePreferences";
 import { protectedReturnPath } from "./common/navigation";
 import { applyTheme } from "./common/theme";
 
@@ -35,7 +36,6 @@ const preferences = {
   firstWeekday: "monday",
   clockFormat: "12h",
   workoutColumns: ["date", "type", "distance", "duration"],
-  pageSize: 25,
   customDateRangeLimit: 3,
   recentCustomDateRanges: [],
   initialized: true,
@@ -1532,6 +1532,11 @@ describe("authenticated shell", () => {
       await screen.findByRole("checkbox", { name: /Show Running/ });
       await user.click(screen.getByRole("button", { name: "Select date range" }));
       await user.click(screen.getByRole("menuitem", { name: "Last 7 days" }));
+      await waitFor(() => expect(selectionBodies.at(-1)?.dateRangeEnum).toBe("last-7-days"));
+      await waitFor(() => expect(screen.queryByText("Updating routes...")).not.toBeInTheDocument());
+      await waitFor(() =>
+        expect(screen.getByRole("checkbox", { name: /Show Hiking/ })).toBeEnabled(),
+      );
       await user.click(screen.getByRole("checkbox", { name: /Show Hiking/ }));
       await waitFor(() => expect(selectionBodies.at(-1)?.workoutIds).toEqual([oneWorkout.id]));
       await waitFor(() => expect(screen.queryByText("Updating routes...")).not.toBeInTheDocument());
@@ -3583,7 +3588,43 @@ describe("authenticated shell", () => {
     expect(protectedFailures).toBe(2);
   });
 
-  test("saves profile and every preference with the session CSRF token", async () => {
+  test("browser table pagination uses configured defaults, not legacy account rows, before its first query", async () => {
+    const requests = authenticatedFetch((path, method) => {
+      if (path === "/api/config") return json({ ...publicConfig, defaultTableRowsPerPage: 75 });
+      if (path === "/api/me/preferences" && method === "GET")
+        return json({ ...preferences, pageSize: 100 });
+      if (path.startsWith("/api/workouts?"))
+        return json({
+          ...emptyWorkouts,
+          pagination: {
+            ...emptyWorkouts.pagination,
+            pageSize: Number(new URL(path, "https://test").searchParams.get("pageSize")),
+          },
+        });
+      return undefined as never;
+    });
+    renderApp();
+    const workoutRequests = () =>
+      requests.mock.calls
+        .map(([path]) => String(path))
+        .filter((path) => path.startsWith("/api/workouts?"));
+    await waitFor(() => expect(workoutRequests()).toHaveLength(1));
+    expect(new URL(workoutRequests()[0], "https://test").searchParams.get("pageSize")).toBe("75");
+    act(() => {
+      localStorage.setItem(BROWSER_TABLE_PAGE_SIZE_KEY, "50");
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: BROWSER_TABLE_PAGE_SIZE_KEY,
+          newValue: "50",
+          storageArea: localStorage,
+        }),
+      );
+    });
+    await waitFor(() => expect(workoutRequests()).toHaveLength(2));
+    expect(new URL(workoutRequests()[1], "https://test").searchParams.get("pageSize")).toBe("50");
+  });
+
+  test("saves account preferences with CSRF and table rows only in the browser", async () => {
     const mutations: Array<{ path: string; body: unknown; csrf: string | null }> = [];
     authenticatedFetch((path, method, init) => {
       if (method === "PATCH") {
@@ -3598,7 +3639,7 @@ describe("authenticated shell", () => {
             ...preferences,
             theme: "light",
             units: "metric",
-            pageSize: 50,
+            pageSize: 100,
             customDateRangeLimit: 4,
             dateFormat: "dd/mm/yyyy",
           });
@@ -3690,9 +3731,10 @@ describe("authenticated shell", () => {
       clockFormat: "12h",
       dateFormat: "dd/mm/yyyy",
       workoutColumns: ["date", "type", "duration", "pace"],
-      pageSize: 50,
       customDateRangeLimit: 4,
     });
+    expect(mutations[1].body).not.toHaveProperty("pageSize");
+    expect(localStorage.getItem(BROWSER_TABLE_PAGE_SIZE_KEY)).toBe("50");
     expect(document.documentElement.dataset.theme).toBe("light");
   });
 
@@ -3807,7 +3849,6 @@ describe("authenticated shell", () => {
         firstWeekday: "monday",
         clockFormat: "12h",
         workoutColumns: ["date", "type", "duration", "distance", "calories"],
-        pageSize: 25,
         coverageDiagnosticsEnabled: false,
       },
       csrf: session.csrfToken,

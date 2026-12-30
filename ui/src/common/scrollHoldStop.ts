@@ -1,5 +1,6 @@
 export const SCROLL_HOLD_DELAY = 250;
 const SETTLE_MS = 120;
+const MOVEMENT_TOLERANCE = 5;
 
 type Contact = {
   id: number;
@@ -145,7 +146,10 @@ export function installScrollHoldStop(document: Document = window.document) {
       }
       current.dragged = true;
     }
-    if (Math.hypot(point.clientX - current.anchorX, point.clientY - current.anchorY) >= 2) {
+    if (
+      Math.hypot(point.clientX - current.anchorX, point.clientY - current.anchorY) >=
+      MOVEMENT_TOLERANCE
+    ) {
       current.anchorX = point.clientX;
       current.anchorY = point.clientY;
       current.last = Math.max(current.last, eventTime(event));

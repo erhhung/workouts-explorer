@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 type ingestPhase string
@@ -29,19 +30,26 @@ type ingestPhaseProgress struct {
 }
 
 func (r *Runner) recordIngestPhase(ctx context.Context, job claimedJob, phase ingestPhase, current, total *int64) error {
-	tx, err := beginAccount(ctx, r.db, job.accountID)
+	var tx pgx.Tx
+	err := retryIngestFence(ctx, ingestFenceRetryBudget, func(ctx context.Context) error {
+		var err error
+		tx, err = r.beginIngestPhaseWrite(ctx, job, phase, current, total)
+		return err
+	}, func(ctx context.Context) error {
+		canceled, err := r.observeIngest(ctx, job)
+		if err != nil {
+			return err
+		}
+		if canceled {
+			return errCancellationRequested
+		}
+		return nil
+	})
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	var recorded bool
-	if err := tx.QueryRow(ctx, `SELECT app.record_ingest_phase($1,$2,$3,$4,$5,$6)`,
-		job.id, r.workerID, job.lease, string(phase), current, total).Scan(&recorded); err != nil {
-		return err
-	}
-	if !recorded {
-		return errLeaseLost
-	}
+	// Retry only the uncommitted phase statement, never an uncertain commit.
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
@@ -49,6 +57,31 @@ func (r *Runner) recordIngestPhase(ctx context.Context, job claimedJob, phase in
 		job.ingestPhase.phase = phase
 	}
 	return nil
+}
+
+func (r *Runner) beginIngestPhaseWrite(ctx context.Context, job claimedJob, phase ingestPhase, current, total *int64) (pgx.Tx, error) {
+	tx, err := beginAccount(ctx, r.db, job.accountID)
+	if err != nil {
+		return nil, err
+	}
+	keepTx := false
+	defer func() {
+		if !keepTx {
+			rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+			_ = tx.Rollback(rollbackCtx)
+			cancel()
+		}
+	}()
+	var recorded bool
+	if err := tx.QueryRow(ctx, `SELECT app.record_ingest_phase($1,$2,$3,$4,$5,$6)`,
+		job.id, r.workerID, job.lease, string(phase), current, total).Scan(&recorded); err != nil {
+		return nil, err
+	}
+	if !recorded {
+		return nil, errLeaseLost
+	}
+	keepTx = true
+	return tx, nil
 }
 
 func (r *Runner) ingestCoverageStarted(ctx context.Context, job claimedJob) error {

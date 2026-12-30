@@ -15,6 +15,7 @@ import {
 import { createPortal } from "react-dom";
 import { dateTimeFormatter } from "../formatters";
 import { allowsHover, beginsHover, HOVER_INPUT_CHANGE } from "../hoverInput";
+import { isShortcutElementVisible } from "../keyboardShortcuts";
 import { isTouchPointer, touchesTooltipValue, useTableTooltipTouch } from "./useTableTooltipTouch";
 
 let activePortalTooltip: { id: string; close: () => void } | undefined;
@@ -37,6 +38,9 @@ export function cursorTooltipGap(kind: "shared" | "map" = "shared") {
 }
 
 export const AUTO_HIDE_TOOLTIP_MS = 5000;
+
+// The key identifies the owning action/snapshot, not the callback's render-time identity.
+export type TooltipTouchAction = { key: string; onActivate: () => void };
 
 export function Tooltip({
   id,
@@ -63,6 +67,7 @@ export function Tooltip({
   onDismiss,
   touchTableValue = true,
   touchValue = false,
+  touchAction,
   anchorOrigin = "edge",
 }: {
   id?: string;
@@ -89,6 +94,7 @@ export function Tooltip({
   onDismiss?: () => void;
   touchTableValue?: boolean;
   touchValue?: boolean;
+  touchAction?: TooltipTouchAction;
   anchorOrigin?: "edge" | "center";
 }) {
   const generatedId = useId();
@@ -106,7 +112,7 @@ export function Tooltip({
   const [open, setOpen] = useState(false);
   const [touchPinned, setTouchPinned] = useState(false);
   const touchPin = useRef(false);
-  const touchOwner = useRef({ content, label });
+  const touchOwner = useRef({ content, label, actionKey: touchAction?.key });
   const isPinned = pinned || touchPinned;
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const pointerFrame = useRef<number | undefined>(undefined);
@@ -120,13 +126,25 @@ export function Tooltip({
       Boolean(content.trim()),
     standalone: touchValue,
     trigger: triggerRef,
+    identity: JSON.stringify([content, label, touchAction?.key]),
     onTap: (point) => {
       if (touchPin.current) {
+        const trigger = triggerRef.current;
+        const activate =
+          activePortalTooltip?.id === tooltipId &&
+          touchOwner.current.content === content &&
+          touchOwner.current.label === label &&
+          touchOwner.current.actionKey === touchAction?.key &&
+          trigger &&
+          isShortcutElementVisible(trigger) &&
+          !trigger.closest(":disabled, [aria-disabled='true']");
         close();
+        // Only a second completed tap on the same pinned value may run its owning action.
+        if (activate) touchAction?.onActivate();
         return;
       }
       touchPin.current = true;
-      touchOwner.current = { content, label };
+      touchOwner.current = { content, label, actionKey: touchAction?.key };
       setTouchPinned(true);
       interaction.current.hovered = false;
       interaction.current.focused = false;
@@ -266,7 +284,9 @@ export function Tooltip({
   useEffect(() => {
     if (
       touchPin.current &&
-      (touchOwner.current.content !== content || touchOwner.current.label !== label)
+      (touchOwner.current.content !== content ||
+        touchOwner.current.label !== label ||
+        touchOwner.current.actionKey !== touchAction?.key)
     ) {
       close();
       return;
@@ -291,6 +311,7 @@ export function Tooltip({
     portal,
     content,
     label,
+    touchAction?.key,
     singleLine,
     multiline,
     tooltipId,

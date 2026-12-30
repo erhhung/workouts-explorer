@@ -32,16 +32,16 @@ func TestResolveRangeCalendarRules(t *testing.T) {
 		wantEnd   string
 		wantZone  string
 	}{
-		{"monday week across DST", apicore.RangeInput{Shortcut: shortcut(generated.ThisWeek)}, apicore.ReadPreferences{"America/Denver", "monday", 25}, time.Date(2026, 3, 11, 12, 0, 0, 0, time.UTC), "2026-03-09", "2026-03-15", "America/Denver"},
-		{"spring transition before local midnight", apicore.RangeInput{Shortcut: shortcut(generated.Last7Days)}, apicore.ReadPreferences{"America/New_York", "monday", 25}, time.Date(2026, 3, 8, 4, 59, 0, 0, time.UTC), "2026-03-01", "2026-03-07", "America/New_York"},
-		{"spring transition after local midnight", apicore.RangeInput{Shortcut: shortcut(generated.Last7Days)}, apicore.ReadPreferences{"America/New_York", "monday", 25}, time.Date(2026, 3, 8, 5, 1, 0, 0, time.UTC), "2026-03-02", "2026-03-08", "America/New_York"},
-		{"fall transition before local midnight", apicore.RangeInput{Shortcut: shortcut(generated.Last7Days)}, apicore.ReadPreferences{"America/New_York", "monday", 25}, time.Date(2026, 11, 1, 3, 59, 0, 0, time.UTC), "2026-10-25", "2026-10-31", "America/New_York"},
-		{"fall transition after local midnight", apicore.RangeInput{Shortcut: shortcut(generated.Last7Days)}, apicore.ReadPreferences{"America/New_York", "monday", 25}, time.Date(2026, 11, 1, 4, 1, 0, 0, time.UTC), "2026-10-26", "2026-11-01", "America/New_York"},
-		{"unusual offset local midnight", apicore.RangeInput{Shortcut: shortcut(generated.Last7Days)}, apicore.ReadPreferences{"Pacific/Chatham", "monday", 25}, time.Date(2026, 8, 5, 11, 16, 0, 0, time.UTC), "2026-07-31", "2026-08-06", "Pacific/Chatham"},
-		{"sunday last week across year", apicore.RangeInput{Shortcut: shortcut(generated.LastWeek)}, apicore.ReadPreferences{"Pacific/Auckland", "sunday", 25}, time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC), "2025-12-21", "2025-12-27", "Pacific/Auckland"},
-		{"last seven is inclusive", apicore.RangeInput{Shortcut: shortcut(generated.Last7Days)}, apicore.ReadPreferences{"UTC", "monday", 25}, time.Date(2026, 8, 5, 23, 0, 0, 0, time.UTC), "2026-07-30", "2026-08-05", "UTC"},
-		{"last month leap boundary", apicore.RangeInput{Shortcut: shortcut(generated.LastMonth)}, apicore.ReadPreferences{"UTC", "monday", 25}, time.Date(2024, 3, 15, 0, 0, 0, 0, time.UTC), "2024-02-01", "2024-02-29", "UTC"},
-		{"explicit ignores override", apicore.RangeInput{Start: date("2026-03-08"), End: date("2026-03-09"), Timezone: apicore.StringPointer("Not/AZone")}, apicore.ReadPreferences{"America/New_York", "monday", 25}, time.Time{}, "2026-03-08", "2026-03-09", "America/New_York"},
+		{"monday week across DST", apicore.RangeInput{Shortcut: shortcut(generated.ThisWeek)}, apicore.ReadPreferences{"America/Denver", "monday"}, time.Date(2026, 3, 11, 12, 0, 0, 0, time.UTC), "2026-03-09", "2026-03-15", "America/Denver"},
+		{"spring transition before local midnight", apicore.RangeInput{Shortcut: shortcut(generated.Last7Days)}, apicore.ReadPreferences{"America/New_York", "monday"}, time.Date(2026, 3, 8, 4, 59, 0, 0, time.UTC), "2026-03-01", "2026-03-07", "America/New_York"},
+		{"spring transition after local midnight", apicore.RangeInput{Shortcut: shortcut(generated.Last7Days)}, apicore.ReadPreferences{"America/New_York", "monday"}, time.Date(2026, 3, 8, 5, 1, 0, 0, time.UTC), "2026-03-02", "2026-03-08", "America/New_York"},
+		{"fall transition before local midnight", apicore.RangeInput{Shortcut: shortcut(generated.Last7Days)}, apicore.ReadPreferences{"America/New_York", "monday"}, time.Date(2026, 11, 1, 3, 59, 0, 0, time.UTC), "2026-10-25", "2026-10-31", "America/New_York"},
+		{"fall transition after local midnight", apicore.RangeInput{Shortcut: shortcut(generated.Last7Days)}, apicore.ReadPreferences{"America/New_York", "monday"}, time.Date(2026, 11, 1, 4, 1, 0, 0, time.UTC), "2026-10-26", "2026-11-01", "America/New_York"},
+		{"unusual offset local midnight", apicore.RangeInput{Shortcut: shortcut(generated.Last7Days)}, apicore.ReadPreferences{"Pacific/Chatham", "monday"}, time.Date(2026, 8, 5, 11, 16, 0, 0, time.UTC), "2026-07-31", "2026-08-06", "Pacific/Chatham"},
+		{"sunday last week across year", apicore.RangeInput{Shortcut: shortcut(generated.LastWeek)}, apicore.ReadPreferences{"Pacific/Auckland", "sunday"}, time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC), "2025-12-21", "2025-12-27", "Pacific/Auckland"},
+		{"last seven is inclusive", apicore.RangeInput{Shortcut: shortcut(generated.Last7Days)}, apicore.ReadPreferences{"UTC", "monday"}, time.Date(2026, 8, 5, 23, 0, 0, 0, time.UTC), "2026-07-30", "2026-08-05", "UTC"},
+		{"last month leap boundary", apicore.RangeInput{Shortcut: shortcut(generated.LastMonth)}, apicore.ReadPreferences{"UTC", "monday"}, time.Date(2024, 3, 15, 0, 0, 0, 0, time.UTC), "2024-02-01", "2024-02-29", "UTC"},
+		{"explicit ignores override", apicore.RangeInput{Start: date("2026-03-08"), End: date("2026-03-09"), Timezone: apicore.StringPointer("Not/AZone")}, apicore.ReadPreferences{"America/New_York", "monday"}, time.Time{}, "2026-03-08", "2026-03-09", "America/New_York"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -69,7 +69,7 @@ func TestResolveRangeValidation(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			_, field, err := apicore.ResolveRange(test.input, apicore.ReadPreferences{"UTC", "monday", 25}, time.Now())
+			_, field, err := apicore.ResolveRange(test.input, apicore.ReadPreferences{"UTC", "monday"}, time.Now())
 			if err == nil || field != test.field {
 				t.Fatalf("field=%q err=%v", field, err)
 			}
@@ -89,7 +89,7 @@ func TestResolveRangeTimeZoneValidationMessages(t *testing.T) {
 		{"invalid override", "tz", "must be a valid IANA time zone", apicore.RangeInput{Shortcut: &shortcut, Timezone: apicore.StringPointer("Mars/Olympus")}, "UTC"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, field, err := apicore.ResolveRange(test.input, apicore.ReadPreferences{test.zone, "monday", 25}, time.Now())
+			_, field, err := apicore.ResolveRange(test.input, apicore.ReadPreferences{test.zone, "monday"}, time.Now())
 			if field != test.field || err == nil || err.Error() != test.message {
 				t.Fatalf("field=%q err=%v", field, err)
 			}

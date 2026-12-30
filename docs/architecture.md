@@ -98,6 +98,15 @@ The UI uses product-owned table components and semantic HTML. Atkinson Hyperlegi
 with the UI for readable, consistent typography without a browser dependency on an external font
 host. The [UI style guide](ui-style-guide.md) defines the shared interaction and visual language.
 
+The UI fully supports desktop, iPad-sized and iPhone-sized screens, including touch, orientation,
+keyboard, zoom and accessibility in both themes. The owner has accepted iPhone-sized UI/UX
+verification. Shared responsive shell, table, paging and Map components adapt to the available
+space, with **440 x 956 CSS pixels** retained as the primary iPhone portrait browser reference. The
+[responsive contract](functional-spec.md#feature-use-the-responsive-interface) owns adaptation
+behavior; the [acceptance guide](tablet-ui-acceptance.md#current-policy-full-iphone-support) and
+[development progress](development-progress.md) retain the recorded browser, native Simulator and
+owner-review evidence.
+
 ### Data And Processing
 
 | Technology | Role And Reason For Selection |
@@ -124,10 +133,10 @@ adding a broker, distributed cache or search cluster for the intended installati
 | OpenTelemetry | Optional vendor-neutral instrumentation and export. Application telemetry can join the operator's collector, metrics, tracing and dashboard stack. |
 | Go tests, Vitest and Testing Library | Backend contracts, database integration and UI state/interaction checks using tools native to each application layer. |
 | Playwright with Chromium | Automated desktop-sized browser checks for navigation, maps, keyboard/pointer interaction and responsive light/dark layouts. Reproducible browser sessions support regression verification. |
-| Xcode Simulator and `ios_webkit_debug_proxy` | Safari/WebKit verification on simulated iPad-sized touch devices. The simulator supports tablet touch, orientation and viewport checks, while the proxy enables Safari inspection and automation. |
+| Xcode Simulator and `ios_webkit_debug_proxy` | Safari/WebKit verification on simulated iPad-sized and iPhone-sized touch devices. The simulator supports touch, orientation and viewport checks, while the proxy enables Safari inspection and automation. |
 
-Browser verification uses both targets to cover desktop Chromium and iPad Safari behavior, including
-their different rendering engines and input models.
+Browser verification uses both targets to cover desktop Chromium and iPad/iPhone Safari behavior,
+including their different rendering engines and input models.
 
 Exact dependency versions and build commands belong in the dependency manifests and
 [contributor guide](../CONTRIBUTING.md). Architecture decision records explain the principal
@@ -146,7 +155,9 @@ application code and database policies.
 
 Imported activities are normalized into one domain model. Provider identity and source provenance
 remain distinct from user-facing labels. Repeated imports update the same activity when appropriate;
-source replacement and deletion suppression prevent duplicate or resurrected workouts.
+source ownership prevents duplicates, and pending-deletion fences protect active cleanup. Completed
+deletion permits later reimport from the original input, recreating missing activities under new
+identities while retaining the deletion audit.
 
 ### Shared Public Map Data
 

@@ -8,8 +8,14 @@ import * as Dialog from "../../common/components/Dialog";
 import { PageNavigation } from "../../common/components/PageNavigation";
 import { useTabActive } from "../../common/components/RetainedTab";
 import { SortIndicator } from "../../common/components/SortIndicator";
-import { TableActionMenuContent } from "../../common/components/TableActionMenuContent";
+import {
+  TableActionMenuContent,
+  TableActionMenuRoot,
+  TableActionMenuTrigger,
+} from "../../common/components/TableActionMenuContent";
 import { TableCellValue } from "../../common/components/TableCellValue";
+import { TableMessageContent } from "../../common/components/TableViewport";
+import { TableRetryAction } from "../../common/components/TableRetryAction";
 import { TextAction } from "../../common/components/TextAction";
 import { Tooltip } from "../../common/components/Tooltip";
 import { formatDateOnly, formatEnglishDate } from "../../common/date";
@@ -148,7 +154,7 @@ function UserActions({
     return () => window.clearTimeout(timer);
   }, [open, entry.activeSessionExpiresAt, sessionClock]);
   return (
-    <DropdownMenu.Root
+    <TableActionMenuRoot
       open={open && enabled}
       onOpenChange={(next) => {
         const request = ++menuRequest.current;
@@ -161,14 +167,14 @@ function UserActions({
         void onRefresh().then(done, done);
       }}
     >
-      <DropdownMenu.Trigger
+      <TableActionMenuTrigger
         ref={trigger}
         className="data-table-action-trigger"
         aria-label={`Actions for ${entry.username ?? entry.email}`}
         disabled={!enabled}
       >
         <span aria-hidden="true">...</span>
-      </DropdownMenu.Trigger>
+      </TableActionMenuTrigger>
       <DropdownMenu.Portal>
         <TableActionMenuContent className="admin-user-actions">
           <DropdownMenu.Item
@@ -229,7 +235,7 @@ function UserActions({
           )}
         </TableActionMenuContent>
       </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    </TableActionMenuRoot>
   );
 }
 
@@ -726,11 +732,25 @@ export function AdminUsers({
         </DataTable>
         {!items.length && (
           <TableEmptyMessage>
-            {directory.isPending
-              ? "Loading users..."
-              : directory.isError
-                ? "Users are unavailable."
-                : tableEmptyMessage("users")}
+            {directory.isPending ? (
+              "Loading users..."
+            ) : directory.isError ? (
+              <TableMessageContent
+                action={
+                  !directory.isFetching ? (
+                    <TableRetryAction
+                      onRetry={() => directory.refetch()}
+                      retryKey={directory.error}
+                      focusRef={trigger}
+                    />
+                  ) : undefined
+                }
+              >
+                Users are unavailable.
+              </TableMessageContent>
+            ) : (
+              tableEmptyMessage("users")
+            )}
           </TableEmptyMessage>
         )}
       </div>
@@ -753,7 +773,7 @@ export function AdminUsers({
           {actionError}
         </p>
       )}
-      {directory.isError && (
+      {directory.isError && items.length > 0 && (
         <div className="query-error" role="alert">
           <span>Users could not be refreshed.</span>
           <button className="secondary" onClick={() => void directory.refetch()}>

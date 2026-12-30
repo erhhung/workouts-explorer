@@ -4,9 +4,9 @@ import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import {
   api,
   DEFAULT_WORKOUT_SORT,
+  type AccountPreferences,
   type DateRangePreference,
   type MapSelectionWorkout,
-  type Preferences,
   type PublicConfig,
   type Session,
   type WorkoutSort,
@@ -14,9 +14,10 @@ import {
 import { PasswordResetForm } from "../common/auth/RecoveryViews";
 import { ownerResetReturnTo, rememberResetPage } from "../common/auth/passwordResetNavigation";
 import type { OwnerInitialization } from "../common/auth/sessionInitialization";
+import { useBrowserTablePageSize } from "../common/browserTablePreferences";
 import { AboutDialog, AccountMenu } from "../common/components/AccountMenu";
 import { ApplicationLoadingState } from "../common/components/ApplicationLoadingState";
-import { HeaderBrandLink } from "../common/components/HeaderBrandLink";
+import { ResponsiveHeader } from "../common/components/ResponsiveHeader";
 import { Mark } from "../common/components/Mark";
 import { PreferencesDialog } from "../common/components/PreferencesDialog";
 import { rangeForWorkoutNavigation, type MapWorkoutTarget } from "./map/routeNavigation";
@@ -25,7 +26,7 @@ import { DateFormatProvider } from "../common/components/DateFormat";
 import { LazyWorkspace } from "../common/components/LazyWorkspace";
 import { RetainedTab } from "../common/components/RetainedTab";
 import { useKeyboardShortcut } from "../common/keyboardShortcuts";
-import { acceptResetSession, AppLink, navigate } from "../common/navigation";
+import { acceptResetSession, navigate } from "../common/navigation";
 import { applyTheme } from "../common/theme";
 import { AnnouncementBanners } from "./AnnouncementBanners";
 import { initialRange } from "./dateRanges";
@@ -80,7 +81,12 @@ export default function UserApp({
     if (!resetting) rememberResetPage(session, path);
   }, [session.id, path, resetting]);
   const [contentFocusRequest, setContentFocusRequest] = useState(0);
-  const [data, setData] = useState(initialization.data);
+  const [accountData, setData] = useState(initialization.data);
+  const { pageSize } = useBrowserTablePageSize(config);
+  const data = useMemo(
+    () => accountData && { ...accountData, preferences: { ...accountData.preferences, pageSize } },
+    [accountData, pageSize],
+  );
   const initialized = useRef(false);
   const [visitRange, setVisitRange] = useState<DateRangePreference>();
   const [workoutSort, setWorkoutSort] = useState<WorkoutSort>(DEFAULT_WORKOUT_SORT);
@@ -251,7 +257,7 @@ export default function UserApp({
     if (next !== selectedRange) {
       selectDateRange(next);
       const sequence = dateNavigationSequence.current;
-      void api<Preferences>(
+      void api<AccountPreferences>(
         "/api/me/preferences",
         { method: "PATCH", body: JSON.stringify({ dateRange: next }) },
         session.csrfToken,
@@ -308,9 +314,11 @@ export default function UserApp({
     const previous = data.preferences.theme;
     const theme = previous === "dark" ? "light" : "dark";
     applyTheme(theme);
-    setData({ ...data, preferences: { ...data.preferences, theme } });
+    setData((current) =>
+      current ? { ...current, preferences: { ...current.preferences, theme } } : current,
+    );
     try {
-      const preferences = await api<Preferences>(
+      const preferences = await api<AccountPreferences>(
         "/api/me/preferences",
         { method: "PATCH", body: JSON.stringify({ theme }) },
         session.csrfToken,
@@ -351,59 +359,48 @@ export default function UserApp({
         />
       )}
       <div className="shell owner-shell" ref={shell} hidden={resetting} inert={resetting}>
-        <header className="app-header">
-          <HeaderBrandLink home="/" onNavigate={() => navigate("/")}>
-            <Mark compact />
-            <span>Workouts Explorer</span>
-          </HeaderBrandLink>
-          <nav aria-label="Primary">
-            <AppLink
-              to="/"
-              current={!dataSyncRoute && !mapRoute && !statsRoute}
-              onNavigate={() => prepareTabNavigation("/")}
-            >
-              Summary
-            </AppLink>
-            <AppLink
-              to="/map"
-              current={mapRoute}
-              onNavigate={() => {
-                prepareTabNavigation("/map");
+        <ResponsiveHeader
+          home="/"
+          onBrandNavigate={() => navigate("/")}
+          brand={
+            <>
+              <Mark compact />
+              <span>Workouts Explorer</span>
+            </>
+          }
+          navigationLabel="Primary"
+          tabs={[
+            ["/", "Summary"],
+            ["/map", "Map"],
+            ["/stats", "Stats"],
+            ["/data-sync", "Data Sync"],
+          ].map(([href, label]) => ({
+            href,
+            label,
+            current: activeTab === href,
+            onNavigate: () => {
+              prepareTabNavigation(href);
+              navigate(href);
+            },
+          }))}
+          account={
+            <AccountMenu
+              profile={data.profile}
+              theme={data.preferences.theme}
+              triggerRef={avatarTriggerRef}
+              onPreferences={() => setDialog("preferences")}
+              onDataSources={() => setDialog("sources")}
+              onResetPassword={() => {
+                setDialog(null);
+                navigate(`/account/reset-password?returnTo=${encodeURIComponent(path)}`);
               }}
-            >
-              Map
-            </AppLink>
-            <AppLink
-              to="/stats"
-              current={statsRoute}
-              onNavigate={() => prepareTabNavigation("/stats")}
-            >
-              Stats
-            </AppLink>
-            <AppLink
-              to="/data-sync"
-              current={dataSyncRoute}
-              onNavigate={() => prepareTabNavigation("/data-sync")}
-            >
-              Data Sync
-            </AppLink>
-          </nav>
-          <AccountMenu
-            profile={data.profile}
-            theme={data.preferences.theme}
-            triggerRef={avatarTriggerRef}
-            onPreferences={() => setDialog("preferences")}
-            onDataSources={() => setDialog("sources")}
-            onResetPassword={() => {
-              setDialog(null);
-              navigate(`/account/reset-password?returnTo=${encodeURIComponent(path)}`);
-            }}
-            onSwitchTheme={() => void switchTheme()}
-            onAbout={() => setDialog("about")}
-            onSignout={() => signout.mutate()}
-            signingOut={signout.isPending}
-          />
-        </header>
+              onSwitchTheme={() => void switchTheme()}
+              onAbout={() => setDialog("about")}
+              onSignout={() => signout.mutate()}
+              signingOut={signout.isPending}
+            />
+          }
+        />
         <AnnouncementBanners
           sessionId={session.id}
           polling={config.pollingIntervalSeconds}
@@ -418,13 +415,19 @@ export default function UserApp({
           </div>
         )}
         <PreferencesDialog
+          isCurrent={() =>
+            mounted.current &&
+            queryClient.getQueryData<Session>(["session"])?.id === session.id &&
+            queryClient.getQueryData<Session>(["session"])?.csrfToken === session.csrfToken
+          }
           open={dialog === "preferences"}
           onOpenChange={(open) => setDialog(open ? "preferences" : null)}
           onCloseFocus={() => setContentFocusRequest((current) => current + 1)}
           profile={data.profile}
-          preferences={data.preferences}
+          preferences={accountData!.preferences}
           csrfToken={session.csrfToken}
           pageSizeMaximum={config.pageSizeMaximum}
+          defaultTableRowsPerPage={config.defaultTableRowsPerPage}
           onSaved={(profile, preferences) => {
             if (
               preferences.coverageDiagnosticsEnabled !== data.preferences.coverageDiagnosticsEnabled

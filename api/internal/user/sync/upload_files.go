@@ -26,6 +26,7 @@ const uploadJobFilesSQL = `WITH inventory AS (
    WHEN transfer_state='canceled' OR (transfer_state<>'accepted' AND (cancel_intent OR session_state IN('cancel-requested','canceled') OR input_state='canceled')) THEN 'upload-canceled'
    WHEN transfer_state='pending' THEN 'upload-pending'
    WHEN transfer_state='receiving' THEN 'uploading'
+   WHEN processing_skipped THEN 'skipped'
    WHEN processing_state='succeeded' THEN 'succeeded'
    WHEN processing_state='failed' THEN 'processing-failed'
    WHEN processing_state='canceled' OR cancel_intent OR session_state IN('cancel-requested','canceled','abandoned') OR input_state IN('canceled','abandoned') THEN 'processing-canceled'

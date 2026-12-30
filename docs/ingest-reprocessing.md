@@ -14,9 +14,10 @@ Reprocessing files is distinct from rebuilding display projections or refreshing
 
 New bounded runs use the same metadata-based skip policy as incremental runs, restricted to the
 inclusive export-file date range. Unchanged successful files are skipped without reread/download
-when their ownership-blocked epoch is absent or current. New, failed, changed and stale
-ownership-blocked files are processed. The date comes from the eligible export filename, not the
-workout timestamp. Eligibility, source/account scope and date bounds are never bypassed by force.
+when their ownership-blocked epoch is absent or current and their workout-membership receipt still
+proves complete availability. New, failed, changed, incomplete and stale ownership-blocked files are
+processed. The date comes from the eligible export filename, not the workout timestamp. Eligibility,
+source/account scope and date bounds are never bypassed by force.
 
 The old behavior, downloading and processing every eligible file in a range, is available for a
 **new** run only through `reprocessAllFiles: true`. Existing persisted bounded jobs whose flag is
@@ -24,11 +25,26 @@ absent retain their original force policy; this compatibility rule does not chan
 new API requests.
 
 File reprocessing is not workout duplication or forced Coverage rematching. Provider identity,
-source ownership, deletion suppression, normalized-content deduplication and route identity still
-apply. Identical content keeps the same workout and route; changed content follows ordinary
-transactional update rules. Unchanged reimports do not guarantee new Coverage jobs or reset
+source ownership, pending-deletion fences, normalized-content deduplication and route identity still
+apply. Identical content keeps the same available workout and route; changed content follows
+ordinary transactional update rules. Unchanged reimports do not guarantee new Coverage jobs or reset
 failed-target retry budgets. The distinct proven source-adoption Coverage obligation remains
 unchanged; `reprocessAllFiles` is not a Coverage-force option.
+
+Manual upload, manual sync and automated sync must all admit a file again if any of its imported
+workouts was deleted. A successful byte/metadata receipt alone is insufficient: the receipt records
+the parsed workout count and reuse also verifies that every corresponding workout remains available.
+Missing workouts are recreated with new UUIDs; surviving workouts are unchanged or updated according
+to their incoming content. Pending deletions stay fenced, and completed deletion audits remain
+immutable. Historical receipts without a trustworthy original workout count require revalidation
+when scanned, rather than guessing completeness from the import events that survived deletion.
+
+Browser uploads use the same availability proof after receiving and verifying the bytes. A checksum
+index locates prior evidence without opening the export again. Receipts retain full-input and
+source-group workout counts so a surviving group alone cannot establish a multi-owner file's
+completeness. Complete inputs can skip parsing and downstream processing; incomplete or unknown
+evidence follows normal parsing. Transfer still happens and retains its independent outcome. A skip
+does not fabricate per-workout unchanged counts.
 
 ## Manual Sync Control
 
@@ -178,7 +194,7 @@ remain readable with their original effective policy.
 Only a committed source live-to-deleted transition advances the account ownership epoch. Adoption,
 disabling auto-sync, connection changes and credential refresh do not. Stale blocked evidence is
 reconsidered by a fresh eligible job; source deletion itself starts no sync. Force never permits
-stealing a live owner's workout, crossing accounts, resurrecting a deletion or bypassing ambiguity
+stealing a live owner's workout, crossing accounts, racing pending deletion or bypassing ambiguity
 checks.
 
 ## Metadata Is Not Content Integrity

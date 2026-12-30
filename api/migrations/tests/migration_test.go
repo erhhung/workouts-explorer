@@ -613,9 +613,9 @@ func TestParkAttributionMigrationContract(t *testing.T) {
 	for _, required := range []string{
 		"CREATE TABLE app.coverage_parks", "CREATE TABLE app.workout_park_attributions",
 		"CREATE TABLE app.account_park_daily_rollups", "CREATE FUNCTION app.attribute_workout_segment_to_park",
-		"workouts:park_id", "workouts:park_kind", "park_kind IN ('local-park','nature-reserve','protected-area','state-park','national-park')",
+		"workouts:park_id", "workouts:park_kind", "park_kind IN ('local_park','nature_reserve','protected_area','state_park','national_park')",
 		"locality_relation_id IS NULL AND locality_relation_version IS NULL AND locality_name IS NULL",
-		"park_kind IN ('state-park','national-park') OR locality_relation_id IS NOT NULL", "COALESCE(segment.tags->>'service','') IN ('driveway','parking_aisle')",
+		"park_kind IN ('state_park','national_park') OR locality_relation_id IS NOT NULL", "COALESCE(segment.tags->>'service','') IN ('driveway','parking_aisle')",
 		"segment.tags->>'amenity' IS DISTINCT FROM 'parking'", "SELECT park.park_id,park.name,park.locality_name,'park'",
 		"local-park-attributed unnamed segments exclusively", "regional park as display context in migration 019",
 		"schema_version=18,minimum_runtime_version=17",
@@ -654,9 +654,9 @@ func TestCoverageExplorerReadsMigrationContract(t *testing.T) {
 		"\"countBucket\"",
 		"COALESCE(segment.tags->>'service','') IN ('driveway','parking_aisle')",
 		"segment.tags->>'amenity' IS DISTINCT FROM 'parking'",
-		"path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state-park','national-park')",
-		"metadata.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state-park','national-park')",
-		"path.name IS NOT NULL OR checked.tags->>'workouts:park_kind' IN ('state-park','national-park')",
+		"path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state_park','national_park')",
+		"metadata.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state_park','national_park')",
+		"path.name IS NOT NULL OR checked.tags->>'workouts:park_kind' IN ('state_park','national_park')",
 		"regional_park_path_context", "COALESCE(regional_park.locality_name,identity.locality_name)",
 		"workouts:education_id", "workouts:education_name", "THEN 'other'",
 		"coverage.applied_route_input_revision IS NOT NULL",
@@ -698,7 +698,7 @@ func TestFacilityCoverageIdentityMigrationContract(t *testing.T) {
 			"GROUP BY COALESCE(NULLIF(checked.tags->>'workouts:education_id', '')::uuid, checked.logical_path_id)",
 			"NOT (segment.highway = 'service' AND COALESCE(segment.tags->>'service', '') IN ('driveway', 'parking_aisle'))",
 			"segment.tags->>'amenity' IS DISTINCT FROM 'parking'",
-			"path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state-park', 'national-park') OR NOT (segment.tags ? 'workouts:park_id')",
+			"path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state_park', 'national_park') OR NOT (segment.tags ? 'workouts:park_id')",
 		} {
 			if !sqlStrings.Contains(body, required) {
 				t.Errorf("%s is missing %q", declaration, required)
@@ -729,7 +729,7 @@ func TestFacilityCoverageIdentityMigrationContract(t *testing.T) {
 	detail := functionBody(t, up, "CREATE OR REPLACE FUNCTION app.map_selection_coverage_entity_detail")
 	for _, required := range []string{
 		"COALESCE(NULLIF(segment.tags->>'workouts:education_id', '')::uuid, match.logical_path_id) = metadata.entity_id",
-		"path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state-park', 'national-park') OR NOT (segment.tags ? 'workouts:park_id')",
+		"path.name IS NOT NULL OR segment.tags->>'workouts:park_kind' IN ('state_park', 'national_park') OR NOT (segment.tags ? 'workouts:park_id')",
 	} {
 		if !sqlStrings.Contains(detail, required) {
 			t.Errorf("education detail is missing %q", required)

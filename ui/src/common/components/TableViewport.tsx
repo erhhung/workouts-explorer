@@ -6,6 +6,23 @@ import { createPageTableViewport } from "../pageTableViewport";
 import { useTableRowDividers } from "../useTableRowDividers";
 import { DataTable } from "./DataTable";
 
+export function TableMessageContent({
+  children,
+  action,
+}: {
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return action ? (
+    <span className="table-message-content">
+      <span>{children}</span>
+      <span className="table-message-action">{action}</span>
+    </span>
+  ) : (
+    <span>{children}</span>
+  );
+}
+
 export function TableViewport({
   className,
   rowSlots,
@@ -13,10 +30,12 @@ export function TableViewport({
   rowSample,
   rowClassName,
   message,
+  messageAction,
   busy,
   stickyHeader = false,
   fitDialogRows = false,
   fitPageRows = false,
+  pageFitFallback,
   previewPixels = 0,
   flush = false,
   scrollLabel,
@@ -29,10 +48,14 @@ export function TableViewport({
   rowSample: ReactNode;
   rowClassName?: string;
   message?: string;
+  /** Optional recovery controls; the rest of the message overlay stays pointer-transparent. */
+  messageAction?: ReactNode;
   busy: boolean;
   stickyHeader?: boolean;
   fitDialogRows?: boolean;
   fitPageRows?: boolean;
+  /** Let the page scroll at the fallback capacity when the minimum complete rows cannot fit. */
+  pageFitFallback?: { minimumRows: number; rowSlots: number };
   previewPixels?: number;
   flush?: boolean;
   scrollLabel?: string;
@@ -41,6 +64,8 @@ export function TableViewport({
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const sample = useRef<HTMLTableRowElement>(null);
+  const minimumPageRows = pageFitFallback?.minimumRows,
+    fallbackRowSlots = pageFitFallback?.rowSlots;
   useLayoutEffect(() => {
     const root = frame.current,
       scroll = scrollRef.current,
@@ -144,17 +169,34 @@ export function TableViewport({
         }
       }
       const pageMaximum = fitPageRows
-          ? (pageViewport?.maximum() ?? pageTableMaximumHeight(root))
-          : undefined,
+        ? (pageViewport?.maximum() ?? pageTableMaximumHeight(root))
+        : undefined;
+      const rowsHeight = (slots: number) =>
+        pageHeights.slice(0, slots).reduce((height, next) => height + next, 0) +
+        Math.max(0, slots - pageHeights.length) * rowHeight;
+      const nonRowHeight = headerHeight + top + bottom + scrollbarHeight,
+        pageFitDisabled =
+          pageMaximum !== undefined &&
+          minimumPageRows !== undefined &&
+          pageMaximum + 0.000001 < nonRowHeight + rowsHeight(minimumPageRows);
+      if (pageFitDisabled) fittedRows = fallbackRowSlots ?? rowSlots;
+      const maximum = pageFitDisabled ? undefined : pageMaximum,
         naturalHeight =
-          headerHeight + fittedRows * rowHeight + previewHeight + top + bottom + scrollbarHeight;
+          nonRowHeight +
+          (minimumPageRows !== undefined ? rowsHeight(fittedRows) : fittedRows * rowHeight) +
+          previewHeight;
+      root.toggleAttribute("data-page-fit-fallback", pageFitDisabled);
       if (pageMaximum !== undefined) {
         const scope = pageTableContext(root)?.scope;
-        scope?.style.setProperty("--page-table-max-height", `${pageMaximum}px`);
+        // Keep retained busy wrappers bounded to the current mode without feeding their height
+        // back into the available-space measurement.
+        const next = `${pageFitDisabled ? naturalHeight : pageMaximum}px`;
+        if (scope?.style.getPropertyValue("--page-table-max-height") !== next)
+          scope?.style.setProperty("--page-table-max-height", next);
       }
       const values: Record<string, number> = {
         "--table-viewport-height":
-          pageMaximum === undefined ? naturalHeight : Math.min(naturalHeight, pageMaximum),
+          maximum === undefined ? naturalHeight : Math.min(naturalHeight, maximum),
         "--table-viewport-header": headerHeight + top,
         "--table-viewport-left": px("border-left-width"),
         "--table-viewport-right": scroll.offsetWidth - scroll.clientWidth - px("border-left-width"),
@@ -282,7 +324,17 @@ export function TableViewport({
         window.visualViewport?.removeEventListener("resize", schedule);
       }
     };
-  }, [rowSlots, rowClassName, scrollRef, stickyHeader, fitDialogRows, fitPageRows, previewPixels]);
+  }, [
+    rowSlots,
+    rowClassName,
+    scrollRef,
+    stickyHeader,
+    fitDialogRows,
+    fitPageRows,
+    minimumPageRows,
+    fallbackRowSlots,
+    previewPixels,
+  ]);
   useTableRowDividers(scrollRef);
   return (
     <div
@@ -311,7 +363,7 @@ export function TableViewport({
       </DataTable>
       {message && (
         <div className="table-viewport-message content-state-message" role="status">
-          <span>{message}</span>
+          <TableMessageContent action={messageAction}>{message}</TableMessageContent>
         </div>
       )}
     </div>

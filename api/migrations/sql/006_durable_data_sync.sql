@@ -809,8 +809,8 @@ BEGIN
     END IF;
     SELECT severity, title, message INTO notification_severity, notification_title, notification_message FROM (VALUES
         ('succeeded', 'info', 'Data sync completed', 'Your requested data sync completed successfully.'),
-        ('partially-succeeded', 'warning', 'Data sync partially completed', 'Data sync completed, but one or more sources did not finish.'),
-        ('failed', 'error', 'Data sync failed', 'Data sync could not be completed. You can retry the unsuccessful sources.'),
+        ('partially-succeeded', 'warning', 'Data sync completed with errors', 'One or more sources encountered errors during sync. Review the sync task for details.'),
+        ('failed', 'error', 'Data sync failed', 'Data sync could not be completed. Verify the source configuration, then try again.'),
         ('canceled', 'info', 'Data sync canceled', 'Your requested data sync was canceled.')
     ) policy(status, severity, title, message) WHERE status = NEW.status;
     INSERT INTO app.notifications(id, account_id, type, severity, condition_key, subject_type, subject_id, job_id, title, message)

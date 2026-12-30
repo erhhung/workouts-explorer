@@ -155,3 +155,32 @@ test("rapid sidebar presses advance while a route transition has not committed",
   fireEvent.keyDown(document, { key: "ArrowUp", shiftKey: true });
   expect(selected).toHaveBeenLastCalledWith("Regions");
 });
+
+test("explicit grouped phone sections keep rapid shortcut order without scraping hidden items", () => {
+  const selected = vi.fn();
+  render(
+    <SidebarNavigation
+      aria-label="Settings sections"
+      pickerLabel="Settings"
+      compact
+      value="application"
+      onNavigate={selected}
+      items={[
+        { value: "application", label: "Application settings", group: "Application" },
+        { value: "unavailable", label: "Unavailable", group: "Application", disabled: true },
+        { value: "configuration", label: "Helm configuration", group: "Deployment" },
+        { value: "history", label: "History", group: "Deployment" },
+      ]}
+    />,
+  );
+  expect(screen.getByRole("button")).toHaveAccessibleName("Settings Application settings");
+  expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  for (let i = 0; i < 3; i++) fireEvent.keyDown(document, { key: "ArrowDown", shiftKey: true });
+  fireEvent.keyDown(document, { key: "ArrowUp", shiftKey: true });
+  expect(selected.mock.calls.map(([value]) => value)).toEqual([
+    "configuration",
+    "history",
+    "application",
+    "history",
+  ]);
+});

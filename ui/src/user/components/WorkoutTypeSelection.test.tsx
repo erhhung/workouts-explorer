@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import * as Dialog from "../../common/components/Dialog";
+import { NavigationPane } from "../../common/components/NavigationPane";
+import { RetainedTab } from "../../common/components/RetainedTab";
 import { installFocusVisibility } from "../../common/focusVisibility";
 import { WorkoutTypeSelection } from "./WorkoutTypeSelection";
 
@@ -407,4 +409,267 @@ describe("workout type selection", () => {
     expect(screen.getByRole("tooltip").id).toBe(help.id);
     expect(checkbox).toHaveAttribute("aria-describedby", help.id);
   });
+});
+
+describe("pane-owned workout type selection", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function setupPane() {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("min-width") || query.includes("reduced-motion"),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    const onApply = vi.fn();
+    const onToggle = vi.fn();
+    const outsideAction = vi.fn();
+    const insideAction = vi.fn(),
+      outsidePress = vi.fn(),
+      outsideHold = vi.fn();
+    let hold: number | undefined;
+    function Harness({ active }: { active: boolean }) {
+      const [ids, setIds] = useState(["run-1", "walk-1"]);
+      return (
+        <>
+          <RetainedTab id="map" active={active}>
+            <NavigationPane title="Workout Routes">
+              <fieldset>
+                <legend>Workout routes</legend>
+                <WorkoutTypeSelection
+                  workouts={workouts}
+                  selectedIds={ids}
+                  allSelected={ids.length === workouts.length}
+                  onToggleAll={() => {
+                    onToggle();
+                    setIds(ids.length === workouts.length ? [] : workouts.map(({ id }) => id));
+                  }}
+                  onApply={(next) => {
+                    onApply(next);
+                    setIds(next);
+                  }}
+                />
+              </fieldset>
+              <button onClick={insideAction}>Pane action</button>
+            </NavigationPane>
+          </RetainedTab>
+          <button
+            onPointerDown={() => {
+              outsidePress();
+              hold = window.setTimeout(outsideHold, 500);
+            }}
+            onPointerUp={() => window.clearTimeout(hold)}
+            onClick={outsideAction}
+          >
+            Outside action
+          </button>
+          <input aria-label="Outside editor" />
+        </>
+      );
+    }
+    const view = render(<Harness active />);
+    const checkbox = screen.getByRole("checkbox", { name: "Select all workout routes" });
+    const openPicker = () => {
+      fireEvent.keyDown(checkbox, { key: "ArrowDown" });
+      return screen.getByRole("dialog", { name: "Show workout types" });
+    };
+    const collapse = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Collapse Workout Routes navigation" }));
+    const preview = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Preview Workout Routes navigation" }));
+    return {
+      ...view,
+      checkbox,
+      openPicker,
+      collapse,
+      preview,
+      onApply,
+      onToggle,
+      outsideAction,
+      insideAction,
+      outsidePress,
+      outsideHold,
+      clearHold: () => window.clearTimeout(hold),
+      activity: (active: boolean) => view.rerender(<Harness active={active} />),
+    };
+  }
+
+  function pointer(target: HTMLElement, type: string, pointerType = "touch", pointerId = 1) {
+    const event = new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    });
+    Object.defineProperties(event, {
+      pointerType: { value: pointerType },
+      pointerId: { value: pointerId },
+      isPrimary: { value: true },
+    });
+    fireEvent(target, event);
+    return event;
+  }
+
+  test.each(["touch", "pen", "mouse"])(
+    "owned portal interaction stays transactional; consecutive outside %s gestures dismiss once and then act normally",
+    async (pointerType) => {
+      const view = setupPane();
+      view.collapse();
+      view.preview();
+      const popup = view.openPicker();
+      expect(screen.getByRole("complementary")).not.toContainElement(popup);
+      // The registered portal still owns its controls without a trigger ID lookup.
+      view.checkbox.removeAttribute("aria-controls");
+      const run = within(popup).getByRole("checkbox", { name: "Outdoor run" });
+      expect(run).not.toBeChecked();
+      await userEvent.click(run);
+      expect(run).toBeChecked();
+      expect(screen.getByRole("complementary")).toHaveAttribute("data-open", "true");
+      const outside = screen.getByRole("button", { name: "Outside action" });
+      vi.useFakeTimers();
+      try {
+        for (const id of [1, 2]) {
+          const down = pointer(outside, "pointerdown", pointerType, id);
+          if (id === 1) {
+            expect(down.defaultPrevented).toBe(true);
+            act(() => vi.advanceTimersByTime(501));
+            expect(view.outsidePress).not.toHaveBeenCalled();
+            expect(view.outsideHold).not.toHaveBeenCalled();
+          }
+          pointer(outside, "pointerup", pointerType, id);
+          fireEvent.click(outside, { detail: 1 });
+          expect(screen.getByRole("complementary")).toHaveAttribute("data-open", "false");
+          expect(view.outsideAction).toHaveBeenCalledTimes(id - 1);
+        }
+      } finally {
+        view.clearHold();
+        vi.useRealTimers();
+      }
+      outside.focus();
+      await waitFor(() => expect(popup.isConnected).toBe(false));
+      expect(outside).toHaveFocus();
+      view.preview();
+      expect(view.checkbox).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      const reopened = view.openPicker();
+      expect(within(reopened).getByRole("checkbox", { name: "Outdoor run" })).not.toBeChecked();
+      expect(within(reopened).getByRole("checkbox", { name: "Outdoor walk" })).toBeChecked();
+      expect(view.onApply).not.toHaveBeenCalled();
+      expect(view.onToggle).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each(["mouse", "touch", "pen"])(
+    "an inside-pane %s dismissal leaves the pane open and the next action works",
+    async (kind) => {
+      const view = setupPane();
+      view.collapse();
+      view.preview();
+      const popup = view.openPicker(),
+        target = screen.getByRole("button", { name: "Pane action" });
+      await userEvent.click(within(popup).getByRole("checkbox", { name: "Outdoor run" }));
+      pointer(target, "pointerdown", kind);
+      pointer(target, "pointerup", kind);
+      fireEvent.click(target, { detail: 1 });
+      expect(view.insideAction).not.toHaveBeenCalled();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getByRole("complementary")).toHaveAttribute("data-open", "true");
+      pointer(target, "pointerdown", kind, 2);
+      pointer(target, "pointerup", kind, 2);
+      fireEvent.click(target, { detail: 1 });
+      expect(view.insideAction).toHaveBeenCalledOnce();
+      expect(view.onApply).not.toHaveBeenCalled();
+      expect(view.onToggle).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each(["manual collapse", "tab hide"])(
+    "%s discards a draft and invalidates deferred focus restoration even after immediate reveal",
+    async (reason) => {
+      const view = setupPane();
+      const popup = view.openPicker();
+      await userEvent.click(within(popup).getByRole("checkbox", { name: "Outdoor run" }));
+      if (reason === "manual collapse") {
+        view.collapse();
+        view.preview();
+      } else {
+        view.activity(false);
+        view.activity(true);
+      }
+      const outside = screen.getByRole("textbox", { name: "Outside editor" });
+      outside.focus();
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect(outside).toHaveFocus();
+      expect(popup.isConnected).toBe(false);
+      expect(view.checkbox).toHaveAttribute("aria-expanded", "false");
+      const reopened = view.openPicker();
+      expect(within(reopened).getByRole("checkbox", { name: "Outdoor run" })).not.toBeChecked();
+      expect(within(reopened).getByRole("checkbox", { name: "Outdoor walk" })).toBeChecked();
+      expect(view.onApply).not.toHaveBeenCalled();
+      expect(view.onToggle).not.toHaveBeenCalled();
+      await userEvent.click(within(reopened).getByRole("button", { name: "Apply" }));
+      await waitFor(() => expect(view.checkbox).toHaveFocus());
+      expect(view.onApply).toHaveBeenCalledExactlyOnceWith(["walk-1"]);
+    },
+  );
+
+  test("manual collapse leaves the surviving rail in charge of focus", async () => {
+    const view = setupPane();
+    view.openPicker();
+    view.collapse();
+    const rail = screen.getByRole("button", { name: "Preview Workout Routes navigation" });
+    rail.focus();
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(rail).toHaveFocus();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(view.onApply).not.toHaveBeenCalled();
+    expect(view.onToggle).not.toHaveBeenCalled();
+  });
+
+  test("a superseded popup cannot reclaim focus from a fresh popup after hide/reveal", async () => {
+    const view = setupPane();
+    view.openPicker();
+    view.collapse();
+    view.preview();
+    const reopened = view.openPicker();
+    const option = within(reopened).getByRole("checkbox", { name: "Outdoor run" });
+    option.focus();
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(option).toHaveFocus();
+    await userEvent.click(within(reopened).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(view.checkbox).toHaveFocus());
+    expect(view.onApply).not.toHaveBeenCalled();
+    expect(view.onToggle).not.toHaveBeenCalled();
+  });
+
+  test.each(["manual collapse", "tab hide"])(
+    "%s cancels an unfinished hold and its stale release across reveal, while a fresh hold still opens at 500ms",
+    (reason) => {
+      const view = setupPane();
+      vi.useFakeTimers();
+      pointer(view.checkbox, "pointerdown");
+      act(() => vi.advanceTimersByTime(250));
+      if (reason === "manual collapse") {
+        view.collapse();
+        view.preview();
+      } else {
+        view.activity(false);
+        view.activity(true);
+      }
+      pointer(view.checkbox, "pointerup");
+      fireEvent.click(view.checkbox, { detail: 1 });
+      act(() => vi.advanceTimersByTime(1000));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(view.onApply).not.toHaveBeenCalled();
+      expect(view.onToggle).not.toHaveBeenCalled();
+      pointer(view.checkbox, "pointerdown", "touch", 2);
+      act(() => vi.advanceTimersByTime(499));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.getByRole("dialog", { name: "Show workout types" })).toBeInTheDocument();
+      pointer(view.checkbox, "pointerup", "touch", 2);
+      fireEvent.click(view.checkbox, { detail: 1 });
+      expect(view.onToggle).not.toHaveBeenCalled();
+    },
+  );
 });
