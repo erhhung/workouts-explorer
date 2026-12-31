@@ -2313,6 +2313,174 @@ As a user, I want to compare the exact recorded paths of selected workouts.
     a known deleted ID. Failed deletions retain Map state. Stale asynchronous results cannot restore
     removed entries, and new workouts imported on a deleted date remain eligible.
 
+### Browser Live Location And Recenter
+
+1. While Map is the active tab and the document is visible, watch the browser's current location.
+   Pause the watch, heading listeners, recovery timers and pending updates when either becomes
+   inactive, retaining the authorized last-known position in memory for the current Map session. On
+   return, immediately reuse that position and refresh acquisition. Retaining the Map workspace must
+   not keep sensors running in the background. This browser-only overlay is independent of routed
+   workouts, checked routes, focus and rendering mode.
+2. Show the marker and **Center on current location** control once a valid position is known and
+   access remains authorized. Stationary browsers need not emit periodic watch callbacks: silence
+   for 30 seconds does **not** invalidate or remove the last-known position. Preserve the actual
+   acquisition timestamp rather than manufacturing freshness when reusing a position. While Map is
+   active and visible, probe recovery after **30 seconds of quiet**, with at most one
+   `getCurrentPosition` request in flight and a bounded **15-second timeout**. Retry transient
+   failures after **5 seconds**; newly accepted healthy data resets the normal quiet interval. Fence
+   watch/recovery results by acquisition generation so obsolete callbacks cannot overwrite current
+   state or restore denied access. Transient watch errors, position-unavailable results and recovery
+   timeouts do not erase a valid known position. Actual permission denial or a missing geolocation
+   API clears it and silently removes the marker/control. With no position ever acquired, render
+   neither; do not add a warning or disabled placeholder. Opening Map may prompt for geolocation, as
+   the earlier empty-map initialization could. Optional iOS compass permission is requested only by
+   the user's recenter action; denying it must not prevent position display or recentering.
+3. Publish the first valid fix immediately, then coalesce location and heading changes to at most
+   **one update per second**, using the newest values. Draw the first fix directly; interpolate
+   later position, accuracy and heading changes smoothly over **850ms**, taking the shortest
+   longitude and angular paths. Reduced motion snaps to the new values. An unknown heading removes
+   the cone immediately rather than interpolating to an invented north bearing.
+4. Render an **18px-diameter blue fill** with a **3px border**, for a **24px nominal opaque
+   diameter**. Keep the dot and border circular, viewport-aligned and fixed in CSS-pixel size,
+   without tilting with the map. Use a viewport-aligned symbol sprite, replacing the earlier
+   circle-layer contract. Its combined fill/border radial gradient has a flat **4px-diameter center
+   (2px radius)**, then fades to the theme's approved blue edge color at **8.5px radius**. Blend
+   from that edge color to the theme's border color from **8.5px to 9.5px radius**: an explicit **1
+   CSS-pixel band centered on the nominal 9px fill radius**. Keep the border color fully opaque from
+   radius 9.5px through **12px**, preserving the full current border thickness. Thus the nominal 3px
+   border has 2.5px of solid color plus its half of the blend band. The separate
+   [outer alpha ramp](#circular-marker-outer-alpha-ramp) extends soft coverage beyond that opaque
+   diameter without thinning it. Encode the band in the native WebGL RGBA sprite, not a whole-marker
+   blur or a CSS/DOM marker. All blue adjustments are relative to the original base `#2684ff`, not
+   to an already-adjusted center or edge. Both themes use a center blended 10% toward white,
+   `#3c90ff`. In dark UI, the edge is 30% darker than the base, `#1b5cb3`, with a white border. In
+   light UI, the edge is blended 35% toward white, `#72afff`; its `#535353` border is the previous
+   `#404040` border blended 10% toward white. Both visual recipes are owner approved. Only the
+   geographic accuracy area and heading cone follow camera tilt. Beneath the dot, draw a base-blue
+   **25%-opacity** geodesic accuracy area. Its radius represents reported distance, capped at
+   **10km**. Hide that area when its projected radius is **12 CSS pixels or less**; it is not a
+   fixed-pixel halo. It follows the map's geography, zoom and pitch.
+5. A gradient heading cone extends **40px** from the fix on the map plane. It uses the unchanged
+   base blue `#2684ff` in both themes, with **10% relatively higher opacity** than the original cone
+   (peak alpha **165**, previously 150). Its near end is truncated beneath the dot, forming an
+   **18px neck at the 24px opaque outer border**. Prefer a valid absolute compass heading, corrected
+   for screen orientation, over the geolocation travel heading. Compass samples expire after five
+   seconds independently of position retention, falling back to the travel heading. Draw no cone
+   when neither heading is known; do not infer direction from device-relative orientation. The cone
+   rotates with map bearing and pitches with the map.
+6. Reuse the shared **44px** `MapCircleButton` with the orange current-location SVG and accessible
+   name **Center on current location**. Place it in the route-isolation button's former position,
+   **24px below zoom out**. When a focused route also supplies its hold button, place that button
+   below recenter with an **8px gap**. Without a known valid position, the route hold button keeps
+   its former position. Retain shared mouse-only hover, press feedback and keyboard behavior in both
+   themes.
+7. Recenter uses the current last-known valid position over **350ms**, preserving bearing and pitch.
+   Do not reject it merely because no watch callback arrived within 30 seconds. Read the actual zoom
+   at activation: at **12 or lower**, also zoom to **15** in the same transition; above **12**,
+   retain the current zoom, including fractional values such as **12.0001**. Do not round before
+   comparing. Explicit zero padding centers the fix on the actual canvas, not an inset center
+   inherited from route fitting. This is a one-shot action, not follow mode: later fixes move only
+   the overlay and do not move the camera. Preserve route selection, focus, mode and the existing
+   empty-map initialization policy.
+8. The current-location button has a hidden copy action: hold for **at least two seconds**, then
+   release **over that same button** to copy the current last-known valid position. Read it at
+   release, not press start; elapsed position age alone does not cancel copying. Format latitude
+   first and longitude second, each with six decimal places and one intervening space:
+   `latitude.toFixed(6) + " " + longitude.toFixed(6)`, for example `37.366515 -122.058130`. Invoke
+   the clipboard API synchronously from the release event, never from a hold timer or after an
+   asynchronous wait, to retain Safari's user-gesture permission. Allow up to **8px** of stationary
+   pointer movement. Movement beyond that tolerance, a drag away, or release outside the button
+   cancels; outside release cancels even within the 8px tolerance. Pointer cancellation, lost
+   capture, window/button blur, document hiding, disabling, inactive Map, unmount, permission
+   denial, loss of a valid known position or multitouch also cancel. Cancellation performs neither
+   copy nor recenter. A qualifying hold consumes its compatibility click and performs no recenter,
+   zoom or compass-permission request, even if copying fails. The next independent tap works
+   normally, including the existing zoom-12-to-15 rule. Holding Space or Enter on the focused button
+   and releasing after the same duration provides the equivalent action; key repeats must not
+   activate recenter or restart the hold. Focus loss cancels the keyboard hold. Keep this action
+   hidden: add no visible hint, toggle or extra control. Missing clipboard support, synchronous
+   errors and rejected writes are handled quietly without logging, network requests or persistence.
+9. Keep the overlay above all other map-rendered groups, including provider labels and route
+   endpoints, as specified by the [layer stack](#map-layer-stack-and-opacity). Within it, draw
+   accuracy, then heading, then the dot. The dot's recipe follows the UI's `preferences.theme`,
+   independently of the base-map family's appearance. Preserve or rebuild sources, layers and
+   sprites after reloads or base-map family/style changes without depending on any route being
+   present. Switching theme must update the recipe without resetting the live fix, camera or active
+   position/heading interpolation.
+10. Fixes and sensor state otherwise remain in browser memory. The explicit hold-release copy action
+    may write the formatted coordinates to the system clipboard. Do not otherwise persist fixes,
+    store them in local storage, transmit them over the network or include them in logs. Disposing
+    the Map releases overlay resources and sensor subscriptions.
+
+### Route Endpoint Markers
+
+- The **start** marker is a green circle with a **24px nominal opaque diameter**: **18px visible
+  fill** and a **3px border**. Its radial gradient has a flat **6px-diameter core (3px radius)**
+  blended **15% toward white** from the original green `#20a464`. Fade from radius 3px to **8.5px
+  radius**, reaching **15% darker than the original green**. Then blend to slate `#334155` from
+  **8.5px to 9.5px radius**: an explicit **1 CSS-pixel band centered on the nominal 9px fill
+  radius**. Keep slate fully opaque from radius 9.5px through **12px**. The nominal 3px border has
+  2.5px of solid slate plus its half of the blend band. Add the separate
+  [outer alpha ramp](#circular-marker-outer-alpha-ramp) beyond that opaque radius. Encode both in
+  the RGBA sprite without blurring the whole marker or changing its core, nominal opaque dimensions
+  or current border thickness.
+- The **finish/end** marker is a red square with a **22px opaque outer side**: **16px visible fill**
+  and a **3px border**. Its 1px outward alpha ramp gives a **24px maximum soft footprint**. Center
+  it in a **26px sprite frame**, with **1px transparent padding** beyond the feather per side. Round
+  the outer box and its border with a **3px outer corner radius**. Derive each inner contour from a
+  uniform inset, reducing its radius by that inset down to zero; do not assign a separate 3px radius
+  to every border contour. Clip the concentric-square gradient to the rounded shape. Rounding does
+  not change the painted width/height, fill dimensions or transparent padding. Its gradient follows
+  **concentric squares**, not radial circles: a flat **4px-square core (2px half-side)** is blended
+  **25% toward white** from the original red `#d3423f`. Fade outward to **10% darker than the
+  original red** at the colored edge, **8px from the center** along each axis. Square contours keep
+  edges and corners consistent. Continue the red gradient beneath the border's inner **1px**,
+  blending **40% slate `#334155`** over that continued fill. The outer **2px** of border is solid
+  slate. Preserve full opacity through the rounded outer contour, then fade to zero over a **1px
+  outward normal distance**, including around corners. The opaque corner radius stays **3px**; the
+  transparent offset contour has a **4px radius**. Continue the same slate RGB through the ramp
+  without changing either existing border strip.
+- Both endpoint outlines use **`#334155` in both UI themes**, replacing the former light-theme
+  `#d1d5db`. The start uses the combined radial fill/border transition above; the finish keeps its
+  separate blended-inner/solid-outer treatment. All fill adjustments are relative to the original
+  green or red, not another gradient stop. The approved endpoint recipes do not change with UI
+  theme.
+- Both symbols use viewport rotation and pitch alignment with fixed CSS-pixel sizing, like the
+  current-location dot. The start stays circular and the finish stays square through camera zoom,
+  bearing and pitch changes; neither tilts with the map plane. Theme/style changes restore the
+  approved outline and gradient sprites without changing endpoint ownership or camera state.
+- Preserve the established raw-route endpoint membership, focus/hover ownership and mode-specific
+  visibility rules. Visible endpoints remain at **100% opacity**; retain Diagnostic Coverage's
+  existing fade with raw routes and Space/hold behavior. Endpoints do not wait for directional
+  arrows' camera/readiness handoff. Keep finish below start for coincident endpoints, with both
+  above provider labels and below current location in the
+  [layer stack](#map-layer-stack-and-opacity).
+
+### Circular Marker Outer Alpha Ramp
+
+Add an extra **1 CSS-pixel outward alpha feather** to the circular start and current-location dot,
+separately from their approved inner fill-to-border color blends. Keep alpha **1 through the full
+nominal opaque radius**; only then reduce it from **1 to 0 over the next 1px**. Continue the border
+color through this coverage ramp. Do not fade inward, thin the existing border, change the inner
+color stops or apply a whole-marker blur. These remain native WebGL RGBA sprites, not DOM markers or
+CSS filters. Compositing must preserve their border colors without dark or colored fringes.
+
+- **Location:** retain the 18px fill, 3px border and **24px opaque diameter**. Alpha stays 1 through
+  **radius 12px**, then falls to 0 across **12px to 13px**. The maximum soft footprint is therefore
+  **26px in diameter**. Use a **28px CSS sprite frame**, rendered as **112px at pixel ratio 4**,
+  leaving **1px transparent padding** beyond the feather on every side.
+- **Start:** retain the 18px fill, 3px border and **24px opaque diameter**. Alpha stays 1 through
+  **radius 12px**, then falls to 0 across **12px to 13px**. The maximum soft footprint is therefore
+  **26px in diameter**. Use a **28px CSS sprite frame**, rendered as **112px at pixel ratio 4**,
+  leaving **1px transparent padding** beyond the feather on every side.
+
+The rounded finish square uses the same outward opacity policy along its rounded contour: retain the
+22px opaque side and 3px opaque corner radius, fade over the next 1px, and use a 24px soft footprint
+in a 26px frame and 104px image at pixel ratio 4. Its opaque fill and border remain unchanged. The
+location funnel has an 18px neck at the **24px opaque diameter**, not at the soft footprint or frame
+boundary. Its 40px extent, peak alpha 165 and base-blue RGB remain unchanged. Accuracy visibility
+uses the new 12px opaque radius; the last-known-position recovery policy remains unchanged.
+
 ### Mode-Specific Route Fitting
 
 - Each routed workout has independent displayed GPS bounds (`bounds`) and nullable applied Coverage
@@ -2357,12 +2525,13 @@ As a user, I want to compare the exact recorded paths of selected workouts.
 ### Space-Key Layer Visibility
 
 The map's selected-route circular hold button uses the same temporary visibility rule as Space. Show
-it only with a focused route, beneath zoom out at three times the normal zoom-control gap.
-Mouse/touch press begins immediately and release/cancel restores; simultaneous keyboard/pointer
-holds remain active until both sources release. Shared circular zoom/route controls use hover
-highlight only for mouse input, plus an inset theme-aware gray circle for all presses. The route
-symbol uses an orange 2px curved path with round endpoint caps. Road coverage legend labels remain
-on one line.
+it only with a focused route, 24px beneath zoom out when no current-location control is available.
+When recenter is available, it takes that position and the route hold button moves 8px below it; see
+the [live-location contract](#browser-live-location-and-recenter). Mouse/touch press begins
+immediately and release/cancel restores; simultaneous keyboard/pointer holds remain active until
+both sources release. Shared circular zoom/location/route controls use hover highlight only for
+mouse input, plus an inset theme-aware gray circle for all presses. The route symbol uses an orange
+2px curved path with round endpoint caps. Road coverage legend labels remain on one line.
 
 With a workout focused and keyboard focus on the map, holding Space temporarily isolates the
 relevant route or Coverage evidence. Releasing Space restores the hidden layers; losing window focus
@@ -2507,7 +2676,8 @@ state; overlapping paths can still accumulate opacity. Existing provider labels 
 above paths and directional arrows, without an additional canvas or offscreen compositing pass.
 Preserve provider label filters, zoom visibility and relative ordering. Visible road-name/shield
 text and symbols use 100% paint opacity, subject to the renderer's normal symbol placement/fade
-behavior.
+behavior. Route endpoints remain above provider labels; the browser current-location overlay is the
+topmost map-rendered group.
 
 | Order | Layer/group | Applicable modes | State / opacity |
 |---|---|---|---|
@@ -2520,14 +2690,16 @@ behavior.
 | 3 | Diagnostic focused raw path, matched/ambiguous evidence and selected/hovered evidence portion | Diagnostic | 90%; selected evidence remains above other focused path geometry |
 | 3 — interaction only | Diagnostic wide hit-target path | Diagnostic | Always 0%; retains pointer lookup without visible paint |
 | 4 | Directional arrows, directly above the focused path group | Routes and Diagnostic when focused route geometry/camera are ready | 95% while visible; existing hide/readiness transitions remain |
-| 5 | Existing provider road names/shields and other base-map symbol/label layers | All modes | Above directional arrows; road names/shields at 100%; other symbols retain provider styling/visibility |
-| 6 | Finish marker and start marker | Routes and Diagnostic when endpoint geometry is available/visible | 100%; preserve existing relative finish/start order for coincident endpoints |
-| 7 — top | Temporary white road/path/park selection blink | Production Coverage, while an explicit identity highlight is active | Attention exception: pulse between 100% and 0%, above labels, arrows and endpoints |
+| 5 | Temporary white road/path/park selection blink | Production Coverage, while an explicit identity highlight is active | Attention exception: pulse between 100% and 0%, above directional arrows but below labels and endpoints |
+| 6 | Existing provider road names/shields and other base-map symbol/label layers | All modes | Above paths, directional arrows and attention blink; road names/shields at 100%; other symbols retain provider styling/visibility |
+| 7 | Finish marker and start marker | Routes and Diagnostic when endpoint geometry is available/visible | 100%, above provider labels; preserve existing relative finish/start order for coincident endpoints |
+| 8 — top | Browser current-location accuracy area, heading cone and dot, in that order | All modes, with an authorized last-known valid position | Above labels and endpoints; accuracy at 25%, gradient cone only with a known heading, opaque themed gradient dot and border |
 
 HTML controls, panels, attribution and styled tooltips/popups are separate DOM overlays and retain
 their established order above the map canvas. Reapply the map policy after style/theme/family
 changes and private-layer recreation. Avoid reordering already-correct layers on ordinary camera
-frames.
+frames. Current location is independent of route visibility and the temporary Space/hold isolation;
+neither hides or reorders it.
 
 ### Route Continuity And Display Membership (009/010)
 

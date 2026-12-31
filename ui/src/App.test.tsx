@@ -2605,6 +2605,7 @@ describe("authenticated shell", () => {
           const layer = this.layers.get(id);
           if (layer) layer.layout = { ...layer.layout, [key]: value };
         };
+        getLayoutProperty = (id: string, key: string) => this.layers.get(id)?.layout?.[key];
         on = (event: string, handler: (() => void) | string, callback?: () => void) => {
           const listener = typeof handler === "function" ? handler : callback!;
           this.handlers.set(event, listener);

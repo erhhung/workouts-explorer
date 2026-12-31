@@ -33,6 +33,9 @@ feature contracts, not in this guide.
 | Section headings, aggregates, workout tables, row menus and provenance | [Summary](../ui/src/user/summary/Summary.tsx) |
 | Dense searchable dialogs, clickable identity/date cells, focus and fit | Road Coverage in [MapPage](../ui/src/user/map/MapPage.tsx) |
 | Map path opacity and provider/private overlay stacking | [mapPresentation](../ui/src/user/map/mapPresentation.ts) and the [layer contract](functional-spec.md#map-layer-stack-and-opacity) |
+| Circular Map zoom, current-location and route-isolation controls | [MapCircleButton](../ui/src/common/components/MapCircleButton.tsx) and the [live-location contract](functional-spec.md#browser-live-location-and-recenter); share SVG circle geometry, interaction states and the existing control column |
+| Browser current-location map overlay | [useCurrentLocation](../ui/src/user/map/useCurrentLocation.ts), [currentLocationOverlay](../ui/src/user/map/currentLocationOverlay.ts) and [MapPage](../ui/src/user/map/MapPage.tsx); keep sensor, native map rendering and camera/control ownership separate |
+| Route start/finish markers | Raster symbol sprites in [MapPage](../ui/src/user/map/MapPage.tsx) and the [endpoint contract](functional-spec.md#route-endpoint-markers); preserve circle/square gradient geometry, theme-independent slate outlines and focus/fade ownership |
 | Report sidebar, grouped table replacement and table-to-Map navigation | [StatsPage](../ui/src/user/stats/StatsPage.tsx) |
 | Administrator tab/category hierarchy | Reuse [StatsPage](../ui/src/user/stats/StatsPage.tsx) left navigation and shared shell/workspace behavior; feature contracts live in the [admin UI specification](admin-ui-spec.md) |
 | Collapsible navigation and automatic Map controls | [NavigationPane](../ui/src/common/components/NavigationPane.tsx) owns clipped reveal, rail and hover/touch preview; report/admin panes use saved pinned state, while Map uses width-driven automatic mode |
@@ -169,8 +172,10 @@ keep their normal editing defaults.
   success treatment for pending, unavailable or failed data.
 - Draw small circular status marks and their circles in one SVG coordinate system, following the
   Coverage route badges. Avoid font glyphs or separately positioned CSS hands whose alignment
-  depends on baseline or rasterization. Map zoom controls draw their circle and marks together on
-  one integer-sized SVG grid, without font baselines or manual vertical offsets.
+  depends on baseline or rasterization. Map zoom, current-location and route-isolation controls
+  reuse `MapCircleButton` to draw their circle and marks together on one integer-sized SVG grid,
+  without font baselines or manual vertical offsets. Preserve the current-location symbol's orange
+  treatment and shared mouse-only hover, press, disabled and keyboard-focus states in both themes.
 - Keep metric/date alignment, numeric typography, precision and missing-value presentation
   consistent. Unavailable is not zero; use the established muted unavailable treatment, and do not
   fabricate a date or measurement.
@@ -1214,6 +1219,57 @@ rotation and dynamic font/viewport changes.
 - Reuse the existing Map focus, fit, exact-geometry blink and list-scroll flows. A report view must
   not mount a map, fetch geometry or run matching merely to display a table. Theme/style changes
   preserve applicable camera/layer state.
+- Keep the Map's current-location display in native map layers, independent of route availability.
+  Use the owner-approved light/dark radial-gradient dot recipes from the
+  [feature contract](functional-spec.md#browser-live-location-and-recenter). Keep the dot and its
+  theme-specific border circular, viewport-aligned and fixed-size through a symbol sprite; only the
+  geographic accuracy area and heading cone follow the map plane's tilt. Select the dot recipe from
+  UI `preferences.theme`, independently of base-map appearance. Theme changes retain the live fix,
+  camera and active position/heading interpolation; style/family changes restore the matching
+  resources. Follow the existing [layer stack](functional-spec.md#map-layer-stack-and-opacity): the
+  attention blink is below provider labels, route endpoints are above labels, and current location
+  is topmost. Preserve or rebuild the overlay on style/theme changes. Its recenter action reuses the
+  circular control column, positioning recenter and route hold according to the feature contract.
+  Recenter zooms to 15 only when the actual activation zoom is 12 or lower; every value above 12
+  retains its exact zoom. Preserve bearing and pitch, without implying follow mode. A missing
+  geolocation API or actual permission denial silently removes the marker and control; do not add a
+  warning frame or disabled placeholder. A quiet watch is not lost permission: keep the authorized
+  last-known valid position without an age gate, retain its true acquisition timestamp, and recover
+  in the foreground without clearing it on transient failures. Pause sensors/recovery while hidden
+  or inactive and immediately reuse the known position on return. Foreground work follows active-tab
+  and document visibility, not merely the lifetime of the retained Map component.
+- Route start/finish markers reuse the [endpoint recipe](functional-spec.md#route-endpoint-markers):
+  a radial-gradient circular start and concentric-square-gradient finish with flat cores and
+  theme-independent slate outlines. Preserve the finish border's blended inner strip over continued
+  red fill and solid outer strip. Follow the finish's rounded outer box with uniformly inset border
+  contours; derive inner radii from the inset rather than rounding every contour independently. Clip
+  the concentric-square gradient at the corners without changing marker dimensions. Both use
+  viewport-aligned fixed-size raster symbols. Retain their shapes through camera pitch rather than
+  tilting them with geographic overlays. Preserve endpoint focus/hover ownership, fade and
+  visibility behavior, and finish-before-start ordering above provider labels and below current
+  location. Sprite/theme restoration must not change route membership or gate endpoints on
+  directional-arrow readiness.
+- For the circular start and current-location dot, follow the feature contracts' combined
+  fill/border gradient stops. Encode the narrow boundary transition in native RGBA sprites,
+  equivalent to radial-gradient color stops, while retaining nominal opaque sizes and full border
+  thickness. Add the feature contract's separate outward alpha feather only beyond the opaque
+  border; distinguish opaque diameter, soft footprint and padded sprite frame. Composite the ramp
+  without fringes, using native sprites rather than whole-marker blur, CSS filters or DOM markers.
+  The rounded finish square retains its separate concentric-square gradient and
+  blended-inner/solid-outer border, with the same outward fade following its rounded contour rather
+  than a circular radius. Preserve the opaque 3px corner radius and full border thickness.
+- The current-location button's hidden copy action reuses the same control and press feedback; add
+  no visible hint, toggle or extra control. Follow the
+  [hold-release contract](functional-spec.md#browser-live-location-and-recenter) for stationary
+  pointer ownership, release-over-button hit testing and equivalent focused Space/Enter holds. Copy
+  and recenter use the current last-known valid position; elapsed age alone neither hides the
+  control nor cancels copying. Permission loss, invalid position and inactive-view cancellation
+  remain part of the gesture contract. Clipboard invocation belongs directly to release to preserve
+  Safari's user gesture, not a timer. Cancellation must not become recenter, and a qualifying hold
+  consumes its compatibility click without zooming or requesting compass access. The next
+  independent tap retains normal recenter. Handle unavailable or denied clipboard access quietly;
+  the explicit copy is the sole additional location-data side effect, with no logging, network
+  transmission or persistence.
 - Map touch previews are explicit actions, separate from global hover. In raw Routes, a quick tap
   briefly highlights the picked route in magenta and shows workout information without focusing,
   fitting or changing checked routes. A 500ms hold uses the existing route-focus action once; its

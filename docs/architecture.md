@@ -245,6 +245,106 @@ Coverage evidence, display grouping and visible workout selection have separate 
 selection changes what is drawn, while canonical history determines the entity's visit statistics.
 The same display identity connects the map, Road Coverage table, highlights and report navigation.
 
+MapPage owns the raw-route endpoint source and raster symbol sprites. Both endpoint symbols retain
+fixed CSS-pixel sizing and viewport rotation/pitch alignment. Start has a 24px opaque circle and
+26px maximum soft footprint in a 28px logical frame. Finish retains its 22px opaque square, adds a
+1px outward rounded-contour fade for a 24px soft footprint, and uses a 26px frame with 1px
+transparent padding beyond the fade. The finish uses a conventional 3px outer-radius rounded box.
+Border contours come from uniform insets with correspondingly reduced radii, not independent 3px
+radii. Its concentric-square gradient is clipped by those rounded outer corners without changing the
+marker's dimensions. Start uses a radial gradient with a flat 3px-radius core; finish uses
+concentric square contours with a flat 2px-half-side core. The start blends its fill into slate
+across an explicit radial boundary band; the finish blends slate over continued red fill in its
+inner border strip and uses solid slate outside. Both outlines are theme-independent. Filtered
+raw-route membership, focus/hover ownership and mode-specific opacity/fade remain independent of the
+sprite representation. Style restoration reinstalls images and layers without changing the
+finish-before-start order or direction-marker readiness policy. The
+[endpoint contract](functional-spec.md#route-endpoint-markers) owns the exact geometry and colors.
+
+### Browser Live Location
+
+Live location is a browser-only Map capability. `useCurrentLocation.ts` owns the foreground
+geolocation watch, permission/visibility lifecycle, position validation, foreground recovery,
+absolute compass preference and travel-heading fallback. It publishes the first position immediately
+and coalesces later position/heading changes to one update per second. Watch callbacks are not
+periodic guarantees: an authorized last-known valid position remains in memory for the current Map
+session without a 30-second age gate. Preserve its real acquisition timestamp. Foreground recovery
+probes run after 30 seconds of quiet through bounded `getCurrentPosition` requests with a 15-second
+timeout and at most one request in flight. Transient failures schedule a 5-second retry; a newer
+healthy acquisition can restore the normal quiet interval. Native one-shots cannot be canceled, so
+the in-flight lock survives a foreground pause until the request settles. Acquisition generations
+fence late callbacks and results. Transient watch errors, unavailable positions and timeouts keep
+the last valid position. Actual denial or a missing API clears it. Hidden documents and inactive
+retained tabs pause subscriptions, timers and recovery work, retaining the position for immediate
+display and refresh on return. No initial position means no marker/control. Geolocation may prompt
+when Map opens; an iOS compass permission request belongs only to the user's recenter gesture. The
+independent five-second compass expiry does not expire the position.
+
+`currentLocationOverlay.ts` owns native MapLibre GeoJSON sources, the geodesic accuracy polygon,
+heading sprite and theme-specific radial-gradient dot sprites. The fixed-pixel dot symbol uses
+viewport rotation and pitch alignment; its fill and border stay circular as the camera tilts. This
+replaces the earlier circle-layer implementation. Only the geographic accuracy polygon and heading
+cone follow camera tilt. The dot has a flat 2px-radius center, a nominal 9px fill radius and a
+nominal 3px border giving a 24px opaque diameter. Its approved blue edge color occurs at radius
+8.5px, then blends into the theme border color at radius 9.5px. Sprite colors derive from
+floating-point RGB endpoints before rasterization; the functional contract's hex colors describe the
+rounded endpoints. Each theme's blue adjustments are relative to the original base blue, not another
+gradient stop.
+
+The overlay handles smooth shortest-path position/heading interpolation, reduced-motion snapping and
+style-resource restoration. It does not own the camera or depend on route sources. `MapPage.tsx`
+connects the hook and overlay to the retained map and supplies `preferences.theme` for sprite
+selection, independently of base-map appearance. Theme changes update visual resources without
+resetting the live fix, camera or active position/heading interpolation. Style/family changes and
+reloads retain or reconstruct the appropriate sprites and layers. MapPage also owns the shared
+recenter control and one-shot camera transition. Explicit zero padding places the fix at the actual
+canvas center while preserving bearing and pitch. When the actual activation zoom is 12 or lower,
+the same transition zooms to 15; above 12, it omits a zoom override and preserves the exact
+fractional zoom. Recenter uses the current last-known valid position, without a position-age gate.
+This does not enable follow mode.
+
+The same control owns a hidden hold-release copy gesture. A qualifying stationary pointer release
+over the button, or Space/Enter release while it remains focused, invokes the clipboard API directly
+in the release event with the current last-known valid position formatted as six-decimal latitude
+and longitude. Position age alone does not cancel the gesture. The two-second threshold does not
+authorize a timer-triggered clipboard write: synchronous release ownership preserves Safari's user
+activation. Hit testing uses the physical release point, not a capture-retargeted event target.
+Movement, multitouch and lifecycle/fix invalidation cancel the gesture. The hold consumes its
+compatibility click independently of copy success, so it cannot also enter the ordinary
+recenter/zoom/compass path; a later independent tap retains that path. Missing support and
+synchronous or asynchronous clipboard errors are contained quietly. This gesture reuses the existing
+button without a hint, toggle or additional control.
+
+Sprites retain four-times raster resolution at pixel ratio 4. Location and start use a 28px logical
+frame and 112px RGBA image. Finish uses a 104px image in its 26px frame. All enlarged frames leave
+1px transparent padding beyond the outward feather without scaling the opaque marker geometry.
+
+The circular start and location dot encode CSS `radial-gradient`-equivalent color stops directly
+into native WebGL RGBA sprite pixels, without DOM markers or CSS filters. Location stops are the
+flat center through radius 2px, approved blue edge at 8.5px and theme border at 9.5px. Start stops
+are the flat center through radius 3px, approved green edge at 8.5px and slate at 9.5px. The 1px
+edge-to-border interpolation bands straddle the nominal fill boundaries; 2.5px of solid border
+remains outside each band. A separate outward coverage ramp keeps location fully opaque through
+radius 12px before reducing alpha to zero at 13px, and keeps start opaque through radius 12px before
+reducing alpha to zero at 13px. Preserve the full existing opaque border, including its color blend,
+rather than fading inward. Both 26px soft footprints are distinct from the 24px opaque diameters.
+Subpixel averaging weights RGB by alpha, then stores straight RGBA. MapLibre premultiplies those
+typed image bytes before GPU upload; do not double-premultiply caller RGB. This composites the
+border-colored ramp without dark or colored fringes. It is explicit color/alpha construction, not
+whole-marker blur or a DOM/CSS filter. The rounded finish square retains its opaque gradient and
+border construction; its signed distance also supplies a 1px outward opacity ramp around straight
+sides and rounded corners.
+
+`mapPresentation.ts` reconciles map-rendered groups from bottom to top: provider geometry,
+background paths, focused paths, direction arrows, attention blink, provider labels, route
+endpoints, then current location. Within location, accuracy sits below heading and the dot. DOM
+controls, panels and popups remain above the canvas. Location fixes and sensor state otherwise stay
+in browser memory; only the explicit copy gesture writes formatted coordinates to the system
+clipboard. The feature neither persists fixes in local storage, transmits them over the network nor
+logs them. It adds no API or durable database state. Exact rendering, acquisition and control
+requirements belong in the
+[live-location contract](functional-spec.md#browser-live-location-and-recenter).
+
 ### Public Map Maintenance
 
 1. An administrator chooses a provider-qualified region and requests preparation or refresh.

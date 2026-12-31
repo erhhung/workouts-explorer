@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { StyleSpecification } from "maplibre-gl";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
@@ -15,6 +16,7 @@ import {
   type RoadCoverageEntity,
 } from "../../common/api";
 import { RetainedTab } from "../../common/components/RetainedTab";
+import { CURRENT_LOCATION_LAYER_IDS, CURRENT_LOCATION_SOURCE_IDS } from "./currentLocationOverlay";
 import MapPage, {
   absoluteRouteTileTemplate,
   centerWorkoutRouteRow,
@@ -37,14 +39,13 @@ import MapPage, {
   retryInitialDiagnosticBusy,
   routeColor,
   routeColors,
-  routeEndpointOutline,
-  routeFinishMarkerSVG,
   selectionRequest,
   sortMapWorkouts,
   startCoverageHighlightBlink,
   TableCellValue,
   type RoadCoverageCache,
 } from "./MapPage";
+import { routeEndpointImage } from "./routeEndpointMarkers";
 
 const mapInstances = vi.hoisted(() => [] as Array<Record<string, any>>);
 const popupInstances = vi.hoisted(() => [] as Array<Record<string, any>>);
@@ -69,6 +70,7 @@ const mapBehavior = vi.hoisted(() => ({
 }));
 const originalGeolocation = Object.getOwnPropertyDescriptor(navigator, "geolocation");
 const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+const originalPermissions = Object.getOwnPropertyDescriptor(navigator, "permissions");
 
 vi.mock("maplibre-gl", () => ({
   default: (() => {
@@ -83,15 +85,17 @@ vi.mock("maplibre-gl", () => ({
         this.layers.set(layer.id, { ...layer });
       });
       addSource = vi.fn((id: string, source: object) => {
-        this.sources.set(id, {
+        const stored = {
           ...source,
           setTiles: vi.fn(),
-          setData: vi.fn((_data: unknown, waitForCompletion?: boolean) =>
-            waitForCompletion
+          setData: vi.fn((data: unknown, waitForCompletion?: boolean) => {
+            Object.assign(stored, { data });
+            return waitForCompletion
               ? Promise.resolve().then(() => this.handlers.get("render")?.())
-              : undefined,
-          ),
-        });
+              : undefined;
+          }),
+        };
+        this.sources.set(id, stored);
       });
       removeLayer = vi.fn((id: string) => {
         this.layers.delete(id);
@@ -117,6 +121,12 @@ vi.mock("maplibre-gl", () => ({
         const layer = this.layers.get(id) as { layout?: Record<string, unknown> } | undefined;
         if (layer) layer.layout = { ...layer.layout, [property]: value };
       });
+      getLayoutProperty = vi.fn(
+        (id: string, property: string) =>
+          (this.layers.get(id) as { layout?: Record<string, unknown> } | undefined)?.layout?.[
+            property
+          ],
+      );
       moveLayer = vi.fn((id: string, before?: string) => {
         const layer = this.layers.get(id);
         if (layer) {
@@ -129,12 +139,13 @@ vi.mock("maplibre-gl", () => ({
         }
       });
       jumpTo = vi.fn();
-      style: { layers?: Array<{ id: string }> };
+      easeTo = vi.fn();
+      style: StyleSpecification;
       setStyle = vi.fn((style: unknown) => {
         this.style =
           typeof style === "string"
-            ? { layers: [] }
-            : (style as { layers?: Array<{ id: string }> });
+            ? { version: 8, sources: {}, layers: [] }
+            : (style as StyleSpecification);
         if (typeof style !== "string") mapBehavior.styleLoaded = true;
         if (typeof style !== "string" || mapBehavior.emitSetStyleLoad)
           this.handlers.get("style.load")?.();
@@ -182,6 +193,13 @@ vi.mock("maplibre-gl", () => ({
       addImage = vi.fn((id: string, image: unknown) => {
         this.images.set(id, image);
       });
+      updateImage = vi.fn((id: string, image: unknown) => {
+        if (!this.images.has(id)) throw new Error(`Cannot update missing image ${id}`);
+        this.images.set(id, image);
+      });
+      removeImage = vi.fn((id: string) => {
+        this.images.delete(id);
+      });
       remove = vi.fn();
       on = vi.fn(
         (
@@ -206,7 +224,7 @@ vi.mock("maplibre-gl", () => ({
       off = vi.fn();
       fire = vi.fn((event: string, value: never) => this.handlers.get(event)?.(value));
       constructor(public options: unknown) {
-        this.style = (options as { style: { layers?: Array<{ id: string }> } }).style;
+        this.style = (options as { style: StyleSpecification }).style;
         (options as { container: HTMLElement }).container.append(this.canvas);
         mapInstances.push(this);
       }
@@ -501,8 +519,10 @@ beforeEach(() => {
   vi.stubGlobal(
     "Image",
     class {
-      width = 22;
-      height = 22;
+      constructor(
+        public width = 22,
+        public height = 22,
+      ) {}
       onload?: () => void;
       value = "";
       set src(value: string) {
@@ -551,6 +571,8 @@ afterEach(() => {
   else Object.defineProperty(navigator, "geolocation", { configurable: true, value: undefined });
   if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
   else Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+  if (originalPermissions) Object.defineProperty(navigator, "permissions", originalPermissions);
+  else Object.defineProperty(navigator, "permissions", { configurable: true, value: undefined });
 });
 
 function json(body: unknown, status = 200) {
@@ -562,11 +584,17 @@ function json(body: unknown, status = 200) {
       });
 }
 
-function mapTouchPoint(target: Record<string, any> | HTMLElement, type: string, x = 50, y = 50) {
+function mapTouchPoint(
+  target: Record<string, any> | HTMLElement | Window,
+  type: string,
+  x = 50,
+  y = 50,
+) {
   const event = new MouseEvent(type, {
     bubbles: true,
     cancelable: true,
     button: 0,
+    buttons: type === "pointerdown" || type === "pointermove" ? 1 : 0,
     clientX: x,
     clientY: y,
   });
@@ -575,7 +603,14 @@ function mapTouchPoint(target: Record<string, any> | HTMLElement, type: string, 
     pointerId: { value: 1 },
     isPrimary: { value: true },
   });
-  fireEvent(target instanceof HTMLElement ? target : target.getCanvas(), event);
+  fireEvent(
+    target === window
+      ? window
+      : target instanceof HTMLElement
+        ? target
+        : (target as Record<string, any>).getCanvas(),
+    event,
+  );
 }
 
 function privateTemplate(template: string) {
@@ -587,6 +622,28 @@ function privateTemplate(template: string) {
       `^workouts-private-\\d+://tiles/\\d+${path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
     ),
   );
+}
+
+function installLocationWatch() {
+  const callbacks: Array<{ success: PositionCallback; error?: PositionErrorCallback | null }> = [];
+  const initial: typeof callbacks = [];
+  const geolocation = {
+    watchPosition: vi.fn((success: PositionCallback, error?: PositionErrorCallback | null) => {
+      callbacks.push({ success, error });
+      return 100 + callbacks.length;
+    }),
+    clearWatch: vi.fn(),
+    getCurrentPosition: vi.fn((success: PositionCallback, error?: PositionErrorCallback | null) => {
+      initial.push({ success, error });
+    }),
+  };
+  Object.defineProperty(navigator, "geolocation", { configurable: true, value: geolocation });
+  const publish = (index = callbacks.length - 1, longitude = -104.99, latitude = 39.74) =>
+    callbacks[index].success({
+      coords: { longitude, latitude, accuracy: 25, heading: 90 },
+      timestamp: Date.now(),
+    } as GeolocationPosition);
+  return { ...geolocation, callbacks, initial, publish };
 }
 
 describe("automatic Map coverage overlays", () => {
@@ -1513,23 +1570,6 @@ describe("Coverage cell values", () => {
 });
 
 describe("map contract helpers", () => {
-  test("draws the finish marker as a centered SVG square with the selected outline", () => {
-    for (const theme of ["light", "dark"] as const) {
-      const svg = new DOMParser().parseFromString(
-        routeFinishMarkerSVG(routeEndpointOutline(theme)),
-        "image/svg+xml",
-      );
-      expect(svg.querySelector("text")).toBeNull();
-      expect(svg.documentElement.getAttribute("viewBox")).toBe("0 0 22 22");
-      const rect = svg.querySelector("rect")!;
-      expect(Number(rect.getAttribute("width"))).toBe(15 * 1.25);
-      expect(Number(rect.getAttribute("height"))).toBe(15 * 1.25);
-      expect(Number(rect.getAttribute("stroke-width"))).toBe(1.5 * 1.25);
-      expect(Number(rect.getAttribute("x")) + Number(rect.getAttribute("width")) / 2).toBe(11);
-      expect(Number(rect.getAttribute("y")) + Number(rect.getAttribute("height")) / 2).toBe(11);
-      expect(rect.getAttribute("stroke")).toBe(routeEndpointOutline(theme));
-    }
-  });
   test("formats provider region IDs for display", () => {
     expect(coverageRegionLabel("geofabrik:norcal")).toBe("Norcal");
     expect(coverageRegionLabel("geofabrik:new-york")).toBe("New York");
@@ -2251,6 +2291,9 @@ describe("exact coverage identity intent", () => {
           requests.push({ path, signal: init!.signal as AbortSignal, resolve, reject });
         });
       if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
+      if (path.endsWith("/route/points")) return Promise.resolve(json(rawRoutePoints));
+      if (path.includes("/coverage-focus/"))
+        return Promise.resolve(json({ type: "FeatureCollection", features: [] }));
       throw new Error(`Unexpected request ${init?.method ?? "GET"} ${path}`);
     });
     function Harness({
@@ -2409,6 +2452,56 @@ describe("exact coverage identity intent", () => {
     map.handlers.get("style.load")?.();
     expect(map.fitBounds).not.toHaveBeenCalled();
     expect(map.jumpTo).not.toHaveBeenCalled();
+  });
+
+  test("keeps location above labels and endpoints, with the attention blink below provider labels", async () => {
+    const geo = installLocationWatch();
+    const props = {
+      persistedFocusedWorkoutId: selection.workouts[0].id,
+      onFocusedWorkoutChange: vi.fn(),
+    };
+    const view = await mountDetail(false, props);
+    fireEvent.click(screen.getByRole("button", { name: "Routes" }));
+    await waitFor(() => expect(view.map.getLayer("private-workout-route-finish")).toBeDefined());
+    act(() => {
+      geo.publish();
+      view.map.addLayer({
+        id: "provider-road-label",
+        type: "symbol",
+        "source-layer": "road_label",
+      });
+      view.map.addLayer({ id: "provider-place-label", type: "symbol" });
+      view.map.handlers.get("style.load")?.();
+    });
+    expect(view.map.getLayersOrder().slice(-7)).toEqual([
+      "provider-road-label",
+      "provider-place-label",
+      "private-workout-route-finish",
+      "private-workout-route-start",
+      "current-location-accuracy",
+      "current-location-heading",
+      "current-location-dot",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Coverage" }));
+    await view.choose();
+    await waitFor(() => expect(view.requests).toHaveLength(1));
+    await act(async () => view.requests[0].resolve(json(detail)));
+    const topLayers = [
+      highlightLayer,
+      "provider-road-label",
+      "provider-place-label",
+      "current-location-accuracy",
+      "current-location-heading",
+      "current-location-dot",
+    ];
+    expect(view.map.getLayersOrder().slice(-topLayers.length)).toEqual(topLayers);
+    expect(view.map.getLayer(highlightLayer).paint["line-opacity"]).toBe(1);
+    expect(
+      view.map.getSource("current-location-source").data.features[0].geometry.coordinates,
+    ).toEqual([expect.closeTo(-104.99, 8), 39.74]);
+    act(() => view.map.handlers.get("style.load")?.());
+    expect(view.map.getLayersOrder().slice(-topLayers.length)).toEqual(topLayers);
+    expect(geo.watchPosition).toHaveBeenCalledOnce();
   });
 
   test.each([
@@ -6073,7 +6166,7 @@ describe("direction marker camera readiness", () => {
     expect(source.setData).not.toHaveBeenCalled();
     expect(map.getLayer(directionLayer).layout.visibility).toBe("visible");
     expect(map.getLayer(directionLayer).paint["icon-opacity"]).toBe(0);
-    expect(map.getLayer("private-workout-route-start").paint["circle-opacity"]).toBe(1);
+    expect(map.getLayer("private-workout-route-start").paint["icon-opacity"]).toBe(1);
     expect(map.getLayer("private-workout-route-finish").paint["icon-opacity"]).toBe(1);
     expect(map.getLayer("private-workout-routes").layout.visibility).toBe("visible");
     mapBehavior.projectionScale = 2000;
@@ -6350,6 +6443,1007 @@ describe("direction marker camera readiness", () => {
     expect(source.setData).toHaveBeenCalledTimes(1);
     expect(map.project).toHaveBeenCalledTimes(firstPoints.points.length);
   });
+
+  test("retains endpoint symbols and source while sharing two images across themes and restoring lost sprites", async () => {
+    const { view, props, map } = await mountDirections();
+    const sourceId = "private-workout-route-endpoints";
+    const layerIds = ["private-workout-route-start", "private-workout-route-finish"];
+    const source = map.getSource(sourceId);
+    const layers = layerIds.map((id) => map.getLayer(id));
+    const originalImages = layerIds.map((id) => map.images.get(`${id}-334155`));
+    const originalPixels = originalImages.map((image) => image.data.slice());
+    const endpointImages = () =>
+      [...map.images.keys()].filter((id: string) =>
+        /^private-workout-route-(start|finish)-/.test(id),
+      );
+    source.setData.mockClear();
+    for (const theme of ["light", "dark", "light", "dark"] as const) {
+      view.rerender(<MapPage {...props} preferences={{ ...preferences, theme }} />);
+      await waitFor(() => {
+        for (const [index, id] of layerIds.entries()) {
+          expect(map.getLayer(id).layout["icon-image"]).toBe(`${id}-334155`);
+          expect(map.images.get(`${id}-334155`)).toBe(originalImages[index]);
+          expect(map.images.get(`${id}-334155`).data).toEqual(originalPixels[index]);
+        }
+      });
+      expect(map.getSource(sourceId)).toBe(source);
+      for (const [index, id] of layerIds.entries()) {
+        expect(map.getLayer(id)).toBe(layers[index]);
+        expect(map.getLayer(id).paint).toMatchObject({
+          "icon-opacity": 1,
+          "icon-opacity-transition": { duration: 400, delay: 0 },
+        });
+      }
+    }
+    expect(endpointImages()).toHaveLength(2);
+    expect(
+      map.addImage.mock.calls.filter(([id]: [string]) => endpointImages().includes(id)),
+    ).toHaveLength(2);
+    expect(source.setData).not.toHaveBeenCalled();
+    const definitions = [...map.layers.values()];
+    const [, options] = map.setStyle.mock.calls.at(-1);
+    const merged = options.transformStyle(
+      { version: 8, sources: Object.fromEntries(map.sources), layers: definitions },
+      {
+        version: 8,
+        sources: {},
+        layers: [{ id: "provider-road-label", type: "symbol", "source-layer": "road_label" }],
+      },
+    );
+    expect(merged.sources[sourceId]).toBe(source);
+    for (const [index, id] of layerIds.entries())
+      expect(merged.layers.find((layer: { id: string }) => layer.id === id)).toBe(layers[index]);
+    expect(merged.layers.slice(-5).map((layer: { id: string }) => layer.id)).toEqual([
+      "private-workout-route-finish",
+      "private-workout-route-start",
+      ...CURRENT_LOCATION_LAYER_IDS,
+    ]);
+    const images = layerIds.map((id) => map.images.get(`${id}-334155`));
+    act(() => {
+      for (const id of endpointImages()) map.removeImage(id);
+      map.addImage.mockClear();
+      map.handlers.get("style.load")?.();
+    });
+    for (const [index, id] of layerIds.entries()) {
+      expect(map.images.get(`${id}-334155`)).toBe(images[index]);
+      const size = index === 0 ? 112 : 104;
+      expect(map.addImage).toHaveBeenCalledWith(
+        `${id}-334155`,
+        expect.objectContaining({ width: size, height: size, data: expect.any(Uint8Array) }),
+        { pixelRatio: 4 },
+      );
+      expect(map.getLayer(id)).toBe(layers[index]);
+    }
+    expect(
+      map.addImage.mock.calls.filter(([id]: [string]) =>
+        layerIds.some((layer) => id.startsWith(layer)),
+      ),
+    ).toHaveLength(2);
+    expect(map.getSource(sourceId)).toBe(source);
+    expect(source.setData).not.toHaveBeenCalled();
+    expect(mapInstances).toHaveLength(1);
+  });
+
+  test("refreshes the start color token without allocating more image IDs or replacing the endpoint renderer", async () => {
+    const property = "--map-route-start-color";
+    const root = document.documentElement;
+    const original = root.style.getPropertyValue(property);
+    try {
+      const { view, props, map } = await mountDirections();
+      const source = map.getSource("private-workout-route-endpoints");
+      const layer = map.getLayer("private-workout-route-start");
+      const imageId = layer.layout["icon-image"];
+      root.style.setProperty(property, "#4080c0");
+      view.rerender(<MapPage {...props} preferences={{ ...preferences, clockFormat: "12h" }} />);
+      await waitFor(() => expect(map.updateImage).toHaveBeenCalledOnce());
+      expect(map.updateImage).toHaveBeenCalledWith(
+        imageId,
+        expect.objectContaining({ width: 112, height: 112 }),
+      );
+      const image = map.images.get(imageId);
+      expect(image).toBe(routeEndpointImage("start", "#4080c0"));
+      const center = ((image.height / 2) * image.width + image.width / 2) * 4;
+      expect([...image.data.slice(center, center + 4)]).toEqual([93, 147, 201, 255]);
+      expect(map.getLayer("private-workout-route-start")).toBe(layer);
+      expect(map.getSource("private-workout-route-endpoints")).toBe(source);
+      expect(
+        [...map.images.keys()].filter((id: string) =>
+          id.startsWith("private-workout-route-start-"),
+        ),
+      ).toEqual([imageId]);
+    } finally {
+      if (original) root.style.setProperty(property, original);
+      else root.style.removeProperty(property);
+    }
+  });
+
+  test("installs endpoint pixels synchronously and restores shared assets after a pending style reload", async () => {
+    const imageConstructor = vi.fn();
+    vi.stubGlobal("Image", imageConstructor);
+    const { view, props, map } = await mountDirections();
+    const ids = ["private-workout-route-start", "private-workout-route-finish"];
+    const images = ids.map((id) => map.images.get(`${id}-334155`));
+    for (const [index, id] of ids.entries()) {
+      expect(map.getLayer(id).layout["icon-image"]).toBe(`${id}-334155`);
+      const size = index === 0 ? 112 : 104;
+      expect(images[index]).toMatchObject({
+        width: size,
+        height: size,
+        data: expect.any(Uint8Array),
+      });
+    }
+    mapBehavior.emitSetStyleLoad = false;
+    view.rerender(<MapPage {...props} preferences={{ ...preferences, theme: "light" }} />);
+    for (const id of ids) map.removeImage(`${id}-334155`);
+    map.addImage.mockClear();
+    view.rerender(<MapPage {...props} preferences={{ ...preferences, theme: "dark" }} />);
+    expect(map.addImage).not.toHaveBeenCalled();
+    act(() => map.handlers.get("style.load")?.());
+    for (const [index, id] of ids.entries()) {
+      expect(map.getLayer(id).layout["icon-image"]).toBe(`${id}-334155`);
+      expect(map.images.get(`${id}-334155`)).toBe(images[index]);
+    }
+    expect(imageConstructor).not.toHaveBeenCalled();
+    expect(mapInstances).toHaveLength(1);
+  });
+
+  test("does not resurrect cached endpoint resources on a style event after disposal", async () => {
+    const { view, map } = await mountDirections();
+    const styleLoaded = map.handlers.get("style.load");
+    view.unmount();
+    map.addImage.mockClear();
+    map.addLayer.mockClear();
+    map.addSource.mockClear();
+    act(() => styleLoaded?.());
+    expect(map.addImage).not.toHaveBeenCalled();
+    expect(map.addLayer).not.toHaveBeenCalled();
+    expect(map.addSource).not.toHaveBeenCalled();
+    expect(map.remove).toHaveBeenCalledOnce();
+  });
+});
+
+describe("live current location integration", () => {
+  const locationImageIds = [
+    "current-location-heading-image",
+    "current-location-dot-light-image",
+    "current-location-dot-dark-image",
+  ];
+
+  async function mountLocation(empty = false, theme: Preferences["theme"] = preferences.theme) {
+    const geo = installLocationWatch();
+    const posts: unknown[] = [];
+    const selected = empty ? { ...selection, workouts: [], bounds: null } : selection;
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const path = String(input);
+      if (path === "/api/maps" && init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return Promise.resolve(json(selected));
+      }
+      if (init?.method === "DELETE") return Promise.resolve(json(undefined, 204));
+      if (path.endsWith("/route/points")) return Promise.resolve(json(rawRoutePoints));
+      if (path.includes("/coverage-focus/"))
+        return Promise.resolve(json({ type: "FeatureCollection", features: [] }));
+      throw new Error(`Unexpected current-location request ${init?.method ?? "GET"} ${path}`);
+    });
+    let props: Parameters<typeof MapPage>[0] = {
+      config,
+      preferences: { ...preferences, theme, coverageDiagnosticsEnabled: false },
+      csrfToken: "csrf-map",
+      dateRange: "last-30-days",
+      onDateRangeSelected: vi.fn(),
+    };
+    let active = true;
+    const tree = () => (
+      <RetainedTab id="/map" active={active}>
+        <MapPage {...props} />
+      </RetainedTab>
+    );
+    const view = render(tree());
+    if (empty) await screen.findByText("No workouts in this date range.");
+    else await screen.findByRole("checkbox", { name: /Show Running/ });
+    const map = mapInstances.at(-1)!;
+    return {
+      ...view,
+      geo,
+      posts,
+      map,
+      context: (next: Partial<typeof props>) => {
+        props = { ...props, ...next };
+        view.rerender(tree());
+      },
+      activity: (next: boolean) => {
+        active = next;
+        view.rerender(tree());
+      },
+    };
+  }
+
+  test.each(["light", "dark"] as const)(
+    "initializes the location symbol with the saved %s theme sprite and viewport alignment",
+    async (theme) => {
+      const { geo, map } = await mountLocation(false, theme);
+      expect(map.getLayer("current-location-dot")).toMatchObject({
+        type: "symbol",
+        source: "current-location-source",
+        layout: {
+          "icon-image": `current-location-dot-${theme}-image`,
+          "icon-anchor": "center",
+          "icon-rotation-alignment": "viewport",
+          "icon-pitch-alignment": "viewport",
+        },
+      });
+      act(() => geo.publish());
+      const imageId = map.getLayoutProperty("current-location-dot", "icon-image");
+      expect(imageId).toBe(`current-location-dot-${theme}-image`);
+      expect(map.hasImage(imageId)).toBe(true);
+      expect(map.addImage).toHaveBeenCalledWith(
+        imageId,
+        expect.objectContaining({ width: 112, height: 112, data: expect.any(Uint8Array) }),
+        { pixelRatio: 4 },
+      );
+      expect(screen.getByRole("button", { name: "Center on current location" })).toBeEnabled();
+      expect(geo.watchPosition).toHaveBeenCalledOnce();
+    },
+  );
+
+  test("round-trips the dot theme while a mapped provider style is pending without restarting location or moving the camera", async () => {
+    const { geo, map, posts, context } = await mountLocation();
+    act(() => geo.publish());
+    const button = screen.getByRole("button", { name: "Center on current location" });
+    const sources = CURRENT_LOCATION_SOURCE_IDS.map((id) => [id, map.getSource(id)]);
+    const layers = CURRENT_LOCATION_LAYER_IDS.map((id) => [id, map.getLayer(id)]);
+    const sprites = locationImageIds.map((id) => [id, map.images.get(id)]);
+    map.fitBounds.mockClear();
+    map.jumpTo.mockClear();
+    map.addImage.mockClear();
+    map.setStyle.mockClear();
+    for (const [, source] of sources) source.setData.mockClear();
+    mapBehavior.emitSetStyleLoad = false;
+    mapBehavior.styleLoaded = false;
+
+    for (const theme of ["light", "dark"] as const) {
+      context({ preferences: { ...preferences, theme, coverageDiagnosticsEnabled: false } });
+      expect(map.setStyle).toHaveBeenLastCalledWith(
+        expect.stringMatching(new RegExp(`-${theme}\\.json$`)),
+        expect.objectContaining({ transformStyle: expect.any(Function) }),
+      );
+      expect(map.isStyleLoaded()).toBe(false);
+      expect(map.getLayoutProperty("current-location-dot", "icon-image")).toBe(
+        `current-location-dot-${theme}-image`,
+      );
+      for (const [id, source] of sources) {
+        expect(map.getSource(id)).toBe(source);
+        expect(source.setData).not.toHaveBeenCalled();
+      }
+      for (const [id, layer] of layers) expect(map.getLayer(id)).toBe(layer);
+      for (const [id, sprite] of sprites) expect(map.images.get(id)).toBe(sprite);
+      expect(screen.getByRole("button", { name: "Center on current location" })).toBe(button);
+    }
+
+    act(() => {
+      mapBehavior.styleLoaded = true;
+      map.handlers.get("style.load")?.();
+    });
+    expect(map.getLayoutProperty("current-location-dot", "icon-image")).toBe(
+      "current-location-dot-dark-image",
+    );
+    for (const [id, source] of sources) expect(map.getSource(id)).toBe(source);
+    for (const [id, layer] of layers) expect(map.getLayer(id)).toBe(layer);
+    expect(map.setStyle).toHaveBeenCalledTimes(2);
+    expect(map.addImage).not.toHaveBeenCalled();
+    expect(geo.watchPosition).toHaveBeenCalledOnce();
+    expect(geo.clearWatch).not.toHaveBeenCalled();
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    expect(map.jumpTo).not.toHaveBeenCalled();
+    expect(map.easeTo).not.toHaveBeenCalled();
+    expect(map.remove).not.toHaveBeenCalled();
+    expect(posts).toHaveLength(1);
+    expect(mapInstances).toHaveLength(1);
+  });
+
+  test("reveals one location action after a fix and retains one watch across route and date selections", async () => {
+    const { geo, map, posts, context } = await mountLocation();
+    expect(geo.watchPosition).toHaveBeenCalledOnce();
+    expect(
+      screen.queryByRole("button", { name: "Center on current location" }),
+    ).not.toBeInTheDocument();
+    act(() => geo.publish());
+    const button = screen.getByRole("button", { name: "Center on current location" });
+    expect(button).toBeEnabled();
+    const locationSource = map.getSource("current-location-source");
+    fireEvent.click(screen.getByRole("button", { name: /Running.*8\/8\/2026/ }));
+    await waitFor(() => expect(map.getLayer("private-workout-route-start")).toBeDefined());
+    expect(
+      [...document.querySelectorAll(".map-circular-controls button")].map((node) =>
+        node.getAttribute("aria-label"),
+      ),
+    ).toEqual([
+      "Zoom in",
+      "Zoom out",
+      "Center on current location",
+      "Hold to isolate selected route",
+    ]);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Show Hiking/ }));
+    await waitFor(() => expect(posts).toHaveLength(2));
+    context({ dateRange: "all-time" });
+    await waitFor(() => expect(posts).toHaveLength(3));
+    expect(screen.getByRole("button", { name: "Center on current location" })).toBe(button);
+    expect(map.getSource("current-location-source")).toBe(locationSource);
+    expect(geo.watchPosition).toHaveBeenCalledOnce();
+    expect(geo.clearWatch).not.toHaveBeenCalled();
+    expect(mapInstances).toHaveLength(1);
+  });
+
+  describe("location coordinate clipboard gesture", () => {
+    function sizeLocationButton(button: HTMLElement) {
+      const bounds = new DOMRect(28, 28, 44, 44);
+      vi.spyOn(button, "getBoundingClientRect").mockReturnValue(bounds);
+      vi.spyOn(document, "elementFromPoint").mockImplementation((x, y) =>
+        button.isConnected &&
+        x >= bounds.left &&
+        x < bounds.right &&
+        y >= bounds.top &&
+        y < bounds.bottom
+          ? button
+          : null,
+      );
+      return button;
+    }
+
+    async function mountCopy(longitude = -122.05813, latitude = 37.366515) {
+      const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+      const requestPermission = vi.fn().mockResolvedValue("granted");
+      vi.stubGlobal(
+        "DeviceOrientationEvent",
+        class extends Event {
+          static requestPermission = requestPermission;
+        },
+      );
+      const view = await mountLocation();
+      act(() => view.geo.publish(0, longitude, latitude));
+      const button = sizeLocationButton(
+        screen.getByRole("button", { name: "Center on current location" }),
+      );
+      let now = 10_000;
+      vi.spyOn(performance, "now").mockImplementation(() => now);
+      view.map.fitBounds.mockClear();
+      view.map.jumpTo.mockClear();
+      view.map.getZoom.mockClear();
+      return {
+        ...view,
+        button,
+        writeText,
+        requestPermission,
+        advance: (milliseconds: number) => {
+          now += milliseconds;
+        },
+      };
+    }
+
+    test.each([
+      { latitude: 37.366515, longitude: -122.05813, text: "37.366515 -122.058130" },
+      { latitude: 37.3665156, longitude: -122.0581306, text: "37.366516 -122.058131" },
+      { latitude: 0.5, longitude: 10, text: "0.500000 10.000000" },
+      { latitude: -33.1234566, longitude: 151.2345678, text: "-33.123457 151.234568" },
+      { latitude: 0, longitude: 0, text: "0.000000 0.000000" },
+    ])(
+      "copies $text synchronously on release at two seconds and suppresses the native click",
+      async ({ latitude, longitude, text }) => {
+        const view = await mountCopy(longitude, latitude);
+        const visibleText = view.container.textContent;
+        const requests = vi.mocked(fetch).mock.calls.length;
+        mapTouchPoint(view.button, "pointerdown");
+        expect(view.button).toHaveAttribute("data-pressed", "true");
+        view.advance(2000);
+        expect(view.writeText).not.toHaveBeenCalled();
+        expect(view.map.easeTo).not.toHaveBeenCalled();
+        mapTouchPoint(view.button, "pointerup");
+        expect(view.writeText).toHaveBeenCalledExactlyOnceWith(text);
+        fireEvent.click(view.button, { detail: 1, button: 0 });
+        expect(view.writeText).toHaveBeenCalledOnce();
+        expect(view.map.easeTo).not.toHaveBeenCalled();
+        expect(view.map.fitBounds).not.toHaveBeenCalled();
+        expect(view.map.jumpTo).not.toHaveBeenCalled();
+        expect(view.map.getZoom).not.toHaveBeenCalled();
+        expect(view.map.zoomIn).not.toHaveBeenCalled();
+        expect(view.map.zoomOut).not.toHaveBeenCalled();
+        expect(view.requestPermission).not.toHaveBeenCalled();
+        expect(vi.mocked(fetch).mock.calls).toHaveLength(requests);
+        expect(view.container.textContent).toBe(visibleText);
+      },
+    );
+
+    test("copies the latest GPS fix published while held rather than the press-time coordinates", async () => {
+      const view = await mountCopy();
+      const timestamp = Date.now();
+      mapTouchPoint(view.button, "pointerdown");
+      view.advance(1001);
+      vi.spyOn(Date, "now").mockReturnValue(timestamp + 1001);
+      act(() => view.geo.publish(0, -73.5, 40.125));
+      expect(screen.getByRole("button", { name: "Center on current location" })).toBe(view.button);
+      view.advance(999);
+      expect(view.writeText).not.toHaveBeenCalled();
+      mapTouchPoint(view.button, "pointerup");
+      expect(view.writeText).toHaveBeenCalledExactlyOnceWith("40.125000 -73.500000");
+      fireEvent.click(view.button, { detail: 1, button: 0 });
+      expect(view.map.easeTo).not.toHaveBeenCalled();
+      expect(view.requestPermission).not.toHaveBeenCalled();
+      expect(view.geo.watchPosition).toHaveBeenCalledOnce();
+    });
+
+    test.each([false, true])(
+      "cancels a captured release just outside the button despite only 2px displacement (move event: %s), then accepts an independent tap",
+      async (withMove) => {
+        const view = await mountCopy();
+        view.map.getZoom.mockReturnValue(12);
+        mapTouchPoint(view.button, "pointerdown", 29, 50);
+        view.advance(2000);
+        if (withMove) mapTouchPoint(view.button, "pointermove", 27, 50);
+        // Pointer capture retargets pointerup to the button even though the contact is outside it.
+        mapTouchPoint(view.button, "pointerup", 27, 50);
+        fireEvent.click(view.button, { detail: 1, button: 0, clientX: 27, clientY: 50 });
+        expect(view.writeText).not.toHaveBeenCalled();
+        expect(view.map.easeTo).not.toHaveBeenCalled();
+        expect(view.map.getZoom).not.toHaveBeenCalled();
+        expect(view.requestPermission).not.toHaveBeenCalled();
+
+        mapTouchPoint(view.button, "pointerdown", 50, 50);
+        view.advance(100);
+        mapTouchPoint(view.button, "pointerup", 50, 50);
+        const click = new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          detail: 1,
+          clientX: 50,
+          clientY: 50,
+        });
+        fireEvent(view.button, click);
+        expect(view.writeText).not.toHaveBeenCalled();
+        expect(view.map.easeTo).toHaveBeenCalledExactlyOnceWith(
+          {
+            center: [-122.05813, 37.366515],
+            zoom: 15,
+            padding: { top: 0, right: 0, bottom: 0, left: 0 },
+            duration: 350,
+          },
+          { originalEvent: click },
+        );
+        expect(view.requestPermission).toHaveBeenCalledOnce();
+      },
+    );
+
+    test.each(["null hit", "overlay hit"] as const)(
+      "cancels a captured release inside the button geometry when hit testing reports a %s",
+      async (kind) => {
+        const view = await mountCopy();
+        mapTouchPoint(view.button, "pointerdown");
+        view.advance(2000);
+        const hit = kind === "overlay hit" ? document.createElement("div") : null;
+        if (hit) view.container.append(hit);
+        vi.mocked(document.elementFromPoint).mockReturnValue(hit);
+        mapTouchPoint(view.button, "pointerup");
+        fireEvent.click(view.button, { detail: 1, button: 0, clientX: 50, clientY: 50 });
+        expect(view.writeText).not.toHaveBeenCalled();
+        expect(view.map.easeTo).not.toHaveBeenCalled();
+        expect(view.map.getZoom).not.toHaveBeenCalled();
+        expect(view.requestPermission).not.toHaveBeenCalled();
+      },
+    );
+
+    test.each([12, 12.0001])(
+      "a short tap at zoom %s does not copy and keeps native conditional recenter and heading permission",
+      async (zoom) => {
+        const view = await mountCopy();
+        view.map.getZoom.mockReturnValue(zoom);
+        mapTouchPoint(view.button, "pointerdown");
+        view.advance(1999);
+        mapTouchPoint(view.button, "pointerup");
+        expect(view.writeText).not.toHaveBeenCalled();
+        expect(view.map.easeTo).not.toHaveBeenCalled();
+        const click = new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 });
+        fireEvent(view.button, click);
+        expect(view.writeText).not.toHaveBeenCalled();
+        expect(view.requestPermission).toHaveBeenCalledOnce();
+        expect(view.map.easeTo).toHaveBeenCalledExactlyOnceWith(
+          {
+            center: [-122.05813, 37.366515],
+            padding: { top: 0, right: 0, bottom: 0, left: 0 },
+            duration: 350,
+            ...(zoom === 12 ? { zoom: 15 } : {}),
+          },
+          { originalEvent: click },
+        );
+        if (zoom > 12) expect(view.map.easeTo.mock.calls[0][0]).not.toHaveProperty("zoom");
+      },
+    );
+
+    test.each(["missing API", "missing method", "rejected permission", "synchronous error"])(
+      "handles clipboard %s without recentering, logging, transmitting or showing hints",
+      async (failure) => {
+        const view = await mountCopy();
+        const visibleText = view.container.textContent;
+        const requests = vi.mocked(fetch).mock.calls.length;
+        const logs = (["log", "warn", "error", "info", "debug"] as const).map((method) =>
+          vi.spyOn(console, method).mockImplementation(() => {}),
+        );
+        if (failure === "missing API")
+          Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+        else if (failure === "missing method")
+          Object.defineProperty(navigator, "clipboard", { configurable: true, value: {} });
+        else if (failure === "rejected permission")
+          view.writeText.mockRejectedValueOnce(new DOMException("Denied", "NotAllowedError"));
+        else
+          view.writeText.mockImplementationOnce(() => {
+            throw new Error("Clipboard unavailable");
+          });
+        mapTouchPoint(view.button, "pointerdown");
+        view.advance(2000);
+        expect(() => mapTouchPoint(view.button, "pointerup")).not.toThrow();
+        await act(async () => {});
+        if (failure === "rejected permission" || failure === "synchronous error")
+          expect(view.writeText).toHaveBeenCalledExactlyOnceWith("37.366515 -122.058130");
+        else expect(view.writeText).not.toHaveBeenCalled();
+        fireEvent.click(view.button, { detail: 1, button: 0 });
+        expect(view.map.easeTo).not.toHaveBeenCalled();
+        expect(view.requestPermission).not.toHaveBeenCalled();
+        expect(view.container.textContent).toBe(visibleText);
+        expect(vi.mocked(fetch).mock.calls).toHaveLength(requests);
+        for (const log of logs) expect(log).not.toHaveBeenCalled();
+      },
+    );
+
+    test.each(["inactive tab", "hidden document", "missing fix", "retired watch", "unmount"])(
+      "does not copy from an in-progress hold after %s",
+      async (reason) => {
+        const view = await mountCopy();
+        mapTouchPoint(view.button, "pointerdown");
+        view.advance(1000);
+        if (reason === "inactive tab") view.activity(false);
+        else if (reason === "hidden document") {
+          vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+          vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+        } else if (reason === "missing fix")
+          act(() => view.geo.callbacks[0].error?.({ code: 1 } as GeolocationPositionError));
+        else if (reason === "retired watch") {
+          view.activity(false);
+          view.activity(true);
+          act(() => view.geo.publish(0, -73.5, 40.125));
+          expect(screen.getByRole("button", { name: "Center on current location" })).toBeEnabled();
+          expect(
+            view.map.getSource("current-location-source").data.features[0].geometry.coordinates,
+          ).toEqual([expect.closeTo(-122.05813, 8), 37.366515]);
+        } else view.unmount();
+        view.advance(1000);
+        mapTouchPoint(view.button, "pointerup");
+        mapTouchPoint(window, "pointerup");
+        expect(view.writeText).not.toHaveBeenCalled();
+        expect(view.map.easeTo).not.toHaveBeenCalled();
+        expect(view.requestPermission).not.toHaveBeenCalled();
+      },
+    );
+
+    test("retains the stationary location and copies its last-known coordinates after a minute-long hold", async () => {
+      const view = await mountCopy();
+      view.activity(false);
+      // Advance foreground health checks without changing the release gesture's performance clock.
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      view.activity(true);
+      const button = sizeLocationButton(
+        screen.getByRole("button", { name: "Center on current location" }),
+      );
+      expect(document.elementFromPoint(50, 50)).toBe(button);
+      mapTouchPoint(button, "pointerdown");
+      act(() => vi.advanceTimersByTime(60_000));
+      view.advance(60_000);
+      expect(screen.getByRole("button", { name: "Center on current location" })).toBe(button);
+      expect(button).toBeEnabled();
+      expect(view.writeText).not.toHaveBeenCalled();
+      expect(view.geo.getCurrentPosition).toHaveBeenCalledOnce();
+      expect(view.geo.watchPosition).toHaveBeenCalledTimes(2);
+      mapTouchPoint(button, "pointerup");
+      expect(view.writeText).toHaveBeenCalledExactlyOnceWith("37.366515 -122.058130");
+      fireEvent.click(button, { detail: 1, button: 0 });
+      expect(view.map.easeTo).not.toHaveBeenCalled();
+      expect(view.requestPermission).not.toHaveBeenCalled();
+    });
+  });
+
+  test.each([2, 3])(
+    "quietly recovers a transient geolocation error %s while retaining the location control",
+    async (code) => {
+      const view = await mountLocation();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      act(() => view.geo.publish());
+      const button = screen.getByRole("button", { name: "Center on current location" });
+      const source = view.map.getSource("current-location-source");
+      const visibleText = view.container.textContent;
+      view.map.fitBounds.mockClear();
+      view.map.jumpTo.mockClear();
+      act(() => view.geo.callbacks[0].error?.({ code } as GeolocationPositionError));
+      expect(screen.getByRole("button", { name: "Center on current location" })).toBe(button);
+      expect(button).toBeEnabled();
+      await act(async () => vi.advanceTimersByTimeAsync(5000));
+      expect(view.geo.getCurrentPosition).toHaveBeenCalledOnce();
+      act(() => view.geo.initial[0].error?.({ code: 2 } as GeolocationPositionError));
+      expect(view.geo.clearWatch).toHaveBeenCalledExactlyOnceWith(101);
+      expect(view.geo.watchPosition).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("button", { name: "Center on current location" })).toBe(button);
+      expect(view.map.getSource("current-location-source")).toBe(source);
+      expect(view.container.textContent).toBe(visibleText);
+      act(() => view.geo.publish(1, -73.5, 40.125));
+      expect(view.map.easeTo).not.toHaveBeenCalled();
+      expect(view.map.fitBounds).not.toHaveBeenCalled();
+      expect(view.map.jumpTo).not.toHaveBeenCalled();
+      fireEvent.click(button);
+      expect(view.map.easeTo.mock.calls[0][0].center).toEqual([-73.5, 40.125]);
+      expect(mapInstances).toHaveLength(1);
+    },
+  );
+
+  test("silently removes a retained fix on permission denial and requires a new fix after reauthorization", async () => {
+    const permission = Object.assign(new EventTarget(), { state: "granted" as PermissionState });
+    Object.defineProperty(navigator, "permissions", {
+      configurable: true,
+      value: { query: vi.fn().mockResolvedValue(permission) },
+    });
+    const view = await mountLocation();
+    await waitFor(() => expect(view.geo.watchPosition).toHaveBeenCalledOnce());
+    act(() => view.geo.publish());
+    const source = view.map.getSource("current-location-source");
+    expect(screen.getByRole("button", { name: "Center on current location" })).toBeEnabled();
+    act(() => {
+      permission.state = "denied";
+      permission.dispatchEvent(new Event("change"));
+    });
+    expect(
+      screen.queryByRole("button", { name: "Center on current location" }),
+    ).not.toBeInTheDocument();
+    expect(source.data.features).toEqual([]);
+    expect(view.geo.clearWatch).toHaveBeenCalledExactlyOnceWith(101);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    act(() => {
+      permission.state = "granted";
+      permission.dispatchEvent(new Event("change"));
+      view.geo.publish(0, -73.5, 40.125);
+    });
+    expect(view.geo.watchPosition).toHaveBeenCalledTimes(2);
+    expect(
+      screen.queryByRole("button", { name: "Center on current location" }),
+    ).not.toBeInTheDocument();
+    act(() => view.geo.publish(1));
+    expect(screen.getByRole("button", { name: "Center on current location" })).toBeEnabled();
+    expect(view.map.getSource("current-location-source")).toBe(source);
+    expect(view.map.easeTo).not.toHaveBeenCalled();
+  });
+
+  test.each([8, 13.5])(
+    "recenters only on activation at zoom %s, forwards the original event and requests optional heading permission",
+    async (zoom) => {
+      const requestPermission = vi.fn().mockResolvedValue("granted");
+      vi.stubGlobal(
+        "DeviceOrientationEvent",
+        class extends Event {
+          static requestPermission = requestPermission;
+        },
+      );
+      const { geo, map, posts } = await mountLocation();
+      vi.useFakeTimers();
+      map.fitBounds.mockClear();
+      map.jumpTo.mockClear();
+      map.getZoom.mockReturnValue(zoom);
+      map.getBearing.mockReturnValue(37);
+      map.getPitch.mockReturnValue(25);
+      act(() => geo.publish());
+      expect(map.easeTo).not.toHaveBeenCalled();
+      expect(map.fitBounds).not.toHaveBeenCalled();
+      expect(map.jumpTo).not.toHaveBeenCalled();
+      expect(requestPermission).not.toHaveBeenCalled();
+      const button = screen.getByRole("button", { name: "Center on current location" });
+      const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+      fireEvent(button, click);
+      expect(requestPermission).toHaveBeenCalledOnce();
+      expect(requestPermission.mock.invocationCallOrder[0]).toBeLessThan(
+        map.easeTo.mock.invocationCallOrder[0],
+      );
+      expect(map.easeTo).toHaveBeenCalledExactlyOnceWith(
+        {
+          center: [-104.99, 39.74],
+          padding: { top: 0, right: 0, bottom: 0, left: 0 },
+          duration: 350,
+          ...(zoom === 8 ? { zoom: 15 } : {}),
+        },
+        { originalEvent: click },
+      );
+      await act(async () => vi.advanceTimersByTimeAsync(1001));
+      act(() => geo.publish(0, -73.96, 40.79));
+      await act(async () => vi.advanceTimersByTimeAsync(1000));
+      expect(map.easeTo).toHaveBeenCalledTimes(1);
+      fireEvent.click(button);
+      expect(map.easeTo).toHaveBeenCalledTimes(2);
+      expect(map.easeTo.mock.calls[1][0]).toEqual({
+        center: [-73.96, 40.79],
+        padding: { top: 0, right: 0, bottom: 0, left: 0 },
+        duration: 350,
+        ...(zoom === 8 ? { zoom: 15 } : {}),
+      });
+      expect(map.fitBounds).not.toHaveBeenCalled();
+      expect(map.jumpTo).not.toHaveBeenCalled();
+      expect(posts).toHaveLength(1);
+      expect(geo.watchPosition).toHaveBeenCalledOnce();
+    },
+  );
+
+  test.each([
+    { zoom: 0, targetZoom: 15 },
+    { zoom: 1.5, targetZoom: 15 },
+    { zoom: 8, targetZoom: 15 },
+    { zoom: 11.9999, targetZoom: 15 },
+    { zoom: 12, targetZoom: 15 },
+    { zoom: 12.0001, targetZoom: undefined },
+    { zoom: 12.5, targetZoom: undefined },
+    { zoom: 13.75, targetZoom: undefined },
+    { zoom: 15, targetZoom: undefined },
+    { zoom: 19, targetZoom: undefined },
+    { zoom: 22, targetZoom: undefined },
+  ])("applies the recenter zoom policy at actual zoom $zoom", async ({ zoom, targetZoom }) => {
+    const { geo, map, posts } = await mountLocation();
+    map.getZoom.mockReturnValue(zoom);
+    map.getBearing.mockReturnValue(37);
+    map.getPitch.mockReturnValue(25);
+    map.fitBounds.mockClear();
+    map.jumpTo.mockClear();
+    act(() => geo.publish());
+    expect(map.easeTo).not.toHaveBeenCalled();
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    fireEvent(screen.getByRole("button", { name: "Center on current location" }), click);
+    expect(map.easeTo).toHaveBeenCalledExactlyOnceWith(
+      {
+        center: [-104.99, 39.74],
+        padding: { top: 0, right: 0, bottom: 0, left: 0 },
+        duration: 350,
+        ...(targetZoom === undefined ? {} : { zoom: targetZoom }),
+      },
+      { originalEvent: click },
+    );
+    if (targetZoom === undefined) expect(map.easeTo.mock.calls[0][0]).not.toHaveProperty("zoom");
+    expect(map.easeTo.mock.calls[0][0]).not.toHaveProperty("bearing");
+    expect(map.easeTo.mock.calls[0][0]).not.toHaveProperty("pitch");
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    expect(map.jumpTo).not.toHaveBeenCalled();
+    expect(posts).toHaveLength(1);
+    expect(geo.watchPosition).toHaveBeenCalledOnce();
+  });
+
+  test.each([
+    { mountZoom: 8, tapZoom: 12.5, targetZoom: undefined },
+    { mountZoom: 17, tapZoom: 12, targetZoom: 15 },
+  ])(
+    "reads zoom at activation after the camera changes from $mountZoom to $tapZoom without rerendering",
+    async ({ mountZoom, tapZoom, targetZoom }) => {
+      mapBehavior.projectionScale = 2 ** mountZoom;
+      const { geo, map } = await mountLocation();
+      act(() => geo.publish());
+      const button = screen.getByRole("button", { name: "Center on current location" });
+      expect(map.getZoom()).toBe(mountZoom);
+      map.getZoom.mockReturnValue(tapZoom);
+      map.getZoom.mockClear();
+      fireEvent.click(button);
+      expect(map.getZoom).toHaveBeenCalledOnce();
+      expect(map.getZoom.mock.invocationCallOrder[0]).toBeLessThan(
+        map.easeTo.mock.invocationCallOrder[0],
+      );
+      expect(map.easeTo.mock.calls[0][0]).toEqual({
+        center: [-104.99, 39.74],
+        padding: { top: 0, right: 0, bottom: 0, left: 0 },
+        duration: 350,
+        ...(targetZoom === undefined ? {} : { zoom: targetZoom }),
+      });
+      if (targetZoom === undefined) expect(map.easeTo.mock.calls[0][0]).not.toHaveProperty("zoom");
+      expect(screen.getByRole("button", { name: "Center on current location" })).toBe(button);
+    },
+  );
+
+  test.each([
+    { outcome: "success", zoom: 8 },
+    { outcome: "error", zoom: 8 },
+    { outcome: "success", zoom: 13.5 },
+    { outcome: "error", zoom: 13.5 },
+  ] as const)(
+    "a late initial geolocation $outcome cannot override an explicit live-location recenter at zoom $zoom on an empty map",
+    async ({ outcome, zoom }) => {
+      const { geo, map } = await mountLocation(true);
+      map.getZoom.mockReturnValue(zoom);
+      act(() => map.handlers.get("load")?.());
+      expect(geo.initial).toHaveLength(1);
+      act(() => geo.publish());
+      map.fitBounds.mockClear();
+      map.jumpTo.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Center on current location" }));
+      expect(map.easeTo).toHaveBeenCalledTimes(1);
+      if (zoom === 8) expect(map.easeTo.mock.calls[0][0]).toHaveProperty("zoom", 15);
+      else expect(map.easeTo.mock.calls[0][0]).not.toHaveProperty("zoom");
+      act(() => {
+        if (outcome === "success")
+          geo.initial[0].success({
+            coords: { longitude: -73.96, latitude: 40.79 },
+          } as GeolocationPosition);
+        else geo.initial[0].error?.({ code: 2 } as GeolocationPositionError);
+      });
+      expect(map.easeTo).toHaveBeenCalledTimes(1);
+      expect(map.jumpTo).not.toHaveBeenCalled();
+      expect(map.fitBounds).not.toHaveBeenCalled();
+    },
+  );
+
+  test("releases the watch on tab hide, restarts on reveal and ignores callbacks from retired watches", async () => {
+    const { geo, map, activity, unmount } = await mountLocation();
+    act(() => geo.publish());
+    const source = map.getSource("current-location-source");
+    expect(source.data.features).toHaveLength(1);
+    activity(false);
+    expect(geo.clearWatch).toHaveBeenCalledExactlyOnceWith(101);
+    expect(source.data.features).toEqual([]);
+    expect(
+      screen.queryByRole("button", { name: "Center on current location", hidden: true }),
+    ).not.toBeInTheDocument();
+    source.setData.mockClear();
+    act(() => geo.publish(0, -73.96, 40.79));
+    expect(source.setData).not.toHaveBeenCalled();
+    activity(true);
+    expect(geo.watchPosition).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Center on current location" })).toBeEnabled();
+    act(() => {
+      geo.publish(0, -73.96, 40.79);
+      geo.callbacks[0].error?.({ code: 1 } as GeolocationPositionError);
+    });
+    expect(geo.clearWatch).toHaveBeenCalledTimes(1);
+    expect(source.data.features[0].geometry.coordinates).toEqual([
+      expect.closeTo(-104.99, 8),
+      39.74,
+    ]);
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1001);
+    act(() => geo.publish(1, -122.42, 37.77));
+    expect(screen.getByRole("button", { name: "Center on current location" })).toBeEnabled();
+    expect(map.getSource("current-location-source")).toBe(source);
+    expect(map.easeTo).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Center on current location" }));
+    expect(map.easeTo.mock.calls[0][0].center).toEqual([-122.42, 37.77]);
+    expect(mapInstances).toHaveLength(1);
+    unmount();
+    expect(geo.clearWatch.mock.calls).toEqual([[101], [102]]);
+    for (const id of CURRENT_LOCATION_SOURCE_IDS) expect(map.getSource(id)).toBeUndefined();
+    for (const id of CURRENT_LOCATION_LAYER_IDS) expect(map.getLayer(id)).toBeUndefined();
+    for (const id of locationImageIds) {
+      expect(map.removeImage).toHaveBeenCalledWith(id);
+      expect(map.hasImage(id)).toBe(false);
+    }
+    source.setData.mockClear();
+    map.addSource.mockClear();
+    act(() => geo.publish(1));
+    expect(source.setData).not.toHaveBeenCalled();
+    expect(map.addSource).not.toHaveBeenCalled();
+    expect(map.remove).toHaveBeenCalledOnce();
+  });
+
+  test.each([
+    { empty: false, theme: "light" },
+    { empty: false, theme: "dark" },
+    { empty: true, theme: "light" },
+    { empty: true, theme: "dark" },
+  ] as const)(
+    "preserves live-location sources and restores the $theme sprite after style resource loss (empty map: $empty)",
+    async ({ empty, theme }) => {
+      const initialTheme = theme === "light" ? "dark" : "light";
+      const { geo, map, posts, context } = await mountLocation(empty, initialTheme);
+      act(() => geo.publish());
+      expect(map.getLayoutProperty("current-location-dot", "icon-image")).toBe(
+        `current-location-dot-${initialTheme}-image`,
+      );
+      const button = screen.getByRole("button", { name: "Center on current location" });
+      const sources = CURRENT_LOCATION_SOURCE_IDS.map((id) => map.getSource(id));
+      const previous = {
+        version: 8,
+        sources: Object.fromEntries(map.sources),
+        layers: [...map.layers.values()],
+      };
+      map.setStyle.mockClear();
+      map.fitBounds.mockClear();
+      map.jumpTo.mockClear();
+      context({
+        preferences: { ...preferences, theme, coverageDiagnosticsEnabled: false },
+      });
+      expect(map.setStyle).toHaveBeenCalledOnce();
+      const [style, options] = map.setStyle.mock.calls[0];
+      expect(style).toMatch(new RegExp(`-${theme}\\.json$`));
+      expect(map.getLayoutProperty("current-location-dot", "icon-image")).toBe(
+        `current-location-dot-${theme}-image`,
+      );
+      const provider = { id: "provider-road-label", type: "symbol", "source-layer": "road_label" };
+      const next = {
+        version: 8,
+        sources: {
+          provider: { type: "vector", tiles: ["https://tiles.example.test/{z}/{x}/{y}.pbf"] },
+        },
+        layers: [provider],
+      };
+      const merged = options.transformStyle(previous, next);
+      for (const [index, id] of CURRENT_LOCATION_SOURCE_IDS.entries()) {
+        expect(merged.sources[id]).toBe(previous.sources[id]);
+        expect(map.getSource(id)).toBe(sources[index]);
+      }
+      expect(merged.layers.slice(-3).map((layer: { id: string }) => layer.id)).toEqual(
+        CURRENT_LOCATION_LAYER_IDS,
+      );
+      expect(merged.layers).toContain(provider);
+      for (const id of CURRENT_LOCATION_LAYER_IDS)
+        expect(merged.layers.find((layer: { id: string }) => layer.id === id)).toBe(
+          map.getLayer(id),
+        );
+      expect(
+        merged.layers.find((layer: { id: string }) => layer.id === "current-location-dot"),
+      ).toMatchObject({
+        type: "symbol",
+        layout: { "icon-image": `current-location-dot-${theme}-image` },
+      });
+      expect(merged.sources["private-workout-routes"]).toBe(
+        previous.sources["private-workout-routes"],
+      );
+      const locationOnly = options.transformStyle(
+        {
+          version: 8,
+          sources: Object.fromEntries(
+            CURRENT_LOCATION_SOURCE_IDS.map((id) => [id, previous.sources[id]]),
+          ),
+          layers: CURRENT_LOCATION_LAYER_IDS.map((id) => map.getLayer(id)),
+        },
+        next,
+      );
+      expect(locationOnly.sources).not.toHaveProperty("private-workout-routes");
+      for (const id of CURRENT_LOCATION_SOURCE_IDS)
+        expect(locationOnly.sources[id]).toBe(previous.sources[id]);
+      expect(locationOnly.layers.map((layer: { id: string }) => layer.id)).toEqual([
+        "provider-road-label",
+        ...CURRENT_LOCATION_LAYER_IDS,
+      ]);
+      expect(
+        map.getSource("current-location-source").data.features[0].geometry.coordinates,
+      ).toEqual([expect.closeTo(-104.99, 8), 39.74]);
+      act(() => {
+        for (const id of [...CURRENT_LOCATION_LAYER_IDS].reverse()) map.removeLayer(id);
+        for (const id of CURRENT_LOCATION_SOURCE_IDS) map.removeSource(id);
+        for (const id of locationImageIds) map.removeImage(id);
+        map.addImage.mockClear();
+        map.handlers.get("style.load")?.();
+      });
+      expect(
+        map.getSource("current-location-source").data.features[0].geometry.coordinates,
+      ).toEqual([expect.closeTo(-104.99, 8), 39.74]);
+      expect(map.getLayersOrder().slice(-3)).toEqual(CURRENT_LOCATION_LAYER_IDS);
+      for (const id of locationImageIds) expect(map.hasImage(id)).toBe(true);
+      expect(map.getLayer("current-location-dot")).toMatchObject({
+        type: "symbol",
+        layout: {
+          "icon-image": `current-location-dot-${theme}-image`,
+          "icon-rotation-alignment": "viewport",
+          "icon-pitch-alignment": "viewport",
+        },
+      });
+      expect(map.addImage).toHaveBeenCalledWith(
+        `current-location-dot-${theme}-image`,
+        expect.objectContaining({ width: 112, height: 112, data: expect.any(Uint8Array) }),
+        { pixelRatio: 4 },
+      );
+      expect(screen.getByRole("button", { name: "Center on current location" })).toBe(button);
+      expect(geo.watchPosition).toHaveBeenCalledOnce();
+      expect(geo.clearWatch).not.toHaveBeenCalled();
+      expect(posts).toHaveLength(1);
+      expect(map.fitBounds).not.toHaveBeenCalled();
+      expect(map.jumpTo).not.toHaveBeenCalled();
+      expect(map.easeTo).not.toHaveBeenCalled();
+      expect(mapInstances).toHaveLength(1);
+    },
+  );
 });
 
 describe("MapPage", () => {
@@ -6617,8 +7711,6 @@ describe("MapPage", () => {
   test("keeps timestamp-separated raw route components disjoint", () => {
     expect(buildSegmentedRawRoute(rawRoutePoints.points)).toEqual(rawRoute);
     expect(buildRawRouteEndpoints(rawRoutePoints.points)).toEqual(rawRouteEndpoints);
-    expect(routeEndpointOutline("dark")).toBe("#334155");
-    expect(routeEndpointOutline("light")).toBe("#d1d5db");
   });
 
   test.each([false, true])(
@@ -6675,7 +7767,11 @@ describe("MapPage", () => {
       expect(order.indexOf("coverage-diagnostic-direction")).toBe(
         order.indexOf("provider-road-label") - 1,
       );
-      expect(order.at(-1)).toBe("private-workout-route-start");
+      expect(order.slice(-5)).toEqual([
+        "private-workout-route-finish",
+        "private-workout-route-start",
+        ...CURRENT_LOCATION_LAYER_IDS,
+      ]);
       view.rerender(<Harness enabled={false} />);
       await screen.findByRole("heading", { name: "Road coverage" });
       expect(
@@ -7037,7 +8133,7 @@ describe("MapPage", () => {
     expect(map.sources.has("private-workout-route-endpoints")).toBe(true);
     expect(map.setPaintProperty).toHaveBeenCalledWith(
       "private-workout-route-start",
-      "circle-opacity",
+      "icon-opacity",
       1,
     );
     expect(map.setPaintProperty).toHaveBeenCalledWith(
@@ -7131,22 +8227,30 @@ describe("MapPage", () => {
     const finishLayer = map.addLayer.mock.calls.find(
       (call: any[]) => call[0].id === "private-workout-route-finish",
     )?.[0];
-    expect(startLayer.paint["circle-opacity-transition"]).toEqual({ duration: 400, delay: 0 });
-    expect(startLayer.paint["circle-stroke-opacity-transition"]).toEqual({
-      duration: 400,
-      delay: 0,
-    });
+    expect(startLayer.paint["icon-opacity-transition"]).toEqual({ duration: 400, delay: 0 });
     expect(finishLayer.paint["icon-opacity-transition"]).toEqual({ duration: 400, delay: 0 });
-    expect(startLayer.paint).toMatchObject({
-      "circle-color": "#20a464",
-      "circle-radius": (22 / Math.sqrt(Math.PI)) * 0.9 * 0.97 * 0.95,
-      "circle-stroke-color": "#334155",
-    });
+    for (const layer of [startLayer, finishLayer])
+      expect(layer).toMatchObject({
+        type: "symbol",
+        layout: {
+          "icon-rotation-alignment": "viewport",
+          "icon-pitch-alignment": "viewport",
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+        },
+      });
+    expect(startLayer.layout["icon-image"]).toBe("private-workout-route-start-334155");
+    expect(map.addImage).toHaveBeenCalledWith(
+      "private-workout-route-start-334155",
+      expect.objectContaining({ width: 112, height: 112 }),
+      { pixelRatio: 4 },
+    );
     expect(finishLayer.layout["icon-image"]).toBe("private-workout-route-finish-334155");
     expect(finishLayer.layout["text-field"]).toBeUndefined();
     expect(map.addImage).toHaveBeenCalledWith(
       "private-workout-route-finish-334155",
-      expect.objectContaining({ width: 22, height: 22 }),
+      expect.objectContaining({ width: 104, height: 104 }),
+      { pixelRatio: 4 },
     );
     const order = map.getLayersOrder();
     expect(order.indexOf("private-workout-route-start")).toBeGreaterThan(
@@ -7155,7 +8259,11 @@ describe("MapPage", () => {
     expect(order.indexOf("private-workout-route-finish")).toBeGreaterThan(
       order.indexOf("coverage-diagnostic-direction"),
     );
-    expect(order.at(-1)).toBe("private-workout-route-start");
+    expect(order.slice(-5)).toEqual([
+      "private-workout-route-finish",
+      "private-workout-route-start",
+      ...CURRENT_LOCATION_LAYER_IDS,
+    ]);
     const hitLayerIndex = map.addLayer.mock.calls.findIndex(
       (call: any[]) => call[0].id === "coverage-diagnostic-hit-target",
     );
@@ -7221,12 +8329,7 @@ describe("MapPage", () => {
     );
     expect(map.setPaintProperty).toHaveBeenCalledWith(
       "private-workout-route-start",
-      "circle-opacity",
-      0,
-    );
-    expect(map.setPaintProperty).toHaveBeenCalledWith(
-      "private-workout-route-start",
-      "circle-stroke-opacity",
+      "icon-opacity",
       0,
     );
     expect(map.setPaintProperty).toHaveBeenCalledWith(
@@ -7249,7 +8352,7 @@ describe("MapPage", () => {
     );
     expect(map.setPaintProperty).toHaveBeenCalledWith(
       "private-workout-route-start",
-      "circle-opacity",
+      "icon-opacity",
       1,
     );
     expect(map.setPaintProperty).toHaveBeenCalledWith(
@@ -8011,7 +9114,7 @@ describe("MapPage", () => {
     );
     expect(map.setPaintProperty).toHaveBeenCalledWith(
       "private-workout-route-start",
-      "circle-opacity",
+      "icon-opacity",
       1,
     );
     await userEvent.click(screen.getByRole("button", { name: /Hiking.*8\/1\/2026/ }));
@@ -10553,7 +11656,7 @@ describe("MapPage", () => {
     );
     expect(map.setPaintProperty).not.toHaveBeenCalledWith(
       "private-workout-route-start",
-      "circle-opacity",
+      "icon-opacity",
       0,
     );
     expect(map.setPaintProperty).not.toHaveBeenCalledWith(
@@ -10785,7 +11888,11 @@ describe("MapPage", () => {
     expect(map.getLayer("coverage-diagnostic-direction")).toBeTruthy();
     expect(map.getLayer("private-workout-route-start")).toBeTruthy();
     expect(map.getLayer("private-workout-route-finish")).toBeTruthy();
-    expect(map.getLayersOrder().at(-1)).toBe("private-workout-route-start");
+    expect(map.getLayersOrder().slice(-5)).toEqual([
+      "private-workout-route-finish",
+      "private-workout-route-start",
+      ...CURRENT_LOCATION_LAYER_IDS,
+    ]);
     act(() => vi.advanceTimersByTime(499));
     expect(popupInstances).toHaveLength(0);
     act(() => vi.advanceTimersByTime(1));
@@ -11129,7 +12236,11 @@ describe("MapPage", () => {
     expect(map.getLayer("coverage-diagnostic-direction")).toBeTruthy();
     expect(map.getLayer("private-workout-route-start")).toBeTruthy();
     expect(map.getLayer("private-workout-route-finish")).toBeTruthy();
-    expect(map.getLayersOrder().at(-1)).toBe("private-workout-route-start");
+    expect(map.getLayersOrder().slice(-5)).toEqual([
+      "private-workout-route-finish",
+      "private-workout-route-start",
+      ...CURRENT_LOCATION_LAYER_IDS,
+    ]);
   });
 
   test("shows safe empty and error states without contacting a map provider", async () => {
@@ -11830,7 +12941,10 @@ describe("MapPage", () => {
     await screen.findByRole("checkbox", { name: /Show Running/ });
     await waitFor(() => expect(mapInstances.length).toBeGreaterThan(0));
     const map = mapInstances.at(-1)!;
-    expect(map.addSource).not.toHaveBeenCalled();
+    expect(map.addSource.mock.calls.map(([id]: [string]) => id)).toEqual([
+      ...CURRENT_LOCATION_SOURCE_IDS,
+    ]);
+    expect(map.getSource("private-workout-routes")).toBeUndefined();
     mapBehavior.styleLoaded = true;
     map.handlers.get("load")?.();
     expect(map.addSource).toHaveBeenCalledWith("private-workout-routes", {

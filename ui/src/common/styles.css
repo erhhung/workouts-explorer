@@ -2397,6 +2397,10 @@ h2 {
   fill: currentColor;
   stroke: none;
 }
+.map-current-location-symbol {
+  fill: currentColor;
+  stroke: none;
+}
 .map-circle-button:disabled {
   cursor: not-allowed;
 }

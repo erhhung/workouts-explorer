@@ -54,6 +54,34 @@ dated/review tag aliases for UI-only rollouts.
 After implementing and verifying application fixes, deploy the affected services for the user's
 review unless the user explicitly asks not to deploy. Do not wait for a separate deployment request.
 
+# Fast UI Iteration
+
+Use a proportionate verification scope. A color, radius, border, spacing, sprite or other localized
+visual adjustment is not a full application release-validation exercise.
+
+- For visual-only changes, run the directly affected unit tests, one production build (which already
+  includes typechecking), and the focused light/dark desktop/phone visual smoke. For map markers,
+  use `make ui-visual-check`; select other explicit test paths when a different component changes.
+- Do not run the full UI suite, all browser matrices, clipboard/recovery journeys, Go tests or Helm
+  lint for an isolated visual change unless the actual diff or a reproduced failure warrants them.
+  Run specialized pixel/DPR checks only when investigating sampling or compositing, and select the
+  necessary scenes rather than automatically repeating every existing acceptance suite.
+- Run passing checks once per source snapshot. A test-harness-only correction does not require
+  rebuilding unchanged application assets. Do not repeatedly rerun unrelated flaky tests; identify
+  and report the issue, then use the appropriate scoped verification.
+- Target a short edit-to-review cycle. The fast checker has a finite time budget and fails visibly;
+  do not silently expand it, fall back to a full matrix, or spend tens of minutes collecting more
+  evidence after the relevant checks pass. Explain a genuine blocker before broadening the work.
+- Use the reusable UI rollout script under `ui/scripts/` with its `visual` profile. Preserve the
+  existing deployment/chart/value/backend/storage guards, but do not copy a new private operator or
+  invent a release-specific test checklist for each tweak. Keep all UI-only automation under
+  `ui/scripts/`, including helpers and tests, following the existing Node ESM `.mjs` convention.
+- Honor explicit live-only preview requests without a build or rollout. Tooling- or prose-only
+  changes do not require redeploying the unchanged application. Broader behavior, authorization,
+  sensor lifecycle, data or chart changes require a deliberate broader verification scope.
+
+See `docs/ui-iteration.md` for commands, scope selection and the reusable rollout workflow.
+
 # Helm Values Provenance
 
 Preserve the release's sparse user-supplied overrides during upgrades. Read them with `helm get

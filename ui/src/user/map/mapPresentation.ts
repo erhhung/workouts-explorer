@@ -8,6 +8,7 @@ export type MapLayerGroups = {
   directions: readonly string[];
   endpoints: readonly string[];
   attention: readonly string[];
+  location: readonly string[];
 };
 type Layer = { id: string; type: string };
 
@@ -21,9 +22,10 @@ export function orderedMapLayerIds(layers: readonly Layer[], groups: MapLayerGro
     ...present(groups.background),
     ...present(groups.focused),
     ...present(groups.directions),
+    ...present(groups.attention),
     ...base.filter((layer) => layer.type === "symbol").map((layer) => layer.id),
     ...present(groups.endpoints),
-    ...present(groups.attention),
+    ...present(groups.location),
   ];
 }
 

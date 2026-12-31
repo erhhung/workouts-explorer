@@ -87,6 +87,17 @@ import { PrivateTiles } from "./privateTiles";
 import { ProviderStylePreparation } from "./providerSprites";
 import { MapCoverageOverlay } from "./MapCoverageOverlay";
 import { useMapControlCapacity } from "./mapControlCapacity";
+import { useCurrentLocation } from "./useCurrentLocation";
+import {
+  routeEndpointImage,
+  ROUTE_ENDPOINT_PIXEL_RATIO,
+  type RouteEndpointImage,
+} from "./routeEndpointMarkers";
+import {
+  CurrentLocationOverlay,
+  CURRENT_LOCATION_LAYER_IDS,
+  CURRENT_LOCATION_SOURCE_IDS,
+} from "./currentLocationOverlay";
 import {
   coverageColorExpression,
   coveragePalette,
@@ -193,12 +204,6 @@ const COVERAGE_DETAIL_TIMEOUT_MS = 30_000;
 export const COVERAGE_HIGHLIGHT_DURATION_MS = 3000;
 const COVERAGE_HIGHLIGHT_IDLE_FALLBACK_MS = 30000;
 const DIAGNOSTIC_HOVER_DELAY_MS = 250;
-const ROUTE_FINISH_MARKER_SIZE = 22;
-export function routeFinishMarkerSVG(outline: string) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22"><rect x="1.625" y="1.625" width="18.75" height="18.75" fill="#d3423f" stroke="${outline}" stroke-width="1.875"/></svg>`;
-}
-const ROUTE_START_MARKER_RADIUS =
-  (ROUTE_FINISH_MARKER_SIZE / Math.sqrt(Math.PI)) * 0.9 * 0.97 * 0.95;
 const RAW_ROUTE_FADE = { duration: 400, delay: 0 } as const;
 const MAP_SELECTION_RETRY_DELAYS_MS = [500, 1000, 2000, 4000, 5000];
 const EXPLICIT_RANGE = /^(\d{4}-\d{2}-\d{2})\/(\d{4}-\d{2}-\d{2})$/;
@@ -246,6 +251,7 @@ const MAP_LAYER_GROUPS: MapLayerGroups = {
   directions: [DIAGNOSTIC_DIRECTION_LAYER],
   endpoints: [ROUTE_FINISH_LAYER, ROUTE_START_LAYER],
   attention: [COVERAGE_HIGHLIGHT_LAYER],
+  location: CURRENT_LOCATION_LAYER_IDS,
 };
 
 export function startCoverageHighlightBlink(
@@ -453,10 +459,6 @@ export function routeColors(workouts: MapSelectionWorkout[]) {
       ]),
     ).entries(),
   ];
-}
-
-export function routeEndpointOutline(theme: Preferences["theme"]) {
-  return theme === "dark" ? "#334155" : "#d1d5db";
 }
 
 export function absoluteRouteTileTemplate(template: string, origin: string) {
@@ -931,6 +933,11 @@ function MapCanvas({
   tabActiveRef.current = tabActive;
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | undefined>(undefined);
+  const { location, requestHeadingPermission } = useCurrentLocation(tabActive);
+  const locationRef = useRef(location);
+  locationRef.current = location;
+  const locationOverlayRef = useRef<CurrentLocationOverlay | undefined>(undefined);
+  const cameraIntentRef = useRef(0);
   const [zoomLimits, setZoomLimits] = useState({ minimum: false, maximum: false });
   const lastCanvasSize = useRef<{ width: number; height: number; ratio: number } | undefined>(
     undefined,
@@ -994,9 +1001,7 @@ function MapCanvas({
   const rawRouteEndpointsRef = useRef(rawRouteEndpoints);
   const rawRouteEndpointsVisibleRef = useRef(rawRouteEndpointsVisible);
   const installedRawRouteEndpointsRef = useRef<RawRouteEndpoints | undefined>(undefined);
-  const finishMarkerImagesRef = useRef(
-    new Map<string, { image: HTMLImageElement; ready: boolean }>(),
-  );
+  const endpointMarkerImagesRef = useRef(new Map<string, RouteEndpointImage>());
   const diagnosticRef = useRef(diagnostic);
   const highlightedPortionRef = useRef(highlightedPortionOrdinal);
   const coverageHighlightRef = useRef(coverageHighlight);
@@ -1316,7 +1321,6 @@ function MapCanvas({
         },
       });
     const endpointSource = map.getSource(ROUTE_ENDPOINTS_SOURCE) as GeoJSONSource | undefined;
-    const endpointOutline = routeEndpointOutline(preferencesRef.current.theme);
     if (!rawRouteEndpointsRef.current) {
       if (map.getLayer(ROUTE_FINISH_LAYER)) map.removeLayer(ROUTE_FINISH_LAYER);
       if (map.getLayer(ROUTE_START_LAYER)) map.removeLayer(ROUTE_START_LAYER);
@@ -1332,52 +1336,32 @@ function MapCanvas({
     else if (installedRawRouteEndpointsRef.current !== rawRouteEndpointsRef.current)
       endpointSource.setData(rawRouteEndpointsRef.current);
     installedRawRouteEndpointsRef.current = rawRouteEndpointsRef.current;
-    if (!map.getLayer(ROUTE_START_LAYER))
-      map.addLayer({
-        id: ROUTE_START_LAYER,
-        type: "circle",
-        source: ROUTE_ENDPOINTS_SOURCE,
-        filter: ["==", ["get", "kind"], "start"],
-        layout: { visibility: "visible" },
-        paint: {
-          "circle-color":
-            getComputedStyle(document.documentElement)
-              .getPropertyValue("--map-route-start-color")
-              .trim() || "#20a464",
-          "circle-radius": ROUTE_START_MARKER_RADIUS,
-          "circle-opacity": rawRouteEndpointsVisibleRef.current ? 1 : 0,
-          "circle-opacity-transition": RAW_ROUTE_FADE,
-          "circle-stroke-color": endpointOutline,
-          "circle-stroke-width": 2,
-          "circle-stroke-opacity": rawRouteEndpointsVisibleRef.current ? 1 : 0,
-          "circle-stroke-opacity-transition": RAW_ROUTE_FADE,
-        },
-      });
-    else map.setPaintProperty(ROUTE_START_LAYER, "circle-stroke-color", endpointOutline);
-    const finishImageId = `${ROUTE_FINISH_LAYER}-${endpointOutline.replace("#", "")}`;
-    let finishImage = finishMarkerImagesRef.current.get(finishImageId);
-    if (!finishImage) {
-      const image = new Image(ROUTE_FINISH_MARKER_SIZE, ROUTE_FINISH_MARKER_SIZE);
-      const pending = { image, ready: false };
-      finishImage = pending;
-      finishMarkerImagesRef.current.set(finishImageId, pending);
-      image.onload = () => {
-        pending.ready = true;
-        if (mapRef.current === map && styleLoadedRef.current) syncMapLayers(map);
-      };
-      image.src = `data:image/svg+xml,${encodeURIComponent(routeFinishMarkerSVG(endpointOutline))}`;
-    }
-    if (finishImage.ready) {
-      if (!map.hasImage(finishImageId)) map.addImage(finishImageId, finishImage.image);
-      if (!map.getLayer(ROUTE_FINISH_LAYER))
+    const startColor =
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--map-route-start-color")
+        .trim() || "#20a464";
+    for (const marker of [
+      { layer: ROUTE_START_LAYER, kind: "start" },
+      { layer: ROUTE_FINISH_LAYER, kind: "finish" },
+    ] as const) {
+      const imageId = `${marker.layer}-334155`;
+      const image = routeEndpointImage(marker.kind, startColor);
+      if (!map.hasImage(imageId))
+        map.addImage(imageId, image, { pixelRatio: ROUTE_ENDPOINT_PIXEL_RATIO });
+      else if (endpointMarkerImagesRef.current.get(imageId) !== image)
+        map.updateImage(imageId, image);
+      endpointMarkerImagesRef.current.set(imageId, image);
+      if (!map.getLayer(marker.layer))
         map.addLayer({
-          id: ROUTE_FINISH_LAYER,
+          id: marker.layer,
           type: "symbol",
           source: ROUTE_ENDPOINTS_SOURCE,
-          filter: ["==", ["get", "kind"], "finish"],
+          filter: ["==", ["get", "kind"], marker.kind],
           layout: {
             visibility: "visible",
-            "icon-image": finishImageId,
+            "icon-image": imageId,
+            "icon-rotation-alignment": "viewport",
+            "icon-pitch-alignment": "viewport",
             "icon-allow-overlap": true,
             "icon-ignore-placement": true,
           },
@@ -1386,7 +1370,7 @@ function MapCanvas({
             "icon-opacity-transition": RAW_ROUTE_FADE,
           },
         });
-      else map.setLayoutProperty(ROUTE_FINISH_LAYER, "icon-image", finishImageId);
+      else map.setLayoutProperty(marker.layer, "icon-image", imageId);
     }
   }
 
@@ -1690,12 +1674,8 @@ function MapCanvas({
       (!diagnosticModeRef.current || !rawRouteHiddenRef.current)
         ? 1
         : 0;
-    if (map.getLayer(ROUTE_START_LAYER)) {
-      map.setPaintProperty(ROUTE_START_LAYER, "circle-opacity", endpointOpacity);
-      map.setPaintProperty(ROUTE_START_LAYER, "circle-stroke-opacity", endpointOpacity);
-    }
-    if (map.getLayer(ROUTE_FINISH_LAYER))
-      map.setPaintProperty(ROUTE_FINISH_LAYER, "icon-opacity", endpointOpacity);
+    for (const layer of [ROUTE_START_LAYER, ROUTE_FINISH_LAYER])
+      if (map.getLayer(layer)) map.setPaintProperty(layer, "icon-opacity", endpointOpacity);
     const setVectorVisibility = (visibility: "visible" | "none") => {
       for (const layer of [ROUTES_LAYER, ROUTE_MARKERS_LAYER, HOVER_LAYER, HOVER_MARKERS_LAYER])
         if (map.getLayer(layer)) map.setLayoutProperty(layer, "visibility", visibility);
@@ -1909,7 +1889,7 @@ function MapCanvas({
           "line-opacity": 0,
         },
       });
-    else map.moveLayer(COVERAGE_HIGHLIGHT_LAYER);
+    syncMapLayerPresentation(map, MAP_LAYER_GROUPS);
     if (!tabActiveRef.current) return;
     if (startedCoverageHighlightKeyRef.current === highlight.key) return;
     startedCoverageHighlightKeyRef.current = highlight.key;
@@ -1945,11 +1925,12 @@ function MapCanvas({
     previous: StyleSpecification | undefined,
     next: StyleSpecification,
   ) {
-    if (!previous?.sources[ROUTES_SOURCE]) return next;
+    if (!previous) return next;
     const sources: StyleSpecification["sources"] = {
       ...next.sources,
-      [ROUTES_SOURCE]: previous.sources[ROUTES_SOURCE],
     };
+    for (const id of [ROUTES_SOURCE, ...CURRENT_LOCATION_SOURCE_IDS])
+      if (previous.sources[id]) sources[id] = previous.sources[id];
     if (previous.sources[COVERAGE_SOURCE])
       sources[COVERAGE_SOURCE] = previous.sources[COVERAGE_SOURCE];
     if (previous.sources[RAW_FOCUS_SOURCE])
@@ -1972,6 +1953,7 @@ function MapCanvas({
         ...DIAGNOSTIC_LAYERS,
         ...COVERAGE_LAYERS,
         COVERAGE_HIGHLIGHT_LAYER,
+        ...CURRENT_LOCATION_LAYER_IDS,
       ].includes(layer.id as never),
     );
     const layers = [...next.layers, ...privateLayers];
@@ -2119,6 +2101,8 @@ function MapCanvas({
     });
     if (initialIdentity) fittedCoverageHighlightKeyRef.current = initialIdentity.key;
     mapRef.current = map;
+    locationOverlayRef.current = new CurrentLocationOverlay(map, preferences.theme);
+    locationOverlayRef.current.update(locationRef.current, false);
     lastCanvasSize.current = {
       width: containerRef.current.clientWidth,
       height: containerRef.current.clientHeight,
@@ -2572,7 +2556,12 @@ function MapCanvas({
       defaultViewportSetRef.current = true;
       if (selectionRef.current?.bounds) return;
       const fullUS = () => {
-        if (!disposed && !coverageHighlightRef.current && !selectionRef.current?.bounds)
+        if (
+          !disposed &&
+          cameraIntentRef.current === cameraIntent &&
+          !coverageHighlightRef.current &&
+          !selectionRef.current?.bounds
+        )
           map.fitBounds(
             [
               [-125, 24],
@@ -2581,13 +2570,19 @@ function MapCanvas({
             { padding: fitPadding, duration: 0 },
           );
       };
-      if (!navigator.geolocation) {
+      const cameraIntent = cameraIntentRef.current;
+      if (typeof navigator.geolocation?.getCurrentPosition !== "function") {
         fullUS();
         return;
       }
       navigator.geolocation.getCurrentPosition(
         (position) => {
-          if (!disposed && !coverageHighlightRef.current && !selectionRef.current?.bounds)
+          if (
+            !disposed &&
+            cameraIntentRef.current === cameraIntent &&
+            !coverageHighlightRef.current &&
+            !selectionRef.current?.bounds
+          )
             map.jumpTo({ center: [position.coords.longitude, position.coords.latitude], zoom: 11 });
         },
         fullUS,
@@ -2603,6 +2598,7 @@ function MapCanvas({
       directionStateRef.current.moving = true;
       if (event?.originalEvent && map.dragPan.isActive()) syncDirectionMarkers(map);
       else invalidateDirectionMarkers(map);
+      if (event?.originalEvent) cameraIntentRef.current++;
     };
     const invalidateCameraDirections = () => {
       if (!disposed) invalidateDirectionMarkers(map);
@@ -2678,6 +2674,8 @@ function MapCanvas({
       rememberCamera();
       map.off("zoom", updateZoomLimits);
       disposed = true;
+      locationOverlayRef.current?.dispose();
+      locationOverlayRef.current = undefined;
       providerStylePreparation.current.cancel();
       directionStateRef.current.update = undefined;
       rawHighlightUpdateRef.current = undefined;
@@ -2736,6 +2734,12 @@ function MapCanvas({
       mapRef.current = undefined;
     };
   }, []);
+
+  useEffect(() => {
+    locationOverlayRef.current?.update(location);
+    const map = mapRef.current;
+    if (map && styleLoadedRef.current) syncMapLayerPresentation(map, MAP_LAYER_GROUPS);
+  }, [location]);
 
   useLayoutEffect(() => {
     if (!tabActive) {
@@ -2815,6 +2819,7 @@ function MapCanvas({
     if (preferencesRef.current.preferEnglishMapLabels !== preferences.preferEnglishMapLabels)
       removePopup();
     preferencesRef.current = preferences;
+    locationOverlayRef.current?.setTheme(preferences.theme);
     baseMapAppearanceRef.current = baseMapAppearance;
     const map = mapRef.current;
     if (map && styleLoadedRef.current) {
@@ -2955,6 +2960,7 @@ function MapCanvas({
       installPublicStyle(map, styleUrlRef.current);
     }
     if (map && bounds) {
+      cameraIntentRef.current++;
       appliedFitRequest.current = fitRequest?.key;
       map.fitBounds(
         [
@@ -3005,6 +3011,41 @@ function MapCanvas({
           disabled={!tabActive || zoomLimits.minimum}
           onClick={(event) => mapRef.current?.zoomOut({}, { originalEvent: event.nativeEvent })}
         />
+        {location && (
+          <MapCircleButton
+            symbol="location"
+            className="map-current-location-button"
+            aria-label="Center on current location"
+            disabled={!tabActive}
+            onLongPress={() => {
+              const current = locationRef.current;
+              if (!current || !tabActiveRef.current || document.hidden) return;
+              try {
+                const copy = navigator.clipboard?.writeText?.(
+                  `${current.latitude.toFixed(6)} ${current.longitude.toFixed(6)}`,
+                );
+                void copy?.catch(() => {});
+              } catch {}
+            }}
+            onClick={(event) => {
+              const map = mapRef.current;
+              const current = locationRef.current;
+              if (!map || !current || !tabActiveRef.current) return;
+              const zoom = map.getZoom();
+              cameraIntentRef.current++;
+              requestHeadingPermission();
+              map.easeTo(
+                {
+                  center: [current.longitude, current.latitude],
+                  ...(zoom <= 12 ? { zoom: 15 } : {}),
+                  padding: { top: 0, right: 0, bottom: 0, left: 0 },
+                  duration: 350,
+                },
+                { originalEvent: event.nativeEvent },
+              );
+            }}
+          />
+        )}
         {routeHoldKey && (
           <MapCircleButton
             key={routeHoldKey}

@@ -73,6 +73,8 @@ export default defineConfig({
     },
   },
   test: {
+    // UI tooling has separate Node tests; application tests run in jsdom.
+    include: ["src/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
     environment: "jsdom",
     setupFiles: "./src/test-setup.ts",
   },

@@ -10,10 +10,10 @@ treating it as a later styling pass.
 
 ## Milestone Sequence Update (12/21/2026)
 
-Milestones 1-11 remain complete and accepted. **Manual Uploads And Tab-Specific Help** is the new
-**Milestone 12**. The deployed upload workflow and its recovery, task-history and cleanup
-refinements belong to this feature milestone; the tab-specific help button remains planned, so M12
-is in progress rather than closed.
+Milestones 1-11 remain complete and accepted. **Current Location And Manual Uploads** is **Milestone
+12**. The deployed current-location feature and upload workflow, including recovery, task-history
+and cleanup refinements, belong to this feature milestone. The tab-specific help button remains
+planned, so M12 is in progress rather than closed.
 
 Benchmarking and MVP verification/release readiness move from 12 to **13**. GitHub Project
 Publication moves from 13 to **14**, and production deployment/scaling/security moves from 14 to
@@ -1632,13 +1632,17 @@ verification and release readiness, now Milestone 13.
 - Phone/tablet theme/contrast/color-vision review and desktop regressions
 - Summary/Map/Stats/Data Sync/dialog navigation and state-preservation journeys
 
-## Milestone 12: Manual Uploads And Tab-Specific Help
+## Milestone 12: Current Location And Manual Uploads
 
 ### Status
 
-**In progress.** Browser-selected manual uploads and the reviewed recovery/status refinements are
-implemented and deployed through Helm 575. The tab-specific help button and its content/interaction
-review remain planned. Follow the [upload contract](workout-file-uploads.md) and the
+**In progress.** Current location is implemented and deployed, including permission-aware position
+and heading overlays, stationary-position retention/recovery, recentering and held coordinate copy.
+See the [current-location contract](functional-spec.md#browser-live-location-and-recenter) and
+[implementation receipts](development-progress.md#browser-live-location). Browser-selected manual
+uploads and the reviewed recovery/status refinements are implemented and deployed through Helm 575.
+The tab-specific help button and its content/interaction review remain planned. Follow the
+[upload contract](workout-file-uploads.md) and the
 [functional specification](functional-spec.md#feature-monitor-jobs-and-diagnostics), with
 [contextual help](functional-spec.md#feature-use-tab-specific-help-planned) still planned. M11
 remains accepted; this is new feature work before M13 qualification, not a reopened tablet
@@ -1652,13 +1656,19 @@ recorded in historical milestone entries. Current behavior is defined in the
 
 ### Outcome
 
-Owners can upload workout exports directly from the browser, understand transfer and import
-outcomes, recover from temporary interruptions and reclaim temporary storage safely. A tab-specific
-Help button explains the active workspace's features, controls and status meanings without requiring
+Owners can locate and orient themselves on the Map and recenter on their current known position.
+They can upload workout exports directly from the browser, understand transfer and import outcomes,
+recover from temporary interruptions and reclaim temporary storage safely. A tab-specific Help
+button explains the active workspace's features, controls and status meanings without requiring
 users to interpret backend diagnostics.
 
 ### Vertical Slice
 
+- Show authorized current location, accuracy and heading in the native map layer stack, with the
+  approved light/dark markers and touch-friendly location control. Retain stationary positions and
+  recover acquisition in the foreground without requiring a reload. Support conditional-zoom
+  recentering and release-inside coordinate copying; respect permission loss and keep fixes in
+  browser memory rather than persistence, network requests or logs.
 - Recognize supported export formats and validate the complete selection before registering its
   immutable manifest. Capture the owner's upload concurrency preference, default two and options one
   through five; preserve provider batching, ordering, ownership and deduplication contracts.
@@ -1682,6 +1692,10 @@ users to interpret backend diagnostics.
 
 ### Acceptance
 
+- Current-location overlays and controls appear only with an authorized known position, retain
+  stationary fixes, recover from transient acquisition failures and clear on permission loss.
+  Heading, accuracy, recentering and coordinate-copy behavior follow the documented contract across
+  desktop and mobile browsers in both themes.
 - Manual uploads are independent of configured-source schedules and preserve account isolation,
   accepted-input immutability and normalized workout identity across repeats.
 - Transfer, processing, storage-wait, retry and terminal outcomes are visible and accurately
@@ -1696,6 +1710,8 @@ users to interpret backend diagnostics.
 
 ### Verification Focus
 
+- Location permissions, stationary retention, bounded recovery, heading/accuracy rendering, recenter
+  zoom threshold, hold-release copying and light/dark desktop/phone consistency
 - Durable intake, replay/ordering, owner/fallback isolation and multi-replica admission
 - Transfer/processing counts, original inventory, retained history and notification suppression
 - Offline registration, in-place retries, accepted-response loss and provisional expiry correction

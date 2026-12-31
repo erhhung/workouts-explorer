@@ -12,6 +12,7 @@ const groups: MapLayerGroups = {
   directions: ["arrows"],
   endpoints: ["finish", "start"],
   attention: ["blink"],
+  location: ["accuracy", "heading", "dot"],
 };
 type Layer = { id: string; type: string; "source-layer"?: string; paint?: Record<string, unknown> };
 function mapWith(layers: Layer[]) {
@@ -34,7 +35,7 @@ function mapWith(layers: Layer[]) {
 }
 
 describe("map presentation", () => {
-  test("keeps arrows directly above focused paths, provider symbols above arrows, and blink topmost", () => {
+  test("keeps labels below endpoints and location topmost, with attention above paths", () => {
     const layers = [
       { id: "terrain", type: "hillshade" },
       { id: "road-name", type: "symbol" },
@@ -49,6 +50,9 @@ describe("map presentation", () => {
       { id: "finish", type: "symbol" },
       { id: "diagnostic", type: "line" },
       { id: "hit", type: "line" },
+      { id: "dot", type: "circle" },
+      { id: "heading", type: "symbol" },
+      { id: "accuracy", type: "fill" },
     ];
     const { map, reconcile } = mapWith(layers);
     const originalOrder = map.getLayersOrder();
@@ -62,11 +66,14 @@ describe("map presentation", () => {
       "diagnostic",
       "hit",
       "arrows",
+      "blink",
       "road-name",
       "shield",
       "finish",
       "start",
-      "blink",
+      "accuracy",
+      "heading",
+      "dot",
     ]);
     expect(originalOrder).toEqual(layers.map((layer) => layer.id));
     map.moveLayer.mockClear();
@@ -84,7 +91,7 @@ describe("map presentation", () => {
       { id: "focus", type: "line" },
     ]);
     reconcile();
-    expect(map.getLayersOrder()).toEqual(["terrain", "focus", "road-name", "start", "blink"]);
+    expect(map.getLayersOrder()).toEqual(["terrain", "focus", "blink", "road-name", "start"]);
   });
 
   test.each(["road_label", "transportation_name"])(

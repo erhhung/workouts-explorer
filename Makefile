@@ -1,6 +1,6 @@
 .PHONY: all generate check-generated check-ui-artifacts check-version check-dev-postgres \
 				fmt format format-check format-docs format-docs-check vet test test-ui build helm verify images publish-dev-images osm-update \
-				migration-test coverage-worker-test vcluster-test compose-up compose-down
+				migration-test coverage-worker-test vcluster-test compose-up compose-down ui-visual-check
 
 SHORT_SHA ?= $(shell git rev-parse HEAD | cut -c1-8)
 APP_VERSION := $(shell tr -d '\n' < VERSION)
@@ -50,6 +50,9 @@ test:
 
 test-ui:
 	@npm --prefix ui test
+
+ui-visual-check:
+	@node ui/scripts/visual-check.mjs $(UI_VISUAL_ARGS)
 
 build:
 	@go build \

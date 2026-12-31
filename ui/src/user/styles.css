@@ -450,8 +450,12 @@
   flex-direction: column;
   gap: var(--map-circle-control-gap);
 }
+.map-current-location-button,
 .map-route-hold-button {
   margin-top: calc(2 * var(--map-circle-control-gap));
+}
+.map-current-location-button + .map-route-hold-button {
+  margin-top: 0;
 }
 .map-banner--coverage-detail {
   z-index: 7;

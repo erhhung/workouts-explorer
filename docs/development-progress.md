@@ -32,11 +32,13 @@ scope are not changed by this renumbering.
 | Source layout | Account access/purge foundation 002, source-check lane 003; continuity 009/010, pipeline 028, status 029, display/Stats/currentness 030, tiles 031, admin metadata/fences 032, consolidated OSM region management 033, manual-upload preference/tracking foundation 034 |
 | Old-contract 28 repair | Approved exact actual-profile repair rehearsed on a protected actual backup, then applied under the real non-superuser migration login; preservation and new readiness verified |
 | UI follow-up | Owner Data Sources dialog delivers source table, add/edit/delete, typed settings, write-only retention placeholders and bounded connection-check feedback; Preferences fixes retained |
+| UI iteration | Reusable Node ESM tooling under ui/scripts replaces per-release private operators; the visual lane runs targeted tests, one build and a two-context smoke, measured at 40.4 seconds; broader checks require a scoped reason |
+| Browser live location | Helm 641 adds a 1px outward alpha fade to the rounded end marker; its opaque fill/border remain intact; expedited visual validation and native side/corner checks pass |
 | Historical yearly recovery | Available-map Coverage independently settled; final measurements retained privately; M8 accepted without a capacity claim |
 | Chart semantics | Helm 194 adds a separate limited OSM controller and approved updater template, default dispatch concurrency 1; existing credentials/configuration and Martin preserved |
 | Legacy route repair | Authorized repair and failed-only retries complete; all affected routes have current durable matches, with no failed/queued repair work remaining |
 | Reader policy | Strict replica-only enforcement is active; the chart default remains false |
-| Release | Helm 632, dev-20261224; admin phone-menu spacing and Storage Usage scroll ownership follow compact Coverage Fit feedback; seven Deployments, held Coverage/schema 34 and 1Gi scratch are preserved |
+| Release | Helm 641, dev-20261224; the rounded end marker joins the outward-feathered circles; seven Deployments, held Coverage/schema 34 and 1Gi scratch are preserved |
 | Coverage parking-repair recovery | Historical v83 repair retained; matcher v85 is current; two complete private replays succeeded with 222 prepared segments and no recovery-excluded GPS points; earlier queued recovery follows current-target reconciliation, while successful-v82 reuse and redundant policy-only queue cleanup remain open |
 | Ingest-phase progress | Deployed behavior retained in source 029; actual worker phases and durable Events, source-aware detail and faster Running polling; see [follow-up](#ingest-phase-progress-follow-up-029) |
 | Click-highlight follow-up | Deployed behavior retained in source 030; full-group geometry, cancellation/cache guards and camera/tile-ready highlighting active; earlier test counts retain their original scope |
@@ -52,6 +54,380 @@ Runtime deployment, the earlier authorized legacy repair and M8 acceptance are c
 user approval and the final qualified live browser pass close the milestone; no further owner
 decision is needed. Expired iCloud access was recovered through the API before historical ingest.
 Host `rclone.conf` was not read.
+
+## UI Iteration Workflow
+
+The earlier visual cycles unnecessarily repeated full application tests and long mixed-behavior
+browser matrices. Per-release private operators also encoded oversized verification inventories.
+This made small marker adjustments take far longer than their implementation and rollout required.
+
+The [fast iteration workflow](ui-iteration.md) now uses the existing Node ESM `.mjs` convention
+under `ui/scripts/`, including helpers and tests. `make ui-visual-check` selects the two affected
+marker test files, runs one production build with its existing typechecks, and runs a focused
+desktop DPR 1 / phone DPR 3 smoke in both themes. The measured complete check passes in 40.382
+seconds: 6.376 seconds for 64 targeted tests, 18.799 seconds for build/typecheck and 13.681 seconds
+for the two-context, ten-check browser smoke. The checker has a 180-second total budget and the
+browser smoke a 60-second budget; neither silently expands scope or falls back to a full matrix.
+
+The reusable rollout operator has explicit visual/full verification profiles and derives revisions
+from its inspected baseline. The visual profile accepts four evidence keys rather than a new
+feature-specific checklist for every change. Existing chart, sparse/effective settings, rendered
+resource, provenance, backend-container, storage, current-tag and licensing guards remain. Nineteen
+offline Node tooling tests pass. Read-only inspection of the deployed release and local sealing of
+the fresh visual evidence pass; image build/publish/deploy phases are not executed for this
+tooling-only change. The application remains at Helm 639.
+
+Application jsdom discovery still includes all 110 established test files, while Node tooling tests
+run separately and are included by the full UI test command. Agent instructions now require this
+proportionate path for localized visuals, preserve explicit live-only requests, and reserve broader
+tests for relevant behavioral or structural changes. Historical release receipts below keep their
+original scope.
+
+## Browser Live Location
+
+### Rounded End Outer Alpha Feather: Helm 641
+
+The end marker keeps its 22px opaque side, 16px fill, 3px border and 3px opaque corner radius. A
+one-pixel outward alpha ramp follows its rounded signed-distance contour, giving a 24px maximum soft
+footprint in a 26px frame and 104px sprite at pixel ratio 4. The opaque red gradient, 40%
+inner-border composite and solid outer border remain intact; 7,584 frozen opaque pixels retain their
+exact values. Start and location sprites are unchanged.
+
+The expedited lane passes 66 targeted tests and the production build/typecheck. The first desktop
+smoke reaches its 8-second navigation limit before initialization, while phone smoke passes. The
+test-only navigation allowance increases to 12 seconds within the unchanged 60-second smoke budget.
+Focused tests and both visual contexts then pass, reusing the successful production build rather
+than rebuilding unchanged application inputs. The guarded UI rollout completes at Helm 641. Native
+Safari samples confirm the side and corner opacity ramps, full opaque border, continued red inner
+blend and transparent padding. Chart, values/provenance, backend identities and storage are
+preserved.
+
+### Larger Location Dot: Helm 640
+
+The location fill increases from 16px to 18px, keeping its 3px border and one-pixel outward alpha
+ramp. The opaque diameter is now 24px and the maximum soft footprint 26px, in a 112px sprite at
+pixel ratio 4. The flat center and approved theme colors remain; the inner blend follows radii 8.5px
+to 9.5px. The funnel neck matches the 18px fill at the 24px opaque edge, and accuracy visibility
+uses the new 12px opaque radius. Start/end markers and acquisition behavior are unchanged.
+
+The expedited `visual` profile passes 64 targeted tests, one production build/typecheck and the
+two-context light/dark desktop/phone smoke in 53.986 seconds. The reusable `.mjs` operator completes
+build, publish, deployment and invariant verification at Helm 640 without a release-specific script
+or a full matrix. Native Safari loads the 112px sprite and an 18px funnel neck, with the opaque
+border, outward fade and transparent padding intact. Sprite geometry is verified before the initial
+position arrives; the final foreground check also confirms the location control is present. No
+synthetic location is supplied to the device. Exact chart, sparse/effective settings, provenance,
+backend identities and storage remain preserved.
+
+### Outward Circular Alpha Feather: Helm 639
+
+The owner likes and approves the Helm 638 inner fill-to-border blends and requests an additional 1
+CSS-pixel outward alpha feather for the circular location dot and green start only. The new ramp
+begins beyond the full current opaque border, not inside it, preserving nominal dimensions and
+border thickness. Location stays opaque through radius 11px, then fades from alpha 1 to 0 over radii
+11px to 12px. Its nominal 16px fill, 3px border and 22px opaque diameter remain, while its maximum
+soft footprint is 24px. A 26px CSS frame becomes a 104px RGBA image at pixel ratio 4, with 1px
+transparent padding beyond the feather.
+
+Start stays opaque through radius 12px and fades from alpha 1 to 0 over radii 12px to 13px. Its
+nominal 18px fill, 3px border and 24px opaque diameter remain; its maximum soft footprint is 26px. A
+28px CSS frame becomes a 112px RGBA image at pixel ratio 4, with 1px transparent padding beyond the
+feather. The approved location radius-7.5px-to-8.5px and start radius-8.5px-to-9.5px inner color
+bands remain unchanged. There is no inward fade, border thinning, DOM marker or CSS blur. The
+upload/rendering pipeline composites the border-colored ramps without dark or colored fringes.
+Subpixel RGB is averaged with alpha weights and stored straight; MapLibre automatically
+premultiplies typed RGBA data before GPU upload, so caller data must not be premultiplied twice.
+
+The rounded finish square keeps its byte-identical 96px image, 24px frame, 22px outer side, 3px
+corner radius and existing 40% inner-border blend. Location's 16px funnel neck remains tied to the
+22px opaque diameter, not the soft footprint; its colors/extent/alpha, the accuracy threshold and
+the last-known-position recovery policy remain unchanged.
+
+Helm 639 deploys the change after all 2,955 tests in 110 files, the production build, CSS guards,
+formatting, documentation privacy and Helm checks pass. All 18 actual MapLibre/WebGL matrix scenes
+and all 23 location recovery checks pass. The expanded DPR 1, 2 and 3 suite passes 30 checks,
+including 72 paired black/white background captures across themes and subpixel phases. Independent
+predictions premultiply each source texel before bilinear filtering and background compositing. The
+checks cover initial upload, image updates and style restoration, with preserved opaque diameters,
+the separate outward opacity ramp, constant border hue and transparent padding.
+
+After reload, Simulator Safari loads 104px location sprites and 112px start sprites at pixel
+ratio 4. Both blue recipes and start retain fully opaque interiors, decreasing opacity through the
+added outer pixel and zero-alpha padding. Straight RGB remains the correct border color throughout
+the ramp. Native END RGBA still matches Helm 638 byte for byte. The comparison is reviewed at map
+DPR 3, with one working canvas and location control. Temporary inspection state is removed. Exact
+chart content, sparse/effective settings, Applied Chart Values provenance, protected non-UI
+containers and storage are preserved. Owner appearance comparison remains pending. The Helm 638
+receipts below retain their original historical scope.
+
+### Historical Circular Fill/Border Gradient Comparison Preview: Helm 638
+
+The requested comparison preview combines fill and border gradients for the circular location dot
+and green start marker, using native WebGL RGBA sprites rather than CSS/DOM markers. Location
+retains its nominal 16px fill, 3px border and 22px outer diameter. The flat 2px-radius core and
+approved theme colors remain: center 10% toward white, dark edge 30% darker with white border, and
+light edge 35% toward white with border `#535353`, relative to original blue `#2684ff`. Its blue
+edge stop moves to radius 7.5px, blending to the theme border at radius 8.5px. This is a 1 CSS-pixel
+band centered on the nominal radius-8px fill boundary, followed by solid border to the existing
+outer alpha edge at radius 11px.
+
+Start retains its nominal 18px fill, 3px border and 24px outer diameter. Its flat 3px-radius core
+stays 15% toward white relative to original green `#20a464`; the 15%-darker edge stop moves to
+radius 8.5px, blending to slate `#334155` at radius 9.5px. This is the corresponding 1px band
+centered on radius 9px, followed by solid slate to the existing alpha edge at radius 12px. Each
+nominal 3px border therefore has 2.5px of solid color plus its half of the blend band.
+
+The sprite recipes evaluate the equivalent of CSS radial-gradient color stops into four-times RGBA
+pixels. They add a defined color-transition band rather than whole-marker blur or new filtering. The
+rounded red finish square, its gradient and border construction retain the Helm 637 recipe. The
+funnel, accuracy geometry and quiet-watch last-known-position recovery policy also remain as
+recorded for Helm 637.
+
+Helm 638 deploys the comparison build after all 2,949 tests in 110 files, the production build, CSS
+guards, formatting, documentation privacy and Helm checks pass. All 18 actual MapLibre/WebGL matrix
+scenes and all 23 location recovery checks pass. A separate DPR 1, 2 and 3 suite passes 27 checks
+across both themes, three subpixel phases and ten angles. It compares opaque mixed-color samples
+against independent raster/bilinear predictions, fits the nominal fill at the 50% blend contour and
+verifies unchanged outer shapes and the entire finish bitmap. Symmetric DPR 1 sampling phase limits
+are reported rather than hidden by widened color tolerances.
+
+After a clean reload, Simulator Safari verifies the mixed-color bands in the loaded start and both
+blue sprites, followed by solid border and unchanged outside alpha. The map still renders at DPR 3:
+a 397px by 662px CSS canvas has a 1191px by 1986px drawing buffer. The finish's full native RGBA
+digest matches Helm 637. No live-preview patch is present; temporary inspection state is removed.
+The UI-only rollout preserves exact chart content, sparse/effective values, Applied Chart Values
+provenance, protected non-UI containers and storage. Owner desktop/iPhone appearance comparison is
+pending. The following Helm 637 receipts retain their original historical scope.
+
+### Historical Approved Final Visuals And Quiet-Watch Recovery: Helm 637
+
+The owner approved the latest live previews for permanent implementation, together with correction
+of quiet-watch position loss. The location dot becomes a 16px fill with a 3px border, 22px overall,
+retaining its flat 4px-diameter core (2px radius) and extending the gradient from radius 2px to 8px.
+The approved blue recipes remain unchanged: base `#2684ff`, both centers 10% toward white, dark edge
+30% darker with a white border, and light edge 35% toward white with border `#535353`. The funnel
+neck becomes 16px at the 22px outer border; 40px extent, base-blue RGB and peak alpha 165 remain.
+Accuracy retains 25% opacity and a 10km radius cap, with an 11px projected visibility threshold.
+
+Start remains a 24px-outer circle with an 18px fill and 3px solid slate border. Its radial green
+gradient uses base `#20a464`, a flat 6px-diameter core (3px radius) blended 15% toward white, and an
+edge 15% darker at radius 9px. Finish becomes a 22px square with a 16px fill and 3px border. Its
+concentric-square gradient uses base `#d3423f`, a flat 4px-square core (2px half-side) blended 25%
+toward white, and an edge 10% darker. Red fill continues beneath the inner 1px border strip, which
+blends 40% slate over that fill; the outer 2px is solid slate. Both endpoint outlines now use
+`#334155` regardless of theme. Both use 24px logical frames, with 1px transparent finish padding;
+four-times raster resolution supplies 96px images without enlarging the displayed markers. The
+finish and its border add 3px outer corner rounding. Inner border contours are uniform insets with
+radii reduced by the inset, not independently set to 3px. The concentric-square gradient clips to
+that rounded shape; the 22px outer side, 16px fill and 3px border remain the same. Viewport
+alignment, endpoint shape/focus/fade/order and style restoration remain required.
+
+Stationary geolocation watches may legitimately emit no periodic callbacks. The current authorized
+Map session must keep its last-known valid position without expiring it after 30 seconds of silence.
+A foreground health probe follows 30 seconds of quiet. The implemented hook uses bounded
+`getCurrentPosition` recovery with a 15-second timeout, a single in-flight request and
+acquisition-generation fencing. Transient failures schedule a 5-second retry; accepted healthy data
+resets the normal quiet interval. Transient watch errors, unavailable-position results and timeouts
+retain the known position. Hidden/inactive Map pauses watches and recovery timers, then immediately
+reuses the known position and refreshes on return. Actual denial or a missing geolocation API clears
+the position; no initial position means no marker/control. Real acquisition timestamps remain
+unchanged when reusing data, and five-second compass expiry remains independent. Copy and recenter
+use the current last-known valid position; age alone no longer cancels copying. Other gesture and
+conditional-zoom contracts remain in force. No implicit storage, coordinate transmission or logging
+is added; explicit clipboard copy remains the sole user-directed external write.
+
+Helm 637 deploys the implementation after a fresh passing suite of 2,943 tests in 110 files, the
+production build, CSS guards, formatting, documentation privacy and Helm checks. All 18 actual
+MapLibre/WebGL visual scenes pass, including the final gradients, rounded end corners, softened
+inner border, uniform endpoint styling across themes, larger location dot and funnel, sprite/style
+restoration, clipboard gestures and the conditional recenter threshold. A separate two-scene
+recovery suite passes 23 checks. It retains stationary positions for more than six simulated minutes
+with unchanged acquisition timestamps, recovers from initial and later timeouts without reload,
+bounds request concurrency, pauses hidden/inactive work, fences retired callbacks and clears on
+actual permission/API loss.
+
+Deployed Simulator Safari verifies the permanent sprites and uses controlled geolocation with real
+JavaScript timers to cross the old expiry boundary. After more than 35 real seconds, the point and
+button remain visible with the original acquisition timestamp and an unchanged healthy watch. They
+remain visible through an injected watch/probe timeout and automatic recovery. Across 184 retention
+samples, every point/control/reference check remains satisfied, with at most one watch and one probe
+active. No clock override or hardware movement claim is involved. Cleanup restores native
+geolocation, reloads away synthetic state and restores the original camera and theme. A subsequent
+native observation finds a browser-provided position more than 126 seconds old still visible with
+its button, confirming the stationary case after test-provider removal.
+
+The UI-only rollout preserves exact chart content, sparse/effective settings, Applied Chart Values
+provenance, protected non-UI containers and storage. The Helm 634/635/636 receipts below retain
+their original historical scope.
+
+### Historical Hold-Release Copy, 20px Location Dot And Route Endpoints: Helm 636
+
+Helm 636 combines hidden current-location copying, a larger location dot and gradient route
+endpoints. Holding the current-location button for at least two seconds and releasing over it copies
+the latest fresh fix as six-decimal latitude, one space and six-decimal longitude. The clipboard
+call belongs directly to release, not a timer or asynchronous continuation, to retain Safari user
+activation. Pointer movement has an 8px stationary tolerance; release outside cancels even within
+that distance. Drag away, pointer cancellation, lost capture, blur, hiding, disabling, inactive Map,
+unmount, a stale or missing fix and multitouch cancel. Focused Space/Enter hold-release is
+equivalent. A valid hold consumes the compatibility click without recenter, zoom or compass
+permission; the next independent tap retains the existing conditional recenter behavior. No visible
+hint or toggle is added. Clipboard absence, denial and errors are quiet. Explicit user copy may
+write coordinates to the system clipboard; fixes otherwise stay in browser memory without logging,
+network transmission or persistence.
+
+The dot becomes a 14px fill plus a 3px border, for a 20px outer diameter. The flat center remains
+4px across (2px radius), with the gradient now extending from radius 2px to radius 7px. The approved
+Helm 634 colors remain exact: base `#2684ff`; both centers blend it 10% toward white, rounded
+`#3c90ff`; dark edges are 30% darker, rounded `#1b5cb3`, with a white border; light edges blend the
+base 35% toward white, rounded `#72afff`, with the existing `#535353` border. Each blue adjustment
+is relative to the original base; sprites retain floating-point color endpoints before rasterizing.
+The funnel neck becomes 14px at the 20px outer border beneath the dot, retaining the 40px extent,
+base blue and peak alpha 165 in both themes. Accuracy remains at 25% opacity with a 10km radius cap;
+its projected visibility threshold becomes 10px. Viewport-aligned dot geometry, UI-theme ownership,
+map-tilted accuracy/heading and state-preserving theme/style restoration remain required.
+
+The same rollout adds a 24px-outer green start circle with an 18px visible fill and 3px border, plus
+a 20px-outer red finish square with a 14px visible fill and 3px border. The finish paints within a
+22px SVG with 1px transparent padding on every side. Both fills keep a flat 6px-diameter core (3px
+radius), blended 10% toward white from the original green `#20a464` or red `#d3423f`. They fade to
+30% darker than that original base at radius 9px for the circle and radius 7px for the square, with
+the square's corners clamped to the darker edge color. Theme outlines remain `#334155` in dark UI
+and `#d1d5db` in light UI. Start changes from a circle layer to an SVG symbol; both endpoint symbols
+remain viewport-aligned and fixed-size, preserving the circle/square shapes through camera pitch.
+Existing endpoint focus/hover ownership, raw-route membership, fade, visibility, style restoration
+and finish-before-start order remain required. The
+[endpoint contract](functional-spec.md#route-endpoint-markers) records the normative recipe.
+
+The final source passes a fresh 2,899-test suite in 109 files, the production build, CSS guards,
+formatting, documentation privacy and Helm checks. All 18 actual MapLibre/WebGL browser scenes pass.
+The four granted phone/desktop and light/dark cases verify real clipboard write/readback, trusted
+release-event ownership, exact coordinate formatting, latest-fix sampling, cancellation, keyboard
+holds, failure handling and next-independent-tap behavior. Boundary checks retain the recenter zoom
+rule. Pixel measurements cover the larger dot/funnel, both theme recipes, endpoint sizes, flat
+gradient cores, darkened edges, 3px outlines, transparent finish padding and fixed viewport geometry
+through zoom/pitch changes. Endpoint SVGs use 4x rasterization to avoid light-outline color bleed
+without enlarging their displayed dimensions; the shared 400ms endpoint fade remains intact.
+
+Deployed Simulator Safari at 440 by 796 verifies dark, light and dark again, including 88px location
+sprites at pixel ratio 4, 96px start sprites at ratio 4 and 88px finish sprites at ratio 4. Sampled
+endpoint centers remain flat through radius 3px, darken outward and retain the correct theme border;
+finish padding is transparent. Scripted release checks invoke Safari's real clipboard method under
+inspector-emulated activation: the native write promise resolves, releasing just outside cancels,
+compatibility clicks remain consumed and a subsequent short tap recenters from zoom 12 to 15. Those
+native events are synthetic, not a physical trusted-touch acceptance claim. No preexisting clipboard
+contents are read. The original camera, methods and theme are restored; temporary state is removed.
+An initial native module-resource loading failure is resolved by refreshing the valid cached asset
+and reloading; the working workspace is verified afterward. Exact chart content, sparse/effective
+settings, Applied Chart Values provenance, protected non-UI containers and storage are preserved.
+The Helm 634/635 measurements below retain their original historical scope.
+
+### Historical Conditional Recenter Zoom: Helm 635
+
+Recenter now reads the actual zoom at activation. At zoom 12 or lower, its existing 350ms transition
+both centers the latest fix and zooms to 15. Values above 12, including fractional 12.0001, retain
+their zoom and only pan. The comparison does not round. Bearing, pitch, zero-padding canvas-center
+alignment, foreground permissions and one-shot/no-follow behavior are retained.
+
+Helm 635 deploys the change after a fresh passing suite of 2,770 tests in 109 files, a production
+build, CSS guards, formatting, documentation privacy and Helm checks. All 18 actual MapLibre/WebGL
+browser scenes pass. Activation zooms 9.5, 12, 12.0001, 14.713 and 15 cover both branches without
+rounding, including smooth combined pan/zoom, centered results, unchanged bearing/pitch and no
+camera follow after later fixes. Approved light/dark visual recipes and style restoration remain
+verified.
+
+Deployed Simulator Safari at 440 by 796 confirms 11.5 and 12 transition to 15; 12.0001 and 14.713
+remain unchanged and omit a zoom override. All four 350ms transitions keep bearing 32 and pitch 50,
+center the requested fix within 0.1px and render intermediate animation frames. Temporary camera
+instrumentation is removed and the complete original camera restored afterward. Exact chart,
+sparse/effective settings, Applied Chart Values provenance, protected non-UI containers and storage
+remain preserved. Earlier receipts below retain their historical scope.
+
+### Historical Approved Visual Recipes: Helm 634
+
+The owner approved both dark and light dot/cone recipes, now permanently implemented and deployed at
+Helm 634. The approved dot has a 12px fill, a 3px border and an 18px outer diameter. Its radial
+gradient stays flat within a 4px-diameter center (2px radius), then fades from radius 2px to radius
+6px. Both centers blend the original base blue `#2684ff` 10% toward white to produce rounded
+`#3c90ff`. The dark edge is 30% darker than the base, rounded `#1b5cb3`, with a white border. The
+light edge blends the original base 35% toward white, rounded `#72afff`; its `#535353` border blends
+the previous `#404040` 10% toward white. Blue percentages are relative to the original base, not
+another stop; actual sprites rasterize floating-point color endpoints.
+
+The dot uses a circular, fixed-size, viewport-aligned symbol sprite rather than the earlier circle
+layer. Only the geographic accuracy area and heading cone follow camera tilt. The 40px cone keeps
+base-blue RGB in both themes and gains 10% relative opacity, raising peak alpha from 150 to 165. It
+is truncated beneath the dot with a 12px neck at the 18px outer border. Accuracy remains a
+25%-opacity geodesic area with a 10km radius cap; its projected visibility threshold changes from
+6px to 9px. The dot recipe follows UI `preferences.theme` and survives reloads and base-map
+family/style changes. Theme switching retains the live fix, camera and position/heading tween.
+
+Foreground geolocation, permission handling, freshness, privacy, control placement and one-shot
+recenter contracts remain intact. The
+[functional contract](functional-spec.md#browser-live-location-and-recenter),
+[architecture boundaries](architecture.md#browser-live-location) and
+[UI style guide](ui-style-guide.md) describe the approved follow-up. A fresh 2,754-test suite in 109
+files passes, alongside the production build, CSS guards, formatting, documentation privacy and Helm
+checks. All 18 actual MapLibre/WebGL browser scenes pass with pixel measurements for the 4px central
+circle, radial gradients, 12px fill, 3px theme-specific border, fixed 18px diameter through
+zoom/pitch changes, and the revised cone. Theme roundtrips and image-clearing style replacement
+restore the correct recipe while retaining map/source identity, watch ownership and camera state.
+
+After a clean deployed reload, Simulator Safari at 440 by 796 verifies dark, light and dark again
+through the application theme controls, with no live-preview patch present. Both sprites preserve
+the flat central color and circular viewport alignment; border samples are white in dark theme and
+RGB 83/83/83 in light theme. The map and location source remain the same instances, the cone retains
+map alignment, and screenshots show both permanent designs. The initial theme and camera are
+restored after visual inspection. The UI-only rollout preserves exact chart content,
+sparse/effective settings, Applied Chart Values provenance, protected non-UI containers, icon
+licensing and storage. The following Helm 633 receipts remain historical evidence for the original
+visuals.
+
+### Historical Helm 633 Implementation And Verification
+
+Helm 633 introduced `useCurrentLocation.ts` and `currentLocationOverlay.ts`, integrated with
+`MapPage.tsx` and the shared `MapCircleButton`. The hook watches only while Map is active and the
+document is visible. It publishes the first valid fix immediately, coalesces later updates to 1Hz
+and expires fixes after 30 seconds. Absolute compass heading takes precedence over travel heading;
+optional iOS compass permission is requested only by the user's recenter gesture. Browser
+geolocation may prompt on Map open, as the earlier empty-map initialization already could.
+Unavailable or denied geolocation silently leaves the marker and control absent. Fixes remain in
+browser memory without local-storage persistence, network transmission or logging.
+
+That rollout used an 8px blue dot with a 2px white stroke (12px outer diameter). The dot and border
+remain circular, viewport-aligned and fixed-size, using viewport pitch alignment and scaling. Only
+the geographic accuracy area and heading cone follow camera tilt. The 25%-opacity area represents
+actual distance, caps the radius at 10km and hides at a projected radius of 6px or less. A 40px
+gradient cone follows a known heading; unknown heading shows no cone. Later fixes interpolate over
+850ms using shortest longitude/angular paths; reduced motion snaps. Base-map theme/style changes
+preserve or rebuild the overlay independently of routed workouts.
+
+That rollout placed the attention blink after direction arrows but below provider labels, route
+endpoints above labels, and current location topmost. Within current location, accuracy sits below
+heading and the dot. The orange current-location SVG reuses the shared 44px circular control at the
+former route-hold position, 24px below zoom out. An available route hold moves 8px below recenter;
+without location it keeps its former position. Recenter performs a 350ms pan with explicit zero
+padding to the actual canvas center, preserving zoom, bearing and pitch without follow mode.
+
+The [functional contract](functional-spec.md#browser-live-location-and-recenter),
+[architecture boundaries](architecture.md#browser-live-location) and
+[UI style guide](ui-style-guide.md) now describe the revised contracts. The following receipts cover
+only the original Helm 633 rollout. The fresh suite passes 2,743 tests in 109 files, with production
+build, formatting, CSS guards and Helm checks. Eighteen actual MapLibre/WebGL browser scenes cover
+440px phones and 1440px desktops in both themes, denied/unsupported location, empty selections and
+reduced motion. Pixel measurements verify circular fixed-size dots through zoom and pitch,
+geographic accuracy opacity/foreshortening, gradient headings, shortest-angle interpolation and
+centered recentering without camera-angle or zoom changes.
+
+Deployed Simulator Safari at 440 by 796 verifies the 44px controls and 24px/8px gaps, topmost
+location layers, viewport-aligned dot, map-aligned heading and 25% accuracy fill. Eleven sampled
+camera frames confirm a smooth pan to the actual 397px by 724px canvas center at unchanged zoom 15,
+bearing 32 and pitch 60. Denying optional compass access leaves recenter working; denying
+geolocation removes the point/control and clears the watch. These are synthetic foreground fixes,
+not physical-device GPS or compass calibration measurements. Browser APIs and the original camera
+are restored afterward. The UI-only rollout preserves exact chart content, sparse/effective
+settings, Applied Chart Values provenance, protected non-UI container identities and scratch
+storage. Earlier results retain their historical scope; this rollout does not record new owner
+acceptance.
 
 ## iPhone UI/UX Support
 
@@ -1084,7 +1460,7 @@ notifications. The following entries retain the detailed implementation and roll
 The tab-specific Help button remains planned: provide relevant, reviewed guidance for the active tab
 using shared accessible controls, with touch/keyboard support, focus return and both themes.
 Placement/content review and help acceptance are still required before M12 can be closed. See the
-[M12 implementation plan](implementation-plan.md#milestone-12-manual-uploads-and-tab-specific-help).
+[M12 implementation plan](implementation-plan.md#milestone-12-current-location-and-manual-uploads).
 
 Benchmarking and broad release qualification are now M13. Feature regression checks do not certify
 typical/stress capacity, clear retained baseline limitations or reopen M11 owner acceptance.
